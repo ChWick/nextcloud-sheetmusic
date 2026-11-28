@@ -397,5 +397,47 @@ return [
 			'url' => '/api/libraries/{id}/sublibraries/{subId}/shares/{shareId}',
 			'verb' => 'DELETE',
 		],
+		[
+			'name' => 'PracticeAndSmartCollection#getPracticeData',
+			'url' => '/api/libraries/{libraryId}/practice',
+			'verb' => 'GET',
+			'requirements' => ['libraryId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#createPracticeSession',
+			'url' => '/api/libraries/{libraryId}/practice/sessions',
+			'verb' => 'POST',
+			'requirements' => ['libraryId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#deletePracticeSession',
+			'url' => '/api/libraries/{libraryId}/practice/sessions/{sessionId}',
+			'verb' => 'DELETE',
+			'requirements' => ['libraryId' => '\d+', 'sessionId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#updatePracticeGoals',
+			'url' => '/api/libraries/{libraryId}/practice/goals',
+			'verb' => 'PUT',
+			'requirements' => ['libraryId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#getSmartCollections',
+			'url' => '/api/libraries/{libraryId}/smart-collections',
+			'verb' => 'GET',
+			'requirements' => ['libraryId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#saveSmartCollection',
+			'url' => '/api/libraries/{libraryId}/smart-collections',
+			'verb' => 'POST',
+			'requirements' => ['libraryId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#deleteSmartCollection',
+			'url' => '/api/libraries/{libraryId}/smart-collections/{clientId}',
+			'verb' => 'DELETE',
+			'requirements' => ['libraryId' => '\d+'],
+		],
 	],
 ];
