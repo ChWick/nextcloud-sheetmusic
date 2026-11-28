@@ -296,7 +296,7 @@ export async function setupMockApi(page: Page) {
 		})
 	})
 
-	let currentMockVersions = [
+	const currentMockVersions = [
 		{
 			version: '1700000000',
 			revision: 1700000000,
@@ -515,6 +515,95 @@ export async function setupMockApi(page: Page) {
 					],
 				},
 			}),
+		})
+	})
+
+	// Mock practice tracker endpoints (stateful per page)
+	let mockPracticeGoals = { dailyGoalMinutes: 30, weeklyGoalMinutes: 180 }
+	let mockPracticeSessions: any[] = []
+	let nextPracticeSessionId = 1
+	await page.route('**/api/libraries/*/practice**', async (route) => {
+		const method = route.request().method()
+		const url = route.request().url()
+		if (method === 'POST' && url.includes('/practice/sessions')) {
+			const body = route.request().postDataJSON() || {}
+			const saved = { id: String(nextPracticeSessionId++), ...body }
+			mockPracticeSessions.push(saved)
+			await route.fulfill({
+				status: 201,
+				contentType: 'application/json',
+				body: JSON.stringify({ ocs: { meta: { status: 'ok', statuscode: 201 }, data: saved } }),
+			})
+			return
+		}
+		if (method === 'DELETE' && url.includes('/practice/sessions/')) {
+			const id = decodeURIComponent(url.split('/practice/sessions/')[1]?.split('?')[0] || '')
+			mockPracticeSessions = mockPracticeSessions.filter((s) => String(s.id) !== id)
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ ocs: { meta: { status: 'ok', statuscode: 200 }, data: { deleted: true } } }),
+			})
+			return
+		}
+		if (method === 'PUT' && url.includes('/practice/goals')) {
+			const body = route.request().postDataJSON() || {}
+			mockPracticeGoals = {
+				dailyGoalMinutes: Number(body.dailyGoalMinutes) || 30,
+				weeklyGoalMinutes: Number(body.weeklyGoalMinutes) || 180,
+			}
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ ocs: { meta: { status: 'ok', statuscode: 200 }, data: mockPracticeGoals } }),
+			})
+			return
+		}
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				ocs: {
+					meta: { status: 'ok', statuscode: 200 },
+					data: { goals: mockPracticeGoals, sessions: mockPracticeSessions },
+				},
+			}),
+		})
+	})
+
+	// Mock smart collections endpoints (stateful per page)
+	let mockSmartCollections: any[] = []
+	await page.route('**/api/libraries/*/smart-collections**', async (route) => {
+		const method = route.request().method()
+		if (method === 'POST') {
+			const body = route.request().postDataJSON() || {}
+			const idx = mockSmartCollections.findIndex((c) => c.id === body.id)
+			if (idx >= 0) {
+				mockSmartCollections[idx] = body
+			} else {
+				mockSmartCollections.push(body)
+			}
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ ocs: { meta: { status: 'ok', statuscode: 200 }, data: body } }),
+			})
+			return
+		}
+		if (method === 'DELETE') {
+			const id = decodeURIComponent(route.request().url().split('/smart-collections/')[1]?.split('?')[0] || '')
+			mockSmartCollections = mockSmartCollections.filter((c) => c.id !== id)
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ ocs: { meta: { status: 'ok', statuscode: 200 }, data: { deleted: true } } }),
+			})
+			return
+		}
+		await route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ ocs: { meta: { status: 'ok', statuscode: 200 }, data: mockSmartCollections } }),
 		})
 	})
 

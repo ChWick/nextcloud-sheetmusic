@@ -1,0 +1,99 @@
+import { expect, test, type Route } from '@playwright/test'
+import { PDFDocument } from 'pdf-lib'
+import { setupMockApi } from './helpers/mock-api'
+
+async function fulfillOcs(route: Route, data: unknown) {
+	await route.fulfill({
+		status: 200,
+		contentType: 'application/json',
+		body: JSON.stringify({
+			ocs: { meta: { status: 'ok', statuscode: 200 }, data },
+		}),
+	})
+}
+
+test.describe('Per-song practice timer, setlist readiness analytics, and smart collection integration (#50 + #64)', () => {
+	test('runs per-song practice timer in SongViewer, shows setlist readiness in Tools, and updates Not Practiced (30d)', async ({ page }) => {
+		await setupMockApi(page)
+
+		const doc = await PDFDocument.create()
+		doc.addPage([600, 800])
+		const pdfBytes = Buffer.from(await doc.save())
+
+		const setlist = {
+			id: 10,
+			libraryId: 1,
+			name: 'Concert Program',
+			itemCount: 2,
+			items: [
+				{ id: 1, setlistId: 10, songId: 5, position: 0, songTitle: 'Symphony No. 5' },
+				{ id: 2, setlistId: 10, songId: 6, position: 1, songTitle: 'Requiem in D minor' },
+			],
+		}
+
+		await page.route('**/Beethoven*', (route) => route.fulfill({ status: 200, contentType: 'application/pdf', body: pdfBytes }))
+		await page.route('**/api/libraries/*/setlists', (route) => fulfillOcs(route, [setlist]))
+		await page.route('**/api/libraries/*/setlists/**', (route) => fulfillOcs(route, setlist))
+
+		// 1. Open Symphony No. 5 and run the per-song Practice button timer
+		await page.goto('/#/library/1/songs?song=5')
+		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
+
+		await page.locator('[data-test="song-practice-button"]').click()
+		const popover = page.locator('[data-test="song-practice-popover"]')
+		await expect(popover).toBeVisible()
+
+		// Verify popover stays strictly within [0, viewportWidth]
+		const vp = page.viewportSize()!
+		const popBox = await popover.boundingBox()
+		expect(popBox).not.toBeNull()
+		expect(popBox!.x).toBeGreaterThanOrEqual(0)
+		expect(popBox!.x + popBox!.width).toBeLessThanOrEqual(vp.width)
+
+		await popover.locator('[data-test="song-practice-bpm-input"]').fill('108')
+		await popover.locator('[data-test="song-practice-note-input"]').fill('Coda dynamics')
+		await popover.locator('[data-test="song-practice-start"]').click()
+		await expect(popover.locator('[data-test="song-practice-timer-display"]')).not.toHaveText('00:00')
+		await popover.locator('[data-test="song-practice-stop"]').click()
+		await expect(popover).toContainText('1 sessions')
+		await expect(popover.locator('[data-test="song-practice-history"]')).toContainText('108 BPM')
+		await expect(popover.locator('[data-test="song-practice-history"]')).toContainText('Coda dynamics')
+
+		// Log an offline manual practice session too
+		await popover.locator('[data-test="song-practice-manual-toggle"]').click()
+		await popover.locator('[data-test="song-practice-manual-minutes"]').fill('15')
+		await popover.locator('[data-test="song-practice-note-input"]').fill('Acoustic run-through')
+		await popover.locator('[data-test="song-practice-manual-submit"]').click()
+		await expect(popover).toContainText('2 sessions')
+
+		// 2. Open Tools -> Practice Tracker and verify Setlist Readiness, Journal & Delete
+		await page.goto('/#/library/1/tools?tool=practice-tracker')
+		const tool = page.locator('[data-test="practice-tracker-tool"]')
+		await expect(tool).toBeVisible()
+
+		await expect(tool.locator('[data-test="practice-streak-badge"]')).toContainText('1d streak')
+		await expect(tool.locator('[data-test="practice-setlist-progress"]')).toContainText('Concert Program')
+		await expect(tool.locator('[data-test="practice-setlist-progress"]')).toContainText('1/2')
+		await expect(tool.locator('[data-test="practice-recent-list"]')).toContainText('Symphony No. 5')
+		await expect(tool.locator('[data-test="practice-least-list"]')).toContainText('Requiem in D minor')
+
+		const journal = tool.locator('[data-test="practice-session-log"]')
+		await expect(journal).toContainText('108 BPM')
+		await expect(journal).toContainText('Coda dynamics')
+		await expect(journal).toContainText('Acoustic run-through')
+
+		// Delete the second (manual) session from the Practice Journal
+		await journal.locator('[data-test="practice-log-delete-2"]').click()
+		await expect(journal).not.toContainText('Acoustic run-through')
+		await expect(journal).toContainText('Coda dynamics')
+
+		// 3. Open Songs -> click "Not Practiced (30d)" smart collection:
+		// Symphony No. 5 was just practiced so ONLY Requiem in D minor should match
+		await page.goto('/#/library/1/songs')
+		const smartBar = page.locator('[data-test="smart-collections-bar"]')
+		await expect(smartBar).toBeVisible()
+		await smartBar.locator('[data-test="smart-collection-chip-builtin-needs-practice"]').click()
+		await expect(page.getByText('Requiem in D minor')).toBeVisible()
+		await expect(page.getByText('Symphony No. 5')).toBeHidden()
+	})
+})
