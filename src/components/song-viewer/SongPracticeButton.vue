@@ -7,13 +7,14 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import CloseIcon from 'vue-material-design-icons/Close.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
 import StopIcon from 'vue-material-design-icons/Stop.vue'
 import ViewportPopover from '../ViewportPopover.vue'
+import PracticeSessionRow from '../practice/PracticeSessionRow.vue'
 import TempoProgressionChart from '../practice/TempoProgressionChart.vue'
+import { acquireManualPracticeTimerLock } from '../../composables/usePracticeSessionTracker'
 import {
 	fetchPracticeData,
 	persistPracticeSession,
@@ -53,6 +54,14 @@ const isManualLogOpen = ref(false)
 const manualMinutes = ref<number>(15)
 const practiceData = ref<PracticeStoreData>(loadPracticeData(props.libraryId))
 let timerHandle: ReturnType<typeof setInterval> | null = null
+let releaseManualLock: (() => void) | null = null
+
+function releaseLock() {
+	if (releaseManualLock) {
+		releaseManualLock()
+		releaseManualLock = null
+	}
+}
 
 watch(isOpen, (open) => {
 	emit('update:open', open)
@@ -137,11 +146,13 @@ function stopTimerInterval() {
 		clearInterval(timerHandle)
 		timerHandle = null
 	}
+	releaseLock()
 }
 
 function startTimer() {
 	if (isRunning.value) return
 	isRunning.value = true
+	releaseManualLock = acquireManualPracticeTimerLock()
 	timerHandle = setInterval(() => {
 		elapsedSeconds.value += 1
 	}, 1000)
@@ -312,30 +323,15 @@ onUnmounted(() => {
 				:target-bpm="targetBpm"
 				compact />
 
-			<div v-if="recentSongSessions.length > 0" :class="$style.history" data-test="song-practice-history">
-				<div
+			<ul v-if="recentSongSessions.length > 0" :class="$style.history" data-test="song-practice-history">
+				<PracticeSessionRow
 					v-for="s in recentSongSessions"
 					:key="s.id"
-					:class="$style.historyRow"
-					:data-test="`song-practice-session-${s.id}`">
-					<div :class="$style.historyInfo">
-						<span :class="$style.historyMain">
-							<strong>{{ formatPracticeDuration(s.durationSeconds) }}</strong>
-							<span v-if="s.tempoBpm" :class="$style.bpmTag">{{ s.tempoBpm }} BPM</span>
-							<span :class="$style.statMeta">{{ new Date(s.endedAt).toLocaleDateString() }}</span>
-						</span>
-						<span v-if="s.notes" :class="$style.historyNote">{{ s.notes }}</span>
-					</div>
-					<button
-						type="button"
-						:class="$style.deleteBtn"
-						:aria-label="t('sheetmusic', 'Delete session')"
-						:data-test="`song-practice-delete-${s.id}`"
-						@click="deleteSession(s.id)">
-						<CloseIcon :size="14" />
-					</button>
-				</div>
-			</div>
+					:session="s"
+					compact
+					delete-test-prefix="song-practice-delete"
+					@delete="deleteSession" />
+			</ul>
 
 			<div :class="$style.footer">
 				<span>{{ t('sheetmusic', '{count} sessions', { count: songSessions.length }) }}</span>
@@ -424,67 +420,14 @@ onUnmounted(() => {
 }
 
 .history {
+	list-style: none;
+	margin: 0;
+	padding: 6px 0 0;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 	max-height: 150px;
 	overflow-y: auto;
-	padding-top: 6px;
 	border-top: 1px solid var(--color-border);
-}
-
-.historyRow {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 6px;
-	font-size: 0.78rem;
-}
-
-.historyInfo {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-}
-
-.historyMain {
-	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 5px;
-}
-
-.bpmTag {
-	padding: 0 5px;
-	border-radius: 999px;
-	background: var(--color-background-dark);
-	color: var(--color-main-text);
-	font-size: 0.72rem;
-	font-weight: 600;
-}
-
-.historyNote {
-	color: var(--color-text-maxcontrast);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-button[type='button'].deleteBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	margin: 0;
-	padding: 2px;
-	border: none;
-	background: transparent;
-	color: var(--color-text-maxcontrast);
-	cursor: pointer;
-}
-
-button[type='button'].deleteBtn:hover {
-	color: var(--color-error);
 }
 
 .footer {
