@@ -48,6 +48,7 @@ This app is primarily AI-generated and provided as-is without any warranty. Ther
 	</dependencies>
 	<background-jobs>
 		<job>OCA\SheetMusic\BackgroundJob\BackfillPdfCropBoxesJob</job>
+		<job>OCA\SheetMusic\BackgroundJob\PracticeGoalReminderJob</job>
 	</background-jobs>
 	<commands>
 		<command>OCA\SheetMusic\Command\SeedTestLibraryCommand</command>

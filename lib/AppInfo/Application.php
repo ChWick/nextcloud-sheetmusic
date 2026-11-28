@@ -7,6 +7,7 @@ namespace OCA\SheetMusic\AppInfo;
 use OCA\DAV\Events\SabrePluginAddEvent;
 use OCA\SheetMusic\Listener\SabrePluginListener;
 use OCA\SheetMusic\Listener\SheetMusicFileEventListener;
+use OCA\SheetMusic\Notification\PracticeReminderNotifier;
 use OCA\SheetMusic\Share\SheetMusicPublicShareTemplateProvider;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSyncBackend;
 use OCA\SheetMusic\Sync\SyncClientRegistry;
@@ -38,6 +39,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(NodeDeletedEvent::class, SheetMusicFileEventListener::class);
 		$context->registerEventListener(NodeWrittenEvent::class, SheetMusicFileEventListener::class);
 		$context->registerPublicShareTemplateProvider(SheetMusicPublicShareTemplateProvider::class);
+		$context->registerNotifierService(PracticeReminderNotifier::class);
 
 		$context->registerService(SyncClientRegistry::class, function (ContainerInterface $c): SyncClientRegistry {
 			return new SyncClientRegistry([

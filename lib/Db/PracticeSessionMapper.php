@@ -105,6 +105,18 @@ class PracticeSessionMapper {
 			->executeStatement();
 	}
 
+	public function getTodayDurationSeconds(string $userId, int $libraryId, int $dayStartMs): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->createFunction('COALESCE(SUM(duration_seconds), 0) AS total_seconds'))
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->gte('ended_at', $qb->createNamedParameter($dayStartMs, IQueryBuilder::PARAM_INT)));
+
+		$row = $qb->executeQuery()->fetchAssociative();
+		return is_array($row) ? max(0, (int)($row['total_seconds'] ?? 0)) : 0;
+	}
+
 	/**
 	 * @param array<string, mixed> $row
 	 * @return array<string, mixed>
