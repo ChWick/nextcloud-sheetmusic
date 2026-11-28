@@ -35,7 +35,7 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 	private function createRequestWithParams(array $params): IRequest {
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParam')->willReturnCallback(
-			static fn(string $key, mixed $default = null) => $params[$key] ?? $default,
+			static fn (string $key, mixed $default = null) => $params[$key] ?? $default,
 		);
 		return $request;
 	}
@@ -95,8 +95,8 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 			->with(
 				'bob',
 				3,
-				self::callback(static fn(array $in): bool =>
-					$in['songId'] === 12
+				self::callback(static fn (array $in): bool
+					=> $in['songId'] === 12
 					&& $in['durationSeconds'] === 900
 					&& $in['tempoBpm'] === 112
 					&& $in['notes'] === 'Slow practice of bar 24'
@@ -165,7 +165,7 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 		$smartMapper = $this->createMock(SmartCollectionMapper::class);
 		$smartMapper->expects(self::once())
 			->method('upsert')
-			->with('alice', 4, self::callback(static fn(array $in): bool => $in['name'] === 'Jazz Standards'))
+			->with('alice', 4, self::callback(static fn (array $in): bool => $in['name'] === 'Jazz Standards'))
 			->willReturn(['id' => 'smart-1', 'name' => 'Jazz Standards', 'matchMode' => 'all', 'rules' => []]);
 		$smartMapper->expects(self::once())
 			->method('deleteByClientId')
