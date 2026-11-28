@@ -12,6 +12,7 @@ import SetlistPerformanceTopBar from './SetlistPerformanceTopBar.vue'
 import ConcertModeUnlockBadge from './ConcertModeUnlockBadge.vue'
 import PerformanceToolsButtons from './PerformanceToolsButtons.vue'
 import StageClockBadge from './StageClockBadge.vue'
+import SongPracticeButton from '../song-viewer/SongPracticeButton.vue'
 import { computeSetlistTiming, loadSetlistBreaks } from '../../utils/setlist-timing'
 import {
 	loadStageInputMapping,
@@ -90,6 +91,7 @@ const isSettingsOpen = ref(false)
 const isSupplementalDrawerOpen = ref(false)
 const isPagePickerOpen = ref(false)
 const isToolsPopoverOpen = ref(false)
+const isPracticePopoverOpen = ref(false)
 const isAppearancePopoverOpen = ref(false)
 const isAutoScrollPopoverOpen = ref(false)
 const isConcertMode = ref(false)
@@ -156,9 +158,19 @@ const {
 	|| isSupplementalDrawerOpen.value
 	|| isPagePickerOpen.value
 	|| isToolsPopoverOpen.value
+	|| isPracticePopoverOpen.value
 	|| isAppearancePopoverOpen.value
 	|| isAutoScrollPopoverOpen.value,
 )
+
+function onPracticePopoverOpenChange(open: boolean) {
+	isPracticePopoverOpen.value = open
+	if (open) {
+		pauseHudAutoHide()
+	} else {
+		resumeHudAutoHide()
+	}
+}
 
 useWakeLock()
 
@@ -688,6 +700,16 @@ onUnmounted(() => {
 				@pause-auto-hide="pauseHudAutoHide"
 				@resume-auto-hide="resumeHudAutoHide">
 				<template #tools>
+					<SongPracticeButton
+						v-if="(currentSong?.id ?? currentItem?.songId ?? 0) > 0 && libraryId > 0"
+						:library-id="libraryId"
+						:song-id="currentSong?.id ?? currentItem?.songId ?? 0"
+						:song-title="currentSongTitle"
+						:target-bpm="currentSongTempo"
+						:synced-bpm="metronome.bpm.value"
+						button-variant="tertiary"
+						@update:synced-bpm="metronome.setBpm($event)"
+						@update:open="onPracticePopoverOpenChange" />
 					<PerformanceToolsButtons
 						ref="toolsButtonsRef"
 						:bpm="metronome.bpm.value"

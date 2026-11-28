@@ -31,9 +31,18 @@ const props = withDefaults(defineProps<{
 	songId: number
 	songTitle: string
 	targetBpm?: number | null
+	syncedBpm?: number | null
+	buttonVariant?: 'secondary' | 'tertiary'
 }>(), {
 	targetBpm: null,
+	syncedBpm: null,
+	buttonVariant: 'secondary',
 })
+
+const emit = defineEmits<{
+	'update:syncedBpm': [bpm: number]
+	'update:open': [open: boolean]
+}>()
 
 const isOpen = ref(false)
 const isRunning = ref(false)
@@ -44,6 +53,31 @@ const isManualLogOpen = ref(false)
 const manualMinutes = ref<number>(15)
 const practiceData = ref<PracticeStoreData>(loadPracticeData(props.libraryId))
 let timerHandle: ReturnType<typeof setInterval> | null = null
+
+watch(isOpen, (open) => {
+	emit('update:open', open)
+})
+
+watch(
+	() => props.syncedBpm,
+	(bpm) => {
+		if (typeof bpm === 'number' && Number.isFinite(bpm) && bpm >= 20 && bpm <= 320) {
+			const rounded = String(Math.round(bpm))
+			if (tempoBpmInput.value !== rounded) {
+				tempoBpmInput.value = rounded
+			}
+		}
+	},
+	{ immediate: true },
+)
+
+watch(tempoBpmInput, () => {
+	if (props.syncedBpm === null || props.syncedBpm === undefined) return
+	const parsed = parsedTempo()
+	if (parsed !== null && parsed !== Math.round(props.syncedBpm)) {
+		emit('update:syncedBpm', parsed)
+	}
+})
 
 watch(
 	() => [props.libraryId, props.songId] as const,
@@ -187,7 +221,7 @@ onUnmounted(() => {
 		:gap="6">
 		<template #trigger="{ toggle }">
 			<NcButton
-				:variant="isRunning || isOpen ? 'primary' : 'secondary'"
+				:variant="isRunning || isOpen ? 'primary' : buttonVariant"
 				:title="t('sheetmusic', 'Practice this song')"
 				:aria-label="t('sheetmusic', 'Practice this song')"
 				:aria-expanded="isOpen"

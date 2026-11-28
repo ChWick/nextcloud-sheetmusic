@@ -106,4 +106,35 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		await expect(page.getByText('Requiem in D minor')).toBeVisible()
 		await expect(page.getByText('Symphony No. 5')).toBeHidden()
 	})
+
+	test('shows Practice button in Performance Mode and syncs BPM two-way with Metronome', async ({ page }) => {
+		await setupMockApi(page)
+
+		const doc = await PDFDocument.create()
+		doc.addPage([600, 800])
+		const pdfBytes = Buffer.from(await doc.save())
+		await page.route('**/Beethoven*', (route) => route.fulfill({ status: 200, contentType: 'application/pdf', body: pdfBytes }))
+
+		await page.goto('/#/library/1/songs?song=5')
+		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
+
+		// Launch Performance Mode (song player)
+		await page.getByRole('button', { name: 'Play' }).click()
+		const dialog = page.getByRole('dialog', { name: 'Symphony No. 5' })
+		await expect(dialog).toBeVisible()
+
+		// Open Practice popover inside Performance Mode and check initial BPM synced from Metronome (120)
+		await dialog.locator('[data-test="song-practice-button"]').click()
+		const practicePopover = page.locator('[data-test="song-practice-popover"]')
+		await expect(practicePopover).toBeVisible()
+		const practiceBpm = practicePopover.locator('[data-test="song-practice-bpm-input"]')
+		await expect(practiceBpm).toHaveValue('120')
+
+		// Change BPM in Practice popover -> verify Metronome updates to 104
+		await practiceBpm.fill('104')
+		await dialog.locator('[data-test="performance-metronome-button"]').click()
+		const metronomePopover = page.locator('[data-test="performance-metronome-popover"]')
+		await expect(metronomePopover).toBeVisible()
+		await expect(metronomePopover).toContainText('104')
+	})
 })
