@@ -12,7 +12,9 @@ export function useClickOutside(
 ) {
 	function handleDocumentClick(event: MouseEvent) {
 		if (!isOpen.value || !targetRef.value) return
-		if (!targetRef.value.contains(event.target as Node)) {
+		const target = event.target as Node | null
+		if (!target || !target.isConnected) return
+		if (!targetRef.value.contains(target)) {
 			onClose()
 		}
 	}

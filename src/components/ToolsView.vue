@@ -11,11 +11,13 @@ import FormatListNumbered from 'vue-material-design-icons/FormatListNumbered.vue
 import Metronome from 'vue-material-design-icons/Metronome.vue'
 import Microphone from 'vue-material-design-icons/Microphone.vue'
 import MusicNote from 'vue-material-design-icons/MusicNote.vue'
+import TimerOutline from 'vue-material-design-icons/TimerOutline.vue'
 import type { ToolDefinition } from '../types/tools'
 import ViewHeader from './ViewHeader.vue'
 import MetronomeTool from './tools/MetronomeTool.vue'
 import PageOrderResetTool from './tools/PageOrderResetTool.vue'
 import PitchPipeTool from './tools/PitchPipeTool.vue'
+import PracticeTrackerTool from './tools/PracticeTrackerTool.vue'
 import TunerTool from './tools/TunerTool.vue'
 import ToolsOverview from './tools/ToolsOverview.vue'
 import ToolChips from './tools/ToolChips.vue'
@@ -45,6 +47,12 @@ const availableTools: ToolDefinition[] = [
 		name: t('sheetmusic', 'Tuner'),
 		description: t('sheetmusic', 'Check intonation live using your browser microphone with A4 calibration'),
 		icon: Microphone,
+	},
+	{
+		id: 'practice-tracker',
+		name: t('sheetmusic', 'Practice Tracker'),
+		description: t('sheetmusic', 'Track practice sessions, set daily and weekly goals, and view least-practiced pieces'),
+		icon: TimerOutline,
 	},
 	{
 		id: 'page-order-reset',
@@ -114,6 +122,9 @@ const activeTool = computed(() => {
 			<MetronomeTool v-else-if="activeToolId === 'metronome'" />
 			<PitchPipeTool v-else-if="activeToolId === 'pitch-pipe'" />
 			<TunerTool v-else-if="activeToolId === 'tuner'" />
+			<PracticeTrackerTool
+				v-else-if="activeToolId === 'practice-tracker'"
+				:selected-library="selectedLibrary" />
 			<PageOrderResetTool
 				v-else-if="activeToolId === 'page-order-reset'"
 				:selected-library="selectedLibrary" />

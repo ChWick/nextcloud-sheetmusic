@@ -19,12 +19,14 @@ import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
+import SongPracticeButton from './song-viewer/SongPracticeButton.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
 import FullscreenShell from './FullscreenShell.vue'
 import { extractEntityLists } from './songs/song-view-columns'
 import { fetchSongAnnotations } from '../api/annotations'
 import { useFullscreenBody } from '../composables/useFullscreenBody'
 import { useScoreAppearance } from '../composables/useScoreAppearance'
+import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
 import type { SheetAnnotation } from '../types/annotation'
 import { createLibraryPerformanceStore } from '../utils/performance-settings'
 
@@ -112,6 +114,12 @@ function loadScoreAppearance() {
 watch(() => props.libraryId, loadScoreAppearance, { immediate: true })
 watch(isPerformanceMode, (open) => {
 	if (!open) loadScoreAppearance()
+})
+
+usePracticeSessionTracker({
+	libraryId: computed(() => props.libraryId),
+	songId: computed(() => (!isPerformanceMode.value && !isEditing.value ? (props.song?.id ?? null) : null)),
+	songTitle: computed(() => props.song?.title ?? ''),
 })
 
 const performanceItems = computed<SetlistItem[]>(() => {
@@ -394,6 +402,13 @@ defineExpose({
 				@toggle-fullscreen="toggleAnnotationFullscreen"
 				@jump-to-bookmark="jumpToBookmark"
 				@edit-bookmarks="openPdfModifier('bookmarks')">
+				<template #toolbarActions>
+					<SongPracticeButton
+						v-if="song && libraryId && libraryId > 0"
+						:library-id="libraryId"
+						:song-id="song.id"
+						:song-title="song.title" />
+				</template>
 				<template #missingFile>
 					<div :class="$style.errorNotice" role="alert">
 						{{ t('sheetmusic', 'Missing file: The file does not exist on the file system.') }}

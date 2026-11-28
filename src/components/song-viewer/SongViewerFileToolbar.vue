@@ -193,6 +193,7 @@ const activePageResolution = computed<PdfPageResolutionSummary | null>(() => {
 					<PlayIcon :size="20" />
 				</template>
 			</NcButton>
+			<slot name="toolbarActions" />
 			<NcButton
 				v-if="isPdf && canWrite !== false"
 				:variant="isEditingAnnotations ? 'primary' : 'secondary'"

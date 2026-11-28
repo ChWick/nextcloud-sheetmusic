@@ -24,6 +24,7 @@ import { useHudAutoHide } from '../../composables/useHudAutoHide'
 import { useMetronome } from '../../composables/useMetronome'
 import { getSongPrimaryFileId, usePerformanceAnnotations } from '../../composables/usePerformanceAnnotations'
 import { usePerformanceStageInput } from '../../composables/usePerformanceStageInput'
+import { usePracticeSessionTracker } from '../../composables/usePracticeSessionTracker'
 import { usePitchPipe } from '../../composables/usePitchPipe'
 import { useScoreAppearance } from '../../composables/useScoreAppearance'
 import { useWakeLock } from '../../composables/useWakeLock'
@@ -281,6 +282,14 @@ const metronomeBeatIndices = computed(() =>
 watch(currentSong, (song) => {
 	metronome.syncFromSong(song)
 }, { immediate: true })
+
+usePracticeSessionTracker({
+	libraryId: computed(() => props.libraryId),
+	songId: computed(() => currentSong.value?.id ?? null),
+	songTitle: currentSongTitle,
+	setlistId: computed(() => props.setlistId),
+	setlistName: computed(() => props.setlistName),
+})
 
 const isSingleSongMode = computed(() => !props.setlistId && props.items.length === 1)
 

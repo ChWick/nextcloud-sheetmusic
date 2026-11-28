@@ -135,7 +135,11 @@ defineExpose({
 			@update:score-sepia="emit('update:scoreSepia', $event)"
 			@toggle-fullscreen="emit('toggle-fullscreen')"
 			@jump-to-bookmark="emit('jump-to-bookmark', $event)"
-			@edit-bookmarks="emit('edit-bookmarks')" />
+			@edit-bookmarks="emit('edit-bookmarks')">
+			<template #toolbarActions>
+				<slot name="toolbarActions" />
+			</template>
+		</SongViewerFileToolbar>
 
 		<AnnotatableFilePreview
 			v-if="filePath"
