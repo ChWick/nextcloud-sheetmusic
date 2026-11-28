@@ -519,7 +519,7 @@ export async function setupMockApi(page: Page) {
 	})
 
 	// Mock practice tracker endpoints (stateful per page)
-	let mockPracticeGoals = { dailyGoalMinutes: 30, weeklyGoalMinutes: 180 }
+	let mockPracticeGoals = { dailyGoalMinutes: 30, weeklyGoalMinutes: 180, reminderEnabled: false }
 	let mockPracticeSessions: any[] = []
 	let nextPracticeSessionId = 1
 	await page.route('**/api/libraries/*/practice**', async (route) => {
@@ -551,6 +551,7 @@ export async function setupMockApi(page: Page) {
 			mockPracticeGoals = {
 				dailyGoalMinutes: Number(body.dailyGoalMinutes) || 30,
 				weeklyGoalMinutes: Number(body.weeklyGoalMinutes) || 180,
+				reminderEnabled: Boolean(body.reminderEnabled),
 			}
 			await route.fulfill({
 				status: 200,

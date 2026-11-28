@@ -96,9 +96,11 @@ class PracticeAndSmartCollectionController extends OCSController {
 		}
 		$daily = max(5, min(600, (int)$this->request->getParam('dailyGoalMinutes', self::DEFAULT_DAILY_GOAL)));
 		$weekly = max(15, min(4200, (int)$this->request->getParam('weeklyGoalMinutes', self::DEFAULT_WEEKLY_GOAL)));
+		$reminderEnabled = filter_var($this->request->getParam('reminderEnabled', false), FILTER_VALIDATE_BOOLEAN);
 		$goals = [
 			'dailyGoalMinutes' => $daily,
 			'weeklyGoalMinutes' => $weekly,
+			'reminderEnabled' => $reminderEnabled,
 		];
 		$this->config->setUserValue(
 			$user->getUID(),
@@ -154,7 +156,7 @@ class PracticeAndSmartCollectionController extends OCSController {
 	}
 
 	/**
-	 * @return array{dailyGoalMinutes: int, weeklyGoalMinutes: int}
+	 * @return array{dailyGoalMinutes: int, weeklyGoalMinutes: int, reminderEnabled: bool}
 	 */
 	private function loadGoals(string $userId, int $libraryId): array {
 		$raw = $this->config->getUserValue($userId, $this->appName, "practice_goals_{$libraryId}", '');
@@ -164,12 +166,14 @@ class PracticeAndSmartCollectionController extends OCSController {
 				return [
 					'dailyGoalMinutes' => max(5, min(600, (int)($decoded['dailyGoalMinutes'] ?? self::DEFAULT_DAILY_GOAL))),
 					'weeklyGoalMinutes' => max(15, min(4200, (int)($decoded['weeklyGoalMinutes'] ?? self::DEFAULT_WEEKLY_GOAL))),
+					'reminderEnabled' => (bool)($decoded['reminderEnabled'] ?? false),
 				];
 			}
 		}
 		return [
 			'dailyGoalMinutes' => self::DEFAULT_DAILY_GOAL,
 			'weeklyGoalMinutes' => self::DEFAULT_WEEKLY_GOAL,
+			'reminderEnabled' => false,
 		];
 	}
 }

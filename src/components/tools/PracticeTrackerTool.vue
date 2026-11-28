@@ -23,6 +23,7 @@ import {
 	type PracticeStoreData,
 } from '../../utils/practice-tracker'
 import PracticeGoalsCard from '../practice/PracticeGoalsCard.vue'
+import PracticeHeatmapCard from '../practice/PracticeHeatmapCard.vue'
 import PracticeJournalCard from '../practice/PracticeJournalCard.vue'
 import PracticeSongListCard from '../practice/PracticeSongListCard.vue'
 import TempoProgressionChart from '../practice/TempoProgressionChart.vue'
@@ -179,6 +180,12 @@ function updateWeeklyGoal(minutes: number) {
 	void persistPracticeGoals(props.selectedLibrary, nextGoals)
 }
 
+function updateReminderEnabled(enabled: boolean) {
+	const nextGoals = { ...practiceData.value.goals, reminderEnabled: enabled }
+	practiceData.value = { ...practiceData.value, goals: nextGoals }
+	void persistPracticeGoals(props.selectedLibrary, nextGoals)
+}
+
 function openSong(songId: number) {
 	if (!songId || !props.selectedLibrary) return
 	router.push({
@@ -284,6 +291,12 @@ function openSong(songId: number) {
 					</div>
 				</div>
 			</section>
+
+			<PracticeHeatmapCard
+				:sessions="practiceData.sessions"
+				:goals="practiceData.goals"
+				:today-seconds="analytics.todaySeconds"
+				@update:reminder-enabled="updateReminderEnabled" />
 
 			<PracticeJournalCard
 				:sessions="recentSessions"

@@ -21,6 +21,7 @@ export interface PracticeSession {
 export interface PracticeGoals {
 	dailyGoalMinutes: number
 	weeklyGoalMinutes: number
+	reminderEnabled?: boolean
 }
 
 export interface PracticeStoreData {
@@ -58,6 +59,7 @@ export interface PracticeAnalytics {
 export const DEFAULT_PRACTICE_GOALS: PracticeGoals = {
 	dailyGoalMinutes: 30,
 	weeklyGoalMinutes: 180,
+	reminderEnabled: false,
 }
 
 export const MIN_AUTO_SESSION_SECONDS = 5
@@ -84,7 +86,8 @@ function sanitizeGoals(raw: unknown): PracticeGoals {
 	const weekly = typeof obj.weeklyGoalMinutes === 'number' && Number.isFinite(obj.weeklyGoalMinutes)
 		? Math.min(4200, Math.max(15, Math.round(obj.weeklyGoalMinutes)))
 		: DEFAULT_PRACTICE_GOALS.weeklyGoalMinutes
-	return { dailyGoalMinutes: daily, weeklyGoalMinutes: weekly }
+	const reminderEnabled = Boolean(obj.reminderEnabled)
+	return { dailyGoalMinutes: daily, weeklyGoalMinutes: weekly, reminderEnabled }
 }
 
 function sanitizeSession(raw: unknown): PracticeSession | null {
@@ -500,4 +503,88 @@ export function computeLibraryTempoProgressions(
 	}
 
 	return summaries.sort((a, b) => b.lastEndedAt - a.lastEndedAt)
+}
+
+export interface HeatmapDayCell {
+	dateKey: string
+	label: string
+	minutes: number
+	level: 0 | 1 | 2 | 3 | 4
+	isToday: boolean
+}
+
+export interface GoalReminderState {
+	goalMet: boolean
+	remainingMinutes: number
+	todayMinutes: number
+}
+
+/**
+ * Computes a daily activity heatmap over the last `days` calendar days (default 84 = 12 weeks).
+ * Intensity levels 0..4 scale relative to the user's daily practice goal.
+ *
+ * @param sessions Practice sessions
+ * @param dailyGoalMinutes User's daily goal in minutes
+ * @param days Number of days to include (e.g. 28 or 84)
+ * @param nowMs Reference timestamp
+ */
+export function computePracticeHeatmap(
+	sessions: PracticeSession[],
+	dailyGoalMinutes: number,
+	days = 84,
+	nowMs = Date.now(),
+): HeatmapDayCell[] {
+	const safeDays = Math.max(7, Math.min(365, Math.round(days)))
+	const goal = Math.max(5, Math.round(dailyGoalMinutes))
+	const secondsByDay = new Map<string, number>()
+
+	for (const s of sessions) {
+		const key = toLocalDateKey(s.endedAt)
+		secondsByDay.set(key, (secondsByDay.get(key) ?? 0) + s.durationSeconds)
+	}
+
+	const todayKey = toLocalDateKey(nowMs)
+	const cells: HeatmapDayCell[] = []
+	for (let i = safeDays - 1; i >= 0; i--) {
+		const ts = nowMs - i * DAY_MS
+		const key = toLocalDateKey(ts)
+		const seconds = secondsByDay.get(key) ?? 0
+		const minutes = seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0
+		let level: 0 | 1 | 2 | 3 | 4 = 0
+		if (seconds > 0) {
+			const ratio = minutes / goal
+			if (ratio >= 1) level = 4
+			else if (ratio >= 0.67) level = 3
+			else if (ratio >= 0.33) level = 2
+			else level = 1
+		}
+		cells.push({
+			dateKey: key,
+			label: new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+			minutes,
+			level,
+			isToday: key === todayKey,
+		})
+	}
+	return cells
+}
+
+/**
+ * Computes whether today's practice goal has been reached and how many minutes remain.
+ *
+ * @param todaySeconds Seconds practiced today
+ * @param dailyGoalMinutes Daily goal in minutes
+ */
+export function computeGoalReminderState(
+	todaySeconds: number,
+	dailyGoalMinutes: number,
+): GoalReminderState {
+	const goal = Math.max(5, Math.round(dailyGoalMinutes))
+	const todayMinutes = Math.floor(Math.max(0, todaySeconds) / 60)
+	const remainingMinutes = Math.max(0, goal - todayMinutes)
+	return {
+		goalMet: remainingMinutes === 0,
+		remainingMinutes,
+		todayMinutes,
+	}
 }

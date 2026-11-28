@@ -84,7 +84,10 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 		$response = $controller->getPracticeData(7);
 		self::assertSame(Http::STATUS_OK, $response->getStatus());
 		$data = $response->getData();
-		self::assertSame(['dailyGoalMinutes' => 45, 'weeklyGoalMinutes' => 240], $data['goals']);
+		self::assertSame(
+			['dailyGoalMinutes' => 45, 'weeklyGoalMinutes' => 240, 'reminderEnabled' => false],
+			$data['goals'],
+		);
 		self::assertCount(1, $data['sessions']);
 	}
 
@@ -143,11 +146,11 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 		$config = $this->createMock(IConfig::class);
 		$config->expects(self::once())
 			->method('setUserValue')
-			->with('alice', 'sheetmusic', 'practice_goals_2', '{"dailyGoalMinutes":5,"weeklyGoalMinutes":4200}');
+			->with('alice', 'sheetmusic', 'practice_goals_2', '{"dailyGoalMinutes":5,"weeklyGoalMinutes":4200,"reminderEnabled":true}');
 
 		$controller = new PracticeAndSmartCollectionController(
 			'sheetmusic',
-			$this->createRequestWithParams(['dailyGoalMinutes' => 1, 'weeklyGoalMinutes' => 99999]),
+			$this->createRequestWithParams(['dailyGoalMinutes' => 1, 'weeklyGoalMinutes' => 99999, 'reminderEnabled' => true]),
 			$practiceMapper,
 			$this->createMock(SmartCollectionMapper::class),
 			$config,
@@ -156,7 +159,7 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 
 		self::assertSame(['deleted' => true], $controller->deletePracticeSession(2, 55)->getData());
 		self::assertSame(
-			['dailyGoalMinutes' => 5, 'weeklyGoalMinutes' => 4200],
+			['dailyGoalMinutes' => 5, 'weeklyGoalMinutes' => 4200, 'reminderEnabled' => true],
 			$controller->updatePracticeGoals(2)->getData(),
 		);
 	}

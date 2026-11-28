@@ -87,6 +87,16 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		await expect(tempoCard.locator('[data-test="practice-tempo-song-5"]')).toContainText('92 → 108 BPM')
 		await expect(tempoCard.locator('[data-test="practice-tempo-song-5"]')).toContainText('+16 BPM')
 
+		// Verify Practice Activity Heatmap (90d -> 30d toggle) & Daily Goal Reminder
+		const heatmap = tool.locator('[data-test="practice-heatmap-card"]')
+		await expect(heatmap).toBeVisible()
+		await expect(heatmap.locator('[data-test="practice-heatmap-cell"]')).toHaveCount(84)
+		await expect(heatmap.locator('[data-test="practice-goal-status"]')).toContainText('15 min left')
+		await heatmap.locator('[data-test="practice-heatmap-range-30"]').click()
+		await expect(heatmap.locator('[data-test="practice-heatmap-cell"]')).toHaveCount(28)
+		await heatmap.locator('[data-test="practice-reminder-toggle"]').check()
+		await expect(heatmap.locator('[data-test="practice-reminder-toggle"]')).toBeChecked()
+
 		const journal = tool.locator('[data-test="practice-session-log"]')
 		await expect(journal).toContainText('92 BPM')
 		await expect(journal).toContainText('108 BPM')

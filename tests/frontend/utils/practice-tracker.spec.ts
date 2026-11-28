@@ -6,8 +6,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Setlist, Song } from '../../../src/types/song'
 import {
+	computeGoalReminderState,
 	computeLibraryTempoProgressions,
 	computePracticeAnalytics,
+	computePracticeHeatmap,
 	computeSetlistPracticeSummaries,
 	computeSongTempoProgression,
 	formatPracticeDuration,
@@ -172,5 +174,35 @@ describe('practice-tracker', () => {
 
 		const scopedSummaries = computeLibraryTempoProgressions(sessions, sampleSongs, new Set([2]))
 		expect(scopedSummaries.map((s) => s.songId)).toEqual([2])
+	})
+
+	it('computes practice activity heatmap levels and daily goal reminder state', () => {
+		const sessions = [
+			// 2 days ago: 5m of 30m goal -> level 1
+			{ id: 'h1', songId: 1, startedAt: NOW - 2 * DAY - 300_000, endedAt: NOW - 2 * DAY, durationSeconds: 300 },
+			// 1 day ago: 15m of 30m goal -> level 2
+			{ id: 'h2', songId: 1, startedAt: NOW - DAY - 900_000, endedAt: NOW - DAY, durationSeconds: 900 },
+			// today: 30m of 30m goal -> level 4
+			{ id: 'h3', songId: 1, startedAt: NOW - 1800_000, endedAt: NOW, durationSeconds: 1800 },
+		]
+
+		const cells = computePracticeHeatmap(sessions, 30, 28, NOW)
+		expect(cells).toHaveLength(28)
+		expect(cells[27].isToday).toBe(true)
+		expect(cells[27].level).toBe(4)
+		expect(cells[26].level).toBe(2)
+		expect(cells[25].level).toBe(1)
+		expect(cells[24].level).toBe(0)
+
+		expect(computeGoalReminderState(900, 30)).toEqual({
+			goalMet: false,
+			remainingMinutes: 15,
+			todayMinutes: 15,
+		})
+		expect(computeGoalReminderState(1800, 30)).toEqual({
+			goalMet: true,
+			remainingMinutes: 0,
+			todayMinutes: 30,
+		})
 	})
 })
