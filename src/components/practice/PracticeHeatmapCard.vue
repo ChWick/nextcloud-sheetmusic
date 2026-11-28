@@ -6,6 +6,7 @@
 
 import { computed, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import BellOutlineIcon from 'vue-material-design-icons/BellOutline.vue'
 import CheckCircleOutlineIcon from 'vue-material-design-icons/CheckCircleOutline.vue'
 import {
@@ -37,8 +38,7 @@ const reminderState = computed(() =>
 	computeGoalReminderState(props.todaySeconds, props.goals.dailyGoalMinutes),
 )
 
-function onToggleReminder(event: Event) {
-	const enabled = (event.target as HTMLInputElement).checked
+function onToggleReminder(enabled: boolean) {
 	if (enabled && typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'default') {
 		void window.Notification.requestPermission()
 	}
@@ -72,15 +72,13 @@ function onToggleReminder(event: Event) {
 						{{ t('sheetmusic', '90d') }}
 					</button>
 				</div>
-				<label :class="$style.reminderToggle">
-					<input
-						type="checkbox"
-						:checked="Boolean(goals.reminderEnabled)"
-						data-test="practice-reminder-toggle"
-						@change="onToggleReminder">
-					<BellOutlineIcon :size="15" />
-					<span>{{ t('sheetmusic', 'Daily reminder') }}</span>
-				</label>
+				<NcCheckboxRadioSwitch
+					:model-value="Boolean(goals.reminderEnabled)"
+					type="switch"
+					data-test="practice-reminder-toggle"
+					@update:model-value="onToggleReminder(Boolean($event))">
+					{{ t('sheetmusic', 'Daily reminder') }}
+				</NcCheckboxRadioSwitch>
 			</div>
 		</div>
 
@@ -183,15 +181,6 @@ function onToggleReminder(event: Event) {
 	background: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
 	font-weight: 600;
-}
-
-.reminderToggle {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	font-size: 0.82rem;
-	color: var(--color-main-text);
-	cursor: pointer;
 }
 
 .statusBanner {

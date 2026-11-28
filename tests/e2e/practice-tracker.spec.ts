@@ -94,8 +94,9 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		await expect(heatmap.locator('[data-test="practice-goal-status"]')).toContainText('15 min left')
 		await heatmap.locator('[data-test="practice-heatmap-range-30"]').click()
 		await expect(heatmap.locator('[data-test="practice-heatmap-cell"]')).toHaveCount(28)
-		await heatmap.locator('[data-test="practice-reminder-toggle"]').check()
-		await expect(heatmap.locator('[data-test="practice-reminder-toggle"]')).toBeChecked()
+		const reminderSwitch = heatmap.locator('[data-test="practice-reminder-toggle"]')
+		await heatmap.getByText('Daily reminder').click()
+		await expect(reminderSwitch).toBeChecked()
 
 		const journal = tool.locator('[data-test="practice-session-log"]')
 		await expect(journal).toContainText('92 BPM')
