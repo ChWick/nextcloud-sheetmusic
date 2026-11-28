@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Route } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { setupMockApi } from './helpers/mock-api'
@@ -91,6 +92,26 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		await expect(journal).toContainText('108 BPM')
 		await expect(journal).toContainText('Coda dynamics')
 		await expect(journal).toContainText('Acoustic run-through')
+
+		// Export practice log as CSV and JSON and verify downloaded file contents
+		const [csvDownload] = await Promise.all([
+			page.waitForEvent('download'),
+			journal.locator('[data-test="practice-export-csv"]').click(),
+		])
+		expect(csvDownload.suggestedFilename()).toMatch(/^practice-log-concert-program-.*\.csv$/)
+		const csvContent = await readFile((await csvDownload.path())!, 'utf-8')
+		expect(csvContent).toContain('date,song,setlist,duration_seconds,duration,tempo_bpm,notes')
+		expect(csvContent).toContain('Symphony No. 5')
+		expect(csvContent).toContain('Coda dynamics')
+
+		const [jsonDownload] = await Promise.all([
+			page.waitForEvent('download'),
+			journal.locator('[data-test="practice-export-json"]').click(),
+		])
+		expect(jsonDownload.suggestedFilename()).toMatch(/^practice-log-concert-program-.*\.json$/)
+		const jsonParsed = JSON.parse(await readFile((await jsonDownload.path())!, 'utf-8'))
+		expect(jsonParsed.summary.sessionCount).toBe(2)
+		expect(jsonParsed.sessions.map((s: { tempoBpm: number }) => s.tempoBpm)).toContain(108)
 
 		// Delete the manual ("Acoustic run-through") session from the Practice Journal
 		await journal.locator('li', { hasText: 'Acoustic run-through' }).getByRole('button', { name: 'Delete session' }).click()

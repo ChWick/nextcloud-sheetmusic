@@ -5,6 +5,8 @@
  */
 
 import { translate as t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import type { PracticeSession } from '../../utils/practice-tracker'
 import PracticeSessionRow from './PracticeSessionRow.vue'
 
@@ -15,12 +17,35 @@ defineProps<{
 const emit = defineEmits<{
 	'open-song': [songId: number]
 	delete: [sessionId: string]
+	export: [format: 'csv' | 'json']
 }>()
 </script>
 
 <template>
 	<section :class="$style.card" data-test="practice-session-log">
-		<h3 :class="$style.cardTitle">{{ t('sheetmusic', 'Practice Journal') }}</h3>
+		<div :class="$style.header">
+			<h3 :class="$style.cardTitle">{{ t('sheetmusic', 'Practice Journal') }}</h3>
+			<div :class="$style.exportActions">
+				<NcButton
+					variant="tertiary"
+					size="small"
+					:disabled="sessions.length === 0"
+					data-test="practice-export-csv"
+					@click="emit('export', 'csv')">
+					<template #icon><DownloadIcon :size="16" /></template>
+					{{ t('sheetmusic', 'CSV') }}
+				</NcButton>
+				<NcButton
+					variant="tertiary"
+					size="small"
+					:disabled="sessions.length === 0"
+					data-test="practice-export-json"
+					@click="emit('export', 'json')">
+					<template #icon><DownloadIcon :size="16" /></template>
+					{{ t('sheetmusic', 'JSON') }}
+				</NcButton>
+			</div>
+		</div>
 		<p v-if="sessions.length === 0" :class="$style.empty">
 			{{ t('sheetmusic', 'No recorded sessions yet.') }}
 		</p>
@@ -49,10 +74,24 @@ const emit = defineEmits<{
 	background: var(--color-main-background);
 }
 
+.header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
 .cardTitle {
 	margin: 0;
 	font-size: 1rem;
 	font-weight: 600;
+}
+
+.exportActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 }
 
 .list {

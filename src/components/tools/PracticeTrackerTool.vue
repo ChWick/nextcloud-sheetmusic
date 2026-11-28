@@ -13,6 +13,7 @@ import { fetchPracticeData, persistPracticeGoals, removePracticeSession } from '
 import { useLibraryData } from '../../composables/useLibraryData'
 import type { Setlist } from '../../types/song'
 import { extractSongTempo } from '../../utils/music-tools'
+import { downloadPracticeExport } from '../../utils/practice-export'
 import {
 	computeLibraryTempoProgressions,
 	computePracticeAnalytics,
@@ -104,14 +105,25 @@ const analytics = computed(() =>
 	}),
 )
 
-const recentSessions = computed(() => {
+const scopedSessions = computed(() => {
 	const scope = scopeSongIds.value
 	return practiceData.value.sessions
 		.filter((s) => !scope || scope.has(s.songId))
 		.slice()
 		.sort((a, b) => b.endedAt - a.endedAt)
-		.slice(0, 12)
 })
+
+const recentSessions = computed(() => scopedSessions.value.slice(0, 12))
+
+function handleExport(format: 'csv' | 'json') {
+	downloadPracticeExport(
+		format,
+		practiceData.value,
+		scopedSessions.value,
+		songs.value,
+		activeSetlist.value?.name ?? null,
+	)
+}
 
 const tempoProgressions = computed(() =>
 	computeLibraryTempoProgressions(practiceData.value.sessions, songs.value, scopeSongIds.value).slice(0, 6),
@@ -276,7 +288,8 @@ function openSong(songId: number) {
 			<PracticeJournalCard
 				:sessions="recentSessions"
 				@open-song="openSong"
-				@delete="handleDeleteSession" />
+				@delete="handleDeleteSession"
+				@export="handleExport" />
 		</div>
 	</div>
 </template>
