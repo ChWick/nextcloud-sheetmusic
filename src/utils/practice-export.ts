@@ -140,7 +140,8 @@ export function downloadPracticeExport(
 		? serializePracticeSessionsCsv(sessions, songs)
 		: serializePracticeDataJson(data, sessions, songs)
 	const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
-	const blob = new Blob([content], { type: mime })
+	const blobParts = format === 'csv' ? ['\uFEFF', content] : [content]
+	const blob = new Blob(blobParts, { type: mime })
 	const url = URL.createObjectURL(blob)
 	const link = document.createElement('a')
 	link.href = url
