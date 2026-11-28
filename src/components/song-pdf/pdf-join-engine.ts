@@ -1,5 +1,6 @@
 import type { PageCrop } from './crop-types'
-import { computeCropBoxForRotation } from './crop-types'
+import { computeCropBoxForRotation, isCropEffective } from './crop-types'
+import { getVisiblePageBox } from './pdf-page-geometry'
 import { PDFDocument, degrees } from 'pdf-lib'
 
 export type JoinLayout = 'vertical' | 'horizontal'
@@ -160,17 +161,17 @@ export async function executeJoinTwoPages(
 	const stdH = stdBox.height || 841.89
 
 	// Compute bounding boxes for embedding
-	const origBoxA = pA.getCropBox() ?? pA.getMediaBox()
-	const origBoxB = pB.getCropBox() ?? pB.getMediaBox()
+	const origBoxA = getVisiblePageBox(pA)
+	const origBoxB = getVisiblePageBox(pB)
 
 	const netAngleA = (((pA.getRotation()?.angle ?? 0) + rotA) % 360 + 360) % 360
 	const netAngleB = (((pB.getRotation()?.angle ?? 0) + rotB) % 360 + 360) % 360
 
-	const bBoxA = cropA && (cropA.left > 0.005 || cropA.top > 0.005 || cropA.width < 0.995 || cropA.height < 0.995)
+	const bBoxA = isCropEffective(cropA)
 		? computeCropBoxForRotation(origBoxA.x, origBoxA.y, origBoxA.width, origBoxA.height, cropA, netAngleA)
 		: origBoxA
 
-	const bBoxB = cropB && (cropB.left > 0.005 || cropB.top > 0.005 || cropB.width < 0.995 || cropB.height < 0.995)
+	const bBoxB = isCropEffective(cropB)
 		? computeCropBoxForRotation(origBoxB.x, origBoxB.y, origBoxB.width, origBoxB.height, cropB, netAngleB)
 		: origBoxB
 

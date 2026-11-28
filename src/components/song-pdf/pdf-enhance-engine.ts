@@ -1,6 +1,7 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFPage, PDFRawStream, PDFRef, PDFStream } from 'pdf-lib'
+import { degrees, PDFArray, PDFDict, PDFDocument, PDFName, type PDFPage, PDFRawStream, PDFRef, PDFStream } from 'pdf-lib'
 import { cleanupPdfJsPage } from '../../utils/pdfjs'
 import { encodeImageBufferToJpeg, packGrayscaleBits } from './jpeg-encoder'
+import { getVisiblePageBox, getVisiblePageSize, type PageSize } from './pdf-page-geometry'
 import { encodeImageBufferToPng } from './png-encoder'
 import type { CompressionOp, ImageBuffer, ScanOperation } from './scan-types'
 
@@ -9,6 +10,19 @@ export interface EnhancePageOptions {
 	enhancedImageBuffer: ImageBuffer
 	compression?: CompressionOp
 	operations?: ScanOperation[]
+	/** Optional explicit target dimensions (in PDF points) for the replacement page */
+	targetSize?: PageSize
+	/** Optional explicit `/Rotate` angle (in degrees) for the replacement page */
+	targetRotation?: number
+}
+
+export interface RasterScanPageInfo {
+	/** True when the page contains embedded scan image(s) and no font/text resources */
+	isRasterOnly: boolean
+	/** True when the page's embedded scan image uses JPEG (/DCTDecode) compression */
+	preferJpeg: boolean
+	/** True when the page's embedded scan image uses /DeviceGray */
+	isGrayscale: boolean
 }
 
 export interface PdfPageResolutionSummary {
@@ -194,13 +208,43 @@ export function computeExactPageScale(
 /**
  * Inspects a pdf-lib PDFPage's XObject resources (including nested Form XObjects)
  * to determine the native pixel dimensions and DPI of embedded scan images.
+ *
+ * Uses MediaBox as the reference for native scan DPI (since full-page scan images
+ * are placed in MediaBox space even when a CropBox trims the page), and reports
+ * pixel dimensions matching the page's visible CropBox ∩ MediaBox area.
  */
 export function getPdfPageImageResolution(pdfLibPage: PDFPage): PageImageResolutionInfo | null {
-	const { width: pageW, height: pageH } = pdfLibPage.getSize()
-	if (pageW <= 0 || pageH <= 0) return null
+	const mediaBox = pdfLibPage.getMediaBox()
+	const visibleBox = getVisiblePageBox(pdfLibPage)
+	const refPageW = mediaBox.width
+	const refPageH = mediaBox.height
+	if (refPageW <= 0 || refPageH <= 0 || visibleBox.width <= 0 || visibleBox.height <= 0) return null
 
 	const visited = new Set<string>()
 	let bestInfo: PageImageResolutionInfo | null = null
+
+	function recordImageCandidate(imgW: number, imgH: number) {
+		if (imgW <= 0 || imgH <= 0) return
+		// Check if image aspect ratio is rotated 90 deg relative to page
+		const isRotated =
+			Math.abs(imgW / imgH - refPageH / refPageW) < 0.05 &&
+			Math.abs(imgW / imgH - refPageW / refPageH) >= 0.05
+		const refW = isRotated ? refPageH : refPageW
+		const refH = isRotated ? refPageW : refPageH
+		const scale = computeExactPageScale(refW, refH, imgW, imgH)
+		const dpiX = (imgW / refW) * 72
+		const dpiY = (imgH / refH) * 72
+
+		if (!bestInfo || scale > bestInfo.scale) {
+			bestInfo = {
+				width: Math.max(1, Math.round(visibleBox.width * scale)),
+				height: Math.max(1, Math.round(visibleBox.height * scale)),
+				dpiX,
+				dpiY,
+				scale,
+			}
+		}
+	}
 
 	function walkResources(resources: PDFDict | undefined) {
 		if (!resources) return
@@ -219,25 +263,7 @@ export function getPdfPageImageResolution(pdfLibPage: PDFPage): PageImageResolut
 				const pendingImages: any[] = (pdfLibPage as any).doc?.images ?? []
 				const pending = pendingImages.find((im) => im?.ref?.toString?.() === key)
 				if (pending && pending.width > 0 && pending.height > 0) {
-					const imgW = Number(pending.width)
-					const imgH = Number(pending.height)
-					const isRotated =
-						Math.abs(imgW / imgH - pageH / pageW) < 0.05 &&
-						Math.abs(imgW / imgH - pageW / pageH) >= 0.05
-					const refW = isRotated ? pageH : pageW
-					const refH = isRotated ? pageW : pageH
-					const scale = computeExactPageScale(refW, refH, imgW, imgH)
-					const dpiX = (imgW / refW) * 72
-					const dpiY = (imgH / refH) * 72
-					if (!bestInfo || scale > bestInfo.scale) {
-						bestInfo = {
-							width: Math.round(pageW * scale),
-							height: Math.round(pageH * scale),
-							dpiX,
-							dpiY,
-							scale,
-						}
-					}
+					recordImageCandidate(Number(pending.width), Number(pending.height))
 				}
 				continue
 			}
@@ -248,27 +274,7 @@ export function getPdfPageImageResolution(pdfLibPage: PDFPage): PageImageResolut
 				const hObj = dict.lookup(PDFName.of('Height')) as any
 				const imgW = typeof wObj?.asNumber === 'function' ? wObj.asNumber() : Number(wObj?.toString?.() ?? 0)
 				const imgH = typeof hObj?.asNumber === 'function' ? hObj.asNumber() : Number(hObj?.toString?.() ?? 0)
-				if (imgW > 0 && imgH > 0) {
-					// Check if image aspect ratio is rotated 90 deg relative to page
-					const isRotated =
-						Math.abs(imgW / imgH - pageH / pageW) < 0.05 &&
-						Math.abs(imgW / imgH - pageW / pageH) >= 0.05
-					const refW = isRotated ? pageH : pageW
-					const refH = isRotated ? pageW : pageH
-					const scale = computeExactPageScale(refW, refH, imgW, imgH)
-					const dpiX = (imgW / refW) * 72
-					const dpiY = (imgH / refH) * 72
-
-					if (!bestInfo || scale > bestInfo.scale) {
-						bestInfo = {
-							width: Math.round(pageW * scale),
-							height: Math.round(pageH * scale),
-							dpiX,
-							dpiY,
-							scale,
-						}
-					}
-				}
+				recordImageCandidate(imgW, imgH)
 			} else if (subtype === '/Form') {
 				const subRes = dict.lookupMaybe(PDFName.of('Resources'), PDFDict)
 				walkResources(subRes)
@@ -292,7 +298,7 @@ export async function resolvePageRenderScale(
 	let pageH = 0
 
 	if (pdfLibPage) {
-		const size = pdfLibPage.getSize()
+		const size = getVisiblePageSize(pdfLibPage)
 		pageW = size.width
 		pageH = size.height
 	} else if (typeof pdfjsPage?.getViewport === 'function') {
@@ -365,16 +371,22 @@ export async function resolvePageRenderScale(
 						const drawnH = Math.hypot(ctm[2], ctm[3])
 
 						if (drawnW > 1 && drawnH > 1) {
-							const coversPageNormal = drawnW >= 0.85 * pageW && drawnH >= 0.85 * pageH
-							const coversPageRotated = drawnW >= 0.85 * pageH && drawnH >= 0.85 * pageW
+							const matchesPageNormal =
+								drawnW >= 0.85 * pageW && drawnW <= 1.15 * pageW &&
+								drawnH >= 0.85 * pageH && drawnH <= 1.15 * pageH
+							const matchesPageRotated =
+								drawnW >= 0.85 * pageH && drawnW <= 1.15 * pageH &&
+								drawnH >= 0.85 * pageW && drawnH <= 1.15 * pageW
 
-							if (coversPageNormal) {
+							if (matchesPageNormal) {
 								const s = computeExactPageScale(pageW, pageH, imgW, imgH)
 								if (s > maxFullPageScale) maxFullPageScale = s
-							} else if (coversPageRotated) {
+							} else if (matchesPageRotated) {
 								const s = computeExactPageScale(pageH, pageW, imgW, imgH)
 								if (s > maxFullPageScale) maxFullPageScale = s
 							} else {
+								// Either a sub-image or a full-MediaBox scan extending past a cropped CropBox:
+								// always compute native scale from the actual CTM drawn dimensions.
 								const s = computeExactPageScale(drawnW, drawnH, imgW, imgH)
 								if (drawnW * drawnH >= 0.4 * pageW * pageH || drawnW >= 0.75 * pageW || drawnH >= 0.75 * pageH) {
 									if (s > maxFullPageScale) maxFullPageScale = s
@@ -440,7 +452,7 @@ export async function inspectPdfPageResolution(
 			heightPt = vp.height
 		}
 	} else if (pdfLibPage) {
-		const sz = pdfLibPage.getSize()
+		const sz = getVisiblePageSize(pdfLibPage)
 		widthPt = sz.width
 		heightPt = sz.height
 	}
@@ -487,7 +499,136 @@ export async function inspectPdfDocumentResolutions(
 }
 
 /**
- * Replaces a page in a PDFDocument with the enhanced image, preserving original page dimensions and rotation.
+ * Checks a pdf.js page's operator list for any vector painting (stroke/fill/shading)
+ * or text-drawing operators. Returns true if the page contains vector or text content
+ * that should not be rasterized during a plain crop/rotate.
+ */
+export async function pageHasVectorOrTextOperators(pdfjsPage?: any): Promise<boolean> {
+	if (typeof pdfjsPage?.getOperatorList !== 'function') {
+		return false
+	}
+	try {
+		const opList = await pdfjsPage.getOperatorList()
+		const fnArray: number[] = opList?.fnArray ?? []
+		const argsArray: any[] = opList?.argsArray ?? []
+		// pdf.js OPS constants:
+		// 20..27: stroke, closeStroke, fill, eoFill, fillStroke, eoFillStroke, closeFillStroke, closeEOFillStroke
+		// 44..47: showText, showSpacedText, nextLineShowText, nextLineSetSpacingShowText
+		// 62: shadingFill
+		// 91: constructPath (in pdf.js v6+, args[0] is the bundled paint op, e.g. 20..27, or 28 for clip/endPath)
+		// 94: rawFillPath
+		for (let i = 0; i < fnArray.length; i++) {
+			const fn = fnArray[i]
+			if (
+				(fn >= 20 && fn <= 27) ||
+				(fn >= 44 && fn <= 47) ||
+				fn === 62 ||
+				fn === 94
+			) {
+				return true
+			}
+			if (fn === 91) {
+				const bundledOp = argsArray[i]?.[0]
+				if (typeof bundledOp === 'number' && bundledOp >= 20 && bundledOp <= 27) {
+					return true
+				}
+			}
+		}
+		return false
+	} catch {
+		return false
+	}
+}
+
+/**
+ * Inspects a pdf-lib page's resources to determine whether it is a pure raster scan page
+ * (image XObjects without fonts/text) and what compression/color format its scan uses.
+ */
+export function inspectRasterScanPage(pdfLibPage: PDFPage): RasterScanPageInfo {
+	const visited = new Set<string>()
+	let hasFonts = false
+	let imageCount = 0
+	let preferJpeg = false
+	let allGrayscale = true
+
+	function filterIncludesDct(filterObj: any): boolean {
+		if (!filterObj) return false
+		if (filterObj instanceof PDFName) {
+			return filterObj.toString() === '/DCTDecode'
+		}
+		if (filterObj instanceof PDFArray) {
+			for (let i = 0; i < filterObj.size(); i++) {
+				if (filterObj.get(i)?.toString() === '/DCTDecode') {
+					return true
+				}
+			}
+		}
+		return filterObj.toString?.() === '/DCTDecode'
+	}
+
+	function walkResources(resources: PDFDict | undefined) {
+		if (!resources) return
+
+		const fontDict = resources.lookupMaybe(PDFName.of('Font'), PDFDict)
+		if (fontDict && fontDict.keys().length > 0) {
+			hasFonts = true
+		}
+
+		const xObjDict = resources.lookupMaybe(PDFName.of('XObject'), PDFDict)
+		if (!xObjDict) return
+
+		for (const [, ref] of xObjDict.entries()) {
+			const key = ref.toString()
+			if (visited.has(key)) continue
+			visited.add(key)
+
+			const obj = (pdfLibPage as any).doc.context.lookup(ref)
+			const dict: PDFDict | null = obj?.dict ?? (obj instanceof PDFDict ? obj : null)
+			if (!dict) {
+				const pendingImages: any[] = (pdfLibPage as any).doc?.images ?? []
+				const pending = pendingImages.find((im) => im?.ref?.toString?.() === key)
+				if (pending && pending.width > 0 && pending.height > 0) {
+					imageCount++
+					const cs = pending?.embedder?.colorSpace
+					if (cs !== 'DeviceGray') {
+						allGrayscale = false
+					}
+					if (pending?.embedder?.constructor?.name?.includes('Jpg')) {
+						preferJpeg = true
+					}
+				}
+				continue
+			}
+
+			const subtype = dict.lookup(PDFName.of('Subtype'))?.toString()
+			if (subtype === '/Image') {
+				imageCount++
+				if (filterIncludesDct(dict.lookup(PDFName.of('Filter')))) {
+					preferJpeg = true
+				}
+				const cs = dict.lookup(PDFName.of('ColorSpace'))?.toString()
+				if (cs !== '/DeviceGray') {
+					allGrayscale = false
+				}
+			} else if (subtype === '/Form') {
+				const subRes = dict.lookupMaybe(PDFName.of('Resources'), PDFDict)
+				walkResources(subRes)
+			}
+		}
+	}
+
+	walkResources(pdfLibPage.node.Resources())
+
+	return {
+		isRasterOnly: imageCount > 0 && !hasFonts,
+		preferJpeg,
+		isGrayscale: imageCount > 0 && allGrayscale,
+	}
+}
+
+/**
+ * Replaces a page in a PDFDocument with the enhanced image, preserving the page's
+ * visible (cropped) dimensions and rotation unless explicit target dimensions/rotation are supplied.
  */
 export async function executeEnhancePage(
 	pdfDoc: PDFDocument,
@@ -499,8 +640,10 @@ export async function executeEnhancePage(
 	}
 
 	const origPage = pdfDoc.getPage(options.pageIndex)
-	const origSize = origPage.getSize()
-	const origRotation = origPage.getRotation()
+	const targetSize = options.targetSize ?? getVisiblePageSize(origPage)
+	const targetRotation = options.targetRotation !== undefined
+		? degrees(options.targetRotation)
+		: origPage.getRotation()
 
 	const compressionOp = resolveActiveCompressionOp(options)
 	let embeddedImage: Awaited<ReturnType<PDFDocument['embedPng']>>
@@ -552,15 +695,15 @@ export async function executeEnhancePage(
 		}
 	}
 
-	// 3. Insert new page at target index and draw the enhanced image filling the page
-	const newPage = pdfDoc.insertPage(options.pageIndex, [origSize.width, origSize.height])
-	newPage.setRotation(origRotation)
+	// 3. Insert new page at target index matching the target (cropped/visible) page dimensions
+	const newPage = pdfDoc.insertPage(options.pageIndex, [targetSize.width, targetSize.height])
+	newPage.setRotation(targetRotation)
 
 	newPage.drawImage(embeddedImage, {
 		x: 0,
 		y: 0,
-		width: origSize.width,
-		height: origSize.height,
+		width: targetSize.width,
+		height: targetSize.height,
 	})
 
 	// 4. Remove original page (now shifted to pageIndex + 1) and prune orphaned indirect objects

@@ -1,5 +1,6 @@
 import type { PageCrop } from './crop-types'
-import { computeCropBoxForRotation } from './crop-types'
+import { computeCropBoxForRotation, isCropEffective } from './crop-types'
+import { applyCropToPdfPage, getVisiblePageBox } from './pdf-page-geometry'
 import { PDFDocument, degrees } from 'pdf-lib'
 
 export interface RotatedBoundingBox {
@@ -91,10 +92,8 @@ export async function executeRotatePage(
 		page.setRotation(degrees(rounded90))
 
 		// If page has a crop, apply crop box taking net rotation into account
-		if (options.crop && (options.crop.left > 0.005 || options.crop.top > 0.005 || options.crop.width < 0.995 || options.crop.height < 0.995)) {
-			const { x: origX, y: origY, width: origW, height: origH } = page.getCropBox() ?? page.getMediaBox()
-			const box = computeCropBoxForRotation(origX, origY, origW, origH, options.crop, rounded90)
-			page.setCropBox(box.x, box.y, box.width, box.height)
+		if (isCropEffective(options.crop)) {
+			applyCropToPdfPage(page, options.crop, rounded90)
 		}
 		return
 	}
@@ -106,10 +105,10 @@ export async function executeRotatePage(
 	}
 
 	// 2. Determine source bounding box (taking optional crop into account)
-	const origBox = page.getCropBox() ?? page.getMediaBox()
+	const origBox = getVisiblePageBox(page)
 	let bBox = origBox
 
-	if (options.crop && (options.crop.left > 0.005 || options.crop.top > 0.005 || options.crop.width < 0.995 || options.crop.height < 0.995)) {
+	if (isCropEffective(options.crop)) {
 		// Crop is applied relative to current visual view before arbitrary rotation
 		bBox = computeCropBoxForRotation(origBox.x, origBox.y, origBox.width, origBox.height, options.crop, currentAngle)
 	}

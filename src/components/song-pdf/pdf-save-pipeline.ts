@@ -6,11 +6,12 @@
 import { degrees, type PDFDocument } from 'pdf-lib'
 import { translate as t } from '@nextcloud/l10n'
 import { cleanupPdfJsPage, releaseCanvas } from '../../utils/pdfjs'
-import { computeCropBoxForRotation, isCropEffective, type PageCrop } from './crop-types'
+import { isCropEffective, type PageCrop } from './crop-types'
+import { applyCropToPdfPage, computePdfJsRenderViewport, cropImageBuffer, getVisiblePageSize } from './pdf-page-geometry'
 import { executeRotatePage } from './pdf-rotate-engine'
-import type { ScanOperation } from './scan-types'
+import type { CompressionOp, ScanOperation } from './scan-types'
 import { applyPipeline, createImageBuffer, imageDataToImageBuffer } from './scan-enhance-engine'
-import { executeEnhancePage, resolvePageRenderScale } from './pdf-enhance-engine'
+import { executeEnhancePage, inspectRasterScanPage, isImageBufferGrayscale, pageHasVectorOrTextOperators, resolvePageRenderScale } from './pdf-enhance-engine'
 
 export interface ApplyPdfPageEditsOptions {
 	pdfDoc: PDFDocument
@@ -81,57 +82,139 @@ export async function applyPdfPageEdits(options: ApplyPdfPageEditsOptions): Prom
 			pageIsEnhanced,
 		)
 
-		// 1. Scan Enhancement (if configured for page)
-		if (pageIsEnhanced && activePdfDoc) {
+		// Calculate net rotation & crop upfront so raster baking can physically crop & rotate in one pass
+		const rotDelta = pageRotations[i] ?? 0
+		const crop = pageCrops[pageNum]
+		const hasCrop = isCropEffective(crop)
+
+		const origPage = pdfDoc.getPage(i)
+		const currentAngle = origPage.getRotation()?.angle ?? 0
+		const netAngle = ((currentAngle + rotDelta) % 360 + 360) % 360
+		const isMultipleOf90 = Math.abs(netAngle % 90) < 0.001 || Math.abs((netAngle % 90) - 90) < 0.001
+		const rounded90 = Math.round(netAngle / 90) * 90 % 360
+
+		const scanInfo = inspectRasterScanPage(origPage)
+		const shouldBakeRasterCropOrRotate = Boolean(
+			!pageIsEnhanced &&
+			activePdfDoc &&
+			isMultipleOf90 &&
+			(hasCrop || rotDelta !== 0) &&
+			scanInfo.isRasterOnly,
+		)
+
+		let bakedCropAndRotationInRaster = false
+
+		// 1. Raster pipeline:
+		//    - Always runs when scan enhancements are configured for the page
+		//    - Also runs for pure raster scan pages being cropped/rotated (90° multiples) so cropped-out pixels are truly discarded
+		//    - For vector pages (or OCR pages with fonts), preserves vector content and applies hard MediaBox+CropBox below
+		if ((pageIsEnhanced || shouldBakeRasterCropOrRotate) && activePdfDoc) {
 			let pageToRender: any = null
 			let enhanceCanvas: HTMLCanvasElement | null = null
 			try {
 				pageToRender = await activePdfDoc.getPage(pageNum)
-				const origPage = pdfDoc.getPage(i)
-				const origSize = origPage.getSize()
-				const scale = await resolvePageRenderScale(pageToRender, origPage)
-				const unscaled = pageToRender.getViewport({ scale: 1.0, rotation: 0 })
-				const vp = pageToRender.getViewport({ scale, rotation: 0 })
-				const vpScaled = Math.abs(vp.width - unscaled.width * scale) < 2
-				const targetW = vpScaled
-					? Math.max(1, Math.round(vp.width))
-					: Math.max(1, Math.round(origSize.width * scale))
-				const targetH = vpScaled
-					? Math.max(1, Math.round(vp.height))
-					: Math.max(1, Math.round(origSize.height * scale))
-				enhanceCanvas = document.createElement('canvas')
-				enhanceCanvas.width = targetW
-				enhanceCanvas.height = targetH
-				const ctx = enhanceCanvas.getContext('2d')
-				let rawBuffer: any = null
-				if (ctx) {
-					ctx.fillStyle = '#ffffff'
-					ctx.fillRect(0, 0, enhanceCanvas.width, enhanceCanvas.height)
-					await pageToRender.render({
-						canvasContext: ctx,
-						viewport: vp,
-						background: 'rgb(255, 255, 255)',
-					}).promise
-					const imgData = ctx.getImageData(0, 0, enhanceCanvas.width, enhanceCanvas.height)
-					rawBuffer = imageDataToImageBuffer(imgData)
-				} else {
-					// Headless / test environment fallback when 2D canvas context is unavailable
-					rawBuffer = createImageBuffer(targetW, targetH, 4)
-					rawBuffer.data.fill(255)
+
+				// Double-check operator list for hybrid pages (image + vector paths without fonts):
+				// never rasterize vector graphics on a plain crop/rotate.
+				if (!pageIsEnhanced && await pageHasVectorOrTextOperators(pageToRender)) {
+					pageToRender = null
 				}
 
-				if (rawBuffer) {
-					await yieldToBrowser()
-					const enhancedBuffer = applyPipeline(rawBuffer, pageEnhancements[pageNum], {
-						skipJpegSimulation: true,
-					})
-					await yieldToBrowser()
-					await executeEnhancePage(pdfDoc, {
-						pageIndex: i,
-						enhancedImageBuffer: enhancedBuffer,
-						operations: pageEnhancements[pageNum],
-					})
-					modifiedEnhancements = true
+				if (pageToRender) {
+					const visibleSize = getVisiblePageSize(origPage)
+					const scale = await resolvePageRenderScale(pageToRender, origPage)
+
+					// When net rotation is a multiple of 90°, render upright at rounded90 so screen-space crop
+					// and 90° rotation can be baked directly into the bitmap with /Rotate = 0.
+					const renderRot = isMultipleOf90 ? rounded90 : 0
+					const isPerpendicular = isMultipleOf90 && (rounded90 === 90 || rounded90 === 270)
+					const dispW = isPerpendicular ? visibleSize.height : visibleSize.width
+					const dispH = isPerpendicular ? visibleSize.width : visibleSize.height
+
+					const { viewport: vp, width: targetW, height: targetH } = computePdfJsRenderViewport(
+						pageToRender,
+						scale,
+						renderRot,
+						{ width: dispW, height: dispH },
+					)
+					enhanceCanvas = document.createElement('canvas')
+					enhanceCanvas.width = targetW
+					enhanceCanvas.height = targetH
+					const ctx = enhanceCanvas.getContext('2d')
+					let rawBuffer: any = null
+					if (ctx) {
+						ctx.fillStyle = '#ffffff'
+						ctx.fillRect(0, 0, enhanceCanvas.width, enhanceCanvas.height)
+						await pageToRender.render({
+							canvasContext: ctx,
+							viewport: vp,
+							background: 'rgb(255, 255, 255)',
+						}).promise
+						const imgData = ctx.getImageData(0, 0, enhanceCanvas.width, enhanceCanvas.height)
+						rawBuffer = imageDataToImageBuffer(imgData)
+					} else if (pageIsEnhanced) {
+						// Headless / test environment fallback when 2D canvas context is unavailable
+						rawBuffer = createImageBuffer(targetW, targetH, 4)
+						rawBuffer.data.fill(255)
+					}
+
+					if (rawBuffer) {
+						let workingBuffer = rawBuffer
+						let targetPageW = dispW
+						let targetPageH = dispH
+
+						if (isMultipleOf90 && hasCrop && crop) {
+							workingBuffer = cropImageBuffer(rawBuffer, crop)
+							targetPageW = Math.max(1, dispW * crop.width)
+							targetPageH = Math.max(1, dispH * crop.height)
+						}
+
+						if (pageIsEnhanced) {
+							await yieldToBrowser()
+							const enhancedBuffer = applyPipeline(workingBuffer, pageEnhancements[pageNum], {
+								skipJpegSimulation: true,
+							})
+							await yieldToBrowser()
+							await executeEnhancePage(pdfDoc, {
+								pageIndex: i,
+								enhancedImageBuffer: enhancedBuffer,
+								operations: pageEnhancements[pageNum],
+								targetSize: isMultipleOf90 ? { width: targetPageW, height: targetPageH } : visibleSize,
+								targetRotation: isMultipleOf90 ? 0 : currentAngle,
+							})
+							modifiedEnhancements = true
+						} else {
+							// Pure raster scan crop/rotate: preserve JPEG compression when original scan was JPEG
+							const autoCompression: CompressionOp | undefined = scanInfo.preferJpeg
+								? {
+									id: 'raster-crop-jpeg',
+									type: 'compression',
+									format: 'jpeg',
+									quality: 90,
+									colorMode: (scanInfo.isGrayscale || isImageBufferGrayscale(workingBuffer)) ? 'grayscale' : 'color',
+									enabled: true,
+								}
+								: undefined
+							await yieldToBrowser()
+							await executeEnhancePage(pdfDoc, {
+								pageIndex: i,
+								enhancedImageBuffer: workingBuffer,
+								compression: autoCompression,
+								targetSize: { width: targetPageW, height: targetPageH },
+								targetRotation: 0,
+							})
+						}
+
+						if (isMultipleOf90) {
+							bakedCropAndRotationInRaster = true
+							if (rotDelta !== 0) {
+								modifiedRotations = true
+							}
+							if (hasCrop) {
+								modifiedCrops = true
+							}
+						}
+					}
 				}
 			} catch (enhErr) {
 				console.warn(`Could not enhance page ${pageNum}`, enhErr)
@@ -141,41 +224,32 @@ export async function applyPdfPageEdits(options: ApplyPdfPageEditsOptions): Prom
 			}
 		}
 
-		// 2. Calculate net rotation & crop
-		const rotDelta = pageRotations[i] ?? 0
-		const crop = pageCrops[pageNum]
-		const hasCrop = isCropEffective(crop)
+		// 2. Apply rotation & crop for vector pages, arbitrary angles, or headless fallback
+		if (!bakedCropAndRotationInRaster) {
+			const page = pdfDoc.getPage(i)
 
-		const page = pdfDoc.getPage(i)
-		const currentAngle = page.getRotation()?.angle ?? 0
-		const netAngle = ((currentAngle + rotDelta) % 360 + 360) % 360
-
-		const isMultipleOf90 = Math.abs(netAngle % 90) < 0.001 || Math.abs((netAngle % 90) - 90) < 0.001
-
-		if (!isMultipleOf90) {
-			const cropToOriginal = pageRotateCropToOriginal[pageNum] ?? false
-			await executeRotatePage(pdfDoc, {
-				pageIndex: i,
-				angleDegrees: rotDelta,
-				crop: hasCrop ? crop : undefined,
-				cropToOriginalSize: cropToOriginal,
-			})
-			modifiedRotations = true
-			if (hasCrop) {
-				modifiedCrops = true
-			}
-		} else {
-			if (rotDelta !== 0) {
-				page.setRotation(degrees(Math.round(netAngle / 90) * 90 % 360))
+			if (!isMultipleOf90) {
+				const cropToOriginal = pageRotateCropToOriginal[pageNum] ?? false
+				await executeRotatePage(pdfDoc, {
+					pageIndex: i,
+					angleDegrees: rotDelta,
+					crop: hasCrop ? crop : undefined,
+					cropToOriginalSize: cropToOriginal,
+				})
 				modifiedRotations = true
-			}
+				if (hasCrop) {
+					modifiedCrops = true
+				}
+			} else {
+				if (rotDelta !== 0) {
+					page.setRotation(degrees(rounded90))
+					modifiedRotations = true
+				}
 
-			// 3. Apply Crop if any, taking the net rotation into account
-			if (hasCrop && crop) {
-				const { x: origX, y: origY, width: origW, height: origH } = page.getCropBox() ?? page.getMediaBox()
-				const box = computeCropBoxForRotation(origX, origY, origW, origH, crop, netAngle)
-				page.setCropBox(box.x, box.y, box.width, box.height)
-				modifiedCrops = true
+				if (hasCrop && crop) {
+					applyCropToPdfPage(page, crop, rounded90)
+					modifiedCrops = true
+				}
 			}
 		}
 

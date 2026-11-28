@@ -1,16 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { degrees, PDFDocument } from 'pdf-lib'
 import {
 	computeExactPageScale,
 	executeEnhancePage,
 	formatByteSize,
 	getPdfPageImageResolution,
 	inspectPdfPageResolution,
+	inspectRasterScanPage,
 	pruneUnreferencedPdfObjects,
 	resolvePageRenderScale,
 } from '../../../src/components/song-pdf/pdf-enhance-engine'
+import { encodeImageBufferToJpeg } from '../../../src/components/song-pdf/jpeg-encoder'
 import { applyPipeline, createImageBuffer } from '../../../src/components/song-pdf/scan-enhance-engine'
 import { encodeImageBufferToPng } from '../../../src/components/song-pdf/png-encoder'
 import type { GaussianOp, GrayLevelMappingOp } from '../../../src/components/song-pdf/scan-types'
@@ -253,6 +255,131 @@ describe('pdf-enhance-engine', () => {
 			const savedBytes = await doc.save()
 			// Saved 1-page PDF is drastically smaller than the 8-page 792 KB original
 			expect(savedBytes.byteLength).toBeLessThan(samplePdfBytes.byteLength * 0.2)
+		})
+
+		it('preserves cropped horizontal aspect ratio when enhancing a portrait PDF cropped to landscape', async () => {
+			const doc = await PDFDocument.create()
+			// Original portrait page (595x842 pt) cropped to horizontal layout (595x360 pt)
+			const page = doc.addPage([595, 842])
+			page.setCropBox(0, 240, 595, 360)
+
+			// Enhanced image rendered from the cropped horizontal viewport (e.g. 2x scale -> 1190x720)
+			const enhancedLandscape = createImageBuffer(1190, 720, 1, 220)
+			await executeEnhancePage(doc, {
+				pageIndex: 0,
+				enhancedImageBuffer: enhancedLandscape,
+			})
+
+			const savedBytes = await doc.save()
+			const reloaded = await PDFDocument.load(savedBytes)
+			const newPage = reloaded.getPage(0)
+
+			// Must preserve the cropped horizontal dimensions (595x360), NOT revert to portrait 595x842
+			expect(newPage.getSize().width).toBeCloseTo(595, 1)
+			expect(newPage.getSize().height).toBeCloseTo(360, 1)
+			expect(newPage.getCropBox().width).toBeCloseTo(595, 1)
+			expect(newPage.getCropBox().height).toBeCloseTo(360, 1)
+		})
+
+		it('preserves native scan DPI without inflating resolution when inspecting a cropped scan page', async () => {
+			const doc = await PDFDocument.create()
+			// 300 DPI portrait scan: 144x216 pt -> 600x900 px
+			const portraitScan = createImageBuffer(600, 900, 1, 200)
+			const portraitPng = await encodeImageBufferToPng(portraitScan)
+			const embPortrait = await doc.embedPng(portraitPng)
+			const page = doc.addPage([144, 216])
+			page.drawImage(embPortrait, { x: 0, y: 0, width: 144, height: 216 })
+
+			// Crop vertically from portrait (144x216) to horizontal (144x96)
+			page.setCropBox(0, 60, 144, 96)
+
+			const info = getPdfPageImageResolution(page)
+			expect(info).not.toBeNull()
+			// Native DPI stays 300 DPI, and visible pixel dimensions match the 144x96 cropped region (600x400 px)
+			expect(info!.dpiX).toBeCloseTo(300, 1)
+			expect(info!.dpiY).toBeCloseTo(300, 1)
+			expect(info!.width).toBe(600)
+			expect(info!.height).toBe(400)
+
+			// Operator list CTM reports the full drawn image (144x216) while viewport is cropped (144x96)
+			const mockCroppedPdfjsPage = {
+				getViewport: ({ scale = 1 }: { scale?: number } = {}) => ({
+					width: 144 * scale,
+					height: 96 * scale,
+				}),
+				getOperatorList: async () => ({
+					fnArray: [10, 12, 85, 11],
+					argsArray: [
+						null,
+						[144, 0, 0, 216, 0, 0],
+						['img_portrait_300dpi', 600, 900],
+						null,
+					],
+				}),
+			}
+
+			const scale = await resolvePageRenderScale(mockCroppedPdfjsPage, page)
+			expect(scale * 72).toBeCloseTo(300, 1)
+			expect(Math.round(144 * scale)).toBe(600)
+			expect(Math.round(96 * scale)).toBe(400)
+
+			const summary = await inspectPdfPageResolution(undefined, 1, page)
+			expect(summary.widthPt).toBeCloseTo(144, 1)
+			expect(summary.heightPt).toBeCloseTo(96, 1)
+			expect(summary.dpi).toBe(300)
+			expect(summary.pixelWidth).toBe(600)
+			expect(summary.pixelHeight).toBe(400)
+		})
+
+		it('preserves rotation and cropped dimensions together during enhancement', async () => {
+			const doc = await PDFDocument.create()
+			const page = doc.addPage([600, 800])
+			page.setRotation(degrees(90))
+			page.setCropBox(100, 50, 300, 600)
+
+			const enhanced = createImageBuffer(300, 600, 1, 200)
+			await executeEnhancePage(doc, {
+				pageIndex: 0,
+				enhancedImageBuffer: enhanced,
+			})
+
+			const reloaded = await PDFDocument.load(await doc.save())
+			const p = reloaded.getPage(0)
+			expect(p.getRotation().angle).toBe(90)
+			expect(p.getSize().width).toBeCloseTo(300, 1)
+			expect(p.getSize().height).toBeCloseTo(600, 1)
+		})
+
+		it('detects pure raster scan pages vs vector text pages accurately', async () => {
+			// 1. Pure JPEG grayscale scan page (no fonts)
+			const jpgDoc = await PDFDocument.create()
+			const jpgBytes = encodeImageBufferToJpeg(createImageBuffer(100, 120, 1, 200), 85, true)
+			const embJpg = await jpgDoc.embedJpg(jpgBytes)
+			const jpgPage = jpgDoc.addPage([100, 120])
+			jpgPage.drawImage(embJpg, { x: 0, y: 0, width: 100, height: 120 })
+			const reloadedJpg = await PDFDocument.load(await jpgDoc.save())
+			expect(inspectRasterScanPage(reloadedJpg.getPage(0))).toEqual({
+				isRasterOnly: true,
+				preferJpeg: true,
+				isGrayscale: true,
+			})
+
+			// 2. Pure PNG scan page (no fonts)
+			const pngDoc = await PDFDocument.create()
+			const pngBytes = await encodeImageBufferToPng(createImageBuffer(80, 100, 4, 255))
+			const embPng = await pngDoc.embedPng(pngBytes)
+			const pngPage = pngDoc.addPage([80, 100])
+			pngPage.drawImage(embPng, { x: 0, y: 0, width: 80, height: 100 })
+			const reloadedPng = await PDFDocument.load(await pngDoc.save())
+			expect(inspectRasterScanPage(reloadedPng.getPage(0)).isRasterOnly).toBe(true)
+			expect(inspectRasterScanPage(reloadedPng.getPage(0)).preferJpeg).toBe(false)
+
+			// 3. Vector page with text (has /Font)
+			const vecDoc = await PDFDocument.create()
+			const vecPage = vecDoc.addPage([595, 842])
+			vecPage.drawText('Allegro ma non troppo', { x: 50, y: 750 })
+			const reloadedVec = await PDFDocument.load(await vecDoc.save())
+			expect(inspectRasterScanPage(reloadedVec.getPage(0)).isRasterOnly).toBe(false)
 		})
 
 		it('formats byte sizes and inspects page resolution accurately', async () => {

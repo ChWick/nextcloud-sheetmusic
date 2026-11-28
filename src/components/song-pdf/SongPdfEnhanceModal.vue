@@ -22,6 +22,7 @@ import {
 	imageDataToImageBuffer,
 } from './scan-enhance-engine'
 import { resolvePageRenderScale } from './pdf-enhance-engine'
+import { computePdfJsRenderViewport } from './pdf-page-geometry'
 import { ScanHistoryManager } from './scan-history'
 import type { StorageAdapter } from '../../utils/settings-store'
 import { generateDefaultOpId } from './filter-registry'
@@ -294,16 +295,11 @@ async function renderPage() {
 		page = await props.pdf.getPage(props.pageNum)
 		const effectiveRotation = getEffectivePageRotation(page, props.rotation)
 		const scale = await resolvePageRenderScale(page)
-		const unscaledViewport = page.getViewport({ scale: 1.0, rotation: effectiveRotation })
-		const viewport = page.getViewport({ scale, rotation: effectiveRotation })
-
-		const vpScaled = Math.abs(viewport.width - unscaledViewport.width * scale) < 2
-		const targetW = vpScaled
-			? Math.max(1, Math.round(viewport.width))
-			: Math.max(1, Math.round(unscaledViewport.width * scale))
-		const targetH = vpScaled
-			? Math.max(1, Math.round(viewport.height))
-			: Math.max(1, Math.round(unscaledViewport.height * scale))
+		const { viewport, width: targetW, height: targetH } = computePdfJsRenderViewport(
+			page,
+			scale,
+			effectiveRotation,
+		)
 
 		const canvas = canvasRef.value
 		canvas.width = targetW

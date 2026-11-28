@@ -88,10 +88,10 @@ function handleCardClick(event: MouseEvent) {
 
 const cropOverlayStyle = computed(() => {
 	if (!props.isCropped || !props.pageCrop || props.isDeleted) return null
-	const { x, y, width, height } = props.pageCrop
+	const { left, top, width, height } = props.pageCrop
 	return {
-		left: `${Math.max(0, Math.min(1, x)) * 100}%`,
-		top: `${Math.max(0, Math.min(1, y)) * 100}%`,
+		left: `${Math.max(0, Math.min(1, left)) * 100}%`,
+		top: `${Math.max(0, Math.min(1, top)) * 100}%`,
 		width: `${Math.max(0, Math.min(1, width)) * 100}%`,
 		height: `${Math.max(0, Math.min(1, height)) * 100}%`,
 	}
