@@ -318,7 +318,7 @@ onUnmounted(() => {
 }
 
 .popover {
-	width: min(296px, calc(100vw - 24px));
+	width: min(312px, calc(100vw - 24px));
 	padding: 14px;
 }
 
@@ -365,7 +365,7 @@ onUnmounted(() => {
 }
 
 .bpmInput {
-	width: 68px;
+	width: 84px;
 	flex-shrink: 0;
 }
 
