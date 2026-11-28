@@ -29,6 +29,7 @@ import { useScoreAppearance } from '../composables/useScoreAppearance'
 import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
 import type { SheetAnnotation } from '../types/annotation'
 import { createLibraryPerformanceStore } from '../utils/performance-settings'
+import { extractSongTempo } from '../utils/music-tools'
 
 const props = withDefaults(
 	defineProps<{
@@ -407,7 +408,8 @@ defineExpose({
 						v-if="song && libraryId && libraryId > 0"
 						:library-id="libraryId"
 						:song-id="song.id"
-						:song-title="song.title" />
+						:song-title="song.title"
+						:target-bpm="extractSongTempo(song)" />
 				</template>
 				<template #missingFile>
 					<div :class="$style.errorNotice" role="alert">

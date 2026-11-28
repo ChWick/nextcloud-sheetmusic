@@ -13,22 +13,27 @@ import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
 import StopIcon from 'vue-material-design-icons/Stop.vue'
 import ViewportPopover from '../ViewportPopover.vue'
+import TempoProgressionChart from '../practice/TempoProgressionChart.vue'
 import {
 	fetchPracticeData,
 	persistPracticeSession,
 	removePracticeSession,
 } from '../../api/practiceAndSmartCollections'
 import {
+	computeSongTempoProgression,
 	formatPracticeDuration,
 	loadPracticeData,
 	type PracticeStoreData,
 } from '../../utils/practice-tracker'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	libraryId: number
 	songId: number
 	songTitle: string
-}>()
+	targetBpm?: number | null
+}>(), {
+	targetBpm: null,
+})
 
 const isOpen = ref(false)
 const isRunning = ref(false)
@@ -69,6 +74,14 @@ const songSessions = computed(() =>
 )
 
 const recentSongSessions = computed(() => songSessions.value.slice(0, 4))
+
+const tempoPoints = computed(() =>
+	computeSongTempoProgression(practiceData.value.sessions, props.songId),
+)
+
+const showTempoChart = computed(() =>
+	tempoPoints.value.length >= 2 || (tempoPoints.value.length === 1 && Boolean(props.targetBpm)),
+)
 
 const songTotalSeconds = computed(() =>
 	songSessions.value.reduce((sum, s) => sum + s.durationSeconds, 0) + elapsedSeconds.value,
@@ -258,6 +271,12 @@ onUnmounted(() => {
 					{{ t('sheetmusic', 'Add') }}
 				</NcButton>
 			</form>
+
+			<TempoProgressionChart
+				v-if="showTempoChart"
+				:points="tempoPoints"
+				:target-bpm="targetBpm"
+				compact />
 
 			<div v-if="recentSongSessions.length > 0" :class="$style.history" data-test="song-practice-history">
 				<div

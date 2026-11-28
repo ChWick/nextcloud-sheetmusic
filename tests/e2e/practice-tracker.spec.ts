@@ -50,23 +50,27 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		expect(popBox!.x).toBeGreaterThanOrEqual(0)
 		expect(popBox!.x + popBox!.width).toBeLessThanOrEqual(vp.width)
 
-		await popover.locator('[data-test="song-practice-bpm-input"]').fill('108')
+		await popover.locator('[data-test="song-practice-bpm-input"]').fill('92')
 		await popover.locator('[data-test="song-practice-note-input"]').fill('Coda dynamics')
 		await popover.locator('[data-test="song-practice-start"]').click()
 		await expect(popover.locator('[data-test="song-practice-timer-display"]')).not.toHaveText('00:00')
 		await popover.locator('[data-test="song-practice-stop"]').click()
 		await expect(popover).toContainText('1 sessions')
-		await expect(popover.locator('[data-test="song-practice-history"]')).toContainText('108 BPM')
+		await expect(popover.locator('[data-test="song-practice-history"]')).toContainText('92 BPM')
 		await expect(popover.locator('[data-test="song-practice-history"]')).toContainText('Coda dynamics')
 
-		// Log an offline manual practice session too
+		// Log an offline manual practice session at a faster tempo -> Tempo Progression chart appears
+		await popover.locator('[data-test="song-practice-bpm-input"]').fill('108')
 		await popover.locator('[data-test="song-practice-manual-toggle"]').click()
 		await popover.locator('[data-test="song-practice-manual-minutes"]').fill('15')
 		await popover.locator('[data-test="song-practice-note-input"]').fill('Acoustic run-through')
 		await popover.locator('[data-test="song-practice-manual-submit"]').click()
 		await expect(popover).toContainText('2 sessions')
+		await expect(popover.locator('[data-test="tempo-progression-chart"]')).toBeVisible()
+		await expect(popover.locator('[data-test="tempo-progression-summary"]')).toContainText('92 → 108 BPM')
+		await expect(popover.locator('[data-test="tempo-progression-delta"]')).toHaveText('+16 BPM')
 
-		// 2. Open Tools -> Practice Tracker and verify Setlist Readiness, Journal & Delete
+		// 2. Open Tools -> Practice Tracker and verify Setlist Readiness, Tempo Progression, Journal & Delete
 		await page.goto('/#/library/1/tools?tool=practice-tracker')
 		const tool = page.locator('[data-test="practice-tracker-tool"]')
 		await expect(tool).toBeVisible()
@@ -77,13 +81,19 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		await expect(tool.locator('[data-test="practice-recent-list"]')).toContainText('Symphony No. 5')
 		await expect(tool.locator('[data-test="practice-least-list"]')).toContainText('Requiem in D minor')
 
+		const tempoCard = tool.locator('[data-test="practice-tempo-progression"]')
+		await expect(tempoCard).toBeVisible()
+		await expect(tempoCard.locator('[data-test="practice-tempo-song-5"]')).toContainText('92 → 108 BPM')
+		await expect(tempoCard.locator('[data-test="practice-tempo-song-5"]')).toContainText('+16 BPM')
+
 		const journal = tool.locator('[data-test="practice-session-log"]')
+		await expect(journal).toContainText('92 BPM')
 		await expect(journal).toContainText('108 BPM')
 		await expect(journal).toContainText('Coda dynamics')
 		await expect(journal).toContainText('Acoustic run-through')
 
-		// Delete the second (manual) session from the Practice Journal
-		await journal.locator('[data-test="practice-log-delete-2"]').click()
+		// Delete the manual ("Acoustic run-through") session from the Practice Journal
+		await journal.locator('li', { hasText: 'Acoustic run-through' }).getByRole('button', { name: 'Delete session' }).click()
 		await expect(journal).not.toContainText('Acoustic run-through')
 		await expect(journal).toContainText('Coda dynamics')
 

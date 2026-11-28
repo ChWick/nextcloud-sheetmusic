@@ -14,13 +14,16 @@ import { fetchSetlist, fetchSetlists } from '../../api/setlists'
 import { fetchPracticeData, persistPracticeGoals, removePracticeSession } from '../../api/practiceAndSmartCollections'
 import { useLibraryData } from '../../composables/useLibraryData'
 import type { Setlist } from '../../types/song'
+import { extractSongTempo } from '../../utils/music-tools'
 import {
+	computeLibraryTempoProgressions,
 	computePracticeAnalytics,
 	computeSetlistPracticeSummaries,
 	formatPracticeDuration,
 	loadPracticeData,
 	type PracticeStoreData,
 } from '../../utils/practice-tracker'
+import TempoProgressionChart from '../practice/TempoProgressionChart.vue'
 
 const props = defineProps<{
 	selectedLibrary: number
@@ -108,6 +111,21 @@ const recentSessions = computed(() => {
 		.slice()
 		.sort((a, b) => b.endedAt - a.endedAt)
 		.slice(0, 12)
+})
+
+const tempoProgressions = computed(() =>
+	computeLibraryTempoProgressions(practiceData.value.sessions, songs.value, scopeSongIds.value).slice(0, 6),
+)
+
+const songTargetBpmMap = computed(() => {
+	const map = new Map<number, number>()
+	for (const song of songs.value) {
+		const bpm = extractSongTempo(song)
+		if (bpm !== null) {
+			map.set(song.id, bpm)
+		}
+	}
+	return map
 })
 
 async function handleDeleteSession(sessionId: string) {
@@ -303,6 +321,33 @@ function formatLastPracticed(ts: number | null): string {
 						</span>
 					</li>
 				</ul>
+			</section>
+
+			<!-- Tempo Progression per Song -->
+			<section
+				v-if="tempoProgressions.length > 0"
+				:class="[$style.card, $style.fullWidthCard]"
+				data-test="practice-tempo-progression">
+				<h3 :class="$style.cardTitle">{{ t('sheetmusic', 'Tempo Progression') }}</h3>
+				<div :class="$style.tempoGrid">
+					<div
+						v-for="item in tempoProgressions"
+						:key="item.songId"
+						:class="$style.tempoItem"
+						:data-test="`practice-tempo-song-${item.songId}`">
+						<div :class="$style.goalRow">
+							<button type="button" :class="$style.songLink" @click="openSong(item.songId)">
+								{{ item.songTitle }}
+							</button>
+							<span :class="$style.meta">
+								{{ t('sheetmusic', '{count} logs', { count: item.points.length }) }}
+							</span>
+						</div>
+						<TempoProgressionChart
+							:points="item.points"
+							:target-bpm="songTargetBpmMap.get(item.songId) ?? null" />
+					</div>
+				</div>
 			</section>
 
 			<!-- Session Journal / Log -->
@@ -579,6 +624,18 @@ button[type='button'].songLink:hover {
 
 .fullWidthCard {
 	grid-column: 1 / -1;
+}
+
+.tempoGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(260px, 340px));
+	gap: 12px;
+}
+
+.tempoItem {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 }
 
 .sessionMain {

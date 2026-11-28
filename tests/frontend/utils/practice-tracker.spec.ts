@@ -6,8 +6,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Setlist, Song } from '../../../src/types/song'
 import {
+	computeLibraryTempoProgressions,
 	computePracticeAnalytics,
 	computeSetlistPracticeSummaries,
+	computeSongTempoProgression,
 	formatPracticeDuration,
 	getLastPracticedMap,
 	loadPracticeData,
@@ -144,5 +146,31 @@ describe('practice-tracker', () => {
 		})
 		// Song 3 is outside the setlist so it must NOT appear in leastPracticed
 		expect(scoped.leastPracticed.map((s) => s.songId)).toEqual([2, 1])
+	})
+
+	it('computes chronological per-song and scoped library tempo progressions', () => {
+		const sessions = [
+			{ id: 's3', songId: 1, songTitle: 'Symphony No. 5', startedAt: NOW - 1000, endedAt: NOW, durationSeconds: 300, tempoBpm: 112 },
+			{ id: 's1', songId: 1, songTitle: 'Symphony No. 5', startedAt: NOW - 3 * DAY, endedAt: NOW - 3 * DAY + 300_000, durationSeconds: 300, tempoBpm: 84 },
+			{ id: 's2', songId: 1, songTitle: 'Symphony No. 5', startedAt: NOW - DAY, endedAt: NOW - DAY + 300_000, durationSeconds: 300, tempoBpm: null },
+			{ id: 's4', songId: 2, songTitle: 'Requiem', startedAt: NOW - 2 * DAY, endedAt: NOW - 2 * DAY + 300_000, durationSeconds: 300, tempoBpm: 72 },
+		]
+
+		const points = computeSongTempoProgression(sessions, 1)
+		expect(points.map((p) => p.tempoBpm)).toEqual([84, 112])
+		expect(points.map((p) => p.sessionId)).toEqual(['s1', 's3'])
+
+		const allSummaries = computeLibraryTempoProgressions(sessions, sampleSongs)
+		expect(allSummaries.map((s) => s.songId)).toEqual([1, 2])
+		expect(allSummaries[0]).toMatchObject({
+			songId: 1,
+			firstBpm: 84,
+			latestBpm: 112,
+			bestBpm: 112,
+			deltaBpm: 28,
+		})
+
+		const scopedSummaries = computeLibraryTempoProgressions(sessions, sampleSongs, new Set([2]))
+		expect(scopedSummaries.map((s) => s.songId)).toEqual([2])
 	})
 })

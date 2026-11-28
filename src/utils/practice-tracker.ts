@@ -407,3 +407,97 @@ export function computePracticeAnalytics(
 		leastPracticed,
 	}
 }
+
+export interface TempoProgressPoint {
+	sessionId: string
+	endedAt: number
+	tempoBpm: number
+	label: string
+}
+
+export interface SongTempoSummary {
+	songId: number
+	songTitle: string
+	points: TempoProgressPoint[]
+	firstBpm: number
+	latestBpm: number
+	bestBpm: number
+	deltaBpm: number
+	lastEndedAt: number
+}
+
+/**
+ * Extracts chronological BPM data points for a single song from practice sessions.
+ *
+ * @param sessions Practice sessions
+ * @param songId Target song ID
+ */
+export function computeSongTempoProgression(
+	sessions: PracticeSession[],
+	songId: number,
+): TempoProgressPoint[] {
+	return sessions
+		.filter((s) => s.songId === songId && typeof s.tempoBpm === 'number' && Number.isFinite(s.tempoBpm) && s.tempoBpm > 0)
+		.slice()
+		.sort((a, b) => a.endedAt - b.endedAt)
+		.map((s) => ({
+			sessionId: s.id,
+			endedAt: s.endedAt,
+			tempoBpm: Math.round(s.tempoBpm as number),
+			label: new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+		}))
+}
+
+/**
+ * Aggregates per-song tempo progressions across a library (optionally scoped to a setlist),
+ * sorted by most recently practiced BPM session first.
+ *
+ * @param sessions Practice sessions
+ * @param songs Library songs for title lookup
+ * @param scopeSongIds Optional setlist song ID filter
+ */
+export function computeLibraryTempoProgressions(
+	sessions: PracticeSession[],
+	songs: Song[],
+	scopeSongIds: Set<number> | null = null,
+): SongTempoSummary[] {
+	const titleById = new Map<number, string>()
+	for (const song of songs) {
+		titleById.set(song.id, song.title)
+	}
+
+	const grouped = new Map<number, PracticeSession[]>()
+	for (const s of sessions) {
+		if (s.songId <= 0) continue
+		if (scopeSongIds && !scopeSongIds.has(s.songId)) continue
+		if (typeof s.tempoBpm !== 'number' || !Number.isFinite(s.tempoBpm) || s.tempoBpm <= 0) continue
+		const list = grouped.get(s.songId)
+		if (list) {
+			list.push(s)
+		} else {
+			grouped.set(s.songId, [s])
+		}
+	}
+
+	const summaries: SongTempoSummary[] = []
+	for (const [songId, list] of grouped.entries()) {
+		const points = computeSongTempoProgression(list, songId)
+		if (points.length === 0) continue
+		const firstBpm = points[0].tempoBpm
+		const latestBpm = points[points.length - 1].tempoBpm
+		const bestBpm = Math.max(...points.map((p) => p.tempoBpm))
+		const lastSession = list.reduce((a, b) => (b.endedAt > a.endedAt ? b : a))
+		summaries.push({
+			songId,
+			songTitle: titleById.get(songId) || lastSession.songTitle || `Song #${songId}`,
+			points,
+			firstBpm,
+			latestBpm,
+			bestBpm,
+			deltaBpm: latestBpm - firstBpm,
+			lastEndedAt: points[points.length - 1].endedAt,
+		})
+	}
+
+	return summaries.sort((a, b) => b.lastEndedAt - a.lastEndedAt)
+}

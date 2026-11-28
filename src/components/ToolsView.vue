@@ -137,6 +137,8 @@ const activeTool = computed(() => {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
+	max-height: 100vh;
+	min-height: 0;
 	width: 100%;
 	overflow-y: auto;
 }
