@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { onMounted, onUnmounted, watch, type Ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { persistPracticeSession } from '../api/practiceAndSmartCollections'
 
 export interface UsePracticeSessionTrackerOptions {
@@ -15,6 +15,26 @@ export interface UsePracticeSessionTrackerOptions {
 }
 
 const IDLE_PAUSE_MS = 5 * 60 * 1000 // Pause auto-tracking after 5 min of inactivity
+
+const activeManualTimerCount = ref(0)
+
+/** True while any explicit per-song manual practice timer is running. */
+export const isManualPracticeTimerActive = computed(() => activeManualTimerCount.value > 0)
+
+/**
+ * Acquires a reference-counted lock while a manual practice timer is running so
+ * background viewing auto-trackers pause and do not double-count the same session.
+ * Returns a release callback (idempotent).
+ */
+export function acquireManualPracticeTimerLock(): () => void {
+	activeManualTimerCount.value += 1
+	let released = false
+	return () => {
+		if (released) return
+		released = true
+		activeManualTimerCount.value = Math.max(0, activeManualTimerCount.value - 1)
+	}
+}
 
 /**
  * Automatically tracks active viewing/performance time per song and records
@@ -47,6 +67,7 @@ export function usePracticeSessionTracker(opts: UsePracticeSessionTrackerOptions
 	}
 
 	function startSegment() {
+		if (isManualPracticeTimerActive.value) return
 		if (typeof document !== 'undefined' && document.hidden) return
 		if (trackedSongId && activeStartedAt === null) {
 			activeStartedAt = Date.now()
@@ -63,6 +84,7 @@ export function usePracticeSessionTracker(opts: UsePracticeSessionTrackerOptions
 	}
 
 	function handleUserActivity() {
+		if (isManualPracticeTimerActive.value) return
 		if (!trackedSongId || (typeof document !== 'undefined' && document.hidden)) return
 		if (activeStartedAt === null) {
 			activeStartedAt = Date.now()
@@ -95,6 +117,14 @@ export function usePracticeSessionTracker(opts: UsePracticeSessionTrackerOptions
 			startSegment()
 		}
 	}
+
+	watch(isManualPracticeTimerActive, (manualActive) => {
+		if (manualActive) {
+			pauseSegment()
+		} else {
+			startSegment()
+		}
+	})
 
 	watch(
 		() => [opts.songId.value, opts.songTitle.value] as const,
