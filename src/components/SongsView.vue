@@ -103,7 +103,21 @@
       @delete-selected="isBatchDeleteDialogOpen = true"
       @clear-selection="clearSelection" />
 
-    <div v-if="!standaloneCreate && filterBarVisible" :class="$style.filterBarWrapper"><SongFilterBar
+    <div v-if="!standaloneCreate && filterBarVisible" :class="$style.filterBarWrapper">
+      <SmartCollectionsBar
+        :collections="allSmartCollections"
+        :active-id="activeSmartCollectionId"
+        :songs="songs"
+        :can-save-preset="canSaveCurrentPreset"
+        :can-play-active="sortedSongs.length > 0"
+        :last-practiced-by-song-id="lastPracticedBySongId"
+        @select="applySmartCollection"
+        @create="openNewSmartCollection"
+        @edit="openEditSmartCollection"
+        @delete="handleDeleteSmartCollection"
+        @play="isSmartPerformanceOpen = true"
+        @save-preset="handleSaveFilterPreset" />
+      <SongFilterBar
       v-model:search-title="searchTitle"
       v-model:without-files="withoutFiles"
       v-model:selected-composers="selectedComposers"
@@ -222,6 +236,22 @@
     :song-id="openSong.id"
     :song-title="openSong.title"
     @reverted="handleLibraryDataUpdate" />
+
+  <SmartCollectionEditorModal
+    :open="isSmartEditorOpen"
+    :editing="editingSmartCollection"
+    :songs="songs"
+    :last-practiced-by-song-id="lastPracticedBySongId"
+    @close="isSmartEditorOpen = false"
+    @save="handleSaveSmartCollection" />
+
+  <SetlistPerformanceViewer
+    v-if="isSmartPerformanceOpen && smartPerformanceItems.length > 0"
+    :setlist-name="activeSmartCollection?.name || t('sheetmusic', 'Smart Collection')"
+    :items="smartPerformanceItems"
+    :songs="sortedSongs"
+    :library-id="selectedLibrary"
+    @close="isSmartPerformanceOpen = false" />
 </template>
 
 <script setup lang="ts">
@@ -244,7 +274,8 @@ import BatchSongEditorDialog from '../components/song-editor/BatchSongEditorDial
 import BatchDeleteSongsDialog from '../components/BatchDeleteSongsDialog.vue';
 import SongMergeDialog from '../components/song-editor/SongMergeDialog.vue';
 import SongHistoryModal from '../components/SongHistoryModal.vue';
-import type { Song, LibraryData } from '../types/song';
+import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue';
+import type { Song, LibraryData, SetlistItem } from '../types/song';
 import { sortSongs } from '../utils/song-formatter';
 import { useSongFilters } from '../composables/useSongFilters';
 import { useSongSelection } from '../composables/useSongSelection';
@@ -258,6 +289,22 @@ import SongTableView from './songs/SongTableView.vue';
 import SongCardView from './songs/SongCardView.vue';
 import SongSimpleListView from './songs/SongSimpleListView.vue';
 import SongPagination from './songs/SongPagination.vue';
+import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
+import SmartCollectionEditorModal from './songs/SmartCollectionEditorModal.vue';
+import {
+  BUILT_IN_SMART_COLLECTIONS,
+  extractFilterQuerySnapshot,
+  filterBySmartCollection,
+  loadSmartCollections,
+  type SmartCollection,
+} from '../utils/smart-collections';
+import { getLastPracticedMap } from '../utils/practice-tracker';
+import {
+  fetchPracticeData,
+  fetchSmartCollections,
+  persistSmartCollection,
+  removeSmartCollection,
+} from '../api/practiceAndSmartCollections';
 import { executeInlineSongUpdate } from './songs/song-inline-update';
 import type { Library } from '../types/library';
 
@@ -392,8 +439,104 @@ const entityListsProps = computed(() => ({
 
 // The filter bar reads and writes its selections in the URL query, so the browser
 // history restores them when going back or forward.
-const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedInstruments, selectedArrangers, selectedSublibraries, filterSongs, clearFilters, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
+const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedInstruments, selectedArrangers, selectedSublibraries, activeSmartCollectionId, filterSongs, clearFilters, applySmartCollection, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
   useSongFilters(() => entityListsProps.value);
+
+const userSmartCollections = ref<SmartCollection[]>([]);
+const lastPracticedBySongId = ref<Map<number, number>>(new Map());
+const isSmartEditorOpen = ref(false);
+const isSmartPerformanceOpen = ref(false);
+const editingSmartCollection = ref<SmartCollection | null>(null);
+
+const smartPerformanceItems = computed<SetlistItem[]>(() =>
+  sortedSongs.value.map((song, idx) => ({
+    id: song.id,
+    setlistId: 0,
+    songId: song.id,
+    position: idx,
+    songTitle: song.title,
+    duration: song.duration ?? null,
+  })),
+);
+
+watch([() => props.selectedLibrary, hasSongParamInUrl], ([libId, viewingSong]) => {
+  userSmartCollections.value = loadSmartCollections(libId);
+  if (!viewingSong) {
+    lastPracticedBySongId.value = getLastPracticedMap(libId);
+    if (libId > 0) {
+      void fetchSmartCollections(libId).then((loaded) => {
+        if (props.selectedLibrary === libId) {
+          userSmartCollections.value = loaded;
+        }
+      });
+      void fetchPracticeData(libId).then(() => {
+        if (props.selectedLibrary === libId) {
+          lastPracticedBySongId.value = getLastPracticedMap(libId);
+        }
+      });
+    }
+  }
+}, { immediate: true });
+
+const allSmartCollections = computed(() => [
+  ...BUILT_IN_SMART_COLLECTIONS,
+  ...userSmartCollections.value,
+]);
+
+const activeSmartCollection = computed(() =>
+  allSmartCollections.value.find((c) => c.id === activeSmartCollectionId.value) ?? null,
+);
+
+const canSaveCurrentPreset = computed(() =>
+  Object.keys(extractFilterQuerySnapshot(route.query)).length > 0,
+);
+
+function openNewSmartCollection() {
+  editingSmartCollection.value = null;
+  isSmartEditorOpen.value = true;
+}
+
+function openEditSmartCollection(col: SmartCollection) {
+  editingSmartCollection.value = col;
+  isSmartEditorOpen.value = true;
+}
+
+function handleSaveSmartCollection(saved: SmartCollection) {
+  const existingIdx = userSmartCollections.value.findIndex((c) => c.id === saved.id);
+  const next = existingIdx >= 0
+    ? userSmartCollections.value.map((c, idx) => (idx === existingIdx ? saved : c))
+    : [...userSmartCollections.value, saved];
+  userSmartCollections.value = next;
+  void persistSmartCollection(props.selectedLibrary, saved);
+  isSmartEditorOpen.value = false;
+  editingSmartCollection.value = null;
+  applySmartCollection(saved);
+}
+
+function handleDeleteSmartCollection(id: string) {
+  const next = userSmartCollections.value.filter((c) => c.id !== id);
+  userSmartCollections.value = next;
+  void removeSmartCollection(props.selectedLibrary, id);
+  if (activeSmartCollectionId.value === id) {
+    applySmartCollection(null);
+  }
+}
+
+function handleSaveFilterPreset(name: string) {
+  const snapshot = extractFilterQuerySnapshot(route.query);
+  if (Object.keys(snapshot).length === 0) return;
+  const activeRules = activeSmartCollection.value?.rules ?? [];
+  const preset: SmartCollection = {
+    id: `preset-${Date.now()}`,
+    name,
+    matchMode: activeSmartCollection.value?.matchMode ?? 'all',
+    rules: activeRules.map((r) => ({ ...r })),
+    filterQuery: snapshot,
+  };
+  userSmartCollections.value = [...userSmartCollections.value, preset];
+  void persistSmartCollection(props.selectedLibrary, preset);
+  applySmartCollection(preset);
+}
 
 const { selectedSongIds, selectedCount, toggleSelect, selectAll, clearSelection } = useSongSelection();
 
@@ -481,13 +624,17 @@ const {
 });
 
 // Computed filtered list
-const filteredSongs = computed(() => filterSongs(songs.value));
+const filteredSongs = computed(() => filterBySmartCollection(
+  filterSongs(songs.value),
+  activeSmartCollection.value,
+  { lastPracticedBySongId: lastPracticedBySongId.value },
+));
 const sortedSongs = computed(() => sortSongs(filteredSongs.value, sortKey.value, sortOrder.value));
 
 const currentPage = ref(1);
 
 // When search, filter selections, sorting, or library change, reset page to 1
-watch([searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedInstruments, selectedArrangers, selectedSublibraries, () => props.selectedLibrary], () => {
+watch([searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedInstruments, selectedArrangers, selectedSublibraries, activeSmartCollectionId, () => props.selectedLibrary], () => {
   currentPage.value = 1;
 });
 

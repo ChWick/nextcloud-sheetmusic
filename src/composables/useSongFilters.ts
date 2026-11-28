@@ -6,6 +6,7 @@ import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
 import { normalizeSearchString } from '../utils/string'
 import { firstQueryValue } from '../utils/route'
+import type { SmartCollection } from '../utils/smart-collections'
 import { matchesSublibraryFilters } from '../utils/sublibrary'
 
 /** The entries the filters can select; they resolve the ids stored in the URL. */
@@ -228,10 +229,15 @@ export function useSongFilters(options: () => FilterOptions) {
 		},
 	})
 
+	const activeSmartCollectionId = computed<string | null>(() =>
+		firstQueryValue(route.query.smart) ?? null,
+	)
+
 	const hasActiveFilters = computed(() =>
 		Boolean(titleFilterOf().trim())
 		|| withoutFilesFilterOf()
 		|| sublibraryValuesOf().length > 0
+		|| Boolean(activeSmartCollectionId.value)
 		|| FILTER_TYPES.some(entityType => idsOf(entityType).length > 0)
 	)
 
@@ -282,21 +288,44 @@ export function useSongFilters(options: () => FilterOptions) {
 		})
 	}
 
+	function stripFilterQueryKeys(query: LocationQueryRaw): LocationQueryRaw {
+		const next: LocationQueryRaw = { ...query }
+		delete next.title
+		delete next.search
+		delete next.withoutFiles
+		delete next.without_files
+		delete next.noFiles
+		delete next.no_files
+		delete next.sublibraries
+		delete next.sublibrary
+		delete next.smart
+		for (const entityType of FILTER_TYPES) {
+			delete next[entityType]
+		}
+		return next
+	}
+
 	/** Drop every selection in one history entry, leaving the unfiltered view. */
 	function clearFilters(): void {
-		const query: LocationQueryRaw = { ...route.query }
-		delete query.title
-		delete query.search
-		delete query.withoutFiles
-		delete query.without_files
-		delete query.noFiles
-		delete query.no_files
-		delete query.sublibraries
-		delete query.sublibrary
-		for (const entityType of FILTER_TYPES) {
-			delete query[entityType]
+		router.push({ query: stripFilterQueryKeys(route.query) })
+	}
+
+	/**
+	 * Apply a smart collection or saved filter preset (or clear when null) in one history entry.
+	 *
+	 * @param collection Smart collection or preset to activate
+	 */
+	function applySmartCollection(collection: SmartCollection | null): void {
+		const next = stripFilterQueryKeys(route.query)
+		if (collection) {
+			next.smart = collection.id
+			if (collection.filterQuery) {
+				for (const [key, val] of Object.entries(collection.filterQuery)) {
+					next[key] = val
+				}
+			}
 		}
-		router.push({ query })
+		router.push({ query: next })
 	}
 
 	function createSelectedComputed<T extends FilterEntity>(entityType: EntityType) {
@@ -335,11 +364,13 @@ export function useSongFilters(options: () => FilterOptions) {
 		selectedInstruments,
 		selectedArrangers,
 		selectedSublibraries,
+		activeSmartCollectionId,
 		hasActiveFilters,
 		isFiltered,
 		toggleFilter,
 		filterSongs,
 		clearFilters,
+		applySmartCollection,
 		filterBarVisible,
 		toggleFilterBar,
 	}
