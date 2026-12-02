@@ -592,8 +592,6 @@ async function handleSplitIntoNewSong(file: SongFile) {
 								</template>
 								<template v-else>
 									<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
-									<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
-								<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
 							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 									<span v-if="(file.voiceIds?.length ?? 0) > 1" :class="$style.multiVoiceHint">
 										{{ formatFileVoicesLabel(file, catalogVoices) }}
@@ -794,7 +792,6 @@ async function handleSplitIntoNewSong(file: SongFile) {
 								<button type="button" :class="$style.iconMiniBtn" @click.stop="cancelRename"><CloseIcon :size="16" /></button>
 							</template>
 							<template v-else>
-								<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
 								<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
 							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 								<span v-if="file.pageCount && file.pageCount > 0" :class="$style.metaHint">{{ file.pageCount }} p.</span>
