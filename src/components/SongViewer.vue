@@ -43,6 +43,7 @@ import { ensurePdfJsWorker } from '../utils/pdfjs'
 import DeleteSongDialog from './DeleteSongDialog.vue'
 import FilePreviewDialog from './file-preview/FilePreviewDialog.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
+import VoiceMixerPopover from './player/VoiceMixerPopover.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
 import SongEditor from './SongEditor.vue'
 import SongInspectorDrawer from './song-editor/SongInspectorDrawer.vue'
@@ -471,6 +472,21 @@ defineExpose({
 						@toggle-channel-solo="playback.toggleChannelSolo($event)"
 						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
 						@assign-file-voice="handleAssignPlaybackFileVoice" />
+
+					<VoiceMixerPopover
+						:sources="playback.availableSources.value"
+						:selected-source-key="playback.selectedSourceKey.value"
+						:engine-kind="playback.activeEngineKind.value"
+						:channels="playback.channels.value"
+						:stereo-balance="playback.stereoBalance.value"
+						:voices="catalogVoices"
+						:can-write="canWrite"
+						@select-source="playback.selectSource($event, playback.isPlaying.value)"
+						@update:stereo-balance="playback.setStereoBalance($event)"
+						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+						@toggle-channel-mute="playback.toggleChannelMute($event)"
+						@toggle-channel-solo="playback.toggleChannelSolo($event)"
+						@assign-file-voice="handleAssignPlaybackFileVoice" />
 				</div>
 			</NcDialog>
 
@@ -717,6 +733,9 @@ defineExpose({
 
 .audioDialogBody {
 	padding: 8px 4px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
 }
 
 .hubGrid {
@@ -877,6 +896,9 @@ button[type='button'].bookmarkBtn:hover {
 @media (max-width: 920px) {
 	.audioDialogBody {
 	padding: 8px 4px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
 }
 
 .hubGrid {
