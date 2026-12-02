@@ -235,17 +235,6 @@ const loopLabel = computed(() => {
 				{{ stereoLabel }}
 			</button>
 
-			<button
-				v-if="activeVoiceId"
-				type="button"
-				:class="[$style.chipBtn, playAlongMuteMyVoice && $style.chipActive]"
-				:aria-pressed="playAlongMuteMyVoice"
-				:title="t('sheetmusic', 'Play-Along: Mute my voice track')"
-				data-test="playback-mute-my-voice-chip"
-				@click.stop="emit('togglePlayAlongMuteMyVoice')">
-				{{ playAlongMuteMyVoice ? t('sheetmusic', 'My Voice Muted') : t('sheetmusic', 'Mute My Voice') }}
-			</button>
-
 			<ViewportPopover
 				v-model:open="isMixerOpen"
 				pane-test-id="playback-mixer-popover-pane"

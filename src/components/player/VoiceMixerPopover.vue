@@ -53,24 +53,6 @@ function voiceLabelForIds(ids: number[]): string {
 			</select>
 		</div>
 
-		<div v-if="activeVoiceId" :class="$style.playAlongRow">
-			<button
-				type="button"
-				:class="[$style.playAlongBtn, playAlongMuteMyVoice && $style.playAlongBtnActive]"
-				:aria-pressed="playAlongMuteMyVoice"
-				data-test="mixer-play-along-mute"
-				@click="emit('togglePlayAlongMuteMyVoice')">
-				<span>
-					{{
-						activeVoiceName
-							? t('sheetmusic', 'Play-Along: Mute {voice}', { voice: activeVoiceName })
-							: t('sheetmusic', 'Play-Along: Mute My Voice')
-					}}
-				</span>
-				<strong>{{ playAlongMuteMyVoice ? t('sheetmusic', 'ON') : t('sheetmusic', 'OFF') }}</strong>
-			</button>
-		</div>
-
 		<div v-if="engineKind === 'audio'" :class="$style.section">
 			<div :class="$style.sectionHeader">
 				<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Split-Stereo Karaoke (L/R)') }}</span>
