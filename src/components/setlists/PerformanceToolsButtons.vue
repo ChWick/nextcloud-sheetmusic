@@ -52,23 +52,28 @@ const emit = defineEmits<{
 
 const isMetronomeOpen = ref(false)
 const isPitchPipeOpen = ref(false)
-const pitchPipeMode = ref<'pipe' | 'tuner'>('pipe')
-const floatingDialogRef = ref<HTMLElement | null>(null)
-const dialogPos = ref<{ x: number; y: number } | null>(null)
+const isTunerOpen = ref(false)
+const pitchPipeDialogRef = ref<HTMLElement | null>(null)
+const tunerDialogRef = ref<HTMLElement | null>(null)
+const pitchPipePos = ref<{ x: number; y: number } | null>(null)
+const tunerPos = ref<{ x: number; y: number } | null>(null)
 
-function onDialogDragStart(event: PointerEvent) {
+function startDialogDrag(
+	event: PointerEvent,
+	el: HTMLElement | null,
+	posRef: typeof pitchPipePos,
+) {
 	if (event.button !== 0 && event.pointerType === 'mouse') return
-	const el = floatingDialogRef.value
 	if (!el || typeof window === 'undefined') return
 	const rect = el.getBoundingClientRect()
 	const offsetX = event.clientX - rect.left
 	const offsetY = event.clientY - rect.top
-	dialogPos.value = { x: rect.left, y: rect.top }
+	posRef.value = { x: rect.left, y: rect.top }
 
 	const onMove = (moveEvt: PointerEvent) => {
 		const maxX = Math.max(8, window.innerWidth - rect.width - 8)
 		const maxY = Math.max(8, window.innerHeight - rect.height - 8)
-		dialogPos.value = {
+		posRef.value = {
 			x: Math.max(8, Math.min(maxX, moveEvt.clientX - offsetX)),
 			y: Math.max(8, Math.min(maxY, moveEvt.clientY - offsetY)),
 		}
@@ -83,16 +88,8 @@ function onDialogDragStart(event: PointerEvent) {
 	window.addEventListener('pointercancel', onUp)
 }
 
-watch(isMetronomeOpen, (open) => {
-	if (open) isPitchPipeOpen.value = false
-})
-
-watch(isPitchPipeOpen, (open) => {
-	if (open) isMetronomeOpen.value = false
-})
-
-watch([isMetronomeOpen, isPitchPipeOpen], ([mOpen, pOpen]) => {
-	const anyOpen = mOpen || pOpen
+watch([isMetronomeOpen, isPitchPipeOpen, isTunerOpen], ([mOpen, pOpen, tOpen]) => {
+	const anyOpen = mOpen || pOpen || tOpen
 	emit('update:anyOpen', anyOpen)
 	if (anyOpen) {
 		emit('pauseAutoHide')
@@ -102,29 +99,33 @@ watch([isMetronomeOpen, isPitchPipeOpen], ([mOpen, pOpen]) => {
 })
 
 function closeOpenPopover(): boolean {
-	if (isMetronomeOpen.value || isPitchPipeOpen.value) {
+	if (isMetronomeOpen.value || isPitchPipeOpen.value || isTunerOpen.value) {
 		isMetronomeOpen.value = false
 		isPitchPipeOpen.value = false
+		isTunerOpen.value = false
 		return true
 	}
 	return false
 }
 
 function openMetronome(): void {
-	isPitchPipeOpen.value = false
 	isMetronomeOpen.value = true
 }
 
 function openPitchPipe(mode: 'pipe' | 'tuner' = 'pipe'): void {
-	isMetronomeOpen.value = false
-	pitchPipeMode.value = mode
+	if (mode === 'tuner') {
+		openTuner()
+		return
+	}
 	setTimeout(() => {
 		isPitchPipeOpen.value = true
 	}, 0)
 }
 
 function openTuner(): void {
-	openPitchPipe('tuner')
+	setTimeout(() => {
+		isTunerOpen.value = true
+	}, 0)
 }
 
 defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
@@ -174,9 +175,9 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 	<Teleport to="body">
 		<div
 			v-if="isPitchPipeOpen"
-			ref="floatingDialogRef"
+			ref="pitchPipeDialogRef"
 			:class="$style.floatingToolDialog"
-			:style="dialogPos ? { left: `${dialogPos.x}px`, top: `${dialogPos.y}px`, right: 'auto' } : undefined"
+			:style="pitchPipePos ? { left: `${pitchPipePos.x}px`, top: `${pitchPipePos.y}px`, right: 'auto' } : undefined"
 			data-test="performance-pitch-pipe-popover">
 			<PerformancePitchPipePanel
 				:active-pitch-class="activePitchClass"
@@ -187,14 +188,41 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 				:waveform="waveform"
 				:song-key-pitch-class="songKeyPitchClass"
 				:song-key-label="songKeyLabel"
-				:initial-mode="pitchPipeMode"
+				initial-mode="pipe"
 				@toggle-note="emit('toggleNote', $event)"
 				@stop="emit('stopPitch')"
 				@update:octave="emit('update:octave', $event)"
 				@update:a4-hz="emit('update:a4Hz', $event)"
 				@update:waveform="emit('update:waveform', $event)"
-				@drag-start="onDialogDragStart"
+				@drag-start="startDialogDrag($event, pitchPipeDialogRef, pitchPipePos)"
 				@close="isPitchPipeOpen = false" />
+		</div>
+	</Teleport>
+
+	<Teleport to="body">
+		<div
+			v-if="isTunerOpen"
+			ref="tunerDialogRef"
+			:class="[$style.floatingToolDialog, $style.floatingTunerDialog]"
+			:style="tunerPos ? { left: `${tunerPos.x}px`, top: `${tunerPos.y}px`, right: 'auto' } : undefined"
+			data-test="performance-tuner-popover">
+			<PerformancePitchPipePanel
+				:active-pitch-class="activePitchClass"
+				:active-note-label="activeNoteLabel"
+				:active-frequency="activeFrequency"
+				:octave="octave"
+				:a4-hz="a4Hz"
+				:waveform="waveform"
+				:song-key-pitch-class="songKeyPitchClass"
+				:song-key-label="songKeyLabel"
+				initial-mode="tuner"
+				@toggle-note="emit('toggleNote', $event)"
+				@stop="emit('stopPitch')"
+				@update:octave="emit('update:octave', $event)"
+				@update:a4-hz="emit('update:a4Hz', $event)"
+				@update:waveform="emit('update:waveform', $event)"
+				@drag-start="startDialogDrag($event, tunerDialogRef, tunerPos)"
+				@close="isTunerOpen = false" />
 		</div>
 	</Teleport>
 </template>
@@ -216,5 +244,10 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 	max-width: calc(100vw - 16px);
 	max-height: calc(100vh - 16px);
 	overflow: auto;
+}
+
+.floatingTunerDialog {
+	top: 104px;
+	right: 56px;
 }
 </style>
