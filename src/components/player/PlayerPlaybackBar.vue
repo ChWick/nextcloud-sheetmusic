@@ -191,7 +191,8 @@ const loopLabel = computed(() => {
 				v-model:open="isSpeedOpen"
 				pane-test-id="playback-speed-popover"
 				:pane-class="$style.speedPopover"
-				:gap="8">
+				:gap="8"
+				teleport>
 				<template #trigger="{ toggle }">
 					<button
 						type="button"
@@ -238,7 +239,8 @@ const loopLabel = computed(() => {
 			<ViewportPopover
 				v-model:open="isMixerOpen"
 				pane-test-id="playback-mixer-popover-pane"
-				:gap="8">
+				:gap="8"
+				teleport>
 				<template #trigger="{ toggle }">
 					<button
 						type="button"

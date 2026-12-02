@@ -18,6 +18,8 @@ const props = withDefaults(
 		margin?: number
 		/** Vertical gap between anchor and popup in px. */
 		gap?: number
+		/** Render pane in a body Teleport with position: fixed to escape overflow/stacking contexts. */
+		teleport?: boolean
 	}>(),
 	{
 		title: undefined,
@@ -25,6 +27,7 @@ const props = withDefaults(
 		paneClass: undefined,
 		margin: 12,
 		gap: 6,
+		teleport: false,
 	},
 )
 
@@ -40,7 +43,9 @@ const isOpenModel = computed({
 	set: (val: boolean) => emit('update:open', val),
 })
 
-useClickOutside(wrapRef, isOpenModel)
+useClickOutside(wrapRef, isOpenModel, () => {
+	isOpenModel.value = false
+}, paneRef)
 
 const { popoverPositionStyle } = useViewportPopoverClamp(
 	wrapRef,
@@ -49,6 +54,37 @@ const { popoverPositionStyle } = useViewportPopoverClamp(
 	props.margin,
 	props.gap,
 )
+
+const effectivePaneStyle = computed<Record<string, string>>(() => {
+	if (!props.teleport) {
+		return popoverPositionStyle.value
+	}
+	const anchor = wrapRef.value
+	if (!anchor || typeof window === 'undefined') {
+		return { position: 'fixed', zIndex: '100050' }
+	}
+	const rect = anchor.getBoundingClientRect()
+	const base = popoverPositionStyle.value
+	const relLeft = Number.parseFloat(base.left ?? '0') || 0
+	const style: Record<string, string> = {
+		position: 'fixed',
+		zIndex: '100050',
+		left: `${Math.round(rect.left + relLeft)}px`,
+		right: 'auto',
+	}
+	if (base.bottom && base.bottom !== 'auto') {
+		style.top = 'auto'
+		style.bottom = `${Math.round(window.innerHeight - rect.top + props.gap)}px`
+	} else {
+		style.top = `${Math.round(rect.bottom + props.gap)}px`
+		style.bottom = 'auto'
+	}
+	if (base.maxHeight) {
+		style.maxHeight = base.maxHeight
+		style.overflowY = 'auto'
+	}
+	return style
+})
 
 function toggle() {
 	emit('update:open', !props.open)
@@ -89,25 +125,27 @@ onUnmounted(() => {
 <template>
 	<div ref="wrapRef" :class="$style.popoverWrap">
 		<slot name="trigger" :open="open" :toggle="toggle" :close="close" />
-		<div
-			v-if="open"
-			ref="paneRef"
-			:class="[$style.popoverPane, paneClass]"
-			:style="popoverPositionStyle"
-			:data-test="paneTestId"
-			@keydown.esc.stop.prevent="close">
-			<div v-if="title" :class="$style.popoverHeader">
-				<strong>{{ title }}</strong>
-				<button
-					type="button"
-					:class="$style.closeBtn"
-					:aria-label="t('sheetmusic', 'Close')"
-					@click="close">
-					×
-				</button>
+		<Teleport to="body" :disabled="!teleport">
+			<div
+				v-if="open"
+				ref="paneRef"
+				:class="[$style.popoverPane, paneClass]"
+				:style="effectivePaneStyle"
+				:data-test="paneTestId"
+				@keydown.esc.stop.prevent="close">
+				<div v-if="title" :class="$style.popoverHeader">
+					<strong>{{ title }}</strong>
+					<button
+						type="button"
+						:class="$style.closeBtn"
+						:aria-label="t('sheetmusic', 'Close')"
+						@click="close">
+						×
+					</button>
+				</div>
+				<slot :close="close" />
 			</div>
-			<slot :close="close" />
-		</div>
+		</Teleport>
 	</div>
 </template>
 
