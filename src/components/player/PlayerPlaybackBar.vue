@@ -114,7 +114,11 @@ function handleLoopButton() {
 	if (props.loopA === null) {
 		emit('markLoopA')
 	} else if (props.loopB === null) {
-		emit('markLoopB')
+		if (props.currentTime > props.loopA + 0.1) {
+			emit('markLoopB')
+		} else {
+			emit('clearLoop')
+		}
 	} else {
 		emit('clearLoop')
 	}
@@ -128,6 +132,19 @@ const loopLabel = computed(() => {
 		return `A: ${formatClock(props.loopA)} → B?`
 	}
 	return 'A–B'
+})
+
+const loopTitle = computed(() => {
+	if (props.loopA === null) {
+		return t('sheetmusic', 'Set A-B loop start (A) at current time')
+	}
+	if (props.loopB === null) {
+		if (props.currentTime > props.loopA + 0.1) {
+			return t('sheetmusic', 'Set A-B loop end (B) at current time')
+		}
+		return t('sheetmusic', 'Click to cancel A-B loop, or play/seek forward to set end (B)')
+	}
+	return t('sheetmusic', 'Click to clear A-B loop')
 })
 </script>
 
@@ -181,7 +198,7 @@ const loopLabel = computed(() => {
 			<button
 				type="button"
 				:class="[$style.chipBtn, (loopA !== null || loopEnabled) && $style.chipActive]"
-				:title="t('sheetmusic', 'Set A-B practice loop')"
+				:title="loopTitle"
 				data-test="playback-loop-btn"
 				@click.stop="handleLoopButton">
 				{{ loopLabel }}
