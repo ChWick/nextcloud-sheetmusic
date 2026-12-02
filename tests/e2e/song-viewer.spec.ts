@@ -8,89 +8,51 @@ test.describe('Song Viewer UI & Icon Buttons', () => {
 		await page.goto('/#/library/1/songs?song=5')
 	})
 
-	test('renders song details and icon-only action buttons with proper tooltips', async ({ page }) => {
+	test('renders song details and SongView Hub action buttons', async ({ page }) => {
 		// Verify song title is visible
 		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
+		await expect(page.locator('[data-test="song-hub-dashboard"]')).toBeVisible()
+		await expect(page.locator('[data-test="song-voice-files-matrix"]')).toBeVisible()
 
-		// Locate directly visible header & file toolbar icon buttons by aria-label
 		const backBtn = page.getByRole('button', { name: 'Back to songs' })
-		const editBtn = page.getByRole('button', { name: 'Edit song' })
-		const fullscreenBtn = page.getByRole('button', { name: 'Fullscreen' })
+		const editBtn = page.locator('[data-test="song-hub-edit-button"]')
+		const playBtn = page.locator('[data-test="play-song-button"]')
 		const moreSongActionsBtn = page.getByRole('button', { name: 'More song actions' })
 
 		await expect(backBtn).toBeVisible()
 		await expect(editBtn).toBeVisible()
-		await expect(fullscreenBtn).toBeVisible()
+		await expect(playBtn).toBeVisible()
 		await expect(moreSongActionsBtn).toBeVisible()
-
-		// Verify title attributes for hover tooltips
 		await expect(backBtn).toHaveAttribute('title', 'Back to songs')
-		await expect(editBtn).toHaveAttribute('title', 'Edit song')
-		await expect(fullscreenBtn).toHaveAttribute('title', 'Fullscreen')
-
-		// Verify SVG icons exist inside the buttons
-		await expect(backBtn.locator('svg')).toBeVisible()
-		await expect(editBtn.locator('svg')).toBeVisible()
-		await expect(fullscreenBtn.locator('svg')).toBeVisible()
 
 		// Verify overflow menu contains Delete song
 		await moreSongActionsBtn.click()
-		await expect(page.getByRole('button', { name: 'Delete song' })).toBeVisible()
+		await expect(page.getByText('Delete song')).toBeVisible()
 	})
 
-	test('renders PDF viewer toolbar with navigation, layout modes, zoom and rotate controls', async ({ page }) => {
-		// Wait for PDF toolbar to appear
-		const zoomInBtn = page.getByRole('button', { name: 'Zoom in' })
-		const zoomOutBtn = page.getByRole('button', { name: 'Zoom out' })
-		const fitWidthBtn = page.getByRole('button', { name: 'Fit to width' })
-		const rotateBtn = page.getByRole('button', { name: 'Rotate clockwise' })
-		const continuousBtn = page.getByRole('button', { name: 'Continuous scroll (All pages)' })
-		const singlePageBtn = page.getByRole('button', { name: 'Single page' })
-		const doublePageBtn = page.getByRole('button', { name: 'Two pages side-by-side' })
-		const zoomSelect = page.getByRole('combobox', { name: 'Zoom level' })
-
-		await expect(zoomInBtn).toBeVisible()
-		await expect(zoomOutBtn).toBeVisible()
-		await expect(fitWidthBtn).toBeVisible()
-		await expect(rotateBtn).toBeVisible()
-		await expect(continuousBtn).toBeVisible()
-		await expect(singlePageBtn).toBeVisible()
-		await expect(doublePageBtn).toBeVisible()
-		await expect(zoomSelect).toBeVisible()
-
-		// Verify page indicator text
-		await expect(page.getByText(/Page 1–1 of 1|Page 1 of 1/)).toBeVisible()
+	test('opens ScorePlayer with bottom navigation, layout modes, and zoom controls', async ({ page }) => {
+		await page.locator('[data-test="play-song-button"]').click()
+		const dialog = page.getByRole('dialog', { name: 'Symphony No. 5' })
+		await expect(dialog).toBeVisible()
+		await expect(dialog.locator('[data-test="performance-layout-select"]')).toBeVisible()
+		await expect(dialog.getByRole('button', { name: 'Previous page' })).toBeVisible()
+		await expect(dialog.getByRole('button', { name: 'Next page' })).toBeVisible()
+		await expect(dialog.locator('[data-test="stop-performance-button"]')).toBeVisible()
 	})
 
-	test('allows switching layout modes and interacting with zoom dropdown and buttons', async ({ page }) => {
-		// Switch to single page mode
-		const singlePageBtn = page.getByRole('button', { name: 'Single page' })
-		await singlePageBtn.click()
+	test('allows switching layout modes inside ScorePlayer', async ({ page }) => {
+		await page.locator('[data-test="play-song-button"]').click()
+		const dialog = page.getByRole('dialog', { name: 'Symphony No. 5' })
+		await expect(dialog).toBeVisible()
 
-		// Switch to two-page mode
-		const doublePageBtn = page.getByRole('button', { name: 'Two pages side-by-side' })
-		await doublePageBtn.click()
-
-		// Click zoom in and rotate
-		const zoomInBtn = page.getByRole('button', { name: 'Zoom in' })
-		await zoomInBtn.click()
-
-		const rotateBtn = page.getByRole('button', { name: 'Rotate clockwise' })
-		await rotateBtn.click()
-
-		// Select zoom level from dropdown
-		const zoomSelect = page.getByRole('combobox', { name: 'Zoom level' })
-		await zoomSelect.selectOption('1.5')
-		await expect(zoomSelect).toHaveValue('1.5')
-
-		// Click Fit to width
-		const fitWidthBtn = page.getByRole('button', { name: 'Fit to width' })
-		await fitWidthBtn.click()
-		await expect(zoomSelect).toHaveValue('fit-width')
+		const layoutSelect = dialog.locator('[data-test="performance-layout-select"]')
+		await layoutSelect.locator('.vs__dropdown-toggle').click()
+		await page.getByRole('option', { name: 'Single page' }).click()
+		await expect(dialog.locator('footer')).toContainText('Page 1 of 1')
 	})
 
 	test('opens song editor when Edit button is clicked', async ({ page }) => {
-		const editBtn = page.getByRole('button', { name: 'Edit song' })
+		const editBtn = page.locator('[data-test="song-hub-edit-button"]')
 		await editBtn.click()
 
 		// Verify editor title input or form action is visible
@@ -157,8 +119,8 @@ test.describe('Two-page mixed-size & cropped PDF layout', () => {
 		await page.goto('/#/library/1/songs?song=5')
 		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
 
-		// Open Performance Viewer ("Play song") — uses fixed 100vw x 100vh overlay
-		await page.getByRole('button', { name: 'Play song' }).click()
+		// Open ScorePlayer — uses fixed 100vw x 100vh overlay
+		await page.locator('[data-test="play-song-button"]').click()
 		const dialog = page.getByRole('dialog')
 		await expect(dialog).toBeVisible()
 		await expect(dialog.locator('.sheetmusic-double-slot')).toHaveCount(2)

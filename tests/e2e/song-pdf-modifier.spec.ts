@@ -18,14 +18,9 @@ test.describe('Song PDF Modifier & Cropping E2E Flow', () => {
 	})
 
 	test('navigates from song viewer to PDF modifier via action button', async ({ page }) => {
-		// Open the viewer file actions menu and click Modify PDF
-		const actionsMenuBtn = page.locator('[data-test="pdf-actions-menu"] button').first()
-		await expect(actionsMenuBtn).toBeVisible()
-		await actionsMenuBtn.click()
-
-		const modifyBtn = page.getByRole('button', { name: /Modify PDF/i }).or(page.getByRole('menuitem', { name: /Modify PDF/i }))
-		await expect(modifyBtn.first()).toBeVisible()
-		await modifyBtn.first().click()
+		const modifyBtn = page.locator('button[title="Modify / Enhance PDF"]').first()
+		await expect(modifyBtn).toBeVisible()
+		await modifyBtn.click()
 
 		// Verify PDF Modifier header and tabs are rendered
 		await expect(page.getByRole('heading', { name: /Modify PDF/i })).toBeVisible()

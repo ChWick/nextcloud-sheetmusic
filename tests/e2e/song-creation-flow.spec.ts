@@ -69,7 +69,7 @@ test.describe('Song Creation & End-to-End Editing Flow', () => {
 										years: [],
 										signatures: [],
 										sourceTypes: [],
-										instruments: [],
+										voices: [],
 										arrangers: [],
 										bookmarks: [],
 									},
@@ -118,7 +118,7 @@ test.describe('Song Creation & End-to-End Editing Flow', () => {
 										years: [],
 										signatures: [],
 										sourceTypes: [],
-										instruments: [],
+										voices: [],
 										arrangers: [],
 										bookmarks: [],
 									},
@@ -139,6 +139,7 @@ test.describe('Song Creation & End-to-End Editing Flow', () => {
 		await page.locator('#song-catalog-number-input').fill('LIB-14')
 
 		// Stage a PDF file upload in SongFileSection
+		await page.locator('[data-test="editor-tab-files"]').click()
 		const fileInput = page.locator('input[type="file"]').last()
 		await fileInput.setInputFiles({
 			name: 'raw_scan.pdf',
@@ -164,7 +165,8 @@ test.describe('Song Creation & End-to-End Editing Flow', () => {
 	test('stages file deletion and restores it via pending notice', async ({ page }) => {
 		// Open existing song in editor
 		await page.goto('/#/library/1/songs?song=5')
-		await page.getByRole('button', { name: 'Edit song' }).click()
+		await page.locator('[data-test="song-hub-edit-button"]').click()
+		await page.locator('[data-test="editor-tab-files"]').click()
 
 		// Locate attached file list item delete button
 		const deleteFileBtn = page.getByRole('button', { name: /Delete file .*/i })

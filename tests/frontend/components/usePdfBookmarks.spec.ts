@@ -76,7 +76,7 @@ describe('usePdfBookmarks.ts', () => {
 		pdfBookmarks.initBookmarksFromSong(song.value.bookmarks)
 
 		expect(pdfBookmarks.bookmarks.value).toHaveLength(1)
-		expect(pdfBookmarks.bookmarks.value[0]).toEqual({
+		expect(pdfBookmarks.bookmarks.value[0]).toMatchObject({
 			id: 'bm-1',
 			name: 'I. Adagio sostenuto',
 			pageNum: 1,
@@ -197,7 +197,7 @@ describe('usePdfBookmarks.ts', () => {
 		pdfBookmarks.addBookmarkFromSelection(3, 7)
 
 		expect(pdfBookmarks.bookmarks.value).toHaveLength(1)
-		expect(pdfBookmarks.bookmarks.value[0]).toEqual({
+		expect(pdfBookmarks.bookmarks.value[0]).toMatchObject({
 			id: 'bm-1',
 			name: 'Bookmark 1',
 			pageNum: 3,

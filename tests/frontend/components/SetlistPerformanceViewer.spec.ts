@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import SetlistPerformanceViewer from '../../../src/components/setlists/SetlistPerformanceViewer.vue'
+import { useActiveVoicePreference } from '../../../src/composables/useActiveVoicePreference'
 import type { SetlistItem, Song } from '../../../src/types/song'
 
 vi.mock('@nextcloud/axios', () => ({
@@ -57,7 +58,7 @@ vi.mock('../../../src/components/FilePreviewer.vue', () => ({
 			})
 			return {}
 		},
-		template: '<div class="mock-file-previewer" :data-file-path="filePath" :data-target-page="targetPage" :data-initial-layout="initialPageLayout" :data-lock-zoom="String(Boolean(lockZoom))" :data-stylus-quick-draw="String(Boolean(stylusQuickDraw))" />',
+		template: '<div class="mock-file-previewer" :data-file-path="filePath" :data-page-order="pageOrder ?? \'\'" :data-target-page="targetPage" :data-initial-layout="initialPageLayout" :data-lock-zoom="String(Boolean(lockZoom))" :data-stylus-quick-draw="String(Boolean(stylusQuickDraw))" />',
 	},
 }))
 
@@ -173,9 +174,11 @@ describe('SetlistPerformanceViewer', () => {
 			attachTo: document.body,
 		})
 
-		const layoutSelect = wrapper.findComponent({ name: 'NcSelect' })
-		expect(layoutSelect.exists()).toBe(true)
-		layoutSelect.vm.$emit('update:modelValue', { value: 'double', label: 'Two pages' })
+		const layoutBtn = document.body.querySelector('[data-test="performance-layout-select"]') as HTMLButtonElement | null
+		expect(layoutBtn).not.toBeNull()
+		layoutBtn!.click()
+		await wrapper.vm.$nextTick()
+		;(document.body.querySelector('[data-test="performance-layout-option-double"]') as HTMLButtonElement)?.click()
 		await wrapper.vm.$nextTick()
 
 		// Advance to Song Two (which has a bookmark at page 3)
@@ -200,8 +203,9 @@ describe('SetlistPerformanceViewer', () => {
 			attachTo: document.body,
 		})
 
-		const layoutSelect = wrapper.findComponent({ name: 'NcSelect' })
-		layoutSelect.vm.$emit('update:modelValue', { value: 'continuous', label: 'Scroll' })
+		;(document.body.querySelector('[data-test="performance-layout-select"]') as HTMLButtonElement)?.click()
+		await wrapper.vm.$nextTick()
+		;(document.body.querySelector('[data-test="performance-layout-option-continuous"]') as HTMLButtonElement)?.click()
 		await wrapper.vm.$nextTick()
 
 		const footer = document.body.querySelector('footer') as HTMLElement
@@ -233,8 +237,9 @@ describe('SetlistPerformanceViewer', () => {
 		})
 
 		// Change layout while override is off -> updates library default
-		const layoutSelect = wrapper.findComponent({ name: 'NcSelect' })
-		layoutSelect.vm.$emit('update:modelValue', { value: 'double', label: 'Two pages' })
+		;(document.body.querySelector('[data-test="performance-layout-select"]') as HTMLButtonElement)?.click()
+		await wrapper.vm.$nextTick()
+		;(document.body.querySelector('[data-test="performance-layout-option-double"]') as HTMLButtonElement)?.click()
 		await wrapper.vm.$nextTick()
 
 		// Open Viewer Settings and enable custom settings for this setlist
@@ -248,16 +253,18 @@ describe('SetlistPerformanceViewer', () => {
 		setlistScopeBtn!.click()
 		await wrapper.vm.$nextTick()
 
-		layoutSelect.vm.$emit('update:modelValue', { value: 'single', label: 'Single page' })
+		;(document.body.querySelector('[data-test="performance-layout-select"]') as HTMLButtonElement)?.click()
 		await wrapper.vm.$nextTick()
-		expect((layoutSelect.props('modelValue') as { value: string }).value).toBe('single')
+		;(document.body.querySelector('[data-test="performance-layout-option-single"]') as HTMLButtonElement)?.click()
+		await wrapper.vm.$nextTick()
+		expect(document.body.querySelector('[data-test="performance-layout-select"]')?.textContent).toContain('Single page')
 
 		// Switch back to library defaults -> restores library default ('double')
 		const libraryScopeBtn = document.body.querySelector('button[data-settings-scope="library"]') as HTMLButtonElement | null
 		expect(libraryScopeBtn).not.toBeNull()
 		libraryScopeBtn!.click()
 		await wrapper.vm.$nextTick()
-		expect((layoutSelect.props('modelValue') as { value: string }).value).toBe('double')
+		expect(document.body.querySelector('[data-test="performance-layout-select"]')?.textContent).toContain('Two pages')
 
 		wrapper.unmount()
 	})
@@ -401,5 +408,108 @@ describe('SetlistPerformanceViewer', () => {
 		expect(footer.style.display).not.toBe('none')
 
 		wrapper.unmount()
+	})
+
+	it('resolves per-voice filePages bookmark bounds instead of legacy Full-Score item.pageNum/endPage and shows unmapped warning', async () => {
+		const { setActiveVoiceId } = useActiveVoicePreference(() => 1)
+		setActiveVoiceId(1)
+		try {
+			const quartetSong: Song = {
+				id: 99,
+				title: 'Eine kleine Nachtmusik',
+				files: [
+					{ id: 501, path: '/Songs/Mozart/Full Score.pdf', category: 'score', pageCount: 20, voiceIds: [] },
+					{ id: 502, path: '/Songs/Mozart/Violin 1.pdf', category: 'score', pageCount: 9, voiceIds: [1] },
+					{ id: 503, path: '/Songs/Mozart/Cello.pdf', category: 'score', pageCount: 6, voiceIds: [2] },
+				],
+				bookmarks: [
+					{
+						id: 701,
+						name: 'I. Allegro',
+						pageNum: 1,
+						endPage: 7,
+						filePages: {
+							'501': { pageNum: 1, endPage: 7 },
+							'502': { pageNum: 1, endPage: 3 },
+							'503': { pageNum: 1, endPage: 2 },
+						},
+					},
+					{
+						id: 702,
+						name: 'II. Romanze (Andante)',
+						pageNum: 8,
+						endPage: 12,
+						filePages: {
+							'501': { pageNum: 8, endPage: 12 },
+							'502': { pageNum: 4, endPage: 5 },
+							// Intentionally unmapped for Cello (503)
+						},
+					},
+				],
+			}
+
+			// Simulate backend InternalSetlistItemMapper populating item.pageNum/endPage from sheetmusic_bookmarks (Full Score)
+			const items: SetlistItem[] = [
+				{
+					id: 1,
+					setlistId: 5,
+					songId: 99,
+					songTitle: 'Eine kleine Nachtmusik',
+					bookmarkId: 701,
+					bookmarkName: 'I. Allegro',
+					pageNum: 1,
+					endPage: 7,
+					position: 0,
+				},
+				{
+					id: 2,
+					setlistId: 5,
+					songId: 99,
+					songTitle: 'Eine kleine Nachtmusik',
+					bookmarkId: 702,
+					bookmarkName: 'II. Romanze (Andante)',
+					pageNum: 8,
+					endPage: 12,
+					position: 1,
+				},
+			]
+
+			const wrapper = mount(SetlistPerformanceViewer, {
+				props: {
+					setlistName: 'String Quartet Concert Setlist',
+					items,
+					songs: [quartetSong],
+					voices: [
+						{ id: 1, name: 'Violin 1' },
+						{ id: 2, name: 'Cello' },
+					],
+					libraryId: 1,
+				},
+				attachTo: document.body,
+			})
+			await wrapper.vm.$nextTick()
+
+			// Violin 1 active: Movement 1 must use Violin 1's 1-3, NOT Full Score's 1-7
+			const previewer = document.body.querySelector('.mock-file-previewer') as HTMLElement
+			expect(previewer.getAttribute('data-file-path')).toContain('Violin 1.pdf')
+			expect(previewer.getAttribute('data-page-order')).toBe('1-3')
+
+			// Advance to Movement 2: must use Violin 1's 4-5, NOT Full Score's 8-12
+			mockNextPage.mockReturnValueOnce(false)
+			window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+			await wrapper.vm.$nextTick()
+			expect(previewer.getAttribute('data-page-order')).toBe('4-5')
+
+			// Switch to Cello (voice 2) where II. Romanze is unmapped: pageOrder becomes '' (null) and unmapped pill shows
+			setActiveVoiceId(2)
+			await wrapper.vm.$nextTick()
+			expect(previewer.getAttribute('data-file-path')).toContain('Cello.pdf')
+			expect(previewer.getAttribute('data-page-order')).toBe('')
+			expect(document.body.querySelector('[data-test="pin-unmapped-bookmark-button"]')).not.toBeNull()
+
+			wrapper.unmount()
+		} finally {
+			setActiveVoiceId(null)
+		}
 	})
 })

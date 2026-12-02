@@ -8,7 +8,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import FilePreviewer from '../../../src/components/FilePreviewer.vue'
 import FilePreviewerToolbar from '../../../src/components/file-preview/FilePreviewerToolbar.vue'
-import SongViewerFileToolbar from '../../../src/components/song-viewer/SongViewerFileToolbar.vue'
 import SongAnnotationOverlay from '../../../src/components/song-viewer/SongAnnotationOverlay.vue'
 
 vi.mock('@nextcloud/axios', () => ({
@@ -55,51 +54,6 @@ describe('Annotations Toggle Controls', () => {
 
 		await wrapper.setProps({ showAnnotations: false })
 		expect(toggleBtn.attributes('title')).toBe('Show annotations')
-	})
-
-	it('SongViewerFileToolbar renders annotation toggle and edit buttons', async () => {
-		const wrapper = mount(SongViewerFileToolbar, {
-			props: {
-				file: {
-					id: 1,
-					songId: 10,
-					path: 'scores/sonata.pdf',
-					fileSize: 1024,
-				} as any,
-				isPdf: true,
-				currentPage: 1,
-				totalPages: 3,
-				showAnnotations: true,
-			},
-			global: {
-				stubs: {
-					NcActions: {
-						name: 'NcActions',
-						template: '<div class="nc-actions"><slot /></div>',
-					},
-					NcActionButton: {
-						name: 'NcActionButton',
-						emits: ['click'],
-						template: '<button type="button" class="nc-action-button" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
-					},
-				},
-			},
-		})
-
-		const editBtn = wrapper.find('[data-test="edit-annotations-button"]')
-		expect(editBtn.exists()).toBe(true)
-		await editBtn.trigger('click')
-		expect(wrapper.emitted('toggle-edit-annotations')).toBeTruthy()
-
-		const fullscreenBtn = wrapper.find('[data-test="viewer-fullscreen-button"]')
-		expect(fullscreenBtn.exists()).toBe(true)
-		await fullscreenBtn.trigger('click')
-		expect(wrapper.emitted('toggle-fullscreen')).toBeTruthy()
-
-		const toggleBtn = wrapper.find('[data-test="toggle-annotations-button"]')
-		expect(toggleBtn.exists()).toBe(true)
-		await toggleBtn.trigger('click')
-		expect(wrapper.emitted('toggle-annotations')).toBeTruthy()
 	})
 })
 

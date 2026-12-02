@@ -10,14 +10,14 @@ describe('useLibraryData composable', () => {
 	})
 
 	it('initializes with empty arrays and non-loading state', () => {
-		const { songs, composers, books, collections, artists, instruments, arrangers, fileError, isLoading } = useLibraryData()
+		const { songs, composers, books, collections, artists, voices, arrangers, fileError, isLoading } = useLibraryData()
 
 		expect(songs.value).toEqual([])
 		expect(composers.value).toEqual([])
 		expect(books.value).toEqual([])
 		expect(collections.value).toEqual([])
 		expect(artists.value).toEqual([])
-		expect(instruments.value).toEqual([])
+		expect(voices.value).toEqual([])
 		expect(arrangers.value).toEqual([])
 		expect(fileError.value).toBe('')
 		expect(isLoading.value).toBe(false)
@@ -80,5 +80,34 @@ describe('useLibraryData composable', () => {
 
 		expect(isLoading.value).toBe(false)
 		expect(fileError.value).toBe('Could not load this library.')
+	})
+
+	it('populates voices from data.voices', () => {
+		const { voices, handleLibraryDataUpdate } = useLibraryData()
+
+		handleLibraryDataUpdate({
+			songs: [],
+			voices: [{ id: 1, name: 'Soprano' }, { id: 2, name: 'Alto' }],
+		})
+
+		expect(voices.value).toEqual([{ id: 1, name: 'Soprano' }, { id: 2, name: 'Alto' }])
+	})
+
+	it('unwraps accidental Axios/OCS envelope passed to handleLibraryDataUpdate', () => {
+		const { songs, voices, handleLibraryDataUpdate } = useLibraryData()
+
+		handleLibraryDataUpdate({
+			data: {
+				ocs: {
+					data: {
+						songs: [{ id: 5, title: 'Gloria' }],
+						voices: [{ id: 1, name: 'Soprano' }],
+					},
+				},
+			},
+		} as any)
+
+		expect(songs.value).toEqual([{ id: 5, title: 'Gloria' }])
+		expect(voices.value).toEqual([{ id: 1, name: 'Soprano' }])
 	})
 })

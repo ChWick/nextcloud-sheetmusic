@@ -36,23 +36,8 @@ const AnnotatableFilePreviewStub = defineComponent({
 	template: '<div data-test="annotatable-preview-stub" />',
 })
 
-const SongViewerFileToolbarStub = defineComponent({
-	name: 'SongViewerFileToolbar',
-	props: ['file', 'isPdf', 'currentPage', 'totalPages', 'isFullscreen', 'showBack', 'showPlay'],
-	emits: ['back', 'toggle-annotations', 'toggle-edit-annotations', 'toggle-fullscreen', 'play'],
-	template: `
-		<div data-test="toolbar-stub">
-			<button data-test="tb-back" @click="$emit('back')" />
-			<button data-test="tb-ann" @click="$emit('toggle-annotations')" />
-			<button data-test="tb-edit" @click="$emit('toggle-edit-annotations')" />
-			<button data-test="tb-fs" @click="$emit('toggle-fullscreen')" />
-			<button data-test="tb-play" @click="$emit('play')" />
-		</div>
-	`,
-})
-
 describe('FileViewerContent.vue', () => {
-	it('wires SongViewerFileToolbar and AnnotatableFilePreview and exposes currentPage & exitEditMode', async () => {
+	it('renders compact file header, wires AnnotatableFilePreview, and exposes currentPage & exitEditMode', async () => {
 		toggleAnnotationsSpy.mockClear()
 		toggleEditModeSpy.mockClear()
 		exitEditModeSpy.mockClear()
@@ -65,32 +50,26 @@ describe('FileViewerContent.vue', () => {
 				isPdf: true,
 				annotationContext: { libraryId: 1, setlistId: 2, setlistFileId: 1, fileId: 99 },
 				showBack: true,
-				showPlay: false,
 			},
 			global: {
 				stubs: {
 					AnnotatableFilePreview: AnnotatableFilePreviewStub,
-					SongViewerFileToolbar: SongViewerFileToolbarStub,
 				},
 			},
 		})
 
-		const toolbar = wrapper.findComponent(SongViewerFileToolbarStub)
-		expect(toolbar.props('showBack')).toBe(true)
-		expect(toolbar.props('showPlay')).toBe(false)
+		expect(wrapper.find('[data-test="file-viewer-header"]').text()).toContain('notes.pdf')
 		expect(wrapper.vm.currentPage).toBe(3)
 
-		await wrapper.find('[data-test="tb-ann"]').trigger('click')
-		await wrapper.find('[data-test="tb-edit"]').trigger('click')
-		await wrapper.find('[data-test="tb-back"]').trigger('click')
-		await wrapper.find('[data-test="tb-fs"]').trigger('click')
-		await wrapper.find('[data-test="tb-play"]').trigger('click')
+		await wrapper.find('[data-test="toggle-annotations-button"]').trigger('click')
+		await wrapper.find('[data-test="edit-annotations-button"]').trigger('click')
+		await wrapper.find('[data-test="file-viewer-back-button"]').trigger('click')
+		await wrapper.find('button[aria-label="Fullscreen"]').trigger('click')
 
 		expect(toggleAnnotationsSpy).toHaveBeenCalledTimes(1)
 		expect(toggleEditModeSpy).toHaveBeenCalledTimes(1)
 		expect(wrapper.emitted('back')).toHaveLength(1)
 		expect(wrapper.emitted('toggle-fullscreen')).toHaveLength(1)
-		expect(wrapper.emitted('play')).toHaveLength(1)
 
 		wrapper.vm.exitEditMode()
 		expect(exitEditModeSpy).toHaveBeenCalledTimes(1)
@@ -110,7 +89,6 @@ describe('FileViewerContent.vue', () => {
 			global: {
 				stubs: {
 					AnnotatableFilePreview: AnnotatableFilePreviewStub,
-					SongViewerFileToolbar: SongViewerFileToolbarStub,
 				},
 			},
 		})

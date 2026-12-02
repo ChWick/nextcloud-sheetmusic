@@ -28,7 +28,7 @@ describe('song-merge-utils', () => {
 				'years',
 				'signatures',
 				'sourceTypes',
-				'instruments',
+				'voices',
 				'arrangers',
 			])
 			expect(SONG_SCALAR_FIELDS.map(f => f.key)).toEqual([

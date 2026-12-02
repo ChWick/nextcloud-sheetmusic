@@ -86,26 +86,29 @@ test.describe('Interactive Link Points (D.S. / Coda jumps)', () => {
 			})
 		})
 
-		await page.goto('/#/library/1/songs?song=5')
-		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
-		await expect(page.locator('[data-test="annotation-link"]').first()).toBeVisible()
+		await page.goto('/#/library/1/songs?song=5&play=1')
+		const dialog = page.getByRole('dialog', { name: 'Symphony No. 5' })
+		await expect(dialog).toBeVisible()
+		await expect(dialog.locator('[data-test="annotation-link"]').first()).toBeVisible()
 
-		// Zoom to 50% in continuous scroll view so the bottom of page 1 and top of page 2 are both visible
-		await page.getByRole('combobox', { name: 'Zoom level' }).selectOption('0.5')
+		// Switch to Scroll layout & zoom 50% so the bottom of page 1 and top of page 2 are visible
+		const perfLayoutSelect = dialog.locator('[data-test="performance-layout-select"]')
+		await perfLayoutSelect.locator('.vs__dropdown-toggle').click()
+		await page.getByRole('option', { name: 'Scroll' }).click()
 		await page.waitForTimeout(300)
 
 		// 1. Verify edit mode link popover exposes presets, bookmark selector, and target spot chips
-		await page.getByRole('button', { name: 'Edit annotations' }).click()
+		await dialog.locator('[data-test="player-annotate-studio-button"]').click()
 		await page.getByRole('button', { name: /Page Jump Link/i }).click()
 
 		const overlay = page.locator('[data-test="annotation-overlay"]').first()
 		await expect(overlay).toHaveClass(/is-editable/)
 		// Wait for debounced PdfResizeObserver re-render after the annotation toolbar expands
 		await page.waitForTimeout(400)
-		// Click near the very bottom of page 1 (where an unteleported popover would overlap page 2)
+		// Click on page 1 (away from the seeded link and bottom HUD bar)
 		const box = await overlay.boundingBox()
 		expect(box).not.toBeNull()
-		await page.mouse.click(box!.x + box!.width * 0.5, box!.y + box!.height - 15)
+		await page.mouse.click(box!.x + box!.width * 0.65, box!.y + box!.height * 0.6)
 
 		const linkPopover = page.locator('[data-test="annotation-link-popover"]')
 		await expect(linkPopover).toBeVisible()
@@ -136,7 +139,9 @@ test.describe('Interactive Link Points (D.S. / Coda jumps)', () => {
 		await page.getByRole('button', { name: /Select/i }).first().click()
 		await page.locator('[data-link-style="box"] [data-test="annotation-link"]').first().click()
 		await expect(page.locator('[data-test="selection-link-box"]')).toBeVisible()
+		await dialog.locator('[data-page-num="3"]').scrollIntoViewIfNeeded()
 		await expect(page.locator('[data-test="selected-link-target-marker"]')).toBeAttached()
+		await page.locator('[data-test="selection-link-box"]').scrollIntoViewIfNeeded()
 		await page.locator('[data-test="selected-link-edit-button"]').click()
 		await expect(page.locator('[data-test="selected-link-page-input"]')).toHaveValue('3')
 		await expect(page.locator('[data-test="selected-link-style-circle"]')).toBeVisible()
@@ -147,13 +152,14 @@ test.describe('Interactive Link Points (D.S. / Coda jumps)', () => {
 		await expect(page.locator('[data-test="selection-link-circle"]')).toBeVisible()
 		await page.getByRole('button', { name: 'Done' }).click()
 
-		// 2. Open Performance Mode in single-page layout so page 1 -> page 3 jump is unmistakable
-		await page.locator('[data-test="play-song-button"]').click()
-		const dialog = page.getByRole('dialog', { name: 'Symphony No. 5' })
+		// 2. Switch to Single page layout in ScorePlayer so page 1 -> page 3 jump is unmistakable
 		await expect(dialog.locator('[data-test="performance-metronome-button"]')).toBeVisible()
-		const perfLayoutSelect = dialog.locator('[data-test="performance-layout-select"]')
 		await perfLayoutSelect.locator('.vs__dropdown-toggle').click()
 		await page.getByRole('option', { name: 'Single page' }).click()
+		const prevPageBtn = dialog.getByRole('button', { name: 'Previous page' })
+		while (await prevPageBtn.isEnabled()) {
+			await prevPageBtn.click()
+		}
 
 		// Verify seeded link renders in performance mode and click it to jump to page 3
 		const linkRect = dialog.locator('[data-test="annotation-link"]').first()

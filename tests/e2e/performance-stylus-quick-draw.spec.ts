@@ -129,6 +129,7 @@ test.describe('Performance Mode Always-On Stylus Drawing', () => {
 
 		await dialog.locator('[data-test="stop-performance-button"]').click()
 		await expect(dialog).toBeHidden()
-		await expect(page.locator(`[data-ann-uuid="${String(savedAnnotations[0].uuid)}"]`).first()).toBeVisible()
+		await page.locator('[data-test="play-song-button"]').click()
+		await expect(dialog.locator(`[data-ann-uuid="${String(savedAnnotations[0].uuid)}"]`).first()).toBeVisible()
 	})
 })

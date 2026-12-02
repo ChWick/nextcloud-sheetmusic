@@ -30,12 +30,12 @@ describe('SublibraryCard.vue', () => {
 		{
 			id: 1,
 			title: 'Toccata',
-			instruments: [{ id: 1, name: 'Orgel' }],
+			voices: [{ id: 1, name: 'Orgel' }],
 		},
 		{
 			id: 2,
 			title: 'Sonata',
-			instruments: [{ id: 2, name: 'Klavier' }],
+			voices: [{ id: 2, name: 'Klavier' }],
 		},
 	] as unknown as Song[]
 

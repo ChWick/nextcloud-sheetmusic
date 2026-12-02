@@ -32,7 +32,7 @@ test.describe('Cross-Browser & Multi-Viewport Layout Integrity', () => {
 
 			// Open song editor to verify form controls layout
 			await page.goto('/#/library/1/songs?song=5')
-			await page.getByRole('button', { name: 'Edit song' }).click()
+			await page.getByRole('button', { name: 'Edit song' }).first().click()
 
 			const titleInput = page.getByLabel('Song Title')
 			await expect(titleInput).toBeVisible()

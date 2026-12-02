@@ -151,7 +151,7 @@ test.describe('Per-song practice timer, setlist readiness analytics, and smart c
 		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
 
 		// Launch Performance Mode (song player)
-		await page.getByRole('button', { name: 'Play' }).click()
+		await page.locator('[data-test="play-song-button"]').click()
 		const dialog = page.getByRole('dialog', { name: 'Symphony No. 5' })
 		await expect(dialog).toBeVisible()
 

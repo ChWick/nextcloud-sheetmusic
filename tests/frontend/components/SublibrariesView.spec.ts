@@ -42,18 +42,18 @@ vi.mock('../../../src/composables/useLibraryData', () => ({
 				{
 					id: 1,
 					title: 'Toccata and Fugue',
-					instruments: [{ id: 1, name: 'Orgel' }],
+					voices: [{ id: 1, name: 'Orgel' }],
 					composers: [{ id: 1, name: 'J.S. Bach' }],
 				},
 				{
 					id: 2,
 					title: 'Moonlight Sonata',
-					instruments: [{ id: 2, name: 'Klavier' }],
+					voices: [{ id: 2, name: 'Klavier' }],
 					composers: [{ id: 2, name: 'Beethoven' }],
 				},
 			],
 		},
-		instruments: {
+		voices: {
 			value: [
 				{ id: 1, name: 'Orgel' },
 				{ id: 2, name: 'Klavier' },
@@ -353,7 +353,7 @@ describe('SublibrariesView.vue', () => {
 			expect(opt.text().trim()).not.toBe('undefined')
 			expect(opt.text().trim()).not.toBe('')
 		}
-		expect(selectOptions[0].text().trim()).toBe('Instrument')
+		expect(selectOptions[0].text().trim()).toBe('Voice')
 
 		// Fill name input
 		const inputs = wrapper.findAll('input')
@@ -378,7 +378,7 @@ describe('SublibrariesView.vue', () => {
 				name: 'Piano Music',
 				slug: 'piano-music',
 				filters: {
-					instrument: ['Klavier'],
+					voice: ['Klavier'],
 				},
 			},
 			expect.any(Object),

@@ -16,7 +16,7 @@ describe('song-formatter utilities', () => {
 		years: [{ id: 8, name: '1808', year: 1808 }],
 		signatures: [{ id: 9, name: '2/4' }],
 		sourceTypes: [{ id: 11, name: 'Sheet Music', type: 'Sheet Music' }],
-		instruments: [{ id: 12, name: 'Piano' }],
+		voices: [{ id: 12, name: 'Piano' }],
 		arrangers: [{ id: 13, name: 'Liszt' }],
 	}
 
@@ -88,8 +88,8 @@ describe('song-formatter utilities', () => {
 
 	it('sorts songs by instrument, arranger, and opus', () => {
 		const songs: Song[] = [
-			{ id: 1, title: 'Song 1', instruments: [{ id: 1, name: 'Violin' }], arrangers: [{ id: 1, name: 'Zappa' }], opus: 'Op. 20' },
-			{ id: 2, title: 'Song 2', instruments: [{ id: 2, name: 'Cello' }], arrangers: [{ id: 2, name: 'Adams' }], opus: 'Op. 5' },
+			{ id: 1, title: 'Song 1', voices: [{ id: 1, name: 'Violin' }], arrangers: [{ id: 1, name: 'Zappa' }], opus: 'Op. 20' },
+			{ id: 2, title: 'Song 2', voices: [{ id: 2, name: 'Cello' }], arrangers: [{ id: 2, name: 'Adams' }], opus: 'Op. 5' },
 		]
 
 		const sortedByInst = sortSongs(songs, 'instrument', 'asc')

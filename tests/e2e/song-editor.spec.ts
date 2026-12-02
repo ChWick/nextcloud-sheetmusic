@@ -6,10 +6,11 @@ test.describe('Song Editor UI & Action Buttons', () => {
 		await setupMockApi(page)
 		await page.goto('/#/library/1/songs?song=5')
 		// Open editor
-		await page.getByRole('button', { name: 'Edit song' }).click()
+		await page.locator('[data-test="song-hub-edit-button"]').click()
 	})
 
 	test('renders icon-only action buttons for file attachments and form actions', async ({ page }) => {
+		await page.locator('[data-test="editor-tab-files"]').click()
 		// File attachment action buttons
 		const uploadBtn = page.getByRole('button', { name: 'Upload file from computer' })
 		const chooseNcBtn = page.getByRole('button', { name: 'Choose file from Nextcloud' })
@@ -56,6 +57,6 @@ test.describe('Song Editor UI & Action Buttons', () => {
 		await cancelBtn.dispatchEvent('click')
 
 		// Should exit editor back to song viewer
-		await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
+		await expect(page.locator('[data-test="song-hub-edit-button"]')).toBeVisible()
 	})
 })

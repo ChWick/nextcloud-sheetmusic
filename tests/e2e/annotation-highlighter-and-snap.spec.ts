@@ -50,10 +50,10 @@ test.describe('Behind-the-notes highlighter blending and straight-line snapping'
 			})
 		})
 
-		await page.goto('/#/library/1/songs?song=5')
-		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
+		await page.goto('/#/library/1/songs?song=5&play=1')
+		await expect(page.getByRole('dialog', { name: 'Symphony No. 5' })).toBeVisible()
 
-		await page.locator('[data-test="edit-annotations-button"]').click()
+		await page.locator('[data-test="player-annotate-studio-button"]').click()
 		await page.locator('[data-test="tool-highlight"]').click()
 
 		const snapToggle = page.locator('[data-test="annotation-snap-toggle"]')
@@ -112,13 +112,13 @@ test.describe('Behind-the-notes highlighter blending and straight-line snapping'
 		expect(lightStyles.placeholderIsolation).toBe('isolate')
 
 		// 2. Toggle Night Mode -> persisted multiply highlight must automatically switch to screen blend mode
-		await page.locator('[data-test="viewer-night-mode-button"]').click()
+		await page.locator('[data-test="performance-bottom-night-toggle"]').click()
 		await expect
 			.poll(async () => hlPath.evaluate((el) => getComputedStyle(el).mixBlendMode))
 			.toBe('screen')
 
 		// Switch back to light mode and verify multiply returns
-		await page.locator('[data-test="viewer-night-mode-button"]').click()
+		await page.locator('[data-test="performance-bottom-night-toggle"]').click()
 		await expect
 			.poll(async () => hlPath.evaluate((el) => getComputedStyle(el).mixBlendMode))
 			.toBe('multiply')

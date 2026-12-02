@@ -50,7 +50,7 @@ describe('useSongFilters composable with unassigned matching', () => {
 		expect(noneEntryOf('collections')).toEqual({ id: UNASSIGNED_ID, name: '(No collection)' })
 		expect(noneEntryOf('artists')).toEqual({ id: UNASSIGNED_ID, name: '(No artist)' })
 		expect(noneEntryOf('sourcetypes')).toEqual({ id: UNASSIGNED_ID, name: '(No source type)', type: '(No source type)' })
-		expect(noneEntryOf('instruments')).toEqual({ id: UNASSIGNED_ID, name: '(No instrument)' })
+		expect(noneEntryOf('voices')).toEqual({ id: UNASSIGNED_ID, name: '(No voice)' })
 		expect(noneEntryOf('arrangers')).toEqual({ id: UNASSIGNED_ID, name: '(No arranger)' })
 	})
 
@@ -298,19 +298,19 @@ describe('useSongFilters composable with unassigned matching', () => {
 			{
 				id: 1,
 				title: 'Toccata in D minor',
-				instruments: [{ id: 1, name: 'Orgel' }],
+				voices: [{ id: 1, name: 'Orgel' }],
 				composers: [{ id: 20, name: 'Bach' }],
 			},
 			{
 				id: 2,
 				title: 'Klavier Concerto',
-				instruments: [{ id: 2, name: 'Klavier' }],
+				voices: [{ id: 2, name: 'Klavier' }],
 				composers: [{ id: 20, name: 'Bach' }],
 			},
 			{
 				id: 3,
 				title: 'Trumpet Voluntary',
-				instruments: [{ id: 3, name: 'Trompete' }],
+				voices: [{ id: 3, name: 'Trompete' }],
 				composers: [{ id: 30, name: 'Clarke' }],
 			},
 		] as unknown as Song[]

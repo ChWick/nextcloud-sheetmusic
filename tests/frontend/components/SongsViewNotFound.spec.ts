@@ -66,7 +66,7 @@ describe('SongsView.vue not-found and loading states', () => {
 							years: [],
 							signatures: [],
 							sourceTypes: [],
-							instruments: [],
+							voices: [],
 							arrangers: [],
 						},
 					},

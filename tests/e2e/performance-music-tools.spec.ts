@@ -122,13 +122,9 @@ test.describe('Performance Mode Metronome & Pitch Pipe', () => {
 		await expect(appearancePopover).toBeHidden()
 		await expect(dialog.locator('[data-test="stop-performance-button"]')).toBeVisible()
 
-		// Exit -> regular Song Viewer reflects persisted night appearance and exposes split menu too
+		// Exit to SongView Hub -> Reopen performance mode -> settings persist
 		await dialog.locator('[data-test="stop-performance-button"]').click()
-		const viewerNightBtn = page.locator('[data-test="viewer-night-mode-button"]')
-		await expect(viewerNightBtn).toHaveAttribute('aria-pressed', 'true')
-		await page.locator('[data-test="viewer-night-mode-button-menu"]').click()
-		await expect(page.locator('[data-test="score-appearance-popover"]')).toBeVisible()
-		await page.locator('[data-test="score-appearance-popover"]').getByRole('button', { name: 'Close' }).click()
+		await expect(dialog).toBeHidden()
 
 		// Reopen performance mode -> settings persist
 		await page.locator('[data-test="play-song-button"]').click()

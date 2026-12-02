@@ -30,7 +30,7 @@ const mockSongA: Song = {
 	years: [{ id: 601, year: 1880, name: '1880' }],
 	signatures: [{ id: 701, name: '4/4' }],
 	sourceTypes: [{ id: 801, type: 'Score', name: 'Score' }],
-	instruments: [{ id: 901, name: 'Organ' }],
+	voices: [{ id: 901, name: 'Organ' }],
 	arrangers: [{ id: 1001, name: 'Karl Straube' }],
 	opus: 'Op. 12',
 	catalogNumber: 'MB 12',
@@ -57,7 +57,7 @@ const mockSongB: Song = {
 	years: [{ id: 602, year: 1885, name: '1885' }],
 	signatures: [{ id: 702, name: '3/4' }],
 	sourceTypes: [],
-	instruments: [{ id: 902, name: 'Harmonium' }],
+	voices: [{ id: 902, name: 'Harmonium' }],
 	arrangers: [{ id: 1002, name: 'Max Reger' }],
 	opus: 'Op. 15',
 	catalogNumber: 'MB 15',
@@ -83,7 +83,7 @@ const mockLibraryData: LibraryData = {
 	years: [{ id: 601, year: 1880, name: '1880' }, { id: 602, year: 1885, name: '1885' }],
 	signatures: [{ id: 701, name: '4/4' }, { id: 702, name: '3/4' }],
 	sourceTypes: [{ id: 801, type: 'Score', name: 'Score' }],
-	instruments: [{ id: 901, name: 'Organ' }, { id: 902, name: 'Harmonium' }],
+	voices: [{ id: 901, name: 'Organ' }, { id: 902, name: 'Harmonium' }],
 	arrangers: [{ id: 1001, name: 'Karl Straube' }, { id: 1002, name: 'Max Reger' }],
 }
 

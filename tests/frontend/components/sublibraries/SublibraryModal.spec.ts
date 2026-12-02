@@ -46,7 +46,7 @@ describe('SublibraryModal.vue', () => {
 		libraryFolderPath: '/SheetMusic',
 		isSaving: false,
 		formError: '',
-		instruments: [{ id: 1, name: 'Orgel' }, { id: 2, name: 'Klavier' }],
+		voices: [{ id: 1, name: 'Orgel' }, { id: 2, name: 'Klavier' }],
 		composers: [{ id: 1, name: 'J.S. Bach' }],
 		genres: [],
 		collections: [],
@@ -96,7 +96,7 @@ describe('SublibraryModal.vue', () => {
 		expect(wrapper.emitted('save')?.[0]).toEqual([{
 			name: 'Organ Works',
 			slug: 'organ-works',
-			filters: { instrument: ['Orgel'] },
+			filters: { voice: ['Orgel'] },
 		}])
 	})
 })

@@ -79,7 +79,6 @@ describe('SongMetadataFields.vue', () => {
 			'Years',
 			'Time Signatures',
 			'Source Types',
-			'Instruments',
 			'Arrangers',
 		])
 		for (const fieldId of [

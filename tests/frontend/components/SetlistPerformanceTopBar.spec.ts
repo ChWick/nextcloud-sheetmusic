@@ -43,7 +43,6 @@ describe('SetlistPerformanceTopBar', () => {
 			},
 		})
 
-		await wrapper.find('button[aria-label="Exit performance mode"]').trigger('click')
 		await wrapper.find('[data-test="stop-performance-button"]').trigger('click')
 		await wrapper.find('button[aria-label="Toggle annotations"]').trigger('click')
 		await wrapper.find('button[aria-label="Viewer settings & defaults"]').trigger('click')
@@ -91,5 +90,44 @@ describe('SetlistPerformanceTopBar', () => {
 		// Hiding the top bar (e.g. entering Concert Mode) closes the layers popover
 		await wrapper.setProps({ visible: false })
 		expect(wrapper.find('[data-test="performance-layers-popover"]').exists()).toBe(false)
+	})
+
+	it('renders unmapped setlist bookmark action and 1-tap pin buttons in bookmarks popover', async () => {
+		const wrapper = mount(SetlistPerformanceTopBar, {
+			props: {
+				visible: true,
+				setlistName: 'Sunday Service',
+				songTitle: 'Gloria',
+				itemIndex: 0,
+				itemCount: 2,
+				showAnnotations: true,
+				isFullscreen: false,
+				showSettingsButton: false,
+				isSettingsOpen: false,
+				isSetlistOverride: false,
+				currentPage: 3,
+				canWrite: true,
+				unmappedBookmark: { id: 9, name: 'II. Andante' },
+				bookmarks: [
+					{
+						id: 9,
+						name: 'II. Andante',
+						pageNum: 5,
+						resolved: { pageNum: 1, endPage: null, mapped: false },
+					},
+				],
+			},
+		})
+
+		const unmappedBtn = wrapper.find('[data-test="pin-unmapped-bookmark-button"]')
+		expect(unmappedBtn.exists()).toBe(true)
+		expect(unmappedBtn.text()).toContain('II. Andante · Set p. 3')
+		await unmappedBtn.trigger('click')
+		expect(wrapper.emitted('pinBookmark')).toEqual([[9]])
+
+		await wrapper.find('[data-test="player-bookmarks-button"]').trigger('click')
+		expect(wrapper.find('[data-test="player-bookmarks-popover"]').text()).toContain('—')
+		await wrapper.find('[data-test="pin-bookmark-btn-9"]').trigger('click')
+		expect(wrapper.emitted('pinBookmark')).toEqual([[9], [9]])
 	})
 })

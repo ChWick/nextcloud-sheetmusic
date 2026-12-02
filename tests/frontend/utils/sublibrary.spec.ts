@@ -7,19 +7,19 @@ describe('sublibrary utils', () => {
 		{
 			id: 1,
 			title: 'Toccata and Fugue',
-			instruments: [{ id: 1, name: 'Orgel' }],
+			voices: [{ id: 1, name: 'Orgel' }],
 			composers: [{ id: 1, name: 'J.S. Bach' }],
 		},
 		{
 			id: 2,
 			title: 'Clair de Lune',
-			instruments: [{ id: 2, name: 'Klavier' }],
+			voices: [{ id: 2, name: 'Klavier' }],
 			composers: [{ id: 2, name: 'Debussy' }],
 		},
 		{
 			id: 3,
 			title: 'Chorale Prelude',
-			instruments: [{ id: 1, name: 'Orgel' }, { id: 2, name: 'Klavier' }],
+			voices: [{ id: 1, name: 'Orgel' }, { id: 2, name: 'Klavier' }],
 			composers: [{ id: 1, name: 'J.S. Bach' }],
 		},
 		{

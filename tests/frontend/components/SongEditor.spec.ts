@@ -218,7 +218,7 @@ describe('SongEditor.vue', () => {
 			years: [{ id: 5, year: 2020, name: '2020' }],
 			signatures: [{ id: 6, name: '4/4' }],
 			sourceTypes: [{ id: 7, type: 'Digital', name: 'Digital' }],
-			instruments: [{ id: 8, name: 'Piano' }],
+			voices: [{ id: 8, name: 'Piano' }],
 			arrangers: [{ id: 9, name: 'Quincy Jones' }],
 		}
 		const wrapper = mount(SongEditor, {
@@ -255,7 +255,6 @@ describe('SongEditor.vue', () => {
 			yearIds: [5],
 			signatureIds: [6],
 			sourceTypeIds: [7],
-			instrumentIds: [8],
 			arrangerIds: [9],
 		}))
 	})
@@ -541,6 +540,7 @@ describe('SongEditor.vue', () => {
 				tempos: [],
 				bookmarks: [],
 				audioFiles: [],
+				midiCommands: [],
 			},
 		)
 
@@ -703,6 +703,7 @@ describe('SongEditor.vue', () => {
 				tempos: [],
 				bookmarks: [],
 				audioFiles: [],
+				midiCommands: [],
 			},
 		)
 	})

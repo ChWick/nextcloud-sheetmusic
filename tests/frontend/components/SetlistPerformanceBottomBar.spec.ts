@@ -21,8 +21,17 @@ describe('SetlistPerformanceBottomBar', () => {
 		})
 
 		expect(wrapper.text()).toContain('3 / 2')
-		expect(wrapper.find('button[aria-label="Fit Page"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="performance-zoom-button"]').text()).toContain('Fit Page')
 		expect(wrapper.find('[data-test="double-page-turn-mode-trigger"]').exists()).toBe(true)
+
+		await wrapper.find('[data-test="performance-zoom-button"]').trigger('click')
+		expect(wrapper.find('[data-test="performance-zoom-popover"]').exists()).toBe(true)
+		await wrapper.find('[data-test="performance-zoom-in"]').trigger('click')
+		await wrapper.find('[data-test="performance-zoom-out"]').trigger('click')
+		await wrapper.find('[data-test="performance-zoom-preset-1.25"]').trigger('click')
+		expect(wrapper.emitted('zoomIn')).toHaveLength(1)
+		expect(wrapper.emitted('zoomOut')).toHaveLength(1)
+		expect(wrapper.emitted('selectZoom')?.[0]).toEqual(['1.25'])
 
 		await wrapper.find('button[aria-label="Previous song"]').trigger('click')
 		await wrapper.find('button[aria-label="Previous page"]').trigger('click')
@@ -33,9 +42,9 @@ describe('SetlistPerformanceBottomBar', () => {
 		await wrapper.find('[data-test="double-page-turn-mode-trigger"]').trigger('click')
 		await wrapper.find('button[data-turn-mode="step"]').trigger('click')
 
-		const layoutSelect = wrapper.findComponent({ name: 'NcSelect' })
-		expect(layoutSelect.exists()).toBe(true)
-		layoutSelect.vm.$emit('update:modelValue', { value: 'single', label: 'Single page' })
+		await wrapper.find('[data-test="performance-layout-select"]').trigger('click')
+		expect(wrapper.find('[data-test="performance-layout-popover"]').exists()).toBe(true)
+		await wrapper.find('[data-test="performance-layout-option-single"]').trigger('click')
 		await wrapper.vm.$nextTick()
 
 		expect(wrapper.emitted('prevSong')).toHaveLength(1)
@@ -66,6 +75,6 @@ describe('SetlistPerformanceBottomBar', () => {
 		})
 
 		expect(wrapper.find('[data-test="double-page-turn-mode-trigger"]').exists()).toBe(false)
-		expect(wrapper.find('button[aria-label="Fit Width"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="performance-zoom-button"]').text()).toContain('Fit Width')
 	})
 })

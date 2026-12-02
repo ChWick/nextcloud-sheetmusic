@@ -132,7 +132,7 @@ describe('smart-collections', () => {
 				composers: [{ id: 1, name: 'Ludwig van Beethoven' }],
 				genres: [{ id: 1, name: 'Classical' }],
 				keys: [{ id: 1, name: 'C minor' }],
-				instruments: [{ id: 1, name: 'Piano' }],
+				voices: [{ id: 1, name: 'Piano' }],
 			} as any,
 			{
 				id: 11,
@@ -140,7 +140,7 @@ describe('smart-collections', () => {
 				composers: [{ id: 2, name: 'Joseph Kosma' }],
 				genres: [{ id: 2, name: 'Jazz' }],
 				keys: [{ id: 2, name: 'G minor' }],
-				instruments: [{ id: 2, name: 'Saxophone' }],
+				voices: [{ id: 2, name: 'Saxophone' }],
 			} as any,
 		]
 

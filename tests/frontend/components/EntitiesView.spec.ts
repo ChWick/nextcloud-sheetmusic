@@ -569,4 +569,36 @@ describe('EntitiesView.vue', () => {
 		expect(showError).toHaveBeenCalledWith('An entry with this name already exists. Use Merge to combine them.')
 		expect(wrapper.find('input[aria-label="Edit book"]').exists()).toBe(true)
 	})
+
+	it('renders voices and counts songs from song.voices when entityType is voices', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{
+								id: 101,
+								title: 'Gloria',
+								voices: [{ id: 1, name: 'Soprano' }],
+							},
+						],
+						voices: [
+							{ id: 1, name: 'Soprano' },
+							{ id: 2, name: 'Tenor' },
+						],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'voices' },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		expect(wrapper.text()).toContain('Soprano')
+		expect(wrapper.text()).toContain('Tenor')
+		expect(wrapper.text()).toContain('1 song')
+		expect(wrapper.text()).toContain('0 songs')
+	})
 })

@@ -14,7 +14,7 @@ test.describe('Song History Timeline & Trash Restoration', () => {
 
 		// Open the "More song actions" menu and click "Song history & revisions"
 		await page.getByRole('button', { name: 'More song actions' }).click()
-		const historyBtn = page.getByRole('button', { name: 'Song history & revisions' }).first()
+		const historyBtn = page.getByText('Song history & revisions').first()
 		await expect(historyBtn).toBeVisible()
 		await historyBtn.click()
 
@@ -58,12 +58,12 @@ test.describe('Song History Timeline & Trash Restoration', () => {
 		await page.goto('/#/library/1/songs?song=5')
 
 		// Enter song editor
-		await page.getByRole('button', { name: 'Edit song' }).click()
+		await page.locator('[data-test="song-hub-edit-button"]').click()
 		await expect(page.locator('#song-title-input')).toBeVisible()
 
 		// Open the "More song actions" menu and click "Song history & revisions"
 		await page.getByRole('button', { name: 'More song actions' }).click()
-		const historyBtn = page.getByRole('button', { name: 'Song history & revisions' }).first()
+		const historyBtn = page.getByText('Song history & revisions').first()
 		await expect(historyBtn).toBeVisible()
 		await historyBtn.click()
 
@@ -112,8 +112,8 @@ test.describe('Song History Timeline & Trash Restoration', () => {
 		// Wait for song viewer
 		await expect(page.getByRole('heading', { name: 'Symphony No. 5' })).toBeVisible()
 
-		// Click "PDF version history" button in viewer header
-		const versionsBtn = page.getByRole('button', { name: 'PDF version history' }).first()
+		// Click "Version history" button in SongVoiceFilesMatrix
+		const versionsBtn = page.locator('button[title="Version history"]').first()
 		await expect(versionsBtn).toBeVisible()
 		await versionsBtn.click()
 
@@ -153,8 +153,8 @@ test.describe('Song History Timeline & Trash Restoration', () => {
 		// Wait for save success
 		await expect(page.getByText(/Rotated PDF saved successfully/i).first()).toBeVisible()
 
-		// Now in SongViewer, open PDF version history
-		const versionsBtn = page.getByRole('button', { name: 'PDF version history' }).first()
+		// Now in SongViewer, open version history
+		const versionsBtn = page.locator('button[title="Version history"]').first()
 		await expect(versionsBtn).toBeVisible()
 		await versionsBtn.click()
 
