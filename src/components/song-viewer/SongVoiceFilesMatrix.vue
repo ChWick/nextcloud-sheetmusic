@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { showError } from '@nextcloud/dialogs'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -15,10 +15,18 @@ import DeleteOutlineIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import FileDocumentEditOutlineIcon from 'vue-material-design-icons/FileDocumentEditOutline.vue'
+import FileDocumentOutlineIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
+import FileExcelBoxIcon from 'vue-material-design-icons/FileExcelBox.vue'
+import FileImageOutlineIcon from 'vue-material-design-icons/FileImageOutline.vue'
+import FileMusicOutlineIcon from 'vue-material-design-icons/FileMusicOutline.vue'
+import FileOutlineIcon from 'vue-material-design-icons/FileOutline.vue'
+import FilePdfBoxIcon from 'vue-material-design-icons/FilePdfBox.vue'
+import FileWordBoxIcon from 'vue-material-design-icons/FileWordBox.vue'
 import HistoryIcon from 'vue-material-design-icons/History.vue'
 import MusicClefTrebleIcon from 'vue-material-design-icons/MusicClefTreble.vue'
 import PauseIcon from 'vue-material-design-icons/Pause.vue'
 import PencilOutlineIcon from 'vue-material-design-icons/PencilOutline.vue'
+import PianoIcon from 'vue-material-design-icons/Piano.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
@@ -112,6 +120,18 @@ function openMovePopover(fileId: number) {
 const files = computed(() => props.song.files ?? [])
 const pdfFiles = computed(() => getPdfFiles(files.value))
 const scoreFilesCount = computed(() => files.value.filter((f) => isScorePlayableFile(f)).length)
+
+function getFileTypeIcon(path: string): Component {
+	const lower = path.toLowerCase()
+	if (isPdfFile(path)) return FilePdfBoxIcon
+	if (isMidiFile(path)) return PianoIcon
+	if (/\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(lower)) return FileMusicOutlineIcon
+	if (/\.(png|jpe?g|webp|gif|svg|bmp|tiff?)$/i.test(lower)) return FileImageOutlineIcon
+	if (/\.docx?$/i.test(lower)) return FileWordBoxIcon
+	if (/\.xlsx?$/i.test(lower)) return FileExcelBoxIcon
+	if (/\.(txt|md|cho|chopro|crd|pro|abc|xml|musicxml|mxl)$/i.test(lower)) return FileDocumentOutlineIcon
+	return FileOutlineIcon
+}
 
 function getResolvedBookmarksForFile(file: SongFile) {
 	return (props.song.bookmarks ?? []).map((bm) => ({
@@ -571,7 +591,10 @@ async function handleSplitIntoNewSong(file: SongFile) {
 									</button>
 								</template>
 								<template v-else>
-									<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
+									<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
+									<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
+								<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
+							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 									<span v-if="(file.voiceIds?.length ?? 0) > 1" :class="$style.multiVoiceHint">
 										{{ formatFileVoicesLabel(file, catalogVoices) }}
 									</span>
@@ -771,7 +794,9 @@ async function handleSplitIntoNewSong(file: SongFile) {
 								<button type="button" :class="$style.iconMiniBtn" @click.stop="cancelRename"><CloseIcon :size="16" /></button>
 							</template>
 							<template v-else>
-								<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
+								<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
+								<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
+							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 								<span v-if="file.pageCount && file.pageCount > 0" :class="$style.metaHint">{{ file.pageCount }} p.</span>
 							</template>
 						</div>
@@ -980,6 +1005,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 				<div :class="$style.fileList">
 					<div v-for="file in globalPlaybackFiles" :key="file.id" :class="$style.fileRow">
 						<div :class="$style.fileMain">
+							<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
 							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 							<span v-if="isMidiFile(file.path)" :class="$style.formatPill">MIDI</span>
 						</div>
@@ -1080,6 +1106,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 					<div v-for="file in globalSourceFiles" :key="file.id" :class="$style.fileRow">
 						<div :class="$style.fileMain">
 							<span :class="$style.formatPill">{{ getSourceFormatLabel(file.path) }}</span>
+							<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
 							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 						</div>
 						<div :class="$style.fileActions">
@@ -1110,6 +1137,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 				<div :class="$style.fileList">
 					<div v-for="file in globalSupplementalFiles" :key="file.id" :class="$style.fileRow">
 						<div :class="$style.fileMain">
+							<component :is="getFileTypeIcon(file.path)" :size="18" :class="$style.fileTypeIcon" aria-hidden="true" />
 							<span :class="$style.fileName">{{ getFileName(file.path) }}</span>
 						</div>
 						<div :class="$style.fileActions">
@@ -1286,6 +1314,13 @@ async function handleSplitIntoNewSong(file: SongFile) {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.fileTypeIcon {
+	flex-shrink: 0;
+	color: var(--color-text-maxcontrast);
+	display: inline-flex;
+	align-items: center;
 }
 
 .metaHint,
