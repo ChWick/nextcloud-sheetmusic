@@ -4,6 +4,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import CropIcon from 'vue-material-design-icons/Crop.vue'
 import ScoreAppearanceControls from '../song-viewer/ScoreAppearanceControls.vue'
 import StageInputMappingControls from './StageInputMappingControls.vue'
+import type { StageWebMidiHandle } from '../../composables/useWebMidi'
 import {
 	PERFORMANCE_BACKGROUND_PRESETS,
 	SCORE_BRIGHTNESS_MAX,
@@ -26,7 +27,9 @@ withDefaults(defineProps<{
 	scoreBrightness?: number
 	scoreSepia?: number
 	stageInputMapping?: StageInputMapping
+	webMidi?: StageWebMidiHandle | null
 }>(), {
+	webMidi: null,
 	setlistName: '',
 	showSetlistScope: true,
 	backgroundColor: '',
@@ -128,6 +131,7 @@ const emit = defineEmits<{
 				<strong :class="$style.sectionTitle">{{ t('sheetmusic', 'Tap zones & pedals') }}</strong>
 				<StageInputMappingControls
 					:mapping="stageInputMapping"
+					:web-midi="webMidi"
 					@update:mapping="emit('update:stageInputMapping', $event)" />
 			</section>
 

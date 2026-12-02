@@ -5,10 +5,24 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import { cleanupPdfJsPage, getEffectivePageRotation, loadPdfJsDocument, releaseCanvas, releaseChildCanvases, renderPdfPageToCanvas } from '../utils/pdfjs'
 import { createPdfDocCache, scheduleIdleTask } from '../utils/pdf-doc-cache'
-import { isImageFile as checkIsImageFile, isPdfFile as checkIsPdfFile, openFileExternally } from '../utils/file'
+import {
+	formatFileSize,
+	getFileName,
+	getSourceFormatLabel,
+	isChordProOrTextFile as checkIsTextFile,
+	isImageFile as checkIsImageFile,
+	isMusicXmlOrAbcFile as checkIsMusicXmlOrAbc,
+	isPdfFile as checkIsPdfFile,
+	isSourceNotationFile as checkIsSourceFile,
+	openFileExternally,
+} from '../utils/file'
+import DownloadIcon from 'vue-material-design-icons/Download.vue'
+import MusicBoxOutlineIcon from 'vue-material-design-icons/MusicBoxOutline.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import ArrowULeftTopIcon from 'vue-material-design-icons/ArrowULeftTop.vue'
+import ChordProTextPreviewPane from './file-preview/ChordProTextPreviewPane.vue'
 import FilePreviewerToolbar from './file-preview/FilePreviewerToolbar.vue'
+import MusicXmlAbcPreviewPane from './file-preview/MusicXmlAbcPreviewPane.vue'
 import XlsxPreviewPane, { type XlsxSheet } from './file-preview/XlsxPreviewPane.vue'
 import { useAnnotationOverlayHost } from '../composables/useAnnotationOverlayHost'
 import { useFilePreviewZoom } from '../composables/useFilePreviewZoom'
@@ -164,6 +178,8 @@ const pdfContainer = ref<HTMLElement>()
 const pdfStage = ref<HTMLElement>()
 const docxContainer = ref<HTMLElement>()
 const xlsxSheets = ref<XlsxSheet[]>([])
+const textContent = ref('')
+const notationBinary = shallowRef<Uint8Array | null>(null)
 const isLoading = ref(false)
 const isTransitionLoading = ref(false)
 const errorMessage = ref('')
@@ -234,8 +250,17 @@ const isXlsxFile = computed(() => {
 	const path = fileExtTarget.value
 	return path.endsWith('.xlsx') || path.endsWith('.xls')
 })
+const isTextScoreFile = computed(() => checkIsTextFile(fileExtTarget.value))
+const isNotationFile = computed(() => checkIsMusicXmlOrAbc(fileExtTarget.value))
+const isSourceFile = computed(() => checkIsSourceFile(fileExtTarget.value))
 const isUnsupportedFile = computed(() =>
-	!isPdfFile.value && !isImageFile.value && !isDocxFile.value && !isXlsxFile.value,
+	!isPdfFile.value
+	&& !isImageFile.value
+	&& !isDocxFile.value
+	&& !isXlsxFile.value
+	&& !isTextScoreFile.value
+	&& !isNotationFile.value
+	&& !isSourceFile.value,
 )
 
 const {
@@ -248,6 +273,7 @@ const {
 	isCustomZoom,
 	imageStyle,
 	setZoomMode,
+	setZoomValue,
 	onZoomSelect,
 	zoomIn,
 	zoomOut,
@@ -814,6 +840,8 @@ async function loadAndRenderFile() {
 		fileSizeBytes.value = null
 		pageResolutions.value = []
 		xlsxSheets.value = []
+		textContent.value = ''
+		notationBinary.value = null
 
 		await nextTick()
 		if (loadId !== currentLoadId) return
@@ -827,7 +855,7 @@ async function loadAndRenderFile() {
 		return
 	}
 
-	if (!isPdfFile.value && !isDocxFile.value && !isXlsxFile.value) {
+	if (!isPdfFile.value && !isDocxFile.value && !isXlsxFile.value && !isTextScoreFile.value && !isNotationFile.value) {
 		isLoading.value = false
 		isTransitionLoading.value = false
 		return
@@ -881,6 +909,24 @@ async function loadAndRenderFile() {
 					name,
 					html: XLSX.utils.sheet_to_html(workbook.Sheets[name], { editable: false }),
 				}))
+				return
+			}
+
+			if (isTextScoreFile.value) {
+				if (!binaryData) {
+					errorMessage.value = t('sheetmusic', 'Failed to load lead sheet.')
+					return
+				}
+				textContent.value = new TextDecoder('utf-8').decode(binaryData)
+				return
+			}
+
+			if (isNotationFile.value) {
+				if (!binaryData) {
+					errorMessage.value = t('sheetmusic', 'Failed to load notation file.')
+					return
+				}
+				notationBinary.value = binaryData
 				return
 			}
 		}
@@ -1154,6 +1200,10 @@ defineExpose({
 	doublePageTurnMode,
 	doubleSpread,
 	zoomMode,
+	effectiveScale,
+	zoomIn,
+	zoomOut,
+	setZoomValue,
 	canGoPrev,
 	canGoNext,
 	nextSongInterleaveSlot,
@@ -1241,6 +1291,58 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 		<XlsxPreviewPane
 			v-if="!isLoading && !errorMessage && isXlsxFile"
 			:sheets="xlsxSheets" />
+
+		<ChordProTextPreviewPane
+			v-if="!isLoading && !errorMessage && isTextScoreFile"
+			:text="textContent"
+			:file-name="fileName || getFileName(filePath)"
+			:night-mode="isNightScoreMode(scoreColorMode)"
+			:stage-style="scoreStageStyle" />
+
+		<MusicXmlAbcPreviewPane
+			v-if="!isLoading && !errorMessage && isNotationFile"
+			:binary-data="notationBinary"
+			:file-name="fileName || getFileName(filePath)"
+			:file-path="filePath"
+			:night-mode="isNightScoreMode(scoreColorMode)"
+			:stage-style="scoreStageStyle"
+			@open-external="openInExternalViewer" />
+
+		<div
+			v-if="!isLoading && !errorMessage && isSourceFile"
+			:class="$style.sourceCardWrap"
+			data-test="source-notation-card">
+			<div :class="$style.sourceCard">
+				<div :class="$style.sourceIconCircle">
+					<MusicBoxOutlineIcon :size="32" />
+				</div>
+				<span :class="$style.sourceFormatBadge">{{ getSourceFormatLabel(fileName || filePath) }}</span>
+				<h3 :class="$style.sourceFileName">{{ fileName || getFileName(filePath) }}</h3>
+				<p :class="$style.sourceHint">
+					{{ t('sheetmusic', 'Master notation project file stored in this song folder. Download to edit in your notation software or sync via Nextcloud.') }}
+				</p>
+				<p v-if="fileSizeBytes" :class="$style.sourceMeta">{{ formatFileSize(fileSizeBytes) }}</p>
+				<div :class="$style.sourceActions">
+					<a
+						:href="filePath"
+						:download="fileName || getFileName(filePath)"
+						:class="$style.downloadLinkBtn"
+						data-test="source-download-button">
+						<DownloadIcon :size="18" />
+						<span>{{ t('sheetmusic', 'Download Source File') }}</span>
+					</a>
+					<NcButton
+						v-if="showExternalButton"
+						type="secondary"
+						@click="openInExternalViewer">
+						<template #icon>
+							<OpenInNewIcon :size="18" />
+						</template>
+						{{ t('sheetmusic', 'Open in Nextcloud') }}
+					</NcButton>
+				</div>
+			</div>
+		</div>
 
 		<div v-if="!isLoading && !errorMessage && isUnsupportedFile" :class="$style.unsupported">
 			<p>{{ t('sheetmusic', 'Preview is not available for this file type.') }}</p>
@@ -1476,5 +1578,97 @@ button[type='button'].linkJumpBackChip:hover {
 	padding: 48px 16px;
 	gap: 16px;
 	color: var(--color-text-maxcontrast);
+}
+
+.sourceCardWrap {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1;
+	min-height: 0;
+	padding: 32px 16px;
+	background: var(--color-background-dark, #f4f5f7);
+}
+
+.sourceCard {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	max-width: 460px;
+	padding: 28px 24px;
+	border: 1px solid var(--color-border);
+	border-radius: 14px;
+	background: var(--color-main-background, #ffffff);
+	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+	gap: 10px;
+}
+
+.sourceIconCircle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+	background: var(--color-primary-light, rgba(0, 130, 201, 0.14));
+	color: var(--color-primary-element, #0082c9);
+}
+
+.sourceFormatBadge {
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element-text, #ffffff);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.sourceFileName {
+	margin: 2px 0 0;
+	font-size: 1.05rem;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.sourceHint {
+	margin: 0;
+	font-size: 0.86rem;
+	line-height: 1.45;
+	color: var(--color-text-maxcontrast);
+}
+
+.sourceMeta {
+	margin: 0;
+	font-size: 0.8rem;
+	color: var(--color-text-maxcontrast);
+}
+
+.sourceActions {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-top: 6px;
+}
+
+.downloadLinkBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 16px;
+	border-radius: var(--border-radius-large, 8px);
+	background: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element-text, #ffffff) !important;
+	font-size: 0.88rem;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.downloadLinkBtn:hover {
+	filter: brightness(1.06);
 }
 </style>

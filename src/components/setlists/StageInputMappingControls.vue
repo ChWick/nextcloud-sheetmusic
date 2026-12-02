@@ -8,17 +8,23 @@ import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import type { StageWebMidiHandle } from '../../composables/useWebMidi'
+import { formatMidiTriggerLabel } from '../../utils/web-midi'
 import {
 	DEFAULT_STAGE_INPUT_MAPPING,
+	type MidiTriggerSlotKey,
 	type PedalSlotKey,
 	type StageAction,
 	type StageInputMapping,
 	type TapZoneLayout,
 } from '../../utils/stage-input-mapping'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	mapping: StageInputMapping
-}>()
+	webMidi?: StageWebMidiHandle | null
+}>(), {
+	webMidi: null,
+})
 
 const emit = defineEmits<{
 	'update:mapping': [mapping: StageInputMapping]
@@ -56,6 +62,7 @@ const actionOptions = computed<ActionOption[]>(() => [
 	{ value: 'toggle-autoscroll', label: t('sheetmusic', 'Toggle auto-scroll') },
 	{ value: 'toggle-night-mode', label: t('sheetmusic', 'Toggle night mode') },
 	{ value: 'toggle-annotations', label: t('sheetmusic', 'Toggle annotations') },
+	{ value: 'toggle-playback', label: t('sheetmusic', 'Play / pause backing track') },
 	{ value: 'none', label: t('sheetmusic', 'Disabled') },
 ])
 
@@ -70,6 +77,34 @@ function updateTapLayout(layout: TapZoneLayout) {
 function updateSlot(slot: PedalSlotKey, option: ActionOption | null) {
 	if (!option) return
 	emit('update:mapping', { ...props.mapping, [slot]: option.value })
+}
+
+const midiSlots: Array<{ key: MidiTriggerSlotKey; label: () => string }> = [
+	{ key: 'midiNextTrigger', label: () => t('sheetmusic', 'Next page') },
+	{ key: 'midiPrevTrigger', label: () => t('sheetmusic', 'Previous page') },
+	{ key: 'midiPlaybackTrigger', label: () => t('sheetmusic', 'Play / pause backing track') },
+	{ key: 'midiAuxTrigger', label: () => t('sheetmusic', 'Aux action') },
+]
+
+function learnMidiSlot(slot: MidiTriggerSlotKey) {
+	const midi = props.webMidi
+	if (!midi) return
+	if (midi.learningSlot.value === slot) {
+		midi.cancelLearn()
+		return
+	}
+	midi.startLearn(slot, (token) => {
+		emit('update:mapping', { ...props.mapping, [slot]: token })
+	})
+}
+
+function clearMidiSlot(slot: MidiTriggerSlotKey) {
+	emit('update:mapping', { ...props.mapping, [slot]: '' })
+}
+
+function updateMidiAuxAction(option: ActionOption | null) {
+	if (!option) return
+	emit('update:mapping', { ...props.mapping, midiAuxAction: option.value })
 }
 
 function resetDefaults() {
@@ -122,6 +157,53 @@ function resetDefaults() {
 						@update:model-value="updateSlot(slot.key, $event)" />
 				</div>
 			</div>
+		</div>
+
+		<div v-if="webMidi && webMidi.isSupported.value" :class="$style.subGroup" data-test="midi-trigger-mapping">
+			<div :class="$style.slotHeader">
+				<span :class="$style.subLabel">{{ t('sheetmusic', 'MIDI controller / pedal') }}</span>
+				<NcButton
+					v-if="!webMidi.isConnected.value"
+					variant="tertiary"
+					size="small"
+					data-test="midi-connect-button"
+					@click="webMidi.connect()">
+					{{ t('sheetmusic', 'Connect MIDI') }}
+				</NcButton>
+				<span v-else :class="$style.midiPorts">
+					{{ webMidi.inputPorts.value.map((p) => p.name).join(', ') || t('sheetmusic', 'No MIDI inputs found') }}
+				</span>
+			</div>
+			<div
+				v-for="slot in midiSlots"
+				:key="slot.key"
+				:class="$style.midiRow"
+				:data-test="`midi-slot-${slot.key}`">
+				<span :class="$style.midiLabel">{{ slot.label() }}</span>
+				<span :class="$style.midiToken">{{ formatMidiTriggerLabel(mapping[slot.key]) }}</span>
+				<NcButton
+					size="small"
+					:variant="webMidi.learningSlot.value === slot.key ? 'primary' : 'secondary'"
+					@click="learnMidiSlot(slot.key)">
+					{{ webMidi.learningSlot.value === slot.key ? t('sheetmusic', 'Press a key…') : t('sheetmusic', 'Learn') }}
+				</NcButton>
+				<NcButton
+					v-if="mapping[slot.key]"
+					size="small"
+					variant="tertiary"
+					@click="clearMidiSlot(slot.key)">
+					{{ t('sheetmusic', 'Clear') }}
+				</NcButton>
+			</div>
+			<NcSelect
+				v-if="mapping.midiAuxTrigger"
+				:model-value="getActionOption(mapping.midiAuxAction ?? 'toggle-metronome')"
+				:options="actionOptions"
+				label="label"
+				:clearable="false"
+				:input-label="t('sheetmusic', 'Aux MIDI action')"
+				:class="$style.slotSelect"
+				@update:model-value="updateMidiAuxAction($event)" />
 		</div>
 	</div>
 </template>
@@ -185,6 +267,24 @@ button[type='button'].layoutBtnActive {
 
 .slotRow {
 	width: 100%;
+}
+
+.midiRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.midiLabel {
+	flex: 1;
+	font-size: 0.8rem;
+}
+
+.midiToken,
+.midiPorts {
+	font-size: 0.74rem;
+	color: var(--color-text-maxcontrast);
+	white-space: nowrap;
 }
 
 .slotSelect {

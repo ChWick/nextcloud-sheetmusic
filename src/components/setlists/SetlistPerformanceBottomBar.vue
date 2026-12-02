@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcSelect from '@nextcloud/vue/components/NcSelect'
-import ArrowExpandHorizontalIcon from 'vue-material-design-icons/ArrowExpandHorizontal.vue'
+import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import CompareHorizontalIcon from 'vue-material-design-icons/CompareHorizontal.vue'
 import CropIcon from 'vue-material-design-icons/Crop.vue'
-import FitToPageOutlineIcon from 'vue-material-design-icons/FitToPageOutline.vue'
+import FileDocumentOutlineIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
 import FormatListBulletedIcon from 'vue-material-design-icons/FormatListBulleted.vue'
+import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
+import MagnifyMinusIcon from 'vue-material-design-icons/MagnifyMinus.vue'
+import MagnifyPlusIcon from 'vue-material-design-icons/MagnifyPlus.vue'
 import SkipNextIcon from 'vue-material-design-icons/SkipNext.vue'
 import SkipPreviousIcon from 'vue-material-design-icons/SkipPrevious.vue'
+import TabletIcon from 'vue-material-design-icons/Tablet.vue'
 import ViewGridOutlineIcon from 'vue-material-design-icons/ViewGridOutline.vue'
+import ViewSequentialOutlineIcon from 'vue-material-design-icons/ViewSequentialOutline.vue'
+import ViewportPopover from '../ViewportPopover.vue'
 import DoublePageTurnModeSelector from '../file-preview/DoublePageTurnModeSelector.vue'
 import NightModeSplitButton from '../song-viewer/NightModeSplitButton.vue'
 import PerformanceAutoScrollControl from './PerformanceAutoScrollControl.vue'
@@ -32,6 +37,8 @@ const props = withDefaults(defineProps<{
 	effectiveLayout: 'continuous' | 'single' | 'double'
 	doublePageTurnMode: DoublePageTurnMode
 	zoomChoice: PerformanceZoomChoice
+	zoomMode?: 'fit-width' | 'fit-page' | 'custom'
+	zoomScale?: number
 	interleaveSongs?: boolean
 	tightCrop?: boolean
 	scoreColorMode?: ScoreColorMode
@@ -50,6 +57,8 @@ const props = withDefaults(defineProps<{
 	isDrawerOpen?: boolean
 	showSetlistControls?: boolean
 }>(), {
+	zoomMode: undefined,
+	zoomScale: 1,
 	interleaveSongs: false,
 	tightCrop: false,
 	scoreColorMode: 'normal',
@@ -77,6 +86,9 @@ const emit = defineEmits<{
 	changeLayout: [choice: PerformanceLayoutChoice]
 	changeDoublePageTurnMode: [mode: DoublePageTurnMode]
 	toggleZoom: []
+	zoomIn: []
+	zoomOut: []
+	selectZoom: [value: string]
 	toggleInterleave: []
 	toggleTightCrop: []
 	toggleNightMode: []
@@ -100,35 +112,80 @@ const emit = defineEmits<{
 interface LayoutOption {
 	value: PerformanceLayoutChoice
 	label: string
+	icon: Component
 }
 
 const layoutOptions = computed<LayoutOption[]>(() => [
-	{ value: 'auto', label: t('sheetmusic', 'Auto (Tablet)') },
-	{ value: 'single', label: t('sheetmusic', 'Single page') },
-	{ value: 'double', label: t('sheetmusic', 'Two pages') },
-	{ value: 'continuous', label: t('sheetmusic', 'Scroll') },
+	{ value: 'auto', label: t('sheetmusic', 'Auto (Tablet)'), icon: TabletIcon },
+	{ value: 'single', label: t('sheetmusic', 'Single page'), icon: FileDocumentOutlineIcon },
+	{ value: 'double', label: t('sheetmusic', 'Two pages'), icon: BookOpenPageVariantOutlineIcon },
+	{ value: 'continuous', label: t('sheetmusic', 'Scroll'), icon: ViewSequentialOutlineIcon },
 ])
 
-const selectedLayoutOption = computed<LayoutOption>({
-	get: () => layoutOptions.value.find((o) => o.value === props.layoutChoice) ?? layoutOptions.value[0],
-	set: (opt) => {
-		if (opt?.value) {
-			emit('changeLayout', opt.value)
-		}
-	},
+const selectedLayoutOption = computed<LayoutOption>(
+	() => layoutOptions.value.find((o) => o.value === props.layoutChoice) ?? layoutOptions.value[0],
+)
+
+const isLayoutPopoverOpen = ref(false)
+
+function handleSelectLayout(value: PerformanceLayoutChoice) {
+	emit('changeLayout', value)
+	isLayoutPopoverOpen.value = false
+}
+
+watch(isLayoutPopoverOpen, (open) => {
+	if (open) {
+		emit('pauseAutoHide')
+	} else {
+		emit('resumeAutoHide')
+	}
+})
+const turnModeSelectorRef = ref<InstanceType<typeof DoublePageTurnModeSelector> | null>(null)
+const isZoomPopoverOpen = ref(false)
+
+const effectiveZoomMode = computed<'fit-width' | 'fit-page' | 'custom'>(() => props.zoomMode ?? props.zoomChoice)
+const zoomPercent = computed(() => Math.round((props.zoomScale || 1) * 100))
+const zoomButtonLabel = computed(() => {
+	if (effectiveZoomMode.value === 'fit-page') return t('sheetmusic', 'Fit Page')
+	if (effectiveZoomMode.value === 'fit-width') return t('sheetmusic', 'Fit Width')
+	return `${zoomPercent.value}%`
 })
 
-function onLayoutSelectClose() {
-	emit('resumeAutoHide')
-	if (document.activeElement instanceof HTMLInputElement) {
-		document.activeElement.blur()
+const ZOOM_PRESETS = computed(() => [
+	{ value: 'fit-page', label: t('sheetmusic', 'Fit Page') },
+	{ value: 'fit-width', label: t('sheetmusic', 'Fit Width') },
+	{ value: '0.75', label: '75%' },
+	{ value: '1', label: '100%' },
+	{ value: '1.25', label: '125%' },
+	{ value: '1.5', label: '150%' },
+	{ value: '2', label: '200%' },
+])
+
+function isZoomPresetActive(value: string): boolean {
+	if (value === 'fit-page' || value === 'fit-width') {
+		return effectiveZoomMode.value === value
 	}
+	return effectiveZoomMode.value === 'custom' && Math.abs((props.zoomScale || 1) - Number(value)) < 0.02
 }
-const turnModeSelectorRef = ref<InstanceType<typeof DoublePageTurnModeSelector> | null>(null)
+
+function handleSelectZoomPreset(value: string) {
+	emit('selectZoom', value)
+	isZoomPopoverOpen.value = false
+}
+
+watch(isZoomPopoverOpen, (open) => {
+	if (open) {
+		emit('pauseAutoHide')
+	} else {
+		emit('resumeAutoHide')
+	}
+})
 
 watch(() => props.visible, (visible) => {
 	if (!visible) {
 		turnModeSelectorRef.value?.close()
+		isLayoutPopoverOpen.value = false
+		isZoomPopoverOpen.value = false
 	}
 })
 
@@ -208,17 +265,90 @@ function onTurnModeMenuOpenChange(open: boolean) {
 		</div>
 
 		<div :class="$style.modeGroup">
-			<NcSelect
-				v-model="selectedLayoutOption"
-				:options="layoutOptions"
-				label="label"
-				placement="top"
-				:clearable="false"
-				:input-label="t('sheetmusic', 'Page layout')"
-				:class="$style.layoutSelect"
-				data-test="performance-layout-select"
-				@open="emit('pauseAutoHide')"
-				@close="onLayoutSelectClose" />
+			<ViewportPopover
+				v-model:open="isLayoutPopoverOpen"
+				pane-test-id="performance-layout-popover"
+				:pane-class="$style.zoomPopover"
+				:gap="8">
+				<template #trigger="{ toggle }">
+					<NcButton
+						:variant="isLayoutPopoverOpen ? 'primary' : 'secondary'"
+						:aria-expanded="isLayoutPopoverOpen"
+						:aria-label="t('sheetmusic', 'Page layout: {layout}', { layout: selectedLayoutOption.label })"
+						:title="t('sheetmusic', 'Page layout')"
+						data-test="performance-layout-select"
+						@click="toggle">
+						<template #icon><component :is="selectedLayoutOption.icon" :size="20" /></template>
+						<span :class="$style.zoomBtnLabel">{{ selectedLayoutOption.label }}</span>
+					</NcButton>
+				</template>
+
+				<div :class="$style.zoomPresetList">
+					<button
+						v-for="opt in layoutOptions"
+						:key="opt.value"
+						type="button"
+						:class="[$style.zoomPresetBtn, $style.layoutOptionBtn, layoutChoice === opt.value && $style.zoomPresetActive]"
+						:data-test="`performance-layout-option-${opt.value}`"
+						@click="handleSelectLayout(opt.value)">
+						<component :is="opt.icon" :size="18" />
+						<span>{{ opt.label }}</span>
+					</button>
+				</div>
+			</ViewportPopover>
+
+			<ViewportPopover
+				v-model:open="isZoomPopoverOpen"
+				pane-test-id="performance-zoom-popover"
+				:pane-class="$style.zoomPopover"
+				:gap="8">
+				<template #trigger="{ toggle }">
+					<NcButton
+						:variant="isZoomPopoverOpen ? 'primary' : 'secondary'"
+						:aria-expanded="isZoomPopoverOpen"
+						:aria-label="t('sheetmusic', 'Zoom: {zoom}', { zoom: zoomButtonLabel })"
+						:title="t('sheetmusic', 'Zoom')"
+						data-test="performance-zoom-button"
+						@click="toggle">
+						<template #icon><MagnifyIcon :size="20" /></template>
+						<span :class="$style.zoomBtnLabel">{{ zoomButtonLabel }}</span>
+					</NcButton>
+				</template>
+
+				<div :class="$style.zoomStepRow">
+					<button
+						type="button"
+						:class="$style.zoomStepBtn"
+						:aria-label="t('sheetmusic', 'Zoom out')"
+						:title="t('sheetmusic', 'Zoom out')"
+						data-test="performance-zoom-out"
+						@click="emit('zoomOut')">
+						<MagnifyMinusIcon :size="18" />
+					</button>
+					<span :class="$style.zoomReadout" data-test="performance-zoom-readout">{{ zoomPercent }}%</span>
+					<button
+						type="button"
+						:class="$style.zoomStepBtn"
+						:aria-label="t('sheetmusic', 'Zoom in')"
+						:title="t('sheetmusic', 'Zoom in')"
+						data-test="performance-zoom-in"
+						@click="emit('zoomIn')">
+						<MagnifyPlusIcon :size="18" />
+					</button>
+				</div>
+
+				<div :class="$style.zoomPresetList">
+					<button
+						v-for="preset in ZOOM_PRESETS"
+						:key="preset.value"
+						type="button"
+						:class="[$style.zoomPresetBtn, isZoomPresetActive(preset.value) && $style.zoomPresetActive]"
+						:data-test="`performance-zoom-preset-${preset.value}`"
+						@click="handleSelectZoomPreset(preset.value)">
+						{{ preset.label }}
+					</button>
+				</div>
+			</ViewportPopover>
 
 			<DoublePageTurnModeSelector
 				v-if="layoutChoice === 'auto' || effectiveLayout === 'double'"
@@ -275,17 +405,6 @@ function onTurnModeMenuOpenChange(open: boolean) {
 				@update:score-brightness="emit('update:scoreBrightness', $event)"
 				@update:score-sepia="emit('update:scoreSepia', $event)"
 				@update:open="emit('update:appearancePopoverOpen', $event)" />
-
-			<NcButton
-				variant="secondary"
-				:aria-label="zoomChoice === 'fit-page' ? t('sheetmusic', 'Fit Page') : t('sheetmusic', 'Fit Width')"
-				:title="zoomChoice === 'fit-page' ? t('sheetmusic', 'Fit Page (click for Fit Width)') : t('sheetmusic', 'Fit Width (click for Fit Page)')"
-				@click="emit('toggleZoom')">
-				<template #icon>
-					<FitToPageOutlineIcon v-if="zoomChoice === 'fit-page'" :size="20" />
-					<ArrowExpandHorizontalIcon v-else :size="20" />
-				</template>
-			</NcButton>
 		</div>
 	</footer>
 </template>
@@ -333,6 +452,92 @@ function onTurnModeMenuOpenChange(open: boolean) {
 	min-width: 146px;
 }
 
+.zoomBtnLabel {
+	font-size: 0.85rem;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.zoomPopover {
+	width: 176px;
+	padding: 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.zoomStepRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--color-border);
+}
+
+button[type='button'].zoomStepBtn {
+	width: 32px;
+	height: 32px;
+	min-height: 32px;
+	margin: 0;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius, 6px);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	cursor: pointer;
+}
+
+button[type='button'].zoomStepBtn:hover {
+	background: var(--color-background-hover);
+}
+
+.zoomReadout {
+	font-size: 0.85rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-main-text);
+}
+
+.zoomPresetList {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+button[type='button'].zoomPresetBtn {
+	width: 100%;
+	min-height: 30px;
+	margin: 0;
+	padding: 4px 10px;
+	border: none;
+	border-radius: var(--border-radius, 6px);
+	background: transparent;
+	color: var(--color-main-text);
+	font-size: 0.84rem;
+	text-align: left;
+	cursor: pointer;
+}
+
+button[type='button'].zoomPresetBtn:hover {
+	background: var(--color-background-hover);
+}
+
+button[type='button'].zoomPresetActive {
+	background: var(--color-primary-element-light, rgba(0, 130, 201, 0.14));
+	color: var(--color-primary-element, #0082c9);
+	font-weight: 600;
+}
+
+button[type='button'].layoutOptionBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
 .layoutSelect :deep(.vs__selected),
 .layoutSelect :deep(.vs__search) {
 	color: var(--color-main-text);
@@ -344,5 +549,40 @@ function onTurnModeMenuOpenChange(open: boolean) {
 
 :global(.vs__dropdown-menu) {
 	z-index: 100030 !important;
+}
+
+@media (max-width: 640px) {
+	.bottomBar {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		padding: 6px 8px;
+		gap: 6px;
+		scrollbar-width: none;
+	}
+
+	.bottomBar::-webkit-scrollbar {
+		display: none;
+	}
+
+	.modeGroup {
+		flex-wrap: nowrap;
+		flex-shrink: 0;
+		gap: 6px;
+	}
+
+	.navGroup {
+		flex-shrink: 0;
+		gap: 4px;
+	}
+
+	.pageStatus {
+		font-size: 0.8rem;
+		padding: 0 4px;
+	}
+
+	.layoutSelect {
+		width: 128px;
+		min-width: 118px;
+	}
 }
 </style>

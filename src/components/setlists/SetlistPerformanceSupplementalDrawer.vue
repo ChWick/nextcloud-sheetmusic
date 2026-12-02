@@ -5,7 +5,7 @@
 			:style="drawerStyle"
 			role="dialog"
 			aria-modal="true"
-			:aria-label="t('sheetmusic', 'Setlist Supplemental Files')">
+			:aria-label="t('sheetmusic', 'Supplemental Files')">
 			<div
 				:class="$style.resizeHandle"
 				:title="t('sheetmusic', 'Drag to resize')"
@@ -14,7 +14,7 @@
 				@pointerdown="onResizeStart" />
 
 			<div :class="$style.drawerHeader">
-				<span :class="$style.drawerTitle">{{ activeFile?.filename ?? t('sheetmusic', 'Setlist Notes') }}</span>
+				<span :class="$style.drawerTitle">{{ activeEntry?.filename ?? t('sheetmusic', 'Supplemental Notes') }}</span>
 				<button
 					type="button"
 					:class="$style.closeBtn"
@@ -24,28 +24,28 @@
 				</button>
 			</div>
 
-			<div v-if="files.length > 1" :class="$style.fileTabs" role="tablist">
+			<div v-if="entries.length > 1" :class="$style.fileTabs" role="tablist">
 				<button
-					v-for="(file, idx) in files"
-					:key="file.id"
+					v-for="(entry, idx) in entries"
+					:key="entry.key"
 					type="button"
 					role="tab"
 					:aria-selected="activeIndex === idx"
 					:class="[$style.fileTab, activeIndex === idx && $style.fileTabActive]"
 					@click="activeIndex = idx">
-					{{ file.filename }}
+					{{ entry.filename }}
 				</button>
 			</div>
 
 			<div :class="$style.viewerBody" @click="onViewerBodyClick">
 				<FilePreviewer
-					v-if="activeFile && activeFileUrl"
-					:key="activeFile.id"
-					:file-path="activeFileUrl"
-					:file-name="activeFile.filename"
-					:annotations="activeFileAnnotations"
+					v-if="activeEntry && activeResolvedUrl"
+					:key="activeEntry.key"
+					:file-path="activeResolvedUrl"
+					:file-name="activeEntry.filename"
+					:annotations="activeResolvedAnnotations"
 					:hide-toolbar="!showPdfToolbar"
-					:show-external-button="false"
+					:show-external-button="true"
 					:no-padding="true" />
 			</div>
 		</aside>
@@ -58,18 +58,54 @@ import { translate as t } from '@nextcloud/l10n'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FilePreviewer from '../FilePreviewer.vue'
 import { useSetlistFileAnnotations } from '../../composables/useSetlistFileAnnotations'
-import type { SetlistFile } from '../../types/song'
+import type { SetlistFile, Song, SongFile } from '../../types/song'
+import { getFileName } from '../../utils/file'
+import { getFileVersionToken, getVersionedFileUrl } from '../../utils/file-version'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	open: boolean
 	libraryId: number
 	setlistId: number
 	files: SetlistFile[]
-}>()
+	songFiles?: SongFile[]
+	song?: Song | null
+}>(), {
+	songFiles: () => [],
+	song: null,
+})
 
 const emit = defineEmits<{
 	close: []
 }>()
+
+interface SupplementalEntry {
+	key: string
+	kind: 'setlist' | 'song'
+	filename: string
+	setlistFile?: SetlistFile
+	songFile?: SongFile
+}
+
+const entries = computed<SupplementalEntry[]>(() => {
+	const list: SupplementalEntry[] = []
+	for (const sf of props.songFiles) {
+		list.push({
+			key: `song-${sf.id}`,
+			kind: 'song',
+			filename: getFileName(sf.path),
+			songFile: sf,
+		})
+	}
+	for (const f of props.files) {
+		list.push({
+			key: `setlist-${f.id}`,
+			kind: 'setlist',
+			filename: f.filename,
+			setlistFile: f,
+		})
+	}
+	return list
+})
 
 const activeIndex = ref(0)
 const customWidthPx = ref<number | null>(null)
@@ -82,8 +118,8 @@ watch(() => props.open, (isOpen) => {
 	}
 })
 
-watch(() => props.files, (nextFiles) => {
-	if (activeIndex.value >= nextFiles.length) {
+watch(entries, (nextEntries) => {
+	if (activeIndex.value >= nextEntries.length) {
 		activeIndex.value = 0
 	}
 })
@@ -99,14 +135,30 @@ function onViewerBodyClick(event: MouseEvent) {
 	showPdfToolbar.value = !showPdfToolbar.value
 }
 
-const activeFile = computed(() => props.files[activeIndex.value] ?? null)
+const activeEntry = computed(() => entries.value[activeIndex.value] ?? null)
 
-const { annotations: activeFileAnnotations, fileUrl: activeFileUrl } = useSetlistFileAnnotations(() => ({
+const { annotations: setlistFileAnnotations, fileUrl: setlistFileUrl } = useSetlistFileAnnotations(() => ({
 	libraryId: props.libraryId,
 	setlistId: props.setlistId,
-	file: activeFile.value,
-	enabled: props.open,
+	file: activeEntry.value?.kind === 'setlist' ? (activeEntry.value.setlistFile ?? null) : null,
+	enabled: props.open && activeEntry.value?.kind === 'setlist',
 }))
+
+const activeResolvedUrl = computed(() => {
+	const entry = activeEntry.value
+	if (!entry) return ''
+	if (entry.kind === 'setlist') {
+		return setlistFileUrl.value
+	}
+	if (entry.songFile?.path) {
+		return getVersionedFileUrl(entry.songFile.path, getFileVersionToken(entry.songFile, props.song))
+	}
+	return ''
+})
+
+const activeResolvedAnnotations = computed(() =>
+	activeEntry.value?.kind === 'setlist' ? setlistFileAnnotations.value : [],
+)
 
 const drawerStyle = computed(() => {
 	if (customWidthPx.value !== null) {

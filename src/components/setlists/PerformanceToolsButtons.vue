@@ -81,7 +81,17 @@ function closeOpenPopover(): boolean {
 	return false
 }
 
-defineExpose({ closeOpenPopover })
+function openMetronome(): void {
+	isPitchPipeOpen.value = false
+	isMetronomeOpen.value = true
+}
+
+function openPitchPipe(): void {
+	isMetronomeOpen.value = false
+	isPitchPipeOpen.value = true
+}
+
+defineExpose({ closeOpenPopover, openMetronome, openPitchPipe })
 </script>
 
 <template>
