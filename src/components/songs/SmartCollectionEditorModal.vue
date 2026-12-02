@@ -46,7 +46,7 @@ const ruleTypeOptions: Array<{ value: SmartRuleType; label: () => string; kind: 
 	{ value: 'composer-contains', label: () => t('sheetmusic', 'Composer contains'), kind: 'text', defaultValue: '' },
 	{ value: 'genre-contains', label: () => t('sheetmusic', 'Genre contains'), kind: 'text', defaultValue: '' },
 	{ value: 'key-contains', label: () => t('sheetmusic', 'Key contains'), kind: 'text', defaultValue: '' },
-	{ value: 'instrument-contains', label: () => t('sheetmusic', 'Instrument contains'), kind: 'text', defaultValue: '' },
+	{ value: 'instrument-contains', label: () => t('sheetmusic', 'Voice contains'), kind: 'text', defaultValue: '' },
 	{ value: 'has-bookmarks', label: () => t('sheetmusic', 'Has bookmarks / movements'), kind: 'none' },
 	{ value: 'missing-files', label: () => t('sheetmusic', 'Missing score files'), kind: 'none' },
 ]

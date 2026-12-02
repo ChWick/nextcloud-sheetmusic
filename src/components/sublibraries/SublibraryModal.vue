@@ -23,7 +23,8 @@ const props = defineProps<{
 	libraryFolderPath: string
 	isSaving: boolean
 	formError: string
-	instruments: { id?: number; name?: string }[]
+	voices?: { id?: number; name?: string }[]
+	instruments?: { id?: number; name?: string }[]
 	composers: { id?: number; name?: string }[]
 	genres: { id?: number; name?: string }[]
 	collections: { id?: number; name?: string }[]
@@ -37,7 +38,7 @@ const emit = defineEmits<{
 }>()
 
 const ENTITY_TYPE_OPTIONS = [
-	{ id: 'instrument', label: t('sheetmusic', 'Instrument') },
+	{ id: 'voice', label: t('sheetmusic', 'Voice') },
 	{ id: 'composer', label: t('sheetmusic', 'Composer') },
 	{ id: 'genre', label: t('sheetmusic', 'Genre') },
 	{ id: 'collection', label: t('sheetmusic', 'Collection') },
@@ -52,7 +53,7 @@ const formFilterRules = ref<FormFilterRule[]>([])
 const localError = ref('')
 
 let nextRuleId = 1
-function addFilterRule(type = 'instrument', values: string[] = []) {
+function addFilterRule(type = 'voice', values: string[] = []) {
 	formFilterRules.value.push({
 		id: nextRuleId++,
 		type,
@@ -101,8 +102,9 @@ const resultingSublibraryPath = computed(() => {
 
 function getEntityList(type: string): { id?: number; name?: string; title?: string }[] {
 	switch (type) {
+		case 'voice':
 		case 'instrument':
-			return props.instruments ?? []
+			return props.voices ?? props.instruments ?? []
 		case 'composer':
 			return props.composers ?? []
 		case 'genre':
@@ -160,14 +162,14 @@ watch(
 				addFilterRule(type, vals.map(v => String(v).trim()).filter(Boolean))
 			}
 			if (formFilterRules.value.length === 0) {
-				addFilterRule('instrument', [])
+				addFilterRule('voice', [])
 			}
 		} else {
 			formName.value = ''
 			formSlug.value = ''
 			isSlugCustomized.value = false
 			formFilterRules.value = []
-			addFilterRule('instrument', [])
+			addFilterRule('voice', [])
 		}
 	},
 	{ immediate: true },

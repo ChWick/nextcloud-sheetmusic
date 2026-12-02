@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
@@ -34,10 +34,12 @@ const props = withDefaults(defineProps<{
 	targetBpm?: number | null
 	syncedBpm?: number | null
 	buttonVariant?: 'secondary' | 'tertiary'
+	autoStart?: boolean
 }>(), {
 	targetBpm: null,
 	syncedBpm: null,
 	buttonVariant: 'secondary',
+	autoStart: false,
 })
 
 const emit = defineEmits<{
@@ -214,6 +216,12 @@ async function deleteSession(sessionId: string) {
 	await removePracticeSession(props.libraryId, sessionId)
 	practiceData.value = loadPracticeData(props.libraryId)
 }
+
+onMounted(() => {
+	if (props.autoStart && !isRunning.value) {
+		startTimer()
+	}
+})
 
 onUnmounted(() => {
 	if (elapsedSeconds.value > 0) {

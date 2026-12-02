@@ -11,20 +11,25 @@ import ViewGridIcon from 'vue-material-design-icons/ViewGrid.vue'
 import ViewListIcon from 'vue-material-design-icons/ViewList.vue'
 import type { SongColumn } from '../../types/song'
 import type { SortKey, SortOrder } from '../../utils/song-formatter'
+import type { SongClickMode } from '../../composables/useSongListPreferences'
 import { getSongColumnOptions, getSongSortOptions, toggleVisibleColumn, type ViewMode } from './song-view-columns'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	viewMode: ViewMode
 	sortKey: SortKey
 	sortOrder: SortOrder
 	visibleColumns: SongColumn[]
-}>()
+	songClickMode?: SongClickMode
+}>(), {
+	songClickMode: 'hub',
+})
 
 const emit = defineEmits<{
 	'update:viewMode': [mode: ViewMode]
 	'update:sortKey': [key: SortKey]
 	'update:sortOrder': [order: SortOrder]
 	'update:visibleColumns': [columns: SongColumn[]]
+	'update:songClickMode': [mode: SongClickMode]
 }>()
 
 const isOpen = ref(false)
@@ -98,6 +103,26 @@ function toggleColumn(key: SongColumn) {
 						<template #icon>
 							<component :is="sortOrder === 'asc' ? SortAscendingIcon : SortDescendingIcon" :size="18" />
 						</template>
+					</NcButton>
+				</div>
+			</div>
+
+			<div :class="$style.section">
+				<div :class="$style.sectionLabel">{{ t('sheetmusic', 'Clicking a song opens') }}</div>
+				<div :class="$style.viewRow">
+					<NcButton
+						size="small"
+						:variant="songClickMode === 'hub' ? 'primary' : 'secondary'"
+						data-test="song-click-mode-hub"
+						@click="emit('update:songClickMode', 'hub')">
+						{{ t('sheetmusic', 'Song Hub') }}
+					</NcButton>
+					<NcButton
+						size="small"
+						:variant="songClickMode === 'player' ? 'primary' : 'secondary'"
+						data-test="song-click-mode-player"
+						@click="emit('update:songClickMode', 'player')">
+						{{ t('sheetmusic', 'ScorePlayer') }}
 					</NcButton>
 				</div>
 			</div>

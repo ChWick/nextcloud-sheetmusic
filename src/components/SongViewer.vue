@@ -1,39 +1,62 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Instrument, Key, LibraryData, SetlistItem, Signature, Song, SongFile, SourceType, Year } from '../types/song'
+import type {
+	Arranger,
+	Artist,
+	Book,
+	Collection,
+	Composer,
+	CustomGroup,
+	Genre,
+	Key,
+	LibraryData,
+	SetlistItem,
+	Signature,
+	Song,
+	SongFile,
+	SourceType,
+	Voice,
+	Year,
+} from '../types/song'
 
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import { ensurePdfJsWorker } from '../utils/pdfjs'
-import { getPdfFiles, isPdfFile, openFileExternally } from '../utils/file'
-import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
+import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import SongEditor from './SongEditor.vue'
+import { fetchSongAnnotations } from '../api/annotations'
+import { updateSongFileMeta } from '../api/songFiles'
+import { formatFileVoicesLabel, resolveSongScoreFile, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
+import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
+import { useSongPlayback } from '../composables/useSongPlayback'
+import { useWebMidi } from '../composables/useWebMidi'
+import type { SheetAnnotation } from '../types/annotation'
+import { getPdfFiles, isScorePlayableFile, openFileExternally } from '../utils/file'
+import { formatBookmarkPageBadge, resolveBookmarkForFile } from '../utils/bookmarks'
+import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
+import { ensurePdfJsWorker } from '../utils/pdfjs'
 import DeleteSongDialog from './DeleteSongDialog.vue'
-import FileViewerContent from './file-preview/FileViewerContent.vue'
+import FilePreviewDialog from './file-preview/FilePreviewDialog.vue'
+import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
+import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
+import SongEditor from './SongEditor.vue'
+import SongInspectorDrawer from './song-editor/SongInspectorDrawer.vue'
 import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
+import SongBookmarksDialog from './song-viewer/SongBookmarksDialog.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
-import SongPracticeButton from './song-viewer/SongPracticeButton.vue'
-import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
-import FullscreenShell from './FullscreenShell.vue'
+import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
 import { extractEntityLists } from './songs/song-view-columns'
-import { fetchSongAnnotations } from '../api/annotations'
-import { useFullscreenBody } from '../composables/useFullscreenBody'
-import { useScoreAppearance } from '../composables/useScoreAppearance'
-import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
-import type { SheetAnnotation } from '../types/annotation'
-import { createLibraryPerformanceStore } from '../utils/performance-settings'
-import { extractSongTempo } from '../utils/music-tools'
 
 const props = withDefaults(
 	defineProps<{
 		song?: Song | null
+		allSongs?: Song[]
 		libraryId?: number
 		composers?: Composer[]
 		books?: Book[]
@@ -45,7 +68,7 @@ const props = withDefaults(
 		years?: Year[]
 		signatures?: Signature[]
 		sourceTypes?: SourceType[]
-		instruments?: Instrument[]
+		voices?: Voice[]
 		arrangers?: Arranger[]
 		hideHeader?: boolean
 		canWrite?: boolean
@@ -53,6 +76,7 @@ const props = withDefaults(
 	}>(),
 	{
 		song: null,
+		allSongs: () => [],
 		libraryId: -1,
 		composers: () => [],
 		books: () => [],
@@ -64,7 +88,7 @@ const props = withDefaults(
 		years: () => [],
 		signatures: () => [],
 		sourceTypes: () => [],
-		instruments: () => [],
+		voices: () => [],
 		arrangers: () => [],
 		hideHeader: false,
 		canWrite: true,
@@ -74,54 +98,71 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	back: []
+	'open-inspector': [song: Song]
 	'modify-pdf': [song: Song, fileId?: string | number, mode?: string, fullscreen?: boolean]
 	saved: [data: LibraryData, songId?: number]
 	updated: [data: LibraryData]
-	/** The song was deleted; its files went to the trash bin or stayed, per the chosen option. */
 	deleted: [data: LibraryData | undefined, songId: number]
 }>()
 
 ensurePdfJsWorker()
 
+const route = useRoute()
 const isEditing = ref(false)
+const isInspectorOpen = ref(false)
+const inspectorInitialTab = ref<'info' | 'files' | 'notes' | 'midi'>('info')
 const isDeleteDialogOpen = ref(false)
 const isMergePdfsModalOpen = ref(false)
-const isPerformanceMode = ref(false)
+const isPerformanceMode = ref(route?.query?.play === '1')
 const performanceStartPage = ref(1)
+const autoStartPractice = ref(false)
 const selectedFileId = ref('')
-const filePreviewerRef = ref<InstanceType<typeof FileViewerContent> | null>(null)
-const {
-	scoreColorMode,
-	scoreBrightness,
-	scoreSepia,
-	apply: applyScoreAppearance,
-	setMode: updateViewerScoreColorMode,
-	toggleNight: toggleViewerNightMode,
-	setBrightness: updateViewerScoreBrightness,
-	setSepia: updateViewerScoreSepia,
-} = useScoreAppearance({
-	onChange: (state) => {
-		if (props.libraryId <= 0) return
-		const store = createLibraryPerformanceStore(props.libraryId)
-		store.save({ ...store.get(), ...state })
-	},
-})
+const versionsTargetFileId = ref<number | string | null>(null)
+const previewDialogFile = ref<SongFile | null>(null)
 
-function loadScoreAppearance() {
-	if (props.libraryId <= 0) return
-	applyScoreAppearance(createLibraryPerformanceStore(props.libraryId).get())
-}
+const { activeVoiceId } = useActiveVoicePreference(() => props.libraryId)
 
-watch(() => props.libraryId, loadScoreAppearance, { immediate: true })
-watch(isPerformanceMode, (open) => {
-	if (!open) loadScoreAppearance()
-})
+const catalogVoices = computed<Voice[]>(() => props.voices ?? [])
+
+const activeVoiceName = computed(() =>
+	catalogVoices.value.find((v) => v.id === activeVoiceId.value)?.name ?? null,
+)
 
 usePracticeSessionTracker({
 	libraryId: computed(() => props.libraryId),
 	songId: computed(() => (!isPerformanceMode.value && !isEditing.value ? (props.song?.id ?? null) : null)),
 	songTitle: computed(() => props.song?.title ?? ''),
 })
+
+const entityListsProps = computed(() => extractEntityLists(props))
+const songBookmarks = computed(() => props.song?.bookmarks ?? [])
+const songFiles = computed(() => props.song?.files ?? [])
+const songScoreFiles = computed(() => songFiles.value.filter((f) => isScorePlayableFile(f)))
+const songPdfFiles = computed(() => getPdfFiles(songFiles.value))
+
+const selectedFile = computed<SongFile | null>(() => {
+	const files = songFiles.value
+	if (files.length === 0) return null
+	if (selectedFileId.value) {
+		const explicit = files.find((f) => String(f.id) === selectedFileId.value)
+		if (explicit) return explicit
+	}
+	return resolveSongScoreFile(props.song, activeVoiceId.value) ?? files[0] ?? null
+})
+
+const resolvedSongBookmarks = computed(() =>
+	songBookmarks.value.map((bm) => ({
+		bookmark: bm,
+		resolved: resolveBookmarkForFile(bm, selectedFile.value?.id, songScoreFiles.value.length),
+	})),
+)
+
+const selectedScorePartLabel = computed(() => {
+	if (!selectedFile.value || songScoreFiles.value.length <= 1) return ''
+	return formatFileVoicesLabel(selectedFile.value, catalogVoices.value)
+})
+const initialPage = typeof pageParam === 'string' ? parseInt(pageParam, 10) : undefined
+const activeBookmarkPage = ref<number | undefined>(initialPage)
 
 const performanceItems = computed<SetlistItem[]>(() => {
 	if (!props.song) return []
@@ -135,45 +176,28 @@ const performanceItems = computed<SetlistItem[]>(() => {
 	}]
 })
 
-function startPerformanceMode() {
-	if (!props.song || !selectedFile.value?.path) return
-	performanceStartPage.value = filePreviewerRef.value?.currentPage ?? activeBookmarkPage.value ?? 1
+const playback = useSongPlayback({
+	song: () => props.song,
+	activeVoiceId: () => activeVoiceId.value,
+	voicesCatalog: () => catalogVoices.value,
+})
+
+const webMidi = useWebMidi()
+
+function startPerformanceMode(explicitFile?: SongFile | null, pageNum?: number, startPractice = false) {
+	if (!props.song) return
+	if (explicitFile) {
+		selectedFileId.value = String(explicitFile.id)
+	}
+	playback.pause()
+	performanceStartPage.value = pageNum ?? activeBookmarkPage.value ?? 1
+	autoStartPractice.value = startPractice
 	isPerformanceMode.value = true
 }
 
-const isSelectedFilePdf = computed(() => isPdfFile(selectedFile.value?.path))
-
-const entityListsProps = computed(() => extractEntityLists(props))
-const songBookmarks = computed(() => props.song?.bookmarks ?? [])
-const songFiles = computed(() => props.song?.files ?? [])
-const songPdfFiles = computed(() => getPdfFiles(songFiles.value))
-
-/** The file of the active tab, falling back to the first file of the song. */
-const selectedFile = computed<SongFile | null>(() => {
-	const files = songFiles.value
-	return files.find((file) => String(file.id) === selectedFileId.value) ?? files[0] ?? null
-})
-
-const route = useRoute()
-const pageParam = route?.query?.page
-const initialPage = typeof pageParam === 'string' ? parseInt(pageParam, 10) : undefined
-const activeBookmarkPage = ref<number | undefined>(initialPage)
-
-function jumpToBookmark(pageNum: number) {
+function jumpToBookmarkInPlayer(pageNum: number) {
 	activeBookmarkPage.value = pageNum
-}
-
-watch(() => props.song?.id, () => {
-	const p = route?.query?.page
-	activeBookmarkPage.value = typeof p === 'string' ? parseInt(p, 10) : undefined
-})
-
-if (route) {
-	watch(() => route.query?.page, (newPage) => {
-		if (newPage) {
-			activeBookmarkPage.value = parseInt(newPage as string, 10)
-		}
-	})
+	startPerformanceMode(selectedFile.value, pageNum)
 }
 
 function selectFile(fileId: string) {
@@ -186,6 +210,27 @@ function handleSaved(data: LibraryData, songId?: number) {
 	localVersionBump.value++
 	isEditing.value = false
 	emit('saved', data, songId)
+}
+
+function handleUpdated(data: LibraryData) {
+	localVersionBump.value++
+	emit('updated', data)
+}
+
+function handleSongDeleted(data: LibraryData | undefined, songId: number) {
+	emit('deleted', data, songId)
+}
+
+async function handleAssignPlaybackFileVoice(fileId: number, voiceId: number | null) {
+	if (!props.song || props.libraryId <= 0) return
+	try {
+		const data = await updateSongFileMeta(props.libraryId, props.song.id, fileId, {
+			voiceIds: voiceId ? [voiceId] : [],
+		})
+		handleUpdated(data)
+	} catch {
+		// Ignore
+	}
 }
 
 const fileVersionToken = computed(() => {
@@ -206,34 +251,27 @@ function openInExternalViewer() {
 	}
 }
 
-function handleUpdated(data: LibraryData) {
-	localVersionBump.value++
-	emit('updated', data)
-}
-
-function handleSongDeleted(data: LibraryData | undefined, songId: number) {
-	emit('deleted', data, songId)
-}
-
 watch(
 	() => props.song?.id,
 	(newSongId, previousSongId) => {
 		if (newSongId !== previousSongId) {
 			isEditing.value = false
-			isPerformanceMode.value = false
+			isBookmarksDialogOpen.value = false
+			isPerformanceMode.value = route?.query?.play === '1'
+			selectedFileId.value = ''
+			const p = route?.query?.page
+			activeBookmarkPage.value = typeof p === 'string' ? parseInt(p, 10) : undefined
 		}
 	},
 )
 
-watch(
-	() => props.song,
-	(newSong) => {
-		const files = newSong?.files ?? []
-		const keepsSelection = files.some((file) => String(file.id) === selectedFileId.value)
-		selectedFileId.value = keepsSelection ? selectedFileId.value : (files[0] ? String(files[0].id) : '')
-	},
-	{ immediate: true },
-)
+if (route) {
+	watch(() => route.query?.page, (newPage) => {
+		if (newPage) {
+			activeBookmarkPage.value = parseInt(newPage as string, 10)
+		}
+	})
+}
 
 const {
 	isVersionsModalOpen,
@@ -245,31 +283,31 @@ const {
 } = useFileVersions({
 	libraryId: () => props.libraryId,
 	songId: () => props.song?.id,
-	fileId: () => selectedFile.value?.id,
+	fileId: () => versionsTargetFileId.value ?? selectedFile.value?.id,
 	onReverted: (data) => {
 		handleUpdated(data)
 	},
 })
 
+function openVersionsForFile(fileId?: number) {
+	versionsTargetFileId.value = fileId ?? selectedFile.value?.id ?? null
+	openVersionsModal()
+}
+
 const annotations = ref<SheetAnnotation[]>([])
 
-const annotationContext = computed(() => ({
-	songId: props.song?.id ?? 0,
-	fileId: Number(selectedFile.value?.fileId ?? selectedFile.value?.id ?? 0),
-}))
-
-const {
-	isFullscreen: isAnnotationFullscreen,
-	toggleFullscreen: toggleAnnotationFullscreen,
-	preserveFullscreenOnUnmount,
-} = useFullscreenBody(() => Boolean(props.initialFullscreen))
-
-function openPdfModifier(mode?: string) {
+function openPdfModifier(mode?: string, explicitFileId?: number) {
 	if (!props.song) return
-	if (isAnnotationFullscreen.value) {
-		preserveFullscreenOnUnmount()
-	}
-	emit('modify-pdf', props.song, selectedFile.value?.id, mode, isAnnotationFullscreen.value || undefined)
+	emit('modify-pdf', props.song, explicitFileId ?? selectedFile.value?.id, mode)
+}
+
+const isBookmarksDialogOpen = ref(false)
+const bookmarksDialogFileId = ref<number | string | null>(null)
+
+function openBookmarksEditor(fileId?: number | string | null) {
+	if (!props.song) return
+	bookmarksDialogFileId.value = fileId ?? selectedFile.value?.id ?? null
+	isBookmarksDialogOpen.value = true
 }
 
 async function loadAnnotations() {
@@ -289,16 +327,25 @@ async function loadAnnotations() {
 watch(
 	[() => props.song?.id, () => selectedFile.value?.id, () => selectedFile.value?.fileId],
 	() => {
-		loadAnnotations()
+		void loadAnnotations()
 	},
 	{ immediate: true },
 )
+
+const previewDialogFileUrl = computed(() => {
+	if (!previewDialogFile.value?.path) return ''
+	return getVersionedFileUrl(
+		previewDialogFile.value.path,
+		getFileVersionToken(previewDialogFile.value, props.song),
+	)
+})
 
 defineExpose({
 	openInExternalViewer,
 	openVersionsModal,
 	promptDelete: () => { isDeleteDialogOpen.value = true },
 	startEditing: () => { isEditing.value = true },
+	startPerformanceMode,
 	selectedFile,
 	annotations,
 	loadAnnotations,
@@ -307,9 +354,8 @@ defineExpose({
 </script>
 
 <template>
-	<FullscreenShell :active="isAnnotationFullscreen">
-		<div :class="$style.container">
-		<header v-if="song && !hideHeader && !isAnnotationFullscreen" :class="$style.header">
+	<div :class="$style.container">
+		<header v-if="song && !hideHeader" :class="$style.header">
 			<div :class="$style.headerTop">
 				<NcButton
 					:title="t('sheetmusic', 'Back to songs')"
@@ -325,6 +371,7 @@ defineExpose({
 						variant="secondary"
 						:title="t('sheetmusic', 'Edit song')"
 						:aria-label="t('sheetmusic', 'Edit song')"
+						data-test="song-hub-edit-button"
 						@click="isEditing = true">
 						<template #icon>
 							<PencilIcon :size="20" />
@@ -341,16 +388,7 @@ defineExpose({
 					</NcButton>
 				</div>
 			</div>
-
-			<SongViewerMetadata
-				v-if="!isEditing"
-				:song="song" />
 		</header>
-
-		<!-- Metadata bar when header is integrated into top bar -->
-		<SongViewerMetadata
-			v-if="song && hideHeader && !isEditing && !isAnnotationFullscreen"
-			:song="song" />
 
 		<!-- Loading State while song is not yet resolved -->
 		<div v-if="!song" :class="$style.loadingState" data-test="song-viewer-loading">
@@ -358,7 +396,7 @@ defineExpose({
 			<span>{{ t('sheetmusic', 'Loading song…') }}</span>
 		</div>
 
-		<!-- Song Editor View -->
+		<!-- Full Song Editor View -->
 		<SongEditor
 			v-else-if="isEditing"
 			:song="song"
@@ -368,59 +406,139 @@ defineExpose({
 			@updated="handleUpdated"
 			@cancel="isEditing = false" />
 
-		<!-- PDF / File Viewer View -->
-		<template v-else>
-			<FileViewerContent
-				v-if="selectedFile"
-				ref="filePreviewerRef"
-				:file="selectedFile"
-				:files="songFiles"
-				:file-path="selectedFile.path ? previewFilePath : ''"
-				:is-pdf="isSelectedFilePdf"
-				:page-order="selectedFile.pageOrder"
-				:target-page="activeBookmarkPage"
-				:preview-key="`${selectedFile.id}-${fileVersionToken}`"
-				:annotations="annotations"
-				:annotation-context="annotationContext"
-				:can-write="canWrite"
-				:is-fullscreen="isAnnotationFullscreen"
-				:bookmarks="songBookmarks"
-				:active-bookmark-page="activeBookmarkPage"
-				:score-color-mode="scoreColorMode"
-				:score-brightness="scoreBrightness"
-				:score-sepia="scoreSepia"
-				@update:annotations="annotations = $event"
-				@select-file="selectFile"
-				@play="startPerformanceMode"
-				@open-external="openInExternalViewer"
-				@modify-pdf="openPdfModifier()"
-				@merge-pdfs="isMergePdfsModalOpen = true"
-				@open-versions="openVersionsModal"
-				@toggle-night-mode="toggleViewerNightMode"
-				@update:score-color-mode="updateViewerScoreColorMode"
-				@update:score-brightness="updateViewerScoreBrightness"
-				@update:score-sepia="updateViewerScoreSepia"
-				@toggle-fullscreen="toggleAnnotationFullscreen"
-				@jump-to-bookmark="jumpToBookmark"
-				@edit-bookmarks="openPdfModifier('bookmarks')">
-				<template #toolbarActions>
-					<SongPracticeButton
-						v-if="song && libraryId && libraryId > 0"
-						:library-id="libraryId"
-						:song-id="song.id"
-						:song-title="song.title"
-						:target-bpm="extractSongTempo(song)" />
-				</template>
-				<template #missingFile>
-					<div :class="$style.errorNotice" role="alert">
-						{{ t('sheetmusic', 'Missing file: The file does not exist on the file system.') }}
-					</div>
-				</template>
-			</FileViewerContent>
-			<div v-else :class="$style.emptyNotice">
-				{{ t('sheetmusic', 'No files attached to this song.') }}
+		<!-- Clean 2-Column SongView Hub -->
+		<div v-else :class="$style.hubBody" data-test="song-hub-dashboard">
+			<div :class="$style.heroCard">
+				<div :class="$style.heroMetaBlock">
+					<SongViewerMetadata :song="song" />
+				</div>
 			</div>
-		</template>
+
+			<PlayerPlaybackBar
+				v-if="playback.hasPlayback.value"
+				:visible="true"
+				:has-playback="playback.hasPlayback.value"
+				:is-loading="playback.isLoading.value"
+				:is-playing="playback.isPlaying.value"
+				:current-time="playback.currentTime.value"
+				:duration="playback.duration.value"
+				:playback-rate="playback.playbackRate.value"
+				:bpm="playback.bpm.value"
+				:stereo-balance="playback.stereoBalance.value"
+				:loop-a="playback.loopA.value"
+				:loop-b="playback.loopB.value"
+				:loop-enabled="playback.loopEnabled.value"
+				:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
+				:active-voice-id="activeVoiceId"
+				:active-voice-name="activeVoiceName"
+				:sources="playback.availableSources.value"
+				:selected-source-key="playback.selectedSourceKey.value"
+				:engine-kind="playback.activeEngineKind.value"
+				:channels="playback.channels.value"
+				:voices="catalogVoices"
+				:can-write="canWrite"
+				:docked-in-stage="false"
+				@toggle-play="playback.togglePlay()"
+				@stop="playback.stop()"
+				@seek="playback.seek($event)"
+				@update:playback-rate="playback.setPlaybackRate($event)"
+				@update:stereo-balance="playback.setStereoBalance($event)"
+				@mark-loop-a="playback.markLoopA()"
+				@mark-loop-b="playback.markLoopB()"
+				@clear-loop="playback.clearLoop()"
+				@toggle-loop="playback.toggleLoop()"
+				@select-source="playback.selectSource($event, playback.isPlaying.value)"
+				@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+				@toggle-channel-mute="playback.toggleChannelMute($event)"
+				@toggle-channel-solo="playback.toggleChannelSolo($event)"
+				@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+				@assign-file-voice="handleAssignPlaybackFileVoice" />
+
+			<div :class="$style.hubGrid">
+				<div :class="$style.mainCol">
+					<SongVoiceFilesMatrix
+						:song="song"
+						:all-songs="allSongs"
+						:library-id="libraryId"
+						:voices="catalogVoices"
+						:active-voice-id="activeVoiceId"
+						:selected-file-id="selectedFile?.id ?? null"
+						:playing-file-id="playback.selectedSourceKey.value"
+						:is-playback-playing="playback.isPlaying.value"
+						:can-write="canWrite"
+						@select-file="selectFile"
+						@play-score="(file, pageNum) => startPerformanceMode(file, pageNum)"
+						@practice-score="(file) => startPerformanceMode(file, 1, true)"
+						@play-audio="playback.playFile($event)"
+						@preview-file="previewDialogFile = $event"
+						@modify-pdf="openPdfModifier(undefined, $event)"
+						@edit-bookmarks="openBookmarksEditor($event)"
+						@merge-pdfs="isMergePdfsModalOpen = true"
+						@open-versions="openVersionsForFile"
+						@updated="handleUpdated" />
+				</div>
+
+				<aside :class="$style.sideCol">
+					<!-- Bookmarks Card -->
+					<div v-if="songBookmarks.length > 0 || canWrite" :class="$style.sideCard" data-test="hub-bookmarks-card">
+						<div :class="$style.sideCardHeader">
+							<span :class="$style.sideCardTitle">
+								<BookmarkOutlineIcon :size="18" />
+								{{ t('sheetmusic', 'Bookmarks') }}
+							</span>
+							<div :class="$style.cardHeaderActions">
+								<span v-if="selectedScorePartLabel" :class="$style.pageChip" data-test="hub-bookmarks-part-label">
+									{{ selectedScorePartLabel }}
+								</span>
+								<button
+									v-if="canWrite"
+									type="button"
+									:class="$style.textLinkBtn"
+									data-test="hub-bookmarks-edit-button"
+									@click="openBookmarksEditor()">
+									{{ t('sheetmusic', 'Edit') }}
+								</button>
+							</div>
+						</div>
+						<div v-if="resolvedSongBookmarks.length > 0" :class="$style.bookmarkList">
+							<button
+								v-for="({ bookmark: bm, resolved }, idx) in resolvedSongBookmarks"
+								:key="bm.id ?? idx"
+								type="button"
+								:class="$style.bookmarkBtn"
+								@click="jumpToBookmarkInPlayer(resolved.pageNum)">
+								<span>{{ bm.name }}</span>
+								<span :class="$style.pageChip">{{ formatBookmarkPageBadge(resolved) }}</span>
+							</button>
+						</div>
+						<p v-else :class="$style.mutedHint">
+							{{ t('sheetmusic', 'No bookmarks defined yet.') }}
+						</p>
+					</div>
+
+					<!-- Hardware MIDI Presets Card -->
+					<div v-if="(song.midiCommands?.length ?? 0) > 0" :class="$style.sideCard" data-test="hub-midi-card">
+						<div :class="$style.sideCardHeader">
+							<span :class="$style.sideCardTitle">
+								<MidiPortIcon :size="18" />
+								{{ t('sheetmusic', 'Hardware MIDI Commands') }}
+							</span>
+						</div>
+						<div :class="$style.midiList">
+							<div v-for="cmd in song.midiCommands" :key="cmd.id" :class="$style.midiRow">
+								<div>
+									<strong>{{ cmd.label || cmd.type.toUpperCase() }}</strong>
+									<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ cmd.trigger === 'on_load' ? t('sheetmusic', 'On Load') : t('sheetmusic', 'Manual') }})</span>
+								</div>
+								<NcButton size="small" variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
+									{{ t('sheetmusic', 'Send') }}
+								</NcButton>
+							</div>
+						</div>
+					</div>
+				</aside>
+			</div>
+		</div>
 
 		<DeleteSongDialog
 			v-model:open="isDeleteDialogOpen"
@@ -444,17 +562,56 @@ defineExpose({
 			:pdf-files="songPdfFiles"
 			@merged="handleUpdated" />
 
+		<FilePreviewDialog
+			v-if="previewDialogFile && song"
+			:file-id="previewDialogFile.id"
+			:file-path="previewDialogFileUrl"
+			:annotation-context="{
+				libraryId,
+				songId: song.id,
+				fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
+			}"
+			:can-write="canWrite"
+			@close="previewDialogFile = null" />
+
 		<SetlistPerformanceViewer
-			v-if="isPerformanceMode && song && selectedFile?.path"
+			v-if="isPerformanceMode && song"
 			:items="performanceItems"
 			:songs="[song]"
+			:voices="catalogVoices"
 			:library-id="libraryId"
-			:preferred-file-id="selectedFile.id"
+			:preferred-file-id="selectedFile?.id"
 			:initial-annotations="annotations"
+			:can-write="canWrite"
+			:can-inspect="canWrite"
+			:auto-start-practice="autoStartPractice"
+			@open-inspector="inspectorInitialTab = 'info'; isInspectorOpen = true; emit('open-inspector', $event)"
+			@updated-library="handleUpdated"
 			@update:annotations="annotations = $event"
-			@close="isPerformanceMode = false" />
-		</div>
-	</FullscreenShell>
+			@close="isPerformanceMode = false; autoStartPractice = false" />
+
+		<SongInspectorDrawer
+			:open="isInspectorOpen"
+			:initial-tab="inspectorInitialTab"
+			:song="song ?? null"
+			:all-songs="allSongs"
+			:library-id="libraryId"
+			v-bind="entityListsProps"
+			:voices="catalogVoices"
+			:can-write="canWrite"
+			@updated="handleUpdated"
+			@close="isInspectorOpen = false" />
+
+		<SongBookmarksDialog
+			:open="isBookmarksDialogOpen"
+			:song="song ?? null"
+			:library-id="libraryId ?? -1"
+			:voices="catalogVoices"
+			:initial-file-id="bookmarksDialogFileId"
+			:can-write="canWrite"
+			@updated="handleUpdated"
+			@close="isBookmarksDialogOpen = false" />
+	</div>
 </template>
 
 <style module>
@@ -465,10 +622,11 @@ defineExpose({
 	height: 100%;
 	min-width: 0;
 	min-height: 0;
+	overflow-y: auto;
 }
 
 .header {
-	margin-bottom: 16px;
+	margin-bottom: 12px;
 }
 
 .headerTop {
@@ -508,22 +666,192 @@ defineExpose({
 	color: var(--color-text-maxcontrast);
 }
 
-.emptyNotice {
-	margin: 16px 0;
+.hubBody {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding-bottom: 24px;
+}
+
+.heroCard {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
 	padding: 14px 16px;
 	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large, 8px);
-	background-color: var(--color-background-hover);
+	border-radius: 12px;
+	background: var(--color-background-hover);
+}
+
+.heroMetaBlock {
+	flex: 1;
+	min-width: 220px;
+}
+
+.heroCtaGroup {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.hubGrid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+
+.mainCol,
+.sideCol {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.sideCard {
+	padding: 14px;
+	border: 1px solid var(--color-border);
+	border-radius: 10px;
+	background: var(--color-main-background);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.sideCardHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.sideCardTitle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.85rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
 	color: var(--color-text-maxcontrast);
 }
 
-.errorNotice {
-	margin: 16px 0;
-	padding: 14px 16px;
-	border: 1px solid var(--color-error);
-	border-left-width: 4px;
-	border-radius: var(--border-radius-large, 8px);
-	background-color: var(--color-background-hover);
+button[type='button'].textLinkBtn {
+	margin: 0;
+	padding: 2px 6px;
+	min-height: 24px;
+	border: none;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--color-primary-element, #0082c9);
+	font-size: 0.8rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.cardHeaderActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.bookmarkList {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+button[type='button'].bookmarkBtn {
+	width: 100%;
+	min-height: 32px;
+	margin: 0;
+	padding: 5px 10px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	background: var(--color-background-hover);
 	color: var(--color-main-text);
+	font-size: 0.88rem;
+	cursor: pointer;
+}
+
+button[type='button'].bookmarkBtn:hover {
+	border-color: var(--color-primary-element, #0082c9);
+}
+
+.pageChip {
+	font-size: 0.76rem;
+	color: var(--color-text-maxcontrast);
+}
+
+.notesText {
+	margin: 0;
+	white-space: pre-wrap;
+	font-size: 0.9rem;
+	line-height: 1.5;
+}
+
+.mutedHint {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--color-text-maxcontrast);
+}
+
+.midiList {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.midiRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 0.85rem;
+}
+
+.midiMeta {
+	color: var(--color-text-maxcontrast);
+	font-size: 0.78rem;
+}
+
+.voicePill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 10px;
+	min-height: 36px;
+	border: 1px solid var(--color-border);
+	border-radius: 999px;
+	background: var(--color-background-hover);
+	font-size: 0.84rem;
+}
+
+.voicePillLabel {
+	color: var(--color-text-maxcontrast);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.voicePillSelect {
+	border: none;
+	background: transparent;
+	color: var(--color-main-text);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+@media (max-width: 920px) {
+	.hubGrid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 </style>

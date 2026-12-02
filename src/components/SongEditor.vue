@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CreatedSongData, CustomGroup, Genre, Instrument, Key, LibraryData, Signature, Song, SongFile, SongPrefill, SourceType, Year } from '../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CreatedSongData, CustomGroup, Genre, Key, LibraryData, MidiCommand, Signature, Song, SongFile, SongPrefill, SourceType, Voice, Year } from '../types/song'
 
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
@@ -20,6 +20,8 @@ import History from 'vue-material-design-icons/History.vue'
 import AttachNextcloudFileDialog from './song-editor/AttachNextcloudFileDialog.vue'
 import SongFileSection from './song-editor/SongFileSection.vue'
 import SongMetadataFields from './song-editor/SongMetadataFields.vue'
+import SongMidiCommandsEditor from './song-editor/SongMidiCommandsEditor.vue'
+import SongNotesBookmarksEditor from './song-editor/SongNotesBookmarksEditor.vue'
 import DeleteSongDialog from './DeleteSongDialog.vue'
 import SongHistoryModal from './SongHistoryModal.vue'
 import SongPageOrderModal from './song-pdf/SongPageOrderModal.vue'
@@ -42,7 +44,7 @@ const props = withDefaults(
 		years?: Year[]
 		signatures?: Signature[]
 		sourceTypes?: SourceType[]
-		instruments?: Instrument[]
+		voices?: Voice[]
 		arrangers?: Arranger[]
 		/** Metadata read from an imported PDF, prefilled into a new song. */
 		prefill?: SongPrefill | null
@@ -62,7 +64,7 @@ const props = withDefaults(
 		years: () => [],
 		signatures: () => [],
 		sourceTypes: () => [],
-		instruments: () => [],
+		voices: () => [],
 		arrangers: () => [],
 		prefill: null,
 		importedFile: null,
@@ -99,7 +101,7 @@ const createCustomGroupTag = createNamedTag(props.customGroups)
 const createYearTag = createNamedTag(props.years)
 const createSignatureTag = createNamedTag(props.signatures)
 const createSourceTypeTag = createNamedTag(props.sourceTypes)
-const createInstrumentTag = createNamedTag(props.instruments)
+const createVoiceTag = createNamedTag(props.voices)
 const createArrangerTag = createNamedTag(props.arrangers)
 
 const title = ref(sourceSong.value?.title ?? props.prefill?.title ?? '')
@@ -129,7 +131,7 @@ const selectedCustomGroups = ref<Array<CustomGroup | { name: string, id?: number
 const selectedYears = ref<Array<Year | { name: string, id?: number }>>(matchSelected(props.years, sourceSong.value?.years))
 const selectedSignatures = ref<Array<Signature | { name: string, id?: number }>>(matchSelected(props.signatures, sourceSong.value?.signatures))
 const selectedSourceTypes = ref<Array<SourceType | { name: string, id?: number }>>(matchSelected(props.sourceTypes, sourceSong.value?.sourceTypes))
-const selectedInstruments = ref<Array<Instrument | { name: string, id?: number }>>(matchSelected(props.instruments, sourceSong.value?.instruments))
+const selectedVoices = ref<Array<Voice | { name: string, id?: number }>>(matchSelected(props.voices, sourceSong.value?.voices))
 const selectedArrangers = ref<Array<Arranger | { name: string, id?: number }>>(matchSelected(props.arrangers, sourceSong.value?.arrangers))
 
 const opus = ref<string>(sourceSong.value?.opus ?? '')
@@ -145,12 +147,23 @@ const tempo = ref<number>(sourceSong.value?.tempos?.[0]?.tempo ?? 0)
 const notes = ref<Array<{ id?: number, note: string, title?: string }>>(
 	(sourceSong.value?.notes ?? []).map((n) => ({ note: n.note, title: n.title ?? '' })),
 )
-const bookmarks = ref<Array<{ id?: number, name: string, pageNum: number, endPage?: number | null }>>(
-	(sourceSong.value?.bookmarks ?? []).map((b) => ({ name: b.name, pageNum: b.pageNum, endPage: b.endPage ?? null })),
+const bookmarks = ref<Array<{ id?: number, name: string, pageNum: number, endPage?: number | null, filePages?: Record<string, { pageNum: number, endPage?: number | null }> }>>(
+	(sourceSong.value?.bookmarks ?? []).map((b) => ({
+		...(props.song ? { id: b.id } : {}),
+		name: b.name,
+		pageNum: b.pageNum,
+		endPage: b.endPage ?? null,
+		filePages: b.filePages ? { ...b.filePages } : undefined,
+	})),
 )
 const audioFiles = ref<Array<{ id?: number, title?: string, file: string }>>(
 	(sourceSong.value?.audioFiles ?? []).map((a) => ({ title: a.title, file: a.file })),
 )
+const midiCommands = ref<MidiCommand[]>(
+	(sourceSong.value?.midiCommands ?? []).map((c) => ({ ...c })),
+)
+const activeTab = ref<'info' | 'files' | 'notes' | 'midi'>('info')
+const catalogVoices = computed<Voice[]>(() => props.voices ?? [])
 
 const isSaving = ref(false)
 const errorMessage = ref('')
@@ -224,7 +237,7 @@ const selectedEntitiesByProp: Record<SongEntityProp, Ref<Array<{ id?: number, na
 	years: selectedYears,
 	signatures: selectedSignatures,
 	sourceTypes: selectedSourceTypes,
-	instruments: selectedInstruments,
+	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
 
@@ -258,12 +271,14 @@ watch(
 			name: b.name,
 			pageNum: b.pageNum,
 			endPage: b.endPage ?? null,
+			filePages: b.filePages ? { ...b.filePages } : undefined,
 		}))
 		audioFiles.value = (newSong?.audioFiles ?? []).map((a) => ({
 			...(props.song ? { id: a.id } : {}),
 			title: a.title,
 			file: a.file,
 		}))
+		midiCommands.value = (newSong?.midiCommands ?? []).map((c) => ({ ...c }))
 
 		syncFilesOnSongChange(newSong, previousSong)
 	},
@@ -332,6 +347,7 @@ async function saveSong(closeAfter: boolean) {
 			tempos: Number(tempo.value) > 0 ? [Number(tempo.value)] : [],
 			bookmarks: bookmarks.value.filter((b) => b.name.trim() !== ''),
 			audioFiles: audioFiles.value.filter((a) => a.file.trim() !== ''),
+			midiCommands: midiCommands.value,
 		}
 		const response = existingSong
 			? await apiPost('/api/songs/{id}', payload, { pathParams: { id: existingSong.id } })
@@ -414,73 +430,134 @@ defineExpose({
 				</NcButton>
 			</div>
 
-			<SongMetadataFields
-				v-model:selected-composers="selectedComposers"
-				v-model:selected-books="selectedBooks"
-				v-model:selected-collections="selectedCollections"
-				v-model:selected-artists="selectedArtists"
-				v-model:selected-genres="selectedGenres"
-				v-model:selected-keys="selectedKeys"
-				v-model:selected-custom-groups="selectedCustomGroups"
-				v-model:selected-years="selectedYears"
-				v-model:selected-signatures="selectedSignatures"
-				v-model:selected-source-types="selectedSourceTypes"
-				v-model:selected-instruments="selectedInstruments"
-				v-model:selected-arrangers="selectedArrangers"
-				v-model:opus="opus"
-				v-model:catalog-number="catalogNumber"
-				v-model:song-number="songNumber"
-				v-model:stars="stars"
-				v-model:difficulty="difficulty"
-				v-model:duration="duration"
-				v-model:keywords="keywords"
-				v-model:custom="custom"
-				v-model:custom2="custom2"
-				v-model:tempo="tempo"
-				:composers="composers"
-				:books="books"
-				:collections="collections"
-				:artists="artists"
-				:genres="genres"
-				:keys="keys"
-				:custom-groups="customGroups"
-				:years="years"
-				:signatures="signatures"
-				:source-types="sourceTypes"
-				:instruments="instruments"
-				:arrangers="arrangers"
-				:create-composer-tag="createComposerTag"
-				:create-book-tag="createBookTag"
-				:create-collection-tag="createCollectionTag"
-				:create-artist-tag="createArtistTag"
-				:create-genre-tag="createGenreTag"
-				:create-key-tag="createKeyTag"
-				:create-custom-group-tag="createCustomGroupTag"
-				:create-year-tag="createYearTag"
-				:create-signature-tag="createSignatureTag"
-				:create-source-type-tag="createSourceTypeTag"
-				:create-instrument-tag="createInstrumentTag"
-				:create-arranger-tag="createArrangerTag" />
+			<nav :class="$style.editorTabs" role="tablist">
+				<button
+					type="button"
+					role="tab"
+					:aria-selected="activeTab === 'info'"
+					:class="[$style.editorTabBtn, activeTab === 'info' && $style.editorTabBtnActive]"
+					data-test="editor-tab-info"
+					@click="activeTab = 'info'">
+					{{ t('sheetmusic', 'Info') }}
+				</button>
+				<button
+					type="button"
+					role="tab"
+					:aria-selected="activeTab === 'files'"
+					:class="[$style.editorTabBtn, activeTab === 'files' && $style.editorTabBtnActive]"
+					data-test="editor-tab-files"
+					@click="activeTab = 'files'">
+					{{ t('sheetmusic', 'Files & Voices') }}
+				</button>
+				<button
+					type="button"
+					role="tab"
+					:aria-selected="activeTab === 'notes'"
+					:class="[$style.editorTabBtn, activeTab === 'notes' && $style.editorTabBtnActive]"
+					data-test="editor-tab-notes"
+					@click="activeTab = 'notes'">
+					{{ t('sheetmusic', 'Notes & Bookmarks') }}
+				</button>
+				<button
+					type="button"
+					role="tab"
+					:aria-selected="activeTab === 'midi'"
+					:class="[$style.editorTabBtn, activeTab === 'midi' && $style.editorTabBtnActive]"
+					data-test="editor-tab-midi"
+					@click="activeTab = 'midi'">
+					{{ t('sheetmusic', 'MIDI') }}
+				</button>
+			</nav>
 
-			<SongFileSection
-				ref="fileSection"
-				:current-files="currentFiles"
-				:pending-delete-files="pendingDeleteFiles"
-				:pending-detach-files="pendingDetachFiles"
-				:pending-additions="pendingAdditions"
-				:save-action-label="saveActionLabel"
-				:is-saving="isSaving"
-				:can-merge-pdfs="canMergePdfs"
-				@upload-file="handleFileUpload"
-				@choose-nextcloud-file="openNextcloudPicker"
-				@merge-pdfs="isMergePdfsModalOpen = true"
-				@open-external="openInExternalViewer"
-				@detach="stageDetachFile"
-				@delete="stageDeleteFile"
-				@edit-page-order="openPageOrderModal"
-				@restore-delete="restoreDeletedFile"
-				@restore-detach="restoreDetachedFile"
-				@remove-addition="(addition) => addition.remove()" />
+			<div v-show="activeTab === 'info'">
+				<SongMetadataFields
+					v-model:selected-composers="selectedComposers"
+					v-model:selected-books="selectedBooks"
+					v-model:selected-collections="selectedCollections"
+					v-model:selected-artists="selectedArtists"
+					v-model:selected-genres="selectedGenres"
+					v-model:selected-keys="selectedKeys"
+					v-model:selected-custom-groups="selectedCustomGroups"
+					v-model:selected-years="selectedYears"
+					v-model:selected-signatures="selectedSignatures"
+					v-model:selected-source-types="selectedSourceTypes"
+					v-model:selected-voices="selectedVoices"
+					v-model:selected-arrangers="selectedArrangers"
+					v-model:opus="opus"
+					v-model:catalog-number="catalogNumber"
+					v-model:song-number="songNumber"
+					v-model:stars="stars"
+					v-model:difficulty="difficulty"
+					v-model:duration="duration"
+					v-model:keywords="keywords"
+					v-model:custom="custom"
+					v-model:custom2="custom2"
+					v-model:tempo="tempo"
+					:composers="composers"
+					:books="books"
+					:collections="collections"
+					:artists="artists"
+					:genres="genres"
+					:keys="keys"
+					:custom-groups="customGroups"
+					:years="years"
+					:signatures="signatures"
+					:source-types="sourceTypes"
+					:voices="voices"
+					:arrangers="arrangers"
+					:create-composer-tag="createComposerTag"
+					:create-book-tag="createBookTag"
+					:create-collection-tag="createCollectionTag"
+					:create-artist-tag="createArtistTag"
+					:create-genre-tag="createGenreTag"
+					:create-key-tag="createKeyTag"
+					:create-custom-group-tag="createCustomGroupTag"
+					:create-year-tag="createYearTag"
+					:create-signature-tag="createSignatureTag"
+					:create-source-type-tag="createSourceTypeTag"
+					:create-voice-tag="createVoiceTag"
+					:create-arranger-tag="createArrangerTag" />
+			</div>
+
+			<div v-show="activeTab === 'files'">
+				<SongFileSection
+					ref="fileSection"
+					:current-files="currentFiles"
+					:pending-delete-files="pendingDeleteFiles"
+					:pending-detach-files="pendingDetachFiles"
+					:pending-additions="pendingAdditions"
+					:save-action-label="saveActionLabel"
+					:is-saving="isSaving"
+					:can-merge-pdfs="canMergePdfs"
+					@upload-file="handleFileUpload"
+					@choose-nextcloud-file="openNextcloudPicker"
+					@merge-pdfs="isMergePdfsModalOpen = true"
+					@open-external="openInExternalViewer"
+					@detach="stageDetachFile"
+					@delete="stageDeleteFile"
+					@edit-page-order="openPageOrderModal"
+					@restore-delete="restoreDeletedFile"
+					@restore-detach="restoreDetachedFile"
+					@remove-addition="(addition) => addition.remove()" />
+			</div>
+
+			<div v-show="activeTab === 'notes'">
+				<SongNotesBookmarksEditor
+					:notes="notes"
+					:bookmarks="bookmarks"
+					:score-files="currentFiles"
+					:voices="catalogVoices"
+					@update:notes="notes = $event"
+					@update:bookmarks="bookmarks = $event" />
+			</div>
+
+			<div v-show="activeTab === 'midi'">
+				<SongMidiCommandsEditor
+					:model-value="midiCommands"
+					:voices="catalogVoices"
+					:files="currentFiles"
+					@update:model-value="midiCommands = $event" />
+			</div>
 
 			<p v-if="errorMessage" :class="$style.error" role="alert">{{ errorMessage }}</p>
 			<p v-if="successMessage" :class="$style.success" role="status">{{ successMessage }}</p>
@@ -633,5 +710,33 @@ defineExpose({
 	justify-content: flex-end;
 	gap: 12px;
 	margin-top: 24px;
+}
+
+.editorTabs {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--color-border);
+}
+
+button[type='button'].editorTabBtn {
+	min-height: 32px;
+	margin: 0;
+	padding: 4px 14px;
+	border: 1px solid var(--color-border);
+	border-radius: 999px;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font-size: 0.86rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+button[type='button'].editorTabBtnActive {
+	background: var(--color-primary-element, #0082c9);
+	border-color: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element-text, #ffffff);
+	font-weight: 600;
 }
 </style>

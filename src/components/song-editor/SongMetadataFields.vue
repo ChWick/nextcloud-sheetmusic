@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Instrument, Key, Signature, SourceType, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, Signature, SourceType, Voice, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{
 	years: Year[]
 	signatures: Signature[]
 	sourceTypes: SourceType[]
-	instruments?: Instrument[]
+	voices?: Voice[]
 	arrangers?: Arranger[]
 	createComposerTag: (name: string) => Composer | NamedTag
 	createBookTag: (title: string) => Book | BookTag
@@ -41,7 +41,7 @@ const props = withDefaults(defineProps<{
 	createYearTag: (name: string) => Year | NamedTag
 	createSignatureTag: (name: string) => Signature | NamedTag
 	createSourceTypeTag: (name: string) => SourceType | NamedTag
-	createInstrumentTag?: (name: string) => Instrument | NamedTag
+	createVoiceTag?: (name: string) => Voice | NamedTag
 	createArrangerTag?: (name: string) => Arranger | NamedTag
 }>(), {
 	composers: () => [],
@@ -54,7 +54,7 @@ const props = withDefaults(defineProps<{
 	years: () => [],
 	signatures: () => [],
 	sourceTypes: () => [],
-	instruments: () => [],
+	voices: () => [],
 	arrangers: () => [],
 })
 
@@ -68,7 +68,7 @@ const selectedCustomGroups = defineModel<Array<CustomGroup | NamedTag>>('selecte
 const selectedYears = defineModel<Array<Year | NamedTag>>('selectedYears', { required: true })
 const selectedSignatures = defineModel<Array<Signature | NamedTag>>('selectedSignatures', { required: true })
 const selectedSourceTypes = defineModel<Array<SourceType | NamedTag>>('selectedSourceTypes', { required: true })
-const selectedInstruments = defineModel<Array<Instrument | NamedTag>>('selectedInstruments', { default: () => [] })
+const selectedVoices = defineModel<Array<Voice | NamedTag>>('selectedVoices', { default: () => [] })
 const selectedArrangers = defineModel<Array<Arranger | NamedTag>>('selectedArrangers', { default: () => [] })
 
 const opus = defineModel<string>('opus', { default: '' })
@@ -93,7 +93,7 @@ const entityModels: Record<SongEntityProp, Ref<any[]>> = {
 	years: selectedYears,
 	signatures: selectedSignatures,
 	sourceTypes: selectedSourceTypes,
-	instruments: selectedInstruments,
+	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
 
@@ -109,18 +109,20 @@ const entityFields = computed(() => {
 		years: props.createYearTag,
 		signatures: props.createSignatureTag,
 		sourceTypes: props.createSourceTypeTag,
-		instruments: props.createInstrumentTag,
+		voices: props.createVoiceTag,
 		arrangers: props.createArrangerTag,
 	}
-	return ENTITY_COLUMNS.map((col) => ({
-		key: col.songProp,
-		model: entityModels[col.songProp],
-		options: props[col.songProp] ?? [],
-		createOption: createTagHandlers[col.songProp],
-		inputLabel: col.editorInputLabel(),
-		label: col.nameKey,
-		placeholder: col.editorPlaceholder(),
-	}))
+	return ENTITY_COLUMNS
+		.filter((col) => col.songProp !== 'voices')
+		.map((col) => ({
+			key: col.songProp,
+			model: entityModels[col.songProp],
+			options: props[col.songProp] ?? [],
+			createOption: createTagHandlers[col.songProp],
+			inputLabel: col.editorInputLabel(),
+			label: col.nameKey,
+			placeholder: col.editorPlaceholder(),
+		}))
 })
 
 const scalarModels: Record<SongScalarProp, Ref<any>> = {

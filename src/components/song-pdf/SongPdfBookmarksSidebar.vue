@@ -154,6 +154,9 @@ const isMobileCollapsed = ref(false)
 				</div>
 
 				<div :class="$style.pageRangeRow">
+					<span v-if="bm.mapped === false" :class="$style.unmappedPill">
+						{{ t('sheetmusic', 'Unmapped') }}
+					</span>
 					<div :class="$style.pageInputs">
 						<label :class="$style.pageLabel">
 							<span>{{ t('sheetmusic', 'Start') }}</span>
@@ -161,7 +164,8 @@ const isMobileCollapsed = ref(false)
 								type="number"
 								min="1"
 								:max="totalPages || 9999"
-								:value="bm.pageNum"
+								:value="bm.mapped === false ? '' : bm.pageNum"
+								placeholder="—"
 								:class="$style.numInput"
 								@change="(e: Event) => onUpdateBookmark(bm.id, { pageNum: Number((e.target as HTMLInputElement).value) })" />
 						</label>
@@ -172,7 +176,8 @@ const isMobileCollapsed = ref(false)
 								type="number"
 								:min="bm.pageNum"
 								:max="totalPages || 9999"
-								:value="bm.endPage ?? bm.pageNum"
+								:value="bm.mapped === false ? '' : (bm.endPage ?? bm.pageNum)"
+								placeholder="—"
 								:class="$style.numInput"
 								@change="(e: Event) => onUpdateBookmark(bm.id, { endPage: Number((e.target as HTMLInputElement).value) })" />
 						</label>
@@ -245,6 +250,15 @@ const isMobileCollapsed = ref(false)
 	text-align: center;
 	color: var(--color-text-maxcontrast);
 	font-size: 0.9rem;
+}
+
+.unmappedPill {
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: rgba(230, 81, 0, 0.14);
+	color: var(--color-warning, #e65100);
+	font-size: 0.72rem;
+	font-weight: 600;
 }
 
 .bookmarkCard {

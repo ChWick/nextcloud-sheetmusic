@@ -3,6 +3,7 @@ import type { EntityType, FilterEntity, Song, SongColumn } from '../../types/son
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars } from '../../utils/song-formatter'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
@@ -25,6 +26,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	'view-song': [song: Song]
+	'play-song': [song: Song]
 	'edit-song': [song: Song]
 	'inline-update-song': [song: Song, updates: Partial<Song>]
 	'filter-entity': [entityType: EntityType, entity: FilterEntity]
@@ -141,8 +143,20 @@ const {
 				</div>
 			</div>
 
-			<div v-if="canWrite !== false" :class="$style.cardActions" @click.stop>
+			<div :class="$style.cardActions" @click.stop>
 				<NcButton
+					size="small"
+					variant="tertiary"
+					:title="t('sheetmusic', 'Play song')"
+					:aria-label="t('sheetmusic', 'Play song')"
+					data-test="song-row-play-button"
+					@click.stop="emit('play-song', song)">
+					<template #icon>
+						<PlayIcon :size="18" />
+					</template>
+				</NcButton>
+				<NcButton
+					v-if="canWrite !== false"
 					size="small"
 					:title="t('sheetmusic', 'Edit song')"
 					:aria-label="t('sheetmusic', 'Edit song')"
@@ -245,10 +259,6 @@ const {
 
 @media (max-width: 768px) {
 	.selectCheckbox {
-		display: none;
-	}
-
-	.cardActions {
 		display: none;
 	}
 }

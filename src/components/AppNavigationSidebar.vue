@@ -20,7 +20,6 @@ import FolderMultiple from 'vue-material-design-icons/FolderMultiple.vue'
 import FolderMusicOutline from 'vue-material-design-icons/FolderMusicOutline.vue'
 import FolderPlusOutline from 'vue-material-design-icons/FolderPlusOutline.vue'
 import FolderSyncOutline from 'vue-material-design-icons/FolderSyncOutline.vue'
-import GuitarAcoustic from 'vue-material-design-icons/GuitarAcoustic.vue'
 import Metronome from 'vue-material-design-icons/Metronome.vue'
 import Music from 'vue-material-design-icons/Music.vue'
 import MusicClefTreble from 'vue-material-design-icons/MusicClefTreble.vue'
@@ -70,7 +69,7 @@ const LIBRARY_NAV_ITEMS: NavEntry[] = [
 	{ view: 'years', label: t('sheetmusic', 'Years'), icon: Calendar },
 	{ view: 'signatures', label: t('sheetmusic', 'Time Signatures'), icon: Metronome },
 	{ view: 'sourcetypes', label: t('sheetmusic', 'Source Types'), icon: FileDocumentOutline },
-	{ view: 'instruments', label: t('sheetmusic', 'Instruments'), icon: GuitarAcoustic },
+	{ view: 'voices', label: t('sheetmusic', 'Voices'), icon: MusicClefTreble },
 	{ view: 'arrangers', label: t('sheetmusic', 'Arrangers'), icon: AccountMusic },
 ]
 

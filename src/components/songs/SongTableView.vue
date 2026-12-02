@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Instrument, Key, Signature, Song, SongColumn, SourceType, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Key, Signature, Song, SongColumn, SourceType, Voice, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed, ref, watch } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars, sortSongs, type SortKey, type SortOrder } from '../../utils/song-formatter'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
@@ -42,7 +43,7 @@ const props = withDefaults(
 		years?: Year[]
 		signatures?: Signature[]
 		sourceTypes?: SourceType[]
-		instruments?: Instrument[]
+		voices?: Voice[]
 		arrangers?: Arranger[]
 		canWrite?: boolean
 	}>(),
@@ -59,7 +60,7 @@ const props = withDefaults(
 		years: () => [],
 		signatures: () => [],
 		sourceTypes: () => [],
-		instruments: () => [],
+		voices: () => [],
 		arrangers: () => [],
 		canWrite: true,
 	},
@@ -67,6 +68,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	'view-song': [song: Song]
+	'play-song': [song: Song]
 	'edit-song': [song: Song]
 	'inline-update-song': [song: Song, updates: Record<string, any>]
 	'filter-entity': [entityType: EntityType, entity: FilterEntity]
@@ -187,7 +189,7 @@ const {
 						@click="toggleSort(colDef.sortKey)">
 						{{ colDef.label() }}{{ sortIndicator(colDef.sortKey) }}
 					</th>
-					<th v-if="canWrite !== false" :class="$style.actionsHeader">
+					<th :class="$style.actionsHeader">
 						{{ t('sheetmusic', 'Actions') }}
 					</th>
 				</tr>
@@ -321,9 +323,21 @@ const {
 					<td v-if="isColVisible('dateCreated')" :class="$style.dateCell">
 						{{ formatDateTimestamp(song.dateCreated) }}
 					</td>
-					<td v-if="canWrite !== false" :class="$style.actionsCell" @click.stop>
+					<td :class="$style.actionsCell" @click.stop>
 						<div :class="$style.actionsGroup">
 							<NcButton
+								size="small"
+								variant="tertiary"
+								:title="t('sheetmusic', 'Play song')"
+								:aria-label="t('sheetmusic', 'Play song')"
+								data-test="song-row-play-button"
+								@click.stop="emit('play-song', song)">
+								<template #icon>
+									<PlayIcon :size="18" />
+								</template>
+							</NcButton>
+							<NcButton
+								v-if="canWrite !== false"
 								size="small"
 								:title="t('sheetmusic', 'Edit song')"
 								:aria-label="t('sheetmusic', 'Edit song')"
@@ -470,8 +484,6 @@ const {
 }
 
 @media (max-width: 768px) {
-	.actionsHeader,
-	.actionsCell,
 	.checkboxCell {
 		display: none;
 	}

@@ -18,7 +18,8 @@
         v-model:visible-columns="visibleColumns"
         v-model:sort-key="sortKey"
         v-model:sort-order="sortOrder"
-        v-model:view-mode="viewMode" />
+        v-model:view-mode="viewMode"
+        v-model:song-click-mode="songClickMode" />
     </div>
     <SongViewHeaderButtons
       v-else
@@ -83,10 +84,12 @@
       :key="openSong ? `${openSong.id}-${openSong.lastModified ?? ''}` : 'no-song'"
       :hide-header="true"
       :song="openSong"
+      :all-songs="songs"
       :library-id="selectedLibrary"
       :can-write="canWrite"
       :initial-fullscreen="route.query.fullscreen === '1'"
       v-bind="entityListsProps"
+      :voices="voices"
       @back="goBackToSongs"
       @modify-pdf="openModifyPdf"
       @saved="handleSaved"
@@ -130,7 +133,7 @@
       v-model:selected-years="selectedYears"
       v-model:selected-signatures="selectedSignatures"
       v-model:selected-source-types="selectedSourceTypes"
-      v-model:selected-instruments="selectedInstruments"
+      v-model:selected-voices="selectedVoices"
       v-model:selected-arrangers="selectedArrangers"
       v-model:selected-sublibraries="selectedSublibraries"
       v-bind="entityListsProps"
@@ -165,7 +168,8 @@
         v-bind="entityListsProps"
         v-model:sort-key="sortKey"
         v-model:sort-order="sortOrder"
-        @view-song="openSongView"
+        @view-song="handleSongRowClick"
+        @play-song="openSongPlay"
         @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
@@ -178,7 +182,8 @@
         :is-filtered="isFiltered"
         :visible-columns="visibleColumns"
         :can-write="canWrite"
-        @view-song="openSongView"
+        @view-song="handleSongRowClick"
+        @play-song="openSongPlay"
         @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
@@ -190,7 +195,8 @@
         :is-filtered="isFiltered"
         :visible-columns="visibleColumns"
         :can-write="canWrite"
-        @view-song="openSongView"
+        @view-song="handleSongRowClick"
+        @play-song="openSongPlay"
         @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
@@ -250,7 +256,10 @@
     :setlist-name="activeSmartCollection?.name || t('sheetmusic', 'Smart Collection')"
     :items="smartPerformanceItems"
     :songs="sortedSongs"
+    :voices="voices"
     :library-id="selectedLibrary"
+    :can-write="canWrite"
+    @updated-library="handleLibraryDataUpdate"
     @close="isSmartPerformanceOpen = false" />
 </template>
 
@@ -338,6 +347,7 @@ const {
   sortOrder,
   visibleColumns,
   pageSize,
+  songClickMode,
 } = useSongListPreferences();
 
 const {
@@ -352,7 +362,7 @@ const {
   years,
   signatures,
   sourceTypes,
-  instruments,
+  voices,
   arrangers,
   sublibraries,
   fileError,
@@ -432,14 +442,14 @@ const entityListsProps = computed(() => ({
   years: years.value,
   signatures: signatures.value,
   sourceTypes: sourceTypes.value,
-  instruments: instruments.value,
+  voices: voices.value,
   arrangers: arrangers.value,
   sublibraries: sublibraries.value,
 }));
 
 // The filter bar reads and writes its selections in the URL query, so the browser
 // history restores them when going back or forward.
-const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedInstruments, selectedArrangers, selectedSublibraries, activeSmartCollectionId, filterSongs, clearFilters, applySmartCollection, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
+const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, filterSongs, clearFilters, applySmartCollection, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
   useSongFilters(() => entityListsProps.value);
 
 const userSmartCollections = ref<SmartCollection[]>([]);
@@ -634,7 +644,7 @@ const sortedSongs = computed(() => sortSongs(filteredSongs.value, sortKey.value,
 const currentPage = ref(1);
 
 // When search, filter selections, sorting, or library change, reset page to 1
-watch([searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedInstruments, selectedArrangers, selectedSublibraries, activeSmartCollectionId, () => props.selectedLibrary], () => {
+watch([searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, () => props.selectedLibrary], () => {
   currentPage.value = 1;
 });
 
@@ -679,6 +689,24 @@ function openSongView(song: Song) {
     name: 'LibraryView',
     params: { library: props.selectedLibrary, view: 'songs' },
     query: { ...queryWithoutOpenSong(), song: String(song.id) },
+  });
+}
+
+function handleSongRowClick(song: Song) {
+  if (songClickMode.value === 'player') {
+    openSongPlay(song);
+  } else {
+    openSongView(song);
+  }
+}
+
+/** Open a song straight into the unified ScorePlayer ("?song=12&play=1"). */
+function openSongPlay(song: Song) {
+  isCreatingSong.value = false;
+  router.push({
+    name: 'LibraryView',
+    params: { library: props.selectedLibrary, view: 'songs' },
+    query: { ...queryWithoutOpenSong(), song: String(song.id), play: '1' },
   });
 }
 
@@ -767,6 +795,7 @@ function queryWithoutOpenSong() {
   delete query.fileId;
   delete query.pdfMode;
   delete query.fullscreen;
+  delete query.play;
   return query;
 }
 
@@ -930,6 +959,33 @@ async function handleDeleted(data: LibraryData | undefined, songId: number) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.voicePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-background-hover);
+  font-size: 0.82rem;
+}
+
+.voicePillLabel {
+  color: var(--color-text-maxcontrast);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.voicePillSelect {
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--color-main-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .songLoadingState {

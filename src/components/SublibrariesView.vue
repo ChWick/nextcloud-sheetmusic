@@ -32,7 +32,7 @@ const canWrite = computed(() => currentLibrary.value ? (currentLibrary.value.can
 
 const {
 	songs,
-	instruments,
+	voices,
 	composers,
 	genres,
 	collections,
@@ -45,8 +45,8 @@ const songList = computed(() => {
 	const raw = unref(songs)
 	return Array.isArray(raw) ? raw : (raw && Array.isArray((raw as any).value) ? (raw as any).value : [])
 })
-const instrumentList = computed(() => {
-	const raw = unref(instruments)
+const voiceList = computed(() => {
+	const raw = unref(voices)
 	return Array.isArray(raw) ? raw : (raw && Array.isArray((raw as any).value) ? (raw as any).value : [])
 })
 const composerList = computed(() => {
@@ -307,7 +307,7 @@ watch(
 			:library-folder-path="libraryFolderPath"
 			:is-saving="isSaving"
 			:form-error="formError"
-			:instruments="instrumentList"
+			:voices="voiceList"
 			:composers="composerList"
 			:genres="genreList"
 			:collections="collectionList"

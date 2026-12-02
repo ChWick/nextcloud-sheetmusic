@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, FilterEntity, Genre, Instrument, Key, LibraryData, Signature, Song, SourceType, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, FilterEntity, Genre, Key, LibraryData, Signature, Song, SourceType, Voice, Year } from '../../types/song'
 import { computed, ref, type Ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -43,7 +43,7 @@ const selectedCustomGroups = ref<CustomGroup[]>([])
 const selectedYears = ref<Year[]>([])
 const selectedSignatures = ref<Signature[]>([])
 const selectedSourceTypes = ref<SourceType[]>([])
-const selectedInstruments = ref<Instrument[]>([])
+const selectedVoices = ref<Voice[]>([])
 const selectedArrangers = ref<Arranger[]>([])
 
 const allSongs = computed<Song[]>(() => props.libraryData?.songs ?? [])
@@ -57,7 +57,7 @@ const customGroups = computed<CustomGroup[]>(() => props.libraryData?.customGrou
 const years = computed<Year[]>(() => props.libraryData?.years ?? [])
 const signatures = computed<Signature[]>(() => props.libraryData?.signatures ?? [])
 const sourceTypes = computed<SourceType[]>(() => props.libraryData?.sourceTypes ?? [])
-const instruments = computed<Instrument[]>(() => props.libraryData?.instruments ?? [])
+const voices = computed<Voice[]>(() => props.libraryData?.voices ?? [])
 const arrangers = computed<Arranger[]>(() => props.libraryData?.arrangers ?? [])
 
 const selectedFiltersByProp: Record<SongEntityProp, Ref<FilterEntity[]>> = {
@@ -71,7 +71,7 @@ const selectedFiltersByProp: Record<SongEntityProp, Ref<FilterEntity[]>> = {
 	years: selectedYears,
 	signatures: selectedSignatures,
 	sourceTypes: selectedSourceTypes,
-	instruments: selectedInstruments,
+	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
 
@@ -170,7 +170,7 @@ function getSongSubtext(song: Song): string {
 					v-model:selected-years="selectedYears"
 					v-model:selected-signatures="selectedSignatures"
 					v-model:selected-source-types="selectedSourceTypes"
-					v-model:selected-instruments="selectedInstruments"
+					v-model:selected-voices="selectedVoices"
 					v-model:selected-arrangers="selectedArrangers"
 					:composers="composers"
 					:books="books"
@@ -182,7 +182,7 @@ function getSongSubtext(song: Song): string {
 					:years="years"
 					:signatures="signatures"
 					:source-types="sourceTypes"
-					:instruments="instruments"
+					:voices="voices"
 					:arrangers="arrangers"
 					@clear="clearFilters" />
 			</div>

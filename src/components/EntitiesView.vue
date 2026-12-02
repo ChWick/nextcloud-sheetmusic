@@ -209,7 +209,10 @@ interface EntityConfig {
 }
 
 const currentEntityCol = computed(() =>
-  ENTITY_COLUMNS.find((col) => col.entityType === props.entityType) ?? ENTITY_COLUMNS[0],
+  ENTITY_COLUMNS.find((col) =>
+    col.entityType === props.entityType
+    || (props.entityType === 'instruments' && col.entityType === 'voices'),
+  ) ?? ENTITY_COLUMNS[0],
 )
 
 const config = computed<EntityConfig>(() => {
@@ -235,7 +238,7 @@ const {
   years,
   signatures,
   sourceTypes,
-  instruments,
+  voices,
   arrangers,
   fileError,
   isLoading,
@@ -254,7 +257,7 @@ const libraryEntitiesByProp = {
   years,
   signatures,
   sourceTypes,
-  instruments,
+  voices,
   arrangers,
 } satisfies Record<SongEntityProp, { value: FilterEntity[] }>
 
@@ -300,8 +303,8 @@ const namePlaceholder = computed(() => {
   if (props.entityType === 'sourcetypes') {
     return t('sheetmusic', 'Enter a source type')
   }
-  if (props.entityType === 'instruments') {
-    return t('sheetmusic', 'Enter an instrument name')
+  if (props.entityType === 'instruments' || props.entityType === 'voices') {
+    return t('sheetmusic', 'Enter a voice name (e.g. Soprano, Violin 1)')
   }
   return t('sheetmusic', 'Enter a name')
 })

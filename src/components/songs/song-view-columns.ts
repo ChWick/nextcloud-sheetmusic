@@ -40,7 +40,7 @@ export type SongEntityProp =
 	| 'years'
 	| 'signatures'
 	| 'sourceTypes'
-	| 'instruments'
+	| 'voices'
 	| 'arrangers'
 
 export type SongScalarProp =
@@ -117,7 +117,7 @@ export const TABLE_COLUMNS: TableColumnDef[] = [
 	{ col: 'year', sortKey: 'year', label: () => t('sheetmusic', 'Year') },
 	{ col: 'signature', sortKey: 'signature', label: () => t('sheetmusic', 'Time Signature') },
 	{ col: 'sourceType', sortKey: 'sourceType', label: () => t('sheetmusic', 'Source Type') },
-	{ col: 'instrument', sortKey: 'instrument', label: () => t('sheetmusic', 'Instrument') },
+	{ col: 'instrument', sortKey: 'instrument', label: () => t('sheetmusic', 'Voice') },
 	{ col: 'arranger', sortKey: 'arranger', label: () => t('sheetmusic', 'Arranger') },
 	{ col: 'opus', sortKey: 'opus', label: () => t('sheetmusic', 'Opus') },
 	{ col: 'catalogNumber', sortKey: 'catalogNumber', label: () => t('sheetmusic', 'Catalog No.') },
@@ -164,8 +164,9 @@ function makeEntityCol(config: {
 	filterPlaceholder: () => string
 	editTitle: () => string
 	getFilterTitle: (label: string) => string
+	getItems?: (song: Song) => FilterEntity[]
 }): EntityColumnDef {
-	const getItems = (s: Song): FilterEntity[] => ((s as any)[config.songProp] ?? []) as FilterEntity[]
+	const getItems = config.getItems ?? ((s: Song): FilterEntity[] => ((s as any)[config.songProp] ?? []) as FilterEntity[])
 	const getItemLabel = (item: FilterEntity): string => ('title' in item ? item.title : item.name)
 	return {
 		...config,
@@ -362,20 +363,20 @@ export const ENTITY_COLUMNS: EntityColumnDef[] = [
 	makeEntityCol({
 		col: 'instrument',
 		field: 'instrument',
-		songProp: 'instruments',
+		songProp: 'voices',
 		idField: 'instrumentIds',
-		endpoint: '/api/instruments',
+		endpoint: '/api/voices',
 		nameKey: 'name',
-		entityType: 'instruments',
-		cardLabel: () => t('sheetmusic', 'Instrument:'),
-		ariaLabel: () => t('sheetmusic', 'Instrument'),
-		singularLabel: () => t('sheetmusic', 'instrument'),
-		pluralLabel: () => t('sheetmusic', 'Instruments'),
-		editorPlaceholder: () => t('sheetmusic', 'Select or type an instrument…'),
-		selectPlaceholder: () => t('sheetmusic', 'Select instruments…'),
-		filterPlaceholder: () => t('sheetmusic', 'Filter by instrument…'),
-		editTitle: () => t('sheetmusic', 'Edit instrument inline'),
-		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for instrument {name}', { name }, { escape: false }),
+		entityType: 'voices',
+		cardLabel: () => t('sheetmusic', 'Voice:'),
+		ariaLabel: () => t('sheetmusic', 'Voice'),
+		singularLabel: () => t('sheetmusic', 'voice'),
+		pluralLabel: () => t('sheetmusic', 'Voices'),
+		editorPlaceholder: () => t('sheetmusic', 'Select or type a voice…'),
+		selectPlaceholder: () => t('sheetmusic', 'Select voices…'),
+		filterPlaceholder: () => t('sheetmusic', 'Filter by voice…'),
+		editTitle: () => t('sheetmusic', 'Edit voice inline'),
+		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for voice {name}', { name }, { escape: false }),
 	}),
 	makeEntityCol({
 		col: 'arranger',
@@ -611,7 +612,7 @@ export function getSongSortOptions(): { value: SortKey; label: string }[] {
 		{ value: 'book', label: t('sheetmusic', 'Book') },
 		{ value: 'collection', label: t('sheetmusic', 'Collection') },
 		{ value: 'artist', label: t('sheetmusic', 'Artist') },
-		{ value: 'instrument', label: t('sheetmusic', 'Instrument') },
+		{ value: 'instrument', label: t('sheetmusic', 'Voice') },
 		{ value: 'arranger', label: t('sheetmusic', 'Arranger') },
 		{ value: 'opus', label: t('sheetmusic', 'Opus') },
 		{ value: 'catalogNumber', label: t('sheetmusic', 'Catalog Number') },
@@ -641,7 +642,7 @@ export function getSongColumnOptions(): { key: SongColumn; label: string }[] {
 		{ key: 'keywords', label: t('sheetmusic', 'Keywords') },
 		{ key: 'custom', label: t('sheetmusic', 'Custom') },
 		{ key: 'custom2', label: t('sheetmusic', 'Custom 2') },
-		{ key: 'instrument', label: t('sheetmusic', 'Instrument') },
+		{ key: 'instrument', label: t('sheetmusic', 'Voice') },
 		{ key: 'arranger', label: t('sheetmusic', 'Arranger') },
 		{ key: 'opus', label: t('sheetmusic', 'Opus') },
 		{ key: 'catalogNumber', label: t('sheetmusic', 'Catalog Number (BWV, etc.)') },

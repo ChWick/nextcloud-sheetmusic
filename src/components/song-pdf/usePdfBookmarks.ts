@@ -5,15 +5,20 @@ import { apiPost } from '../../api/client'
 import { updateSongFile } from '../../api/songFiles'
 import { describeRequestFailure } from '../../utils/api'
 import { getFileName } from '../../utils/file'
-import type { Bookmark, LibraryData, Song, SongFile } from '../../types/song'
+import type { Bookmark, BookmarkFilePage, LibraryData, Song, SongFile } from '../../types/song'
+import { resolveBookmarkForFile } from '../../utils/bookmarks'
+import { isScorePlayableFile } from '../../utils/file'
 import { ENTITY_COLUMNS } from '../songs/song-view-columns'
 import { embedBookmarksInPdfBytes } from './pdf-outline-engine'
 
 export type BookmarkSegment = {
 	id: string
+	bookmarkId?: number
 	name: string
 	pageNum: number
 	endPage?: number | null
+	mapped?: boolean
+	existingFilePages?: Record<string, BookmarkFilePage>
 }
 
 export function usePdfBookmarks(options: {
@@ -47,14 +52,20 @@ export function usePdfBookmarks(options: {
 
 	function initBookmarksFromSong(existingBookmarks?: Bookmark[]) {
 		bookmarkCounter = 0
+		const scoreCount = (song.value?.files ?? []).filter((f) => isScorePlayableFile(f)).length
+		const fileId = targetFile?.value?.id
 		if (existingBookmarks && existingBookmarks.length > 0) {
 			bookmarks.value = existingBookmarks.map((b, idx) => {
 				bookmarkCounter = Math.max(bookmarkCounter, idx + 1)
+				const resolved = resolveBookmarkForFile(b, fileId, scoreCount)
 				return {
 					id: `bm-${idx + 1}`,
+					bookmarkId: b.id,
 					name: b.name,
-					pageNum: b.pageNum,
-					endPage: b.endPage ?? null,
+					pageNum: resolved.pageNum,
+					endPage: resolved.endPage,
+					mapped: resolved.mapped,
+					existingFilePages: b.filePages ? { ...b.filePages } : undefined,
 				}
 			})
 		} else {
@@ -75,6 +86,7 @@ export function usePdfBookmarks(options: {
 			name: `${t('sheetmusic', 'Bookmark')} ${bookmarks.value.length + 1}`,
 			pageNum: nextStart,
 			endPage: totalPages.value || nextStart,
+			mapped: true,
 		})
 	}
 
@@ -88,6 +100,7 @@ export function usePdfBookmarks(options: {
 			name: `${t('sheetmusic', 'Bookmark')} ${bookmarks.value.length + 1}`,
 			pageNum: s,
 			endPage: e,
+			mapped: true,
 		})
 	}
 
@@ -99,7 +112,13 @@ export function usePdfBookmarks(options: {
 		const idx = bookmarks.value.findIndex((b) => b.id === id)
 		if (idx === -1) return
 		const existing = bookmarks.value[idx]
-		const updated = { ...existing, ...updates }
+		const updated = {
+			...existing,
+			...updates,
+			...((updates.pageNum !== undefined || updates.endPage !== undefined) && updates.mapped === undefined
+				? { mapped: true }
+				: {}),
+		}
 		if (updated.pageNum < 1) updated.pageNum = 1
 		if (totalPages.value > 0 && updated.pageNum > totalPages.value) {
 			updated.pageNum = totalPages.value
@@ -223,13 +242,25 @@ export function usePdfBookmarks(options: {
 			catalogNumber: currentSong.catalogNumber ?? '',
 			songNumber: currentSong.songNumber ?? '',
 			audioFiles: currentSong.audioFiles ?? [],
-			bookmarks: validBookmarks.map((b, idx) => ({
-				name: b.name.trim(),
-				pageNum: b.pageNum,
-				endPage: b.endPage ?? null,
-				position: idx,
-				showInLibrary: 1,
-			})),
+			bookmarks: validBookmarks.map((b, idx) => {
+				const targetFileId = targetFile?.value?.id
+				let mergedFilePages = b.existingFilePages
+				if (targetFileId && b.mapped !== false) {
+					mergedFilePages = {
+						...(b.existingFilePages ?? {}),
+						[String(targetFileId)]: { pageNum: b.pageNum, endPage: b.endPage ?? null },
+					}
+				}
+				return {
+					...(b.bookmarkId ? { id: b.bookmarkId } : {}),
+					name: b.name.trim(),
+					pageNum: b.pageNum,
+					endPage: b.endPage ?? null,
+					position: idx,
+					showInLibrary: 1,
+					...(mergedFilePages ? { filePages: mergedFilePages } : {}),
+				}
+			}),
 		}
 
 		try {

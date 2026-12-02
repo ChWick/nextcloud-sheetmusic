@@ -58,6 +58,7 @@
       v-if="canWrite"
       variant="secondary"
       icon-only
+      data-test="song-hub-edit-button"
       :label="t('sheetmusic', 'Edit song')"
       @click="$emit('edit')">
       <template #icon>

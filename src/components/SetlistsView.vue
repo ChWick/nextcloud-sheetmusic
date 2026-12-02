@@ -2,7 +2,20 @@
   <ViewHeader
     :title="t('sheetmusic', 'Setlists')"
     :create-label="canWrite ? t('sheetmusic', 'New setlist') : undefined"
-    @create="openCreateDialog" />
+    @create="openCreateDialog">
+    <label v-if="selectedSetlist && voices.length > 0" :class="$style.voicePill">
+      <span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
+      <select
+        :value="activeVoiceId ?? ''"
+        :class="$style.voicePillSelect"
+        :aria-label="t('sheetmusic', 'Select my voice')"
+        data-test="my-voice-selector"
+        @change="setActiveVoiceId(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
+        <option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
+        <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
+      </select>
+    </label>
+  </ViewHeader>
 
   <div :class="$style.setlistsArea">
     <SetlistsSidebar
@@ -132,8 +145,11 @@
     :items="selectedSetlistItems"
     :files="selectedSetlistFiles"
     :songs="songs"
+    :voices="voices"
     :library-id="selectedLibrary"
     :initial-index="performanceStartIndex"
+    :can-write="canWrite"
+    @updated-library="handleLibraryDataUpdate"
     @close="isPerformanceMode = false" />
 
   <SetlistFilePreviewDialog
@@ -164,6 +180,7 @@ import AddSetlistItemDialog from './setlists/AddSetlistItemDialog.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
 import type { Setlist, SetlistFile, SetlistItem } from '../types/song'
 import { useLibraryData } from '../composables/useLibraryData'
+import { useActiveVoicePreference } from '../composables/useActiveVoicePreference'
 import { useSetlistOfflineSync } from '../composables/useSetlistOfflineSync'
 import { useSetlists } from '../composables/useSetlists'
 import {
@@ -189,7 +206,11 @@ const props = withDefaults(
 
 const route = useRoute()
 const router = useRouter()
-const { songs, loadLibraryData } = useLibraryData()
+const { songs, voices, loadLibraryData, handleLibraryDataUpdate } = useLibraryData()
+const { activeVoiceId, setActiveVoiceId } = useActiveVoicePreference(
+  () => props.selectedLibrary,
+  () => selectedSetlist.value?.id,
+)
 
 const {
   setlists,
@@ -611,5 +632,32 @@ watch(
 .noSelectionIcon {
   margin-bottom: 16px;
   opacity: 0.5;
+}
+
+.voicePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-background-hover);
+  font-size: 0.82rem;
+}
+
+.voicePillLabel {
+  color: var(--color-text-maxcontrast);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.voicePillSelect {
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--color-main-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 </style>

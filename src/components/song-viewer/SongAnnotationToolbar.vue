@@ -110,11 +110,11 @@ onUnmounted(() => {
 	resizeObserver = null
 })
 
-// Progressive single-row overflow tiers based on toolbar container width.
+// Progressive overflow tiers based on toolbar container width.
 // When unmeasured (width === 0, e.g. SSR/tests), keep all controls inline.
-const overflowSecondary = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 1320)
-const overflowLayers = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 1060)
-const overflowStyleBar = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 880)
+const overflowSecondary = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 1440)
+const overflowLayers = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 1260)
+const overflowStyleBar = computed(() => toolbarWidth.value > 0 && toolbarWidth.value < 1020)
 const hasOverflowItems = computed(() => overflowSecondary.value || overflowLayers.value || overflowStyleBar.value)
 
 const PRIMARY_DRAW_TOOLS: Array<{ id: EditorTool; label: string; icon: Component }> = [
@@ -466,7 +466,7 @@ function pickStamp(symbol: string) {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	min-height: var(--default-clickable-area, 44px);
 	position: relative;
 	z-index: 40;

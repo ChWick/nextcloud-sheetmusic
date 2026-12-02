@@ -4,7 +4,7 @@ export type { OriginalSongAction } from './OriginalSongActionSelector.vue'
 </script>
 
 <script setup lang="ts">
-import type { Song, SongFile, Book, Composer, Collection, Artist, Genre, Instrument, Arranger, Key, CustomGroup, Year, Signature, SourceType, LibraryData } from '../../types/song'
+import type { Song, SongFile, Book, Composer, Collection, Artist, Genre, Arranger, Key, CustomGroup, Year, Signature, SourceType, Voice, LibraryData } from '../../types/song'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { PDFDocument } from 'pdf-lib'
@@ -62,7 +62,7 @@ const props = withDefaults(
 		years?: Year[]
 		signatures?: Signature[]
 		sourceTypes?: SourceType[]
-		instruments?: Instrument[]
+		voices?: Voice[]
 		arrangers?: Arranger[]
 	}>(),
 	{
@@ -78,7 +78,7 @@ const props = withDefaults(
 		years: () => [],
 		signatures: () => [],
 		sourceTypes: () => [],
-		instruments: () => [],
+		voices: () => [],
 		arrangers: () => [],
 	},
 )

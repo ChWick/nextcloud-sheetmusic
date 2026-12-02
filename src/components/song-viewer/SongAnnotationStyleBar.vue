@@ -527,7 +527,7 @@ function updateShapeHeight(height: number) {
 	flex-direction: row;
 	align-items: center;
 	gap: 6px;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	position: relative;
 	z-index: 10;
 	min-width: 0;

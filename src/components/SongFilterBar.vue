@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, FilterEntity, Genre, Instrument, Key, Signature, SourceType, Year } from '../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, FilterEntity, Genre, Key, Signature, SourceType, Voice, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 
 import { translate as t } from '@nextcloud/l10n'
@@ -29,7 +29,7 @@ const props = withDefaults(
 		years?: Year[]
 		signatures?: Signature[]
 		sourceTypes?: SourceType[]
-		instruments?: Instrument[]
+		voices?: Voice[]
 		arrangers?: Arranger[]
 		sublibraries?: Sublibrary[]
 		selectedComposers?: Composer[]
@@ -42,7 +42,7 @@ const props = withDefaults(
 		selectedYears?: Year[]
 		selectedSignatures?: Signature[]
 		selectedSourceTypes?: SourceType[]
-		selectedInstruments?: Instrument[]
+		selectedVoices?: Voice[]
 		selectedArrangers?: Arranger[]
 		selectedSublibraries?: Sublibrary[]
 	}>(),
@@ -59,7 +59,7 @@ const props = withDefaults(
 		years: () => [],
 		signatures: () => [],
 		sourceTypes: () => [],
-		instruments: () => [],
+		voices: () => [],
 		arrangers: () => [],
 		sublibraries: () => [],
 		selectedComposers: () => [],
@@ -72,7 +72,7 @@ const props = withDefaults(
 		selectedYears: () => [],
 		selectedSignatures: () => [],
 		selectedSourceTypes: () => [],
-		selectedInstruments: () => [],
+		selectedVoices: () => [],
 		selectedArrangers: () => [],
 		selectedSublibraries: () => [],
 	},
@@ -91,7 +91,7 @@ const emit = defineEmits<{
 	'update:selectedYears': [years: Year[]]
 	'update:selectedSignatures': [signatures: Signature[]]
 	'update:selectedSourceTypes': [sourceTypes: SourceType[]]
-	'update:selectedInstruments': [instruments: Instrument[]]
+	'update:selectedVoices': [voices: Voice[]]
 	'update:selectedArrangers': [arrangers: Arranger[]]
 	'update:selectedSublibraries': [sublibraries: Sublibrary[]]
 	'clear': []
@@ -113,7 +113,7 @@ const SELECTED_PROP_BY_ENTITY: Record<SongEntityProp, keyof typeof props> = {
 	years: 'selectedYears',
 	signatures: 'selectedSignatures',
 	sourceTypes: 'selectedSourceTypes',
-	instruments: 'selectedInstruments',
+	voices: 'selectedVoices',
 	arrangers: 'selectedArrangers',
 }
 
@@ -132,7 +132,7 @@ const filterFields = computed(() =>
 	}),
 )
 
-const PRIMARY_FILTER_KEYS = new Set(['composers', 'instruments', 'genres', 'books'])
+const PRIMARY_FILTER_KEYS = new Set(['composers', 'voices', 'genres', 'books'])
 const showMoreFilters = ref(false)
 
 const visibleFilterFields = computed(() => {
