@@ -361,12 +361,10 @@ describe('SongViewer.vue (SongView Hub)', () => {
 
 		await (wrapper.vm as any).selectFile('101')
 		await nextTick()
-		expect(wrapper.find('[data-test="hub-bookmarks-part-label"]').text()).toContain('Full Score')
 		expect(wrapper.find('[data-test="hub-bookmarks-card"]').text()).toContain('pp. 5–8')
 
 		await (wrapper.vm as any).selectFile('102')
 		await nextTick()
-		expect(wrapper.find('[data-test="hub-bookmarks-part-label"]').text()).toContain('Alto')
 		expect(wrapper.find('[data-test="hub-bookmarks-card"]').text()).toContain('—')
 
 		// Per-PDF bookmark dropdown (via file actions menu) shows resolved pages, jumps to bookmark page, or opens Edit bookmarks

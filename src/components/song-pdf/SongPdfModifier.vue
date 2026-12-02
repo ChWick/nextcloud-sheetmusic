@@ -681,7 +681,6 @@ function handleKeyDown(event: KeyboardEvent) {
 			2: 'crop',
 			3: 'enhance',
 			4: 'split',
-			5: 'bookmarks',
 		}
 		if (modeMap[event.key]) {
 			activeMode.value = modeMap[event.key]

@@ -487,15 +487,13 @@ defineExpose({
 								{{ t('sheetmusic', 'Bookmarks') }}
 							</span>
 							<div :class="$style.cardHeaderActions">
-								<span v-if="selectedScorePartLabel" :class="$style.pageChip" data-test="hub-bookmarks-part-label">
-									{{ selectedScorePartLabel }}
-								</span>
 								<button
 									v-if="canWrite"
 									type="button"
 									:class="$style.textLinkBtn"
 									data-test="hub-bookmarks-edit-button"
 									@click="openBookmarksEditor()">
+									<PencilIcon :size="14" />
 									{{ t('sheetmusic', 'Edit') }}
 								</button>
 							</div>
@@ -741,6 +739,9 @@ defineExpose({
 }
 
 button[type='button'].textLinkBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	margin: 0;
 	padding: 2px 6px;
 	min-height: 24px;

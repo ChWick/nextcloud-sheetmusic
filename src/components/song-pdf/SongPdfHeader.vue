@@ -143,13 +143,6 @@ const modeTabItems = computed(() => [
 		dirty: false,
 		count: props.splitSegmentsCount,
 	},
-	{
-		id: 'bookmarks' as Mode,
-		label: t('sheetmusic', 'Bookmarks'),
-		icon: BookmarkMusicOutline,
-		dirty: false,
-		count: props.bookmarksCount ?? 0,
-	},
 ])
 </script>
 
