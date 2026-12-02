@@ -138,8 +138,8 @@ const parsedDoc = computed<ParsedChordProDoc>(() => {
 		// Inline ChordPro brackets: [Am7]Hello [G]world
 		if (/\[[A-GH][^\]]*\]/.test(rawLine)) {
 			const segments: ChordLyricSegment[] = []
-			const regex = /\[([^\]]+)\]([^\[]*)/g
-			let firstBracket = rawLine.indexOf('[')
+			const regex = /\[([^\]]+)\]([^[]*)/g
+			const firstBracket = rawLine.indexOf('[')
 			if (firstBracket > 0) {
 				segments.push({ chord: '', lyric: rawLine.slice(0, firstBracket) })
 			}

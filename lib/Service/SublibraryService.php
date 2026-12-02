@@ -81,6 +81,7 @@ class SublibraryService {
 	 * Whether this sublibrary strictly hides files assigned to other voices (keeping only matching voice + global files).
 	 */
 	public function isStrictVoiceFilter(InternalSublibrary $sublibrary): bool {
+		/** @var array<string, mixed> $filters */
 		$filters = $sublibrary->filters;
 		foreach (['strictVoiceFiles', 'strict_voice_files', 'strictVoiceFilter'] as $key) {
 			if (isset($filters[$key])) {

@@ -229,7 +229,7 @@ function parseAbcNotation(abcText: string): ParsedNotationScore {
 
 	const rawMeasures = bodyTokens
 		.join(' ')
-		.replace(/\|\:|:\||\[\||\|\]/g, '|')
+		.replace(/\|:|:\||\[\||\|\]/g, '|')
 		.split('|')
 		.map((s) => s.trim())
 		.filter(Boolean)
@@ -416,7 +416,7 @@ function chunkMeasures(measures: StaffMeasure[], perRow = 4): StaffMeasure[][] {
 					<svg
 						v-for="(row, rIdx) in chunkMeasures(part.measures, 4)"
 						:key="rIdx"
-						:viewBox="`0 0 820 105`"
+						viewBox="0 0 820 105"
 						:class="$style.staffRowSvg"
 						role="img"
 						:aria-label="`${part.name} system ${rIdx + 1}`">

@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace Service;
 
-use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\SublibraryMapper;
 use OCA\SheetMusic\Service\LibraryShareService;
 use OCA\SheetMusic\Service\SetlistService;
