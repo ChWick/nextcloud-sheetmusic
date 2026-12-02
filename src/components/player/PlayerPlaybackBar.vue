@@ -349,6 +349,18 @@ button[type='button'].playPrimary {
 	accent-color: var(--color-primary-element, #0082c9);
 }
 
+.sourceSelect {
+	max-width: 160px;
+	min-height: 28px;
+	margin: 0;
+	padding: 2px 6px;
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font-size: 0.78rem;
+}
+
 button[type='button'].chipBtn {
 	min-height: 28px;
 	margin: 0;

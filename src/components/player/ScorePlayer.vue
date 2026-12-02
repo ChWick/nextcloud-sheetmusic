@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import MusicNoteOutlineIcon from 'vue-material-design-icons/MusicNoteOutline.vue'
 import { showSuccess } from '@nextcloud/dialogs'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import AnnotatableFilePreview from '../file-preview/AnnotatableFilePreview.vue'
@@ -119,6 +121,7 @@ const isPracticePopoverOpen = ref(false)
 const isAppearancePopoverOpen = ref(false)
 const isAutoScrollPopoverOpen = ref(false)
 const isPlaybackPopoverOpen = ref(false)
+const isAudioPlayerOpen = ref(false)
 const isEditingAnnotations = ref(false)
 const isConcertMode = ref(false)
 const wasFullscreenOnMount = typeof document !== 'undefined' && Boolean(document.fullscreenElement)
@@ -978,6 +981,16 @@ onUnmounted(() => {
 				@pause-auto-hide="pauseHudAutoHide"
 				@resume-auto-hide="resumeHudAutoHide">
 				<template #tools>
+					<NcButton
+						v-if="playback.hasPlayback.value"
+						:variant="isAudioPlayerOpen || playback.isPlaying.value ? 'primary' : 'tertiary'"
+						:aria-pressed="isAudioPlayerOpen"
+						:title="t('sheetmusic', 'Audio & MIDI Player')"
+						:aria-label="t('sheetmusic', 'Audio & MIDI Player')"
+						data-test="performance-audio-toggle"
+						@click="isAudioPlayerOpen = !isAudioPlayerOpen">
+						<template #icon><MusicNoteOutlineIcon :size="20" /></template>
+					</NcButton>
 					<SongPracticeButton
 						v-if="(currentSong?.id ?? currentItem?.songId ?? 0) > 0 && libraryId > 0"
 						:library-id="libraryId"
@@ -1101,6 +1114,7 @@ onUnmounted(() => {
 				</div>
 
 				<PlayerPlaybackBar
+					v-if="isAudioPlayerOpen"
 					:visible="isHudVisible && !isConcertMode"
 					:has-playback="playback.hasPlayback.value"
 					:is-loading="playback.isLoading.value"
