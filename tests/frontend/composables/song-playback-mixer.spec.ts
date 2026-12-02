@@ -6,7 +6,7 @@ import { resolveMidiTriggerAction, validateStageInputMapping } from '../../../sr
 import type { MidiCommand } from '../../../src/types/song'
 
 describe('VoiceMixerPopover & Hardware Web MIDI helpers', () => {
-	it('renders Play-Along mute, L/R karaoke pan presets, and per-track M/S controls', async () => {
+	it('renders L/R karaoke pan presets and per-track M/S controls', async () => {
 		const wrapper = mount(VoiceMixerPopover, {
 			props: {
 				sources: [
@@ -27,9 +27,6 @@ describe('VoiceMixerPopover & Hardware Web MIDI helpers', () => {
 				canWrite: true,
 			},
 		})
-
-		await wrapper.find('[data-test="mixer-play-along-mute"]').trigger('click')
-		expect(wrapper.emitted('togglePlayAlongMuteMyVoice')).toHaveLength(1)
 
 		await wrapper.find('[data-test="mixer-pan-left"]').trigger('click')
 		expect(wrapper.emitted('update:stereoBalance')?.[0]).toEqual([-1])

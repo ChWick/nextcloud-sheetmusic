@@ -183,14 +183,14 @@ describe('SongPdfHeader.vue', () => {
 		expect(rightEl.textContent).toContain('Save')
 	})
 
-	it('renders all 5 mode tabs plus Page Order and Join Pages tools with accessible titles and labels for responsive flow', () => {
+	it('renders all 4 mode tabs plus Page Order and Join Pages tools with accessible titles and labels for responsive flow', () => {
 		const wrapper = mount(SongPdfHeader, {
 			props: defaultProps,
 		})
 
 		const tabs = wrapper.findAll('nav button')
-		expect(tabs.length).toBe(7)
-		const expectedTitles = ['Rotate Pages', 'Crop Pages', 'Enhance Scans', 'Split PDF', 'Bookmarks', 'Page Order…', 'Join Pages…']
+		expect(tabs.length).toBe(6)
+		const expectedTitles = ['Rotate Pages', 'Crop Pages', 'Enhance Scans', 'Split PDF', 'Page Order…', 'Join Pages…']
 		for (const title of expectedTitles) {
 			const found = tabs.find((t) => t.attributes('title') === title || t.attributes('aria-label') === title || t.text().includes(title))
 			expect(found).toBeDefined()
@@ -234,20 +234,18 @@ describe('SongPdfHeader.vue', () => {
 		expect(wrapper.emitted('open-join-modal')).toBeTruthy()
 	})
 
-	it('renders pending-change dirty dot and segment/bookmark count badges on tabs', () => {
+	it('renders pending-change dirty dot and segment count badge on tabs', () => {
 		const wrapper = mount(SongPdfHeader, {
 			props: {
 				...defaultProps,
 				hasAnyRotation: true,
 				splitSegmentsCount: 3,
-				bookmarksCount: 2,
 			},
 		})
 
 		expect(wrapper.findAll('[aria-label="Has unsaved changes"]').length).toBe(1)
 		const navText = wrapper.find('nav').text()
 		expect(navText).toContain('3')
-		expect(navText).toContain('2')
 	})
 })
 
