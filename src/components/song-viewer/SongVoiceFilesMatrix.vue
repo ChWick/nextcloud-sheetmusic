@@ -11,6 +11,7 @@ import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBo
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
+import DeleteOutlineIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import FileDocumentEditOutlineIcon from 'vue-material-design-icons/FileDocumentEditOutline.vue'
@@ -328,6 +329,30 @@ async function handleCreateAndAssignVoice(file: SongFile) {
 	}
 }
 
+async function handleDeleteFile(file: SongFile) {
+	if (props.libraryId <= 0) return
+	const fileName = getFileName(file.path)
+	if (!window.confirm(t('sheetmusic', 'Delete "{name}" from Nextcloud and this song?', { name: fileName }))) {
+		return
+	}
+	isSaving.value = true
+	try {
+		const res = await apiPost('/api/songs/{id}/file/{fileId}/delete', {
+			libraryId: props.libraryId,
+		}, {
+			pathParams: { id: props.song.id, fileId: file.id },
+		})
+		const data = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
+		if (data) {
+			emit('updated', data)
+		}
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to delete file.')))
+	} finally {
+		isSaving.value = false
+	}
+}
+
 async function handleCategoryChange(file: SongFile, category: FileCategory) {
 	if (props.libraryId <= 0) return
 	isSaving.value = true
@@ -612,6 +637,17 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										<template #icon><PencilOutlineIcon :size="20" /></template>
 										{{ t('sheetmusic', 'Rename short filename') }}
 									</NcActionButton>
+
+									<NcActionSeparator v-if="canWrite" />
+
+									<NcActionButton
+										v-if="canWrite"
+										:close-after-click="true"
+										:data-test="`delete-file-btn-${file.id}`"
+										@click="handleDeleteFile(file)">
+										<template #icon><DeleteOutlineIcon :size="20" /></template>
+										{{ t('sheetmusic', 'Delete file') }}
+									</NcActionButton>
 								</NcActions>
 
 								<ViewportPopover
@@ -802,6 +838,17 @@ async function handleSplitIntoNewSong(file: SongFile) {
 									@click="openMovePopover(file.id)">
 									<template #icon><ArrowRightBoldBoxOutlineIcon :size="20" /></template>
 									{{ t('sheetmusic', 'Move or split file') }}
+								</NcActionButton>
+
+								<NcActionSeparator v-if="canWrite" />
+
+								<NcActionButton
+									v-if="canWrite"
+									:close-after-click="true"
+									:data-test="`delete-file-btn-${file.id}`"
+									@click="handleDeleteFile(file)">
+									<template #icon><DeleteOutlineIcon :size="20" /></template>
+									{{ t('sheetmusic', 'Delete file') }}
 								</NcActionButton>
 							</NcActions>
 
