@@ -838,9 +838,9 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		);
 
 		$fixture = \TestSupport\MobileSheetsTestDatabase::create();
-		// Non-standard filename in root folder
+		// Non-standard filename inside a subfolder (not at library root)
 		$fixture['connection']->exec("INSERT INTO Songs (Id, Title) VALUES (1, 'Custom Song')");
-		$fixture['connection']->exec("INSERT INTO Files (Id, SongId, Path) VALUES (10, 1, '/remote.php/dav/files/user1/Noten/non_standard_name.pdf')");
+		$fixture['connection']->exec("INSERT INTO Files (Id, SongId, Path) VALUES (10, 1, '/remote.php/dav/files/user1/Noten/CustomFolder/non_standard_name.pdf')");
 
 		$songMapper = $this->createSongMapper();
 		$targetFolder = $this->createMock(Folder::class);
@@ -860,20 +860,64 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			MobileSheetsPdfMetadata::fieldsFor($song),
 		));
 		$pdf->method('getMTime')->willReturn(1);
-		$targetFolder->method('get')->with('non_standard_name.pdf')->willReturn($pdf);
+		$targetFolder->method('get')->with('CustomFolder/non_standard_name.pdf')->willReturn($pdf);
 
 		[$fileManager, $rootFolder, $pathResolver] = $this->createIntegrityFileManager(
 			$fixture['path'],
 			$targetFolder,
-			['Noten/non_standard_name.pdf' => $pdf],
+			['Noten/CustomFolder/non_standard_name.pdf' => $pdf],
 		);
 
 		$service = $this->createIntegrityService($libraryService, $fileManager, $rootFolder, $pathResolver, databasePath: $fixture['path']);
 
 		$issues = $service->checkIntegrity(1, 'user1');
 
-		// Should not report TYPE_INVALID_NAMING_RULE nor TYPE_ORPHAN_FILE
+		// Should not report TYPE_INVALID_NAMING_RULE nor TYPE_ORPHAN_FILE for a subfolder file when autoPaths is disabled
 		self::assertCount(0, $issues);
+		unlink($fixture['path']);
+	}
+
+	public function testCheckIntegrityFlagsSongFileAtLibraryRootEvenWhenAutoPathsDisabled(): void {
+		$this->libraryMapper->setSettingsForUser('user1', 1, autoPaths: false);
+		$libraryService = new LibraryService(
+			$this->libraryMapper,
+			$this->rootFolder,
+			new NullLogger(),
+		);
+
+		$fixture = \TestSupport\MobileSheetsTestDatabase::create();
+		$fixture['connection']->exec("INSERT INTO Songs (Id, Title) VALUES (1, 'Custom Song')");
+		$fixture['connection']->exec("INSERT INTO Files (Id, SongId, Path) VALUES (10, 1, '/remote.php/dav/files/user1/Noten/root_file.pdf')");
+
+		$songMapper = $this->createSongMapper();
+		$targetFolder = $this->createMock(Folder::class);
+		$targetFolder->method('getPath')->willReturn('/user1/files/Noten');
+		$targetFolder->method('nodeExists')->willReturnCallback(static fn (string $path): bool => !in_array($path, ['mobilesheets_hashcodes.txt', 'mobilesheets.db'], true));
+		$targetFolder->method('getDirectoryListing')->willReturn([]);
+
+		$song = $songMapper->findSongs($fixture['path'])[0];
+		$pdf = $this->createMock(\OCP\Files\File::class);
+		$pdf->method('getContent')->willReturn(MobileSheetsPdfMetadata::withInfo(
+			self::minimalPdf(),
+			MobileSheetsPdfMetadata::fieldsFor($song),
+		));
+		$pdf->method('getMTime')->willReturn(1);
+		$targetFolder->method('get')->with('root_file.pdf')->willReturn($pdf);
+
+		[$fileManager, $rootFolder, $pathResolver] = $this->createIntegrityFileManager(
+			$fixture['path'],
+			$targetFolder,
+			['Noten/root_file.pdf' => $pdf],
+		);
+
+		$service = $this->createIntegrityService($libraryService, $fileManager, $rootFolder, $pathResolver, databasePath: $fixture['path']);
+
+		$issues = $service->checkIntegrity(1, 'user1');
+
+		self::assertCount(1, $issues);
+		self::assertSame(IntegrityIssue::TYPE_INVALID_NAMING_RULE, $issues[0]->type);
+		self::assertTrue($issues[0]->fixable);
+		self::assertSame('Custom Song/root_file.pdf', $issues[0]->suggestedPath);
 		unlink($fixture['path']);
 	}
 
