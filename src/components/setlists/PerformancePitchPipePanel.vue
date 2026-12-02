@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
+import DragHorizontalVariantIcon from 'vue-material-design-icons/DragHorizontalVariant.vue'
 import A4CalibrationControl from './A4CalibrationControl.vue'
 import PerformancePitchPipeSection from './PerformancePitchPipeSection.vue'
 import PerformanceTunerSection from './PerformanceTunerSection.vue'
@@ -29,44 +31,40 @@ const emit = defineEmits<{
 	'update:octave': [octave: PitchOctave]
 	'update:a4Hz': [hz: number]
 	'update:waveform': [waveform: PitchWaveform]
+	close: []
+	dragStart: [event: PointerEvent]
 }>()
 
-const mode = ref<'pipe' | 'tuner'>(props.initialMode)
-
-watch(() => props.initialMode, (next) => {
-	mode.value = next
-})
+const mode = computed<'pipe' | 'tuner'>(() => props.initialMode)
+const title = computed(() => (mode.value === 'tuner' ? t('sheetmusic', 'Tuner') : t('sheetmusic', 'Pitch Pipe')))
 </script>
 
 <template>
 	<div :class="$style.panel" data-test="pitch-pipe-panel">
-		<div :class="$style.headerRow">
-			<div :class="$style.segmented" role="tablist" :aria-label="t('sheetmusic', 'Pitch tool mode')">
-				<button
-					type="button"
-					role="tab"
-					:aria-selected="mode === 'pipe'"
-					:class="[$style.segBtn, mode === 'pipe' && $style.segBtnActive]"
-					data-test="pitch-mode-pipe"
-					@click="mode = 'pipe'">
-					{{ t('sheetmusic', 'Pitch Pipe') }}
-				</button>
-				<button
-					type="button"
-					role="tab"
-					:aria-selected="mode === 'tuner'"
-					:class="[$style.segBtn, mode === 'tuner' && $style.segBtnActive]"
-					data-test="pitch-mode-tuner"
-					@click="mode = 'tuner'">
-					{{ t('sheetmusic', 'Tuner') }}
-				</button>
+		<div
+			:class="$style.headerRow"
+			data-test="pitch-tool-drag-handle"
+			@pointerdown="emit('dragStart', $event)">
+			<div :class="$style.titleGroup">
+				<DragHorizontalVariantIcon :size="18" :class="$style.dragIcon" aria-hidden="true" />
+				<strong :class="$style.title">{{ title }}</strong>
+				<span
+					v-if="songKeyLabel"
+					:class="$style.songKeyBadge"
+					data-test="pitch-pipe-song-key">
+					{{ t('sheetmusic', 'Key: {key}', { key: songKeyLabel }, { escape: false }) }}
+				</span>
 			</div>
-			<span
-				v-if="songKeyLabel"
-				:class="$style.songKeyBadge"
-				data-test="pitch-pipe-song-key">
-				{{ t('sheetmusic', 'Key: {key}', { key: songKeyLabel }, { escape: false }) }}
-			</span>
+			<button
+				type="button"
+				:class="$style.closeBtn"
+				:title="t('sheetmusic', 'Close')"
+				:aria-label="t('sheetmusic', 'Close')"
+				data-test="pitch-tool-close"
+				@pointerdown.stop
+				@click="emit('close')">
+				<CloseIcon :size="18" />
+			</button>
 		</div>
 
 		<PerformancePitchPipeSection
@@ -107,6 +105,55 @@ watch(() => props.initialMode, (next) => {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.headerRow:active {
+	cursor: grabbing;
+}
+
+.titleGroup {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.dragIcon {
+	color: var(--color-text-maxcontrast);
+	flex-shrink: 0;
+}
+
+.title {
+	font-size: 0.92rem;
+	font-weight: 600;
+	color: var(--color-main-text);
+}
+
+button[type='button'].closeBtn {
+	width: 28px;
+	height: 28px;
+	min-height: 28px;
+	margin: 0;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--color-text-maxcontrast);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+button[type='button'].closeBtn:hover {
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
 }
 
 .songKeyBadge {

@@ -53,6 +53,35 @@ const emit = defineEmits<{
 const isMetronomeOpen = ref(false)
 const isPitchPipeOpen = ref(false)
 const pitchPipeMode = ref<'pipe' | 'tuner'>('pipe')
+const floatingDialogRef = ref<HTMLElement | null>(null)
+const dialogPos = ref<{ x: number; y: number } | null>(null)
+
+function onDialogDragStart(event: PointerEvent) {
+	if (event.button !== 0 && event.pointerType === 'mouse') return
+	const el = floatingDialogRef.value
+	if (!el || typeof window === 'undefined') return
+	const rect = el.getBoundingClientRect()
+	const offsetX = event.clientX - rect.left
+	const offsetY = event.clientY - rect.top
+	dialogPos.value = { x: rect.left, y: rect.top }
+
+	const onMove = (moveEvt: PointerEvent) => {
+		const maxX = Math.max(8, window.innerWidth - rect.width - 8)
+		const maxY = Math.max(8, window.innerHeight - rect.height - 8)
+		dialogPos.value = {
+			x: Math.max(8, Math.min(maxX, moveEvt.clientX - offsetX)),
+			y: Math.max(8, Math.min(maxY, moveEvt.clientY - offsetY)),
+		}
+	}
+	const onUp = () => {
+		window.removeEventListener('pointermove', onMove)
+		window.removeEventListener('pointerup', onUp)
+		window.removeEventListener('pointercancel', onUp)
+	}
+	window.addEventListener('pointermove', onMove)
+	window.addEventListener('pointerup', onUp)
+	window.addEventListener('pointercancel', onUp)
+}
 
 watch(isMetronomeOpen, (open) => {
 	if (open) isPitchPipeOpen.value = false
@@ -142,31 +171,50 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 			@sync-song="emit('syncSongTempo')" />
 	</ViewportPopover>
 
-	<ViewportPopover
-		v-model:open="isPitchPipeOpen"
-		pane-test-id="performance-pitch-pipe-popover"
-		:pane-class="$style.toolPopover"
-		:gap="6">
-		<PerformancePitchPipePanel
-			:active-pitch-class="activePitchClass"
-			:active-note-label="activeNoteLabel"
-			:active-frequency="activeFrequency"
-			:octave="octave"
-			:a4-hz="a4Hz"
-			:waveform="waveform"
-			:song-key-pitch-class="songKeyPitchClass"
-			:song-key-label="songKeyLabel"
-			:initial-mode="pitchPipeMode"
-			@toggle-note="emit('toggleNote', $event)"
-			@stop="emit('stopPitch')"
-			@update:octave="emit('update:octave', $event)"
-			@update:a4-hz="emit('update:a4Hz', $event)"
-			@update:waveform="emit('update:waveform', $event)" />
-	</ViewportPopover>
+	<Teleport to="body">
+		<div
+			v-if="isPitchPipeOpen"
+			ref="floatingDialogRef"
+			:class="$style.floatingToolDialog"
+			:style="dialogPos ? { left: `${dialogPos.x}px`, top: `${dialogPos.y}px`, right: 'auto' } : undefined"
+			data-test="performance-pitch-pipe-popover">
+			<PerformancePitchPipePanel
+				:active-pitch-class="activePitchClass"
+				:active-note-label="activeNoteLabel"
+				:active-frequency="activeFrequency"
+				:octave="octave"
+				:a4-hz="a4Hz"
+				:waveform="waveform"
+				:song-key-pitch-class="songKeyPitchClass"
+				:song-key-label="songKeyLabel"
+				:initial-mode="pitchPipeMode"
+				@toggle-note="emit('toggleNote', $event)"
+				@stop="emit('stopPitch')"
+				@update:octave="emit('update:octave', $event)"
+				@update:a4-hz="emit('update:a4Hz', $event)"
+				@update:waveform="emit('update:waveform', $event)"
+				@drag-start="onDialogDragStart"
+				@close="isPitchPipeOpen = false" />
+		</div>
+	</Teleport>
 </template>
 
 <style module>
 .toolPopover {
 	padding: 0;
+}
+
+.floatingToolDialog {
+	position: fixed;
+	top: 64px;
+	right: 16px;
+	z-index: 100050;
+	background: var(--color-main-background);
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-large, 10px);
+	box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
+	max-width: calc(100vw - 16px);
+	max-height: calc(100vh - 16px);
+	overflow: auto;
 }
 </style>
