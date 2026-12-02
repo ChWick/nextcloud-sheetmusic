@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onUnmounted, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import DragHorizontalVariantIcon from 'vue-material-design-icons/DragHorizontalVariant.vue'
@@ -22,11 +22,13 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLElement | null>(null)
 const pos = ref<{ x: number; y: number } | null>(null)
+let cleanupDrag: (() => void) | null = null
 
 function onDragStart(event: PointerEvent) {
 	if (event.button !== 0 && event.pointerType === 'mouse') return
 	const el = dialogRef.value
 	if (!el || typeof window === 'undefined') return
+	cleanupDrag?.()
 	const rect = el.getBoundingClientRect()
 	const offsetX = event.clientX - rect.left
 	const offsetY = event.clientY - rect.top
@@ -44,11 +46,17 @@ function onDragStart(event: PointerEvent) {
 		window.removeEventListener('pointermove', onMove)
 		window.removeEventListener('pointerup', onUp)
 		window.removeEventListener('pointercancel', onUp)
+		cleanupDrag = null
 	}
+	cleanupDrag = onUp
 	window.addEventListener('pointermove', onMove)
 	window.addEventListener('pointerup', onUp)
 	window.addEventListener('pointercancel', onUp)
 }
+
+onUnmounted(() => {
+	cleanupDrag?.()
+})
 </script>
 
 <template>
@@ -68,7 +76,7 @@ function onDragStart(event: PointerEvent) {
 				<div :class="$style.titleGroup">
 					<DragHorizontalVariantIcon :size="18" :class="$style.dragIcon" aria-hidden="true" />
 					<strong :class="$style.title">{{ title }}</strong>
-					<slot name="header-extra" />
+					<slot name="headerExtra" />
 				</div>
 				<button
 					type="button"
