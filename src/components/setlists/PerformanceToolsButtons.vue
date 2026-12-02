@@ -58,12 +58,10 @@ const tunerDialogRef = ref<HTMLElement | null>(null)
 const pitchPipePos = ref<{ x: number; y: number } | null>(null)
 const tunerPos = ref<{ x: number; y: number } | null>(null)
 
-function startDialogDrag(
-	event: PointerEvent,
-	el: HTMLElement | null,
-	posRef: typeof pitchPipePos,
-) {
+function startDialogDrag(event: PointerEvent, kind: 'pipe' | 'tuner') {
 	if (event.button !== 0 && event.pointerType === 'mouse') return
+	const el = kind === 'tuner' ? tunerDialogRef.value : pitchPipeDialogRef.value
+	const posRef = kind === 'tuner' ? tunerPos : pitchPipePos
 	if (!el || typeof window === 'undefined') return
 	const rect = el.getBoundingClientRect()
 	const offsetX = event.clientX - rect.left
@@ -194,7 +192,7 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 				@update:octave="emit('update:octave', $event)"
 				@update:a4-hz="emit('update:a4Hz', $event)"
 				@update:waveform="emit('update:waveform', $event)"
-				@drag-start="startDialogDrag($event, pitchPipeDialogRef, pitchPipePos)"
+				@drag-start="startDialogDrag($event, 'pipe')"
 				@close="isPitchPipeOpen = false" />
 		</div>
 	</Teleport>
@@ -221,7 +219,7 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 				@update:octave="emit('update:octave', $event)"
 				@update:a4-hz="emit('update:a4Hz', $event)"
 				@update:waveform="emit('update:waveform', $event)"
-				@drag-start="startDialogDrag($event, tunerDialogRef, tunerPos)"
+				@drag-start="startDialogDrag($event, 'tuner')"
 				@close="isTunerOpen = false" />
 		</div>
 	</Teleport>
