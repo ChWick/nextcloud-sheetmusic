@@ -1,7 +1,7 @@
 import type { INode } from '@nextcloud/files'
 import type { LibraryData, PendingAddition, PendingAttachment, PendingUpload, Song, SongFile } from '../../types/song'
 import { showError, showInfo } from '@nextcloud/dialogs'
-import { pickSingleNextcloudNode } from '../../utils/nextcloudFilePicker'
+import { pickSingleNextcloudNodeWithAction } from '../../utils/nextcloudFilePicker'
 import { translate as t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import { apiPost } from '../../api/client'
@@ -167,16 +167,15 @@ export function useSongEditorFiles(options: UseSongEditorFilesOptions) {
 	async function openNextcloudPicker() {
 		options.onError('')
 		try {
-			const picked = await pickSingleNextcloudNode({
+			const result = await pickSingleNextcloudNodeWithAction({
 				title: t('sheetmusic', 'Select a file for this song'),
 				canPick: (node) => node.type === 'file',
-				selectLabel: (node) => t('sheetmusic', 'Select {file}', { file: node.basename }, { escape: false }),
-				emptyLabel: t('sheetmusic', 'Select a file'),
+				copyLabel: t('sheetmusic', 'Copy'),
+				moveLabel: t('sheetmusic', 'Move'),
 			})
-			if (picked) {
-				selectedNextcloudNode.value = picked
-				attachAction.value = 'copy'
-				isAttachDialogOpen.value = true
+			if (result) {
+				stageAttachment(result.node.path, result.node.basename, result.action)
+				notifyFileStaged()
 			}
 		} catch {
 			const msg = t('sheetmusic', 'Could not select a file from Nextcloud.')

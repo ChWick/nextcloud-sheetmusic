@@ -7,33 +7,14 @@
 				<span v-if="files.length > 0" :class="$style.count">({{ files.length }})</span>
 			</div>
 			<div v-if="canWrite !== false" :class="$style.uploadActions">
-				<input
-					ref="fileInputRef"
-					type="file"
+				<SongFileAddActions
+					:disabled="isUploading"
 					accept=".pdf,.docx,.xlsx"
-					multiple
-					:class="$style.hiddenInput"
-					@change="onFileSelected">
-				<ResponsiveNcButton
-					variant="tertiary"
-					collapse-at="container-560"
-					:disabled="isUploading"
-					:label="isUploading ? t('sheetmusic', 'Uploading…') : t('sheetmusic', 'Upload File')"
-					@click="triggerFilePicker">
-					<template #icon>
-						<UploadIcon :size="18" />
-					</template>
-				</ResponsiveNcButton>
-				<ResponsiveNcButton
-					variant="tertiary"
-					collapse-at="container-560"
-					:disabled="isUploading"
-					:label="t('sheetmusic', 'Choose from Nextcloud')"
-					@click="openNextcloudPicker">
-					<template #icon>
-						<FolderOutlineIcon :size="18" />
-					</template>
-				</ResponsiveNcButton>
+					:allowed-extensions="ALLOWED_EXTENSIONS"
+					:upload-label="isUploading ? t('sheetmusic', 'Uploading…') : t('sheetmusic', 'Upload File')"
+					:nextcloud-label="t('sheetmusic', 'Choose from Nextcloud')"
+					@upload="emit('upload', $event)"
+					@attach-nextcloud="emit('attach', { sourcePath: $event.path, action: $event.action })" />
 			</div>
 		</div>
 
@@ -66,36 +47,17 @@
 				</button>
 			</div>
 		</div>
-
-		<AttachNextcloudFileDialog
-			v-model:open="isAttachDialogOpen"
-			v-model:action="attachAction"
-			:filename="selectedNodeName"
-			:title="t('sheetmusic', 'Attach File from Nextcloud')"
-			:prompt="t('sheetmusic', 'How would you like to add &quot;{file}&quot; to this setlist?', { file: selectedNodeName })"
-			:copy-label="t('sheetmusic', 'Copy file into setlist folder (keep original)')"
-			:move-label="t('sheetmusic', 'Move file into setlist folder')"
-			:hint="null"
-			:confirm-label="t('sheetmusic', 'Attach')"
-			@cancel="closeAttachDialog"
-			@confirm="confirmAttach" />
 	</div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { showError } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FileDocumentOutlineIcon from 'vue-material-design-icons/FileDocumentOutline.vue'
-import FolderOutlineIcon from 'vue-material-design-icons/FolderOutline.vue'
 import PaperclipIcon from 'vue-material-design-icons/Paperclip.vue'
-import UploadIcon from 'vue-material-design-icons/Upload.vue'
-import ResponsiveNcButton from '../ResponsiveNcButton.vue'
-import AttachNextcloudFileDialog from '../song-editor/AttachNextcloudFileDialog.vue'
+import SongFileAddActions from '../song-viewer/SongFileAddActions.vue'
 import type { SetlistFile } from '../../types/song'
 import { formatFileSize } from '../../utils/file'
-import { pickSingleNextcloudNode } from '../../utils/nextcloudFilePicker'
 
 const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.xlsx']
 
@@ -119,64 +81,6 @@ const emit = defineEmits<{
 	preview: [file: SetlistFile]
 	remove: [fileId: number]
 }>()
-
-const fileInputRef = ref<HTMLInputElement | null>(null)
-const isAttachDialogOpen = ref(false)
-const selectedNodePath = ref('')
-const selectedNodeName = ref('')
-const attachAction = ref<'copy' | 'move'>('copy')
-
-function triggerFilePicker() {
-	fileInputRef.value?.click()
-}
-
-function isAllowedFilename(filename: string): boolean {
-	const lower = filename.toLowerCase()
-	return ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))
-}
-
-async function openNextcloudPicker() {
-	try {
-		const picked = await pickSingleNextcloudNode({
-			title: t('sheetmusic', 'Select a file from Nextcloud'),
-			canPick: (node) => node.type === 'file' && isAllowedFilename(node.basename),
-			selectLabel: (node) => t('sheetmusic', 'Select {file}', { file: node.basename }, { escape: false }),
-			emptyLabel: t('sheetmusic', 'Select a file'),
-		})
-		if (picked) {
-			selectedNodePath.value = picked.path
-			selectedNodeName.value = picked.basename
-			attachAction.value = 'copy'
-			isAttachDialogOpen.value = true
-		}
-	} catch {
-		showError(t('sheetmusic', 'Could not select a file from Nextcloud.'))
-	}
-}
-
-function closeAttachDialog() {
-	isAttachDialogOpen.value = false
-	selectedNodePath.value = ''
-	selectedNodeName.value = ''
-}
-
-function confirmAttach() {
-	if (!selectedNodePath.value) return
-	emit('attach', {
-		sourcePath: selectedNodePath.value,
-		action: attachAction.value,
-	})
-	closeAttachDialog()
-}
-
-function onFileSelected(event: Event) {
-	const input = event.target as HTMLInputElement
-	const selected = input.files ? Array.from(input.files) : []
-	if (selected.length > 0) {
-		emit('upload', selected)
-	}
-	input.value = ''
-}
 </script>
 
 <style module>

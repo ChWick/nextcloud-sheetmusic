@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import { apiPost } from '../api/client'
 import type { SongPrefill } from '../types/song'
-import { pickSingleNextcloudNode } from '../utils/nextcloudFilePicker'
+import { pickSingleNextcloudNodeWithAction } from '../utils/nextcloudFilePicker'
 
 export interface UseSongImportOptions {
 	onSongReady?: () => void
@@ -12,7 +12,7 @@ export function useSongImport(options: UseSongImportOptions = {}) {
 	const importInput = ref<HTMLInputElement | null>(null)
 	const importPrefill = ref<SongPrefill | null>(null)
 	const importedFile = ref<File | null>(null)
-	const importedNextcloudNode = ref<{ path: string; name: string } | null>(null)
+	const importedNextcloudNode = ref<{ path: string; name: string; action: 'copy' | 'move' } | null>(null)
 
 	function clearImportState() {
 		importPrefill.value = null
@@ -26,13 +26,14 @@ export function useSongImport(options: UseSongImportOptions = {}) {
 
 	async function startImportNextcloud() {
 		try {
-			const picked = await pickSingleNextcloudNode({
+			const result = await pickSingleNextcloudNodeWithAction({
 				title: t('sheetmusic', 'Select a file from Nextcloud'),
 				canPick: (node) => node.type === 'file',
-				selectLabel: (node) => t('sheetmusic', 'Import {file}', { file: node.basename }, { escape: false }),
-				emptyLabel: t('sheetmusic', 'Import a file'),
+				copyLabel: t('sheetmusic', 'Copy'),
+				moveLabel: t('sheetmusic', 'Move'),
 			})
-			if (!picked) return
+			if (!result) return
+			const { node: picked, action } = result
 
 			let prefill: SongPrefill | null = null
 			try {
@@ -44,7 +45,7 @@ export function useSongImport(options: UseSongImportOptions = {}) {
 
 			importPrefill.value = prefill
 			importedFile.value = null
-			importedNextcloudNode.value = { path: picked.path, name: picked.basename }
+			importedNextcloudNode.value = { path: picked.path, name: picked.basename, action }
 			options.onSongReady?.()
 		} catch (error) {
 			console.error('Failed to import file from Nextcloud:', error)

@@ -7,18 +7,22 @@ import FolderOutlineIcon from 'vue-material-design-icons/FolderOutline.vue'
 import UploadIcon from 'vue-material-design-icons/Upload.vue'
 import { pickSingleNextcloudNodeWithAction } from '../../utils/nextcloudFilePicker'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
 	disabled?: boolean
 	compact?: boolean
 	uploadLabel?: string
 	nextcloudLabel?: string
 	targetName?: string
+	accept?: string
+	allowedExtensions?: string[]
 }>(), {
 	disabled: false,
 	compact: false,
 	uploadLabel: '',
 	nextcloudLabel: '',
 	targetName: '',
+	accept: undefined,
+	allowedExtensions: undefined,
 })
 
 const emit = defineEmits<{
@@ -45,7 +49,14 @@ async function openNextcloudPicker() {
 	try {
 		const result = await pickSingleNextcloudNodeWithAction({
 			title: t('sheetmusic', 'Select file from Nextcloud'),
-			canPick: (n) => n.type === 'file',
+			canPick: (n) => {
+				if (n.type !== 'file') return false
+				if (props.allowedExtensions && props.allowedExtensions.length > 0) {
+					const lower = n.basename.toLowerCase()
+					return props.allowedExtensions.some((ext) => lower.endsWith(ext))
+				}
+				return true
+			},
 			copyLabel: t('sheetmusic', 'Copy'),
 			moveLabel: t('sheetmusic', 'Move'),
 		})
@@ -66,6 +77,7 @@ async function openNextcloudPicker() {
 		<input
 			ref="uploadInputRef"
 			type="file"
+			:accept="accept"
 			multiple
 			hidden
 			@change="onFileInputChange">
