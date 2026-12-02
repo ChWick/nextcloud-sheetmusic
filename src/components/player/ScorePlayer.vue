@@ -6,6 +6,7 @@ import MusicNoteOutlineIcon from 'vue-material-design-icons/MusicNoteOutline.vue
 import { showSuccess } from '@nextcloud/dialogs'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import AnnotatableFilePreview from '../file-preview/AnnotatableFilePreview.vue'
+import DraggableFloatingDialog from '../DraggableFloatingDialog.vue'
 import PlayerPlaybackBar from './PlayerPlaybackBar.vue'
 import SetlistPerformanceBottomBar from '../setlists/SetlistPerformanceBottomBar.vue'
 import SetlistPerformanceDrawer from '../setlists/SetlistPerformanceDrawer.vue'
@@ -1114,48 +1115,55 @@ onUnmounted(() => {
 					</p>
 				</div>
 
-				<PlayerPlaybackBar
-					v-if="isAudioPlayerOpen"
-					:visible="isHudVisible && !isConcertMode"
-					:has-playback="playback.hasPlayback.value"
-					:is-loading="playback.isLoading.value"
-					:is-playing="playback.isPlaying.value"
-					:current-time="playback.currentTime.value"
-					:duration="playback.duration.value"
-					:playback-rate="playback.playbackRate.value"
-					:bpm="playback.bpm.value"
-					:stereo-balance="playback.stereoBalance.value"
-					:loop-a="playback.loopA.value"
-					:loop-b="playback.loopB.value"
-					:loop-enabled="playback.loopEnabled.value"
-					:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
-					:active-voice-id="activeVoiceId"
-					:active-voice-name="activeVoiceName"
-					:sources="playback.availableSources.value"
-					:selected-source-key="playback.selectedSourceKey.value"
-					:engine-kind="playback.activeEngineKind.value"
-					:channels="playback.channels.value"
-					:voices="allVoices"
-					:can-write="canWrite"
-					:docked-in-stage="true"
-					@toggle-play="playback.togglePlay()"
-					@stop="playback.stop()"
-					@seek="playback.seek($event)"
-					@update:playback-rate="playback.setPlaybackRate($event)"
-					@update:stereo-balance="playback.setStereoBalance($event)"
-					@mark-loop-a="playback.markLoopA()"
-					@mark-loop-b="playback.markLoopB()"
-					@clear-loop="playback.clearLoop()"
-					@toggle-loop="playback.toggleLoop()"
-					@select-source="playback.selectSource($event, playback.isPlaying.value)"
-					@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
-					@toggle-channel-mute="playback.toggleChannelMute($event)"
-					@toggle-channel-solo="playback.toggleChannelSolo($event)"
-					@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-					@assign-file-voice="handleAssignPlaybackFileVoice"
-					@update:popover-open="isPlaybackPopoverOpen = $event"
-					@pause-auto-hide="pauseHudAutoHide"
-					@resume-auto-hide="resumeHudAutoHide" />
+				<DraggableFloatingDialog
+					:open="isAudioPlayerOpen && playback.hasPlayback.value && !isConcertMode"
+					:title="t('sheetmusic', 'Audio & MIDI Player')"
+					:initial-top="64"
+					:initial-right="16"
+					dialog-test-id="performance-audio-player-dialog"
+					@close="isAudioPlayerOpen = false">
+					<PlayerPlaybackBar
+						:visible="true"
+						:has-playback="playback.hasPlayback.value"
+						:is-loading="playback.isLoading.value"
+						:is-playing="playback.isPlaying.value"
+						:current-time="playback.currentTime.value"
+						:duration="playback.duration.value"
+						:playback-rate="playback.playbackRate.value"
+						:bpm="playback.bpm.value"
+						:stereo-balance="playback.stereoBalance.value"
+						:loop-a="playback.loopA.value"
+						:loop-b="playback.loopB.value"
+						:loop-enabled="playback.loopEnabled.value"
+						:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
+						:active-voice-id="activeVoiceId"
+						:active-voice-name="activeVoiceName"
+						:sources="playback.availableSources.value"
+						:selected-source-key="playback.selectedSourceKey.value"
+						:engine-kind="playback.activeEngineKind.value"
+						:channels="playback.channels.value"
+						:voices="allVoices"
+						:can-write="canWrite"
+						:docked-in-stage="false"
+						@toggle-play="playback.togglePlay()"
+						@stop="playback.stop()"
+						@seek="playback.seek($event)"
+						@update:playback-rate="playback.setPlaybackRate($event)"
+						@update:stereo-balance="playback.setStereoBalance($event)"
+						@mark-loop-a="playback.markLoopA()"
+						@mark-loop-b="playback.markLoopB()"
+						@clear-loop="playback.clearLoop()"
+						@toggle-loop="playback.toggleLoop()"
+						@select-source="playback.selectSource($event, playback.isPlaying.value)"
+						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+						@toggle-channel-mute="playback.toggleChannelMute($event)"
+						@toggle-channel-solo="playback.toggleChannelSolo($event)"
+						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+						@assign-file-voice="handleAssignPlaybackFileVoice"
+						@update:popover-open="isPlaybackPopoverOpen = $event"
+						@pause-auto-hide="pauseHudAutoHide"
+						@resume-auto-hide="resumeHudAutoHide" />
+				</DraggableFloatingDialog>
 
 				<button
 					v-if="(autoScroll.isActive.value || autoScroll.isPaused.value) && !isHudVisible"
