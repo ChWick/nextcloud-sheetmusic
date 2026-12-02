@@ -1,4 +1,4 @@
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Instrument, Key, LibraryData, Signature, Song, SourceType, Year } from '../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, LibraryData, Signature, Song, SourceType, Voice, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 import { apiGet } from '../api/client'
 import { OCS_JSON_HEADERS, ocsGet } from '../api/ocs'
@@ -19,14 +19,15 @@ export function useLibraryData() {
 	const years = ref<Year[]>([])
 	const signatures = ref<Signature[]>([])
 	const sourceTypes = ref<SourceType[]>([])
-	const instruments = ref<Instrument[]>([])
+	const voices = ref<Voice[]>([])
 	const arrangers = ref<Arranger[]>([])
 	const sublibraries = ref<Sublibrary[]>([])
 	const fileError = ref('')
 	const isLoading = ref(false)
 	const hasLoaded = ref(false)
 
-	function handleLibraryDataUpdate(data: LibraryData) {
+	function handleLibraryDataUpdate(raw: LibraryData) {
+		const data: LibraryData = (raw as any)?.data?.ocs?.data ?? (raw as any)?.ocs?.data ?? raw
 		songs.value = data.songs ?? []
 		composers.value = data.composers ?? []
 		books.value = data.books ?? []
@@ -38,7 +39,7 @@ export function useLibraryData() {
 		years.value = data.years ?? []
 		signatures.value = data.signatures ?? []
 		sourceTypes.value = data.sourceTypes ?? []
-		instruments.value = data.instruments ?? []
+		voices.value = data.voices ?? []
 		arrangers.value = data.arrangers ?? []
 	}
 
@@ -85,7 +86,7 @@ export function useLibraryData() {
 		years,
 		signatures,
 		sourceTypes,
-		instruments,
+		voices,
 		arrangers,
 		sublibraries,
 		fileError,

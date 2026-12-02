@@ -11,8 +11,32 @@ export type CustomGroup = { id: number; name: string }
 export type Year = { id: number; year: number; name: string }
 export type Signature = { id: number; name: string }
 export type SourceType = { id: number; type: string; name: string }
-export type Instrument = { id: number; name: string }
+export type Voice = { id: number; name: string }
 export type Arranger = { id: number; name: string }
+
+export type FileCategory = 'score' | 'audio' | 'source' | 'supplemental'
+export type AudioRole = 'full_mix' | 'backing' | 'stem' | 'practice' | 'midi'
+
+export interface MidiCommand {
+	id: string
+	label: string
+	type: 'pc' | 'cc' | 'note' | 'raw'
+	channel: number
+	data1: number
+	data2?: number
+	bankMsb?: number
+	bankLsb?: number
+	rawHex?: string
+	trigger: 'on_load' | 'manual'
+	voiceId?: number | null
+	fileId?: number | null
+}
+
+export type BookmarkFilePage = {
+	pageNum: number
+	endPage?: number | null
+}
+
 export type Bookmark = {
 	id?: number
 	songId?: number
@@ -21,12 +45,16 @@ export type Bookmark = {
 	endPage?: number | null
 	position?: number
 	showInLibrary?: number
+	filePages?: Record<string, BookmarkFilePage>
 }
 export type AudioFile = { id: number; songId: number; title: string; file: string }
 export type SongFile = components['schemas']['SongFile'] & {
 	fileId?: number
 	updatedAt?: number | null
 	cropBoxes?: Record<string, NormalizedCropBox> | null
+	category?: FileCategory
+	audioRole?: AudioRole | null
+	voiceIds?: number[]
 }
 
 export interface SongEntityLists {
@@ -40,7 +68,7 @@ export interface SongEntityLists {
 	years?: Year[]
 	signatures?: Signature[]
 	sourceTypes?: SourceType[]
-	instruments?: Instrument[]
+	voices?: Voice[]
 	arrangers?: Arranger[]
 }
 
@@ -57,6 +85,8 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	opus?: string
 	catalogNumber?: string
 	songNumber?: string
+	folderId?: number | null
+	midiCommands?: MidiCommand[]
 }
 export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
 	songs: Song[]
@@ -68,14 +98,14 @@ export type FileLogLevel = components['schemas']['FileLogLevel']
 export type FileLogEntry = components['schemas']['FileLogEntry']
 export type SongPrefill = components['schemas']['SongPrefill']
 
-/** The entity kinds a song can carry, i.e. the filters of the song view. */
-export type EntityType = 'composers' | 'artists' | 'books' | 'collections' | 'genres' | 'keys' | 'customgroups' | 'years' | 'signatures' | 'sourcetypes' | 'instruments' | 'arrangers'
+/** The entity kinds a song or library can carry. */
+export type EntityType = 'composers' | 'artists' | 'books' | 'collections' | 'genres' | 'keys' | 'customgroups' | 'years' | 'signatures' | 'sourcetypes' | 'voices' | 'instruments' | 'arrangers'
 
-/** Any of the entities a song can carry. Books are titled, everything else named. */
-export type FilterEntity = Composer | Artist | Book | Collection | Genre | Key | CustomGroup | Year | Signature | SourceType | Instrument | Arranger
+/** Any of the entities a song or library can carry. Books are titled, everything else named. */
+export type FilterEntity = Composer | Artist | Book | Collection | Genre | Key | CustomGroup | Year | Signature | SourceType | Voice | Arranger
 
 /** The columns/fields of a song that can be toggled visible in song views. */
-export type SongColumn = 'title' | 'composer' | 'book' | 'collection' | 'artist' | 'genre' | 'key' | 'customGroup' | 'year' | 'signature' | 'sourceType' | 'stars' | 'difficulty' | 'duration' | 'keywords' | 'custom' | 'custom2' | 'lastModified' | 'dateCreated' | 'instrument' | 'arranger' | 'opus' | 'catalogNumber' | 'songNumber'
+export type SongColumn = 'title' | 'composer' | 'book' | 'collection' | 'artist' | 'genre' | 'key' | 'customGroup' | 'year' | 'signature' | 'sourceType' | 'stars' | 'difficulty' | 'duration' | 'keywords' | 'custom' | 'custom2' | 'lastModified' | 'dateCreated' | 'voice' | 'instrument' | 'arranger' | 'opus' | 'catalogNumber' | 'songNumber'
 
 export const DEFAULT_VISIBLE_COLUMNS: SongColumn[] = [
 	'title',
@@ -93,6 +123,9 @@ export interface PendingAttachment {
 	path: string
 	name: string
 	action: 'copy' | 'move'
+	category?: FileCategory
+	audioRole?: AudioRole | null
+	voiceIds?: number[]
 }
 
 /** Staged file upload from local computer before saving */
@@ -100,6 +133,9 @@ export interface PendingUpload {
 	key: string
 	file: File
 	name: string
+	category?: FileCategory
+	audioRole?: AudioRole | null
+	voiceIds?: number[]
 }
 
 /** Display object for staged addition notices in the editor */
@@ -136,6 +172,7 @@ export interface SetlistItem {
 	setlistId: number
 	songId: number
 	bookmarkId?: number | null
+	preferredFileId?: number | null
 	position: number
 	songTitle?: string | null
 	bookmarkName?: string | null

@@ -15,6 +15,7 @@ export type StageAction =
 	| 'toggle-autoscroll'
 	| 'toggle-night-mode'
 	| 'toggle-annotations'
+	| 'toggle-playback'
 
 export type TapZoneLayout = 'left-right' | 'top-bottom' | 'right-wide' | 'disabled'
 
@@ -26,6 +27,12 @@ export type PedalSlotKey =
 	| 'keySpace'
 	| 'keyEnter'
 
+export type MidiTriggerSlotKey =
+	| 'midiNextTrigger'
+	| 'midiPrevTrigger'
+	| 'midiPlaybackTrigger'
+	| 'midiAuxTrigger'
+
 export interface StageInputMapping {
 	tapZoneLayout: TapZoneLayout
 	pedalNext: StageAction
@@ -34,6 +41,11 @@ export interface StageInputMapping {
 	pedalAux2: StageAction
 	keySpace: StageAction
 	keyEnter: StageAction
+	midiNextTrigger?: string
+	midiPrevTrigger?: string
+	midiPlaybackTrigger?: string
+	midiAuxTrigger?: string
+	midiAuxAction?: StageAction
 }
 
 export const DEFAULT_STAGE_INPUT_MAPPING: StageInputMapping = {
@@ -44,6 +56,11 @@ export const DEFAULT_STAGE_INPUT_MAPPING: StageInputMapping = {
 	pedalAux2: 'none',
 	keySpace: 'autoscroll-or-next-page',
 	keyEnter: 'next-page',
+	midiNextTrigger: '',
+	midiPrevTrigger: '',
+	midiPlaybackTrigger: '',
+	midiAuxTrigger: '',
+	midiAuxAction: 'toggle-metronome',
 }
 
 const VALID_ACTIONS = new Set<StageAction>([
@@ -58,6 +75,7 @@ const VALID_ACTIONS = new Set<StageAction>([
 	'toggle-autoscroll',
 	'toggle-night-mode',
 	'toggle-annotations',
+	'toggle-playback',
 ])
 
 const VALID_TAP_LAYOUTS = new Set<TapZoneLayout>([
@@ -73,6 +91,10 @@ function sanitizeAction(raw: unknown, fallback: StageAction): StageAction {
 	return typeof raw === 'string' && VALID_ACTIONS.has(raw as StageAction)
 		? (raw as StageAction)
 		: fallback
+}
+
+function sanitizeTrigger(raw: unknown): string {
+	return typeof raw === 'string' ? raw.trim().slice(0, 48) : ''
 }
 
 /**
@@ -92,6 +114,11 @@ export function validateStageInputMapping(raw: unknown): StageInputMapping {
 		pedalAux2: sanitizeAction(obj.pedalAux2, DEFAULT_STAGE_INPUT_MAPPING.pedalAux2),
 		keySpace: sanitizeAction(obj.keySpace, DEFAULT_STAGE_INPUT_MAPPING.keySpace),
 		keyEnter: sanitizeAction(obj.keyEnter, DEFAULT_STAGE_INPUT_MAPPING.keyEnter),
+		midiNextTrigger: sanitizeTrigger(obj.midiNextTrigger),
+		midiPrevTrigger: sanitizeTrigger(obj.midiPrevTrigger),
+		midiPlaybackTrigger: sanitizeTrigger(obj.midiPlaybackTrigger),
+		midiAuxTrigger: sanitizeTrigger(obj.midiAuxTrigger),
+		midiAuxAction: sanitizeAction(obj.midiAuxAction, DEFAULT_STAGE_INPUT_MAPPING.midiAuxAction ?? 'toggle-metronome'),
 	}
 }
 
@@ -126,10 +153,6 @@ export function saveStageInputMapping(mapping: StageInputMapping): void {
 /**
  * Resolve which stage action a tap at normalized `(relX, relY)` should trigger
  * for the active tap-zone layout.
- *
- * @param layout Active tap-zone layout
- * @param relX Normalized horizontal coordinate in [0..1]
- * @param relY Normalized vertical coordinate in [0..1]
  */
 export function resolveTapZoneAction(
 	layout: TapZoneLayout,
@@ -158,9 +181,6 @@ export function resolveTapZoneAction(
 /**
  * Resolve which stage action a keyboard / Bluetooth pedal key should trigger.
  * Returns `null` when the key is not bound to any pedal/controller slot.
- *
- * @param key KeyboardEvent.key value
- * @param mapping Active stage input mapping
  */
 export function resolveKeyAction(
 	key: string,
@@ -185,4 +205,27 @@ export function resolveKeyAction(
 	default:
 		return null
 	}
+}
+
+/**
+ * Resolve which stage action a Web MIDI incoming trigger token (e.g. "cc:1:64") should trigger.
+ */
+export function resolveMidiTriggerAction(
+	triggerToken: string,
+	mapping: StageInputMapping,
+): StageAction | null {
+	if (!triggerToken) return null
+	if (mapping.midiNextTrigger && mapping.midiNextTrigger === triggerToken) {
+		return mapping.pedalNext !== 'none' ? mapping.pedalNext : 'next-page'
+	}
+	if (mapping.midiPrevTrigger && mapping.midiPrevTrigger === triggerToken) {
+		return mapping.pedalPrev !== 'none' ? mapping.pedalPrev : 'prev-page'
+	}
+	if (mapping.midiPlaybackTrigger && mapping.midiPlaybackTrigger === triggerToken) {
+		return 'toggle-playback'
+	}
+	if (mapping.midiAuxTrigger && mapping.midiAuxTrigger === triggerToken) {
+		return mapping.midiAuxAction ?? 'toggle-metronome'
+	}
+	return null
 }

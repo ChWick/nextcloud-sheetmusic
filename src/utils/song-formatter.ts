@@ -51,7 +51,7 @@ export function formatSourceTypes(song: Song, fallback = '—'): string {
 }
 
 export function formatInstruments(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.instruments, i => i.name, fallback)
+	return formatNamedEntities(song.voices, i => i.name, fallback)
 }
 
 export function formatArrangers(song: Song, fallback = '—'): string {

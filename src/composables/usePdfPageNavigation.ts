@@ -48,6 +48,13 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 		onRerender,
 	} = options
 
+	function isNarrowMobilePortrait(): boolean {
+		if (typeof window === 'undefined') return false
+		const containerW = pdfContainer.value?.clientWidth || window.innerWidth
+		const containerH = pdfContainer.value?.clientHeight || window.innerHeight
+		return containerW < 640 && containerW < containerH
+	}
+
 	function isContainerLandscape(): boolean {
 		if (typeof window === 'undefined') return false
 		const containerW = pdfContainer.value?.clientWidth || window.innerWidth
@@ -56,6 +63,7 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 	}
 
 	function detectResponsiveLayout(): PageLayoutMode {
+		if (isNarrowMobilePortrait()) return 'continuous'
 		return isContainerLandscape() ? 'double' : 'single'
 	}
 
@@ -78,6 +86,7 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 	}
 
 	async function resolveAutoLayoutForPage(logicalPage: number): Promise<PageLayoutMode> {
+		if (isNarrowMobilePortrait()) return 'continuous'
 		if (!isContainerLandscape()) return 'single'
 		if (await isLogicalPageLandscape(logicalPage)) return 'single'
 		return 'double'

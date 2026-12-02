@@ -1,4 +1,4 @@
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Instrument, Key, Signature, Song, SourceType, Year } from '../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Key, Signature, Song, SourceType, Voice, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 import { translate as t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
@@ -23,7 +23,7 @@ export interface FilterOptions {
 	signatures?: Signature[]
 	sourceTypes?: SourceType[]
 	sourcetypes?: SourceType[]
-	instruments?: Instrument[]
+	voices?: Voice[]
 	arrangers?: Arranger[]
 	sublibraries?: Sublibrary[]
 }
@@ -55,8 +55,9 @@ export function noneEntryOf(entityType: EntityType): FilterEntity {
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No time signature)') }
 		case 'sourcetypes':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No source type)'), type: t('sheetmusic', '(No source type)') }
+		case 'voices':
 		case 'instruments':
-			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No instrument)') }
+			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No voice)') }
 		case 'arrangers':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No arranger)') }
 	}
@@ -345,7 +346,7 @@ export function useSongFilters(options: () => FilterOptions) {
 	const selectedYears = createSelectedComputed<Year>('years')
 	const selectedSignatures = createSelectedComputed<Signature>('signatures')
 	const selectedSourceTypes = createSelectedComputed<SourceType>('sourcetypes')
-	const selectedInstruments = createSelectedComputed<Instrument>('instruments')
+	const selectedVoices = createSelectedComputed<Voice>('voices')
 	const selectedArrangers = createSelectedComputed<Arranger>('arrangers')
 
 	return {
@@ -361,7 +362,7 @@ export function useSongFilters(options: () => FilterOptions) {
 		selectedYears,
 		selectedSignatures,
 		selectedSourceTypes,
-		selectedInstruments,
+		selectedVoices,
 		selectedArrangers,
 		selectedSublibraries,
 		activeSmartCollectionId,

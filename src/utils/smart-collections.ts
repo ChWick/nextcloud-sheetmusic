@@ -99,7 +99,7 @@ const FILTER_QUERY_KEYS = new Set([
 	'years',
 	'signatures',
 	'sourcetypes',
-	'instruments',
+	'voices',
 	'arrangers',
 ])
 
@@ -185,7 +185,7 @@ export function matchesSmartRule(song: Song, rule: SmartRule, ctx?: number | Sma
 		case 'key-contains':
 			return matchesEntityList(song.keys, rule.value)
 		case 'instrument-contains':
-			return matchesEntityList(song.instruments, rule.value)
+			return matchesEntityList(song.voices, rule.value)
 		default:
 			return true
 	}

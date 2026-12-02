@@ -1,8 +1,10 @@
 import type { Song } from '../types/song'
 
 const ENTITY_PROP_MAP: Record<string, keyof Song> = {
-	instrument: 'instruments',
-	instruments: 'instruments',
+	voice: 'voices',
+	voices: 'voices',
+	instrument: 'voices',
+	instruments: 'voices',
 	composer: 'composers',
 	composers: 'composers',
 	genre: 'genres',

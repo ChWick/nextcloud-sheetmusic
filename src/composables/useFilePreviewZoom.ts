@@ -68,8 +68,7 @@ export function useFilePreviewZoom(opts: UseFilePreviewZoomOptions) {
 		opts.onRerender()
 	}
 
-	function onZoomSelect(event: Event) {
-		const val = (event.target as HTMLSelectElement).value
+	function setZoomValue(val: string) {
 		if (val === 'fit-width' || val === 'fit-page') {
 			setZoomMode(val)
 		} else if (val !== 'custom') {
@@ -84,6 +83,10 @@ export function useFilePreviewZoom(opts: UseFilePreviewZoomOptions) {
 				}
 			}
 		}
+	}
+
+	function onZoomSelect(event: Event) {
+		setZoomValue((event.target as HTMLSelectElement).value)
 	}
 
 	function zoomIn() {
@@ -127,6 +130,7 @@ export function useFilePreviewZoom(opts: UseFilePreviewZoomOptions) {
 		isCustomZoom,
 		imageStyle,
 		setZoomMode,
+		setZoomValue,
 		onZoomSelect,
 		zoomIn,
 		zoomOut,

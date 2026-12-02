@@ -17,6 +17,7 @@ const penFlagStorage = new LocalStorageAdapter()
 const store = createStylusSettingsStore()
 const sharedSettings = ref<StylusSettings>(store.get())
 const penDetected = ref(penFlagStorage.getItem(PEN_DETECTED_STORAGE_KEY) === '1')
+const penSessionActive = ref(false)
 let lastPenActivityTime = 0
 
 export function useStylusSettings() {
@@ -31,11 +32,15 @@ export function useStylusSettings() {
 		sharedSettings.value = defaults
 		store.reset()
 		penDetected.value = false
+		penSessionActive.value = false
 		penFlagStorage.removeItem(PEN_DETECTED_STORAGE_KEY)
 	}
 
 	function markPenDetected() {
 		lastPenActivityTime = Date.now()
+		if (!penSessionActive.value) {
+			penSessionActive.value = true
+		}
 		if (!penDetected.value) {
 			penDetected.value = true
 			penFlagStorage.setItem(PEN_DETECTED_STORAGE_KEY, '1')
@@ -61,6 +66,7 @@ export function useStylusSettings() {
 	return {
 		settings: sharedSettings,
 		penDetected,
+		penSessionActive,
 		isTouchDrawingBlocked,
 		hasCustomCalibration,
 		updateSettings,
@@ -78,5 +84,6 @@ export function resetStylusSettingsStateForTests() {
 	penFlagStorage.removeItem(PEN_DETECTED_STORAGE_KEY)
 	sharedSettings.value = { ...DEFAULT_STYLUS_SETTINGS }
 	penDetected.value = false
+	penSessionActive.value = false
 	lastPenActivityTime = 0
 }

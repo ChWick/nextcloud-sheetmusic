@@ -4,6 +4,8 @@ import type { SortKey, SortOrder } from '../utils/song-formatter'
 import type { ViewMode } from '../components/songs/song-view-columns'
 import type { PageSize } from '../components/songs/SongPagination.vue'
 
+export type SongClickMode = 'hub' | 'player'
+
 const DEFAULT_PAGE_SIZE: PageSize = 50
 
 function readStoredColumns(): SongColumn[] {
@@ -51,6 +53,9 @@ export function useSongListPreferences() {
 
 	const visibleColumns = ref<SongColumn[]>(readStoredColumns())
 	const pageSize = ref<PageSize>(readStoredPageSize())
+	const songClickMode = ref<SongClickMode>(
+		localStorage.getItem('sheetmusic_song_click_mode') === 'player' ? 'player' : 'hub',
+	)
 
 	watch(viewMode, (newMode) => {
 		localStorage.setItem('sheetmusic_song_view_mode', newMode)
@@ -76,11 +81,20 @@ export function useSongListPreferences() {
 		}
 	})
 
+	watch(songClickMode, (mode) => {
+		try {
+			localStorage.setItem('sheetmusic_song_click_mode', mode)
+		} catch {
+			// ignore storage errors
+		}
+	})
+
 	return {
 		viewMode,
 		sortKey,
 		sortOrder,
 		visibleColumns,
 		pageSize,
+		songClickMode,
 	}
 }

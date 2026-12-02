@@ -1,8 +1,12 @@
+import type { AudioRole, FileCategory, LibraryData } from '../types/song'
 import { apiPost } from './client'
 
 export interface UploadSongFileOptions {
 	pageCount?: number
 	pageOrder?: string
+	category?: FileCategory
+	audioRole?: AudioRole | null
+	voiceIds?: number[]
 }
 
 function buildSongFileFormData(file: File, options?: UploadSongFileOptions): FormData {
@@ -14,11 +18,20 @@ function buildSongFileFormData(file: File, options?: UploadSongFileOptions): For
 	if (options?.pageOrder !== undefined) {
 		formData.append('pageOrder', options.pageOrder)
 	}
+	if (options?.category !== undefined) {
+		formData.append('category', options.category)
+	}
+	if (options?.audioRole !== undefined && options.audioRole !== null) {
+		formData.append('audioRole', options.audioRole)
+	}
+	if (options?.voiceIds !== undefined) {
+		formData.append('voiceIds', JSON.stringify(options.voiceIds))
+	}
 	return formData
 }
 
 /**
- * Uploads a new file (PDF, image, etc.) to a song via the Sheet Music OCS API.
+ * Uploads a new file (PDF, image, audio, MIDI, source, etc.) to a song via the Sheet Music OCS API.
  */
 export function uploadSongFile(
 	libraryId: number,
@@ -68,4 +81,86 @@ export function mergeSongFiles(
 	return (apiPost as any)('/api/libraries/{libraryId}/songs/{id}/file/merge', formData, {
 		pathParams: { libraryId, id: songId },
 	})
+}
+
+export interface UpdateSongFileMetaPayload {
+	category?: FileCategory
+	audioRole?: AudioRole | null
+	voiceIds?: number[]
+	newFilename?: string
+}
+
+/**
+ * Updates per-file category, audio role, multi-voice assignment, and/or short filename.
+ */
+export async function updateSongFileMeta(
+	libraryId: number,
+	songId: number,
+	fileId: number | string,
+	payload: UpdateSongFileMetaPayload,
+): Promise<LibraryData> {
+	const response = await (apiPost as any)(
+		'/api/songs/{id}/file/{fileId}/meta',
+		{
+			libraryId,
+			...payload,
+		},
+		{
+			pathParams: { id: songId, fileId },
+		},
+	)
+	return (response?.data?.ocs?.data ?? response) as LibraryData
+}
+
+export interface ReassignSongFilePayload {
+	targetSongId?: number | null
+	newSongTitle?: string
+}
+
+/**
+ * Moves a file into another existing song's folder OR splits it into a new song + folder.
+ */
+export async function reassignSongFile(
+	libraryId: number,
+	songId: number,
+	fileId: number | string,
+	payload: ReassignSongFilePayload,
+): Promise<LibraryData & { createdSongId?: number }> {
+	const response = await (apiPost as any)(
+		'/api/songs/{id}/file/{fileId}/reassign',
+		{
+			libraryId,
+			...payload,
+		},
+		{
+			pathParams: { id: songId, fileId },
+		},
+	)
+	return (response?.data?.ocs?.data ?? response) as LibraryData & { createdSongId?: number }
+}
+
+/**
+ * Pins or unpins a global song bookmark to a specific score file's page range.
+ */
+export async function setSongBookmarkFilePage(
+	libraryId: number,
+	songId: number,
+	bookmarkId: number,
+	songFileId: number,
+	pageNum: number | null,
+	endPage?: number | null,
+): Promise<LibraryData> {
+	const response = await (apiPost as any)(
+		'/api/songs/{id}/bookmarks/{bookmarkId}/file-page',
+		{
+			libraryId,
+			songFileId,
+			pageNum,
+			endPage: endPage ?? null,
+		},
+		{
+			pathParams: { id: songId, bookmarkId },
+		},
+	)
+	return (response?.data?.ocs?.data ?? response) as LibraryData
 }

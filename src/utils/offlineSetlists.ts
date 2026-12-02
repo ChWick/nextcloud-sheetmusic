@@ -3,6 +3,7 @@ import { apiGet } from '../api/client'
 import { OCS_JSON_HEADERS, ocsUrl } from '../api/ocs'
 import { fetchSetlist, fetchSetlistFiles, getSetlistFileContentUrl } from '../api/setlists'
 import type { Song } from '../types/song'
+import { isScorePlayableFile } from './file'
 import { getFileVersionToken, getVersionedFileUrl } from './file-version'
 import { cacheIntoAppShell } from './pwa'
 
@@ -130,9 +131,11 @@ export async function syncSetlistOffline(params: {
 				urls.add(getVersionedFileUrl(file.path, getFileVersionToken(file, song)))
 				fileCount++
 			}
-			const targetFileId = file.fileId ?? file.id
-			const annBase = ocsUrl(`/api/songs/${song.id}/annotations`)
-			urls.add(targetFileId ? `${annBase}?fileId=${targetFileId}` : annBase)
+			if (isScorePlayableFile(file)) {
+				const targetFileId = file.fileId ?? file.id
+				const annBase = ocsUrl(`/api/songs/${song.id}/annotations`)
+				urls.add(targetFileId ? `${annBase}?fileId=${targetFileId}` : annBase)
+			}
 		}
 	}
 

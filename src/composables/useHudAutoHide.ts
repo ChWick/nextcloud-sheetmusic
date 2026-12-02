@@ -1,7 +1,8 @@
 import { onUnmounted, ref, watch } from 'vue'
 
 /**
- * Manages auto-hiding HUD visibility with inactivity timeout and pause/resume guards.
+ * Manages auto-hiding HUD visibility with inactivity timeout, temporary pause/resume guards,
+ * and an explicit Rehearsal Mode "Pin HUD" user lock.
  *
  * @param timeoutMs - Inactivity delay in milliseconds before hiding the HUD.
  * @param isBlocked - Reactive getter returning true while a drawer or popover keeps the HUD open.
@@ -11,8 +12,13 @@ export function useHudAutoHide(
 	isBlocked: () => boolean = () => false,
 ) {
 	const isHudVisible = ref(true)
+	const isHudUserPinned = ref(false)
 	let hudHideTimer: ReturnType<typeof setTimeout> | null = null
-	let isHudPinned = false
+	let isHoverOrPopoverPaused = false
+
+	function isEffectivelyPinned(): boolean {
+		return isHudUserPinned.value || isHoverOrPopoverPaused || isBlocked()
+	}
 
 	function clearHudTimer() {
 		if (hudHideTimer !== null) {
@@ -23,9 +29,9 @@ export function useHudAutoHide(
 
 	function scheduleHudAutoHide() {
 		clearHudTimer()
-		if (isHudPinned || isBlocked()) return
+		if (isEffectivelyPinned()) return
 		hudHideTimer = setTimeout(() => {
-			if (!isHudPinned && !isBlocked()) {
+			if (!isEffectivelyPinned()) {
 				isHudVisible.value = false
 			}
 		}, timeoutMs)
@@ -37,11 +43,16 @@ export function useHudAutoHide(
 	}
 
 	function hideHud() {
+		if (isHudUserPinned.value) return
 		clearHudTimer()
 		isHudVisible.value = false
 	}
 
 	function toggleHud() {
+		if (isHudUserPinned.value) {
+			isHudVisible.value = true
+			return
+		}
 		if (isHudVisible.value) {
 			hideHud()
 		} else {
@@ -49,14 +60,24 @@ export function useHudAutoHide(
 		}
 	}
 
+	function togglePinHud() {
+		isHudUserPinned.value = !isHudUserPinned.value
+		if (isHudUserPinned.value) {
+			clearHudTimer()
+			isHudVisible.value = true
+		} else if (isHudVisible.value) {
+			scheduleHudAutoHide()
+		}
+	}
+
 	function pauseHudAutoHide() {
-		isHudPinned = true
+		isHoverOrPopoverPaused = true
 		clearHudTimer()
 	}
 
 	function resumeHudAutoHide() {
-		isHudPinned = false
-		if (isHudVisible.value) {
+		isHoverOrPopoverPaused = false
+		if (isHudVisible.value && !isHudUserPinned.value) {
 			scheduleHudAutoHide()
 		}
 	}
@@ -64,7 +85,7 @@ export function useHudAutoHide(
 	watch(isBlocked, (blocked, wasBlocked) => {
 		if (blocked) {
 			clearHudTimer()
-		} else if (wasBlocked && isHudVisible.value) {
+		} else if (wasBlocked && isHudVisible.value && !isHudUserPinned.value) {
 			scheduleHudAutoHide()
 		}
 	})
@@ -75,11 +96,13 @@ export function useHudAutoHide(
 
 	return {
 		isHudVisible,
+		isHudUserPinned,
 		clearHudTimer,
 		scheduleHudAutoHide,
 		showHudTemporarily,
 		hideHud,
 		toggleHud,
+		togglePinHud,
 		pauseHudAutoHide,
 		resumeHudAutoHide,
 	}

@@ -135,7 +135,14 @@ export function useAnnotationPointerInteraction(opts: UseAnnotationPointerIntera
 	}
 
 	function effectiveTool(): EditorTool {
-		return isStylusQuickDrawOnly() ? 'drawing' : opts.activeTool.value
+		if (isStylusQuickDrawOnly()) {
+			const requested = opts.activeTool.value
+			if (requested === 'drawing' || requested === 'highlight' || requested === 'eraser') {
+				return requested
+			}
+			return 'drawing'
+		}
+		return opts.activeTool.value
 	}
 
 	watch(
@@ -386,7 +393,7 @@ export function useAnnotationPointerInteraction(opts: UseAnnotationPointerIntera
 
 		const pt = clientToNorm(e.clientX, e.clientY, e.pointerType)
 
-		if (isHardwareErase) {
+		if (isHardwareErase || (quickDrawOnly && effectiveTool() === 'eraser')) {
 			e.preventDefault()
 			if (quickDrawOnly) {
 				e.stopPropagation()

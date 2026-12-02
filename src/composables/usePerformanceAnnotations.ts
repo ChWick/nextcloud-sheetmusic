@@ -118,6 +118,12 @@ export function usePerformanceAnnotations(opts: UsePerformanceAnnotationsOptions
 		}
 	}, { immediate: true })
 
+	watch(opts.initialAnnotations, (next) => {
+		if (opts.isSingleSongMode.value && next !== undefined && next !== annotations.value) {
+			annotations.value = next
+		}
+	})
+
 	function onToggleLayerVisibility(layerId: number) {
 		const next = toggleAnnotationLayerVisibility(annotationLayers.value, layerId)
 		annotationLayers.value = next
