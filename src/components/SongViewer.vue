@@ -20,6 +20,7 @@ import type {
 
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
@@ -119,6 +120,17 @@ const autoStartPractice = ref(false)
 const selectedFileId = ref('')
 const versionsTargetFileId = ref<number | string | null>(null)
 const previewDialogFile = ref<SongFile | null>(null)
+const isAudioPlayerOpen = ref(false)
+
+function handlePlayAudioFile(file: SongFile) {
+	isAudioPlayerOpen.value = true
+	playback.playFile(file)
+}
+
+function closeAudioPlayer() {
+	playback.stop()
+	isAudioPlayerOpen.value = false
+}
 
 const { activeVoiceId } = useActiveVoicePreference(() => props.libraryId)
 
@@ -414,45 +426,53 @@ defineExpose({
 				</div>
 			</div>
 
-			<PlayerPlaybackBar
-				v-if="playback.hasPlayback.value"
-				:visible="true"
-				:has-playback="playback.hasPlayback.value"
-				:is-loading="playback.isLoading.value"
-				:is-playing="playback.isPlaying.value"
-				:current-time="playback.currentTime.value"
-				:duration="playback.duration.value"
-				:playback-rate="playback.playbackRate.value"
-				:bpm="playback.bpm.value"
-				:stereo-balance="playback.stereoBalance.value"
-				:loop-a="playback.loopA.value"
-				:loop-b="playback.loopB.value"
-				:loop-enabled="playback.loopEnabled.value"
-				:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
-				:active-voice-id="activeVoiceId"
-				:active-voice-name="activeVoiceName"
-				:sources="playback.availableSources.value"
-				:selected-source-key="playback.selectedSourceKey.value"
-				:engine-kind="playback.activeEngineKind.value"
-				:channels="playback.channels.value"
-				:voices="catalogVoices"
-				:can-write="canWrite"
-				:docked-in-stage="false"
-				@toggle-play="playback.togglePlay()"
-				@stop="playback.stop()"
-				@seek="playback.seek($event)"
-				@update:playback-rate="playback.setPlaybackRate($event)"
-				@update:stereo-balance="playback.setStereoBalance($event)"
-				@mark-loop-a="playback.markLoopA()"
-				@mark-loop-b="playback.markLoopB()"
-				@clear-loop="playback.clearLoop()"
-				@toggle-loop="playback.toggleLoop()"
-				@select-source="playback.selectSource($event, playback.isPlaying.value)"
-				@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
-				@toggle-channel-mute="playback.toggleChannelMute($event)"
-				@toggle-channel-solo="playback.toggleChannelSolo($event)"
-				@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-				@assign-file-voice="handleAssignPlaybackFileVoice" />
+			<NcDialog
+				v-if="isAudioPlayerOpen && playback.hasPlayback.value"
+				:name="t('sheetmusic', 'Audio & MIDI Player')"
+				size="normal"
+				@close="closeAudioPlayer"
+				@closing="closeAudioPlayer">
+				<div :class="$style.audioDialogBody">
+					<PlayerPlaybackBar
+						:visible="true"
+						:has-playback="playback.hasPlayback.value"
+						:is-loading="playback.isLoading.value"
+						:is-playing="playback.isPlaying.value"
+						:current-time="playback.currentTime.value"
+						:duration="playback.duration.value"
+						:playback-rate="playback.playbackRate.value"
+						:bpm="playback.bpm.value"
+						:stereo-balance="playback.stereoBalance.value"
+						:loop-a="playback.loopA.value"
+						:loop-b="playback.loopB.value"
+						:loop-enabled="playback.loopEnabled.value"
+						:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
+						:active-voice-id="activeVoiceId"
+						:active-voice-name="activeVoiceName"
+						:sources="playback.availableSources.value"
+						:selected-source-key="playback.selectedSourceKey.value"
+						:engine-kind="playback.activeEngineKind.value"
+						:channels="playback.channels.value"
+						:voices="catalogVoices"
+						:can-write="canWrite"
+						:docked-in-stage="false"
+						@toggle-play="playback.togglePlay()"
+						@stop="playback.stop()"
+						@seek="playback.seek($event)"
+						@update:playback-rate="playback.setPlaybackRate($event)"
+						@update:stereo-balance="playback.setStereoBalance($event)"
+						@mark-loop-a="playback.markLoopA()"
+						@mark-loop-b="playback.markLoopB()"
+						@clear-loop="playback.clearLoop()"
+						@toggle-loop="playback.toggleLoop()"
+						@select-source="playback.selectSource($event, playback.isPlaying.value)"
+						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+						@toggle-channel-mute="playback.toggleChannelMute($event)"
+						@toggle-channel-solo="playback.toggleChannelSolo($event)"
+						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+						@assign-file-voice="handleAssignPlaybackFileVoice" />
+				</div>
+			</NcDialog>
 
 			<div :class="$style.hubGrid">
 				<div :class="$style.mainCol">
@@ -469,7 +489,7 @@ defineExpose({
 						@select-file="selectFile"
 						@play-score="(file, pageNum) => startPerformanceMode(file, pageNum)"
 						@practice-score="(file) => startPerformanceMode(file, 1, true)"
-						@play-audio="playback.playFile($event)"
+						@play-audio="handlePlayAudioFile"
 						@preview-file="previewDialogFile = $event"
 						@modify-pdf="openPdfModifier(undefined, $event)"
 						@edit-bookmarks="openBookmarksEditor($event)"
@@ -695,6 +715,10 @@ defineExpose({
 	flex-wrap: wrap;
 }
 
+.audioDialogBody {
+	padding: 8px 4px 12px;
+}
+
 .hubGrid {
 	display: grid;
 	grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
@@ -851,7 +875,11 @@ button[type='button'].bookmarkBtn:hover {
 }
 
 @media (max-width: 920px) {
-	.hubGrid {
+	.audioDialogBody {
+	padding: 8px 4px 12px;
+}
+
+.hubGrid {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
