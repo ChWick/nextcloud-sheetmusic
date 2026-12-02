@@ -24,6 +24,8 @@ class MobileSheetsSong {
 	 * @param list<MobileSheetsSourceType> $sourceTypes
 	 * @param list<MobileSheetsBookmark> $bookmarks
 	 * @param list<MobileSheetsAudioFile> $audioFiles
+	 * @param list<MobileSheetsCustomGroup> $voices
+	 * @param list<array<string, mixed>> $midiCommands
 	 */
 	public function __construct(
 		public readonly int $id,
@@ -53,8 +55,10 @@ class MobileSheetsSong {
 		public readonly string $opus = '',
 		public readonly string $catalogNumber = '',
 		public readonly string $songNumber = '',
-		public readonly array $instruments = [],
 		public readonly array $arrangers = [],
+		public readonly ?int $folderId = null,
+		public readonly array $voices = [],
+		public readonly array $midiCommands = [],
 	) {
 	}
 }

@@ -14,6 +14,7 @@ use OCP\IDBConnection;
 
 class InternalSongFileMapper {
 	public const TABLE_NAME = 'sheetmusic_song_files';
+	public const VOICE_JUNCTION_TABLE_NAME = 'sheetmusic_song_file_voices';
 
 	public function __construct(
 		private IDBConnection $db,
@@ -32,7 +33,11 @@ class InternalSongFileMapper {
 			return null;
 		}
 
-		return InternalSongFile::fromRow($row);
+		$file = InternalSongFile::fromRow($row);
+		if ($file->id !== null) {
+			$file->voiceIds = $this->getVoiceIdsForFiles([$file->id])[$file->id] ?? [];
+		}
+		return $file;
 	}
 
 	public function findByUuid(string $uuid): ?InternalSongFile {
@@ -47,7 +52,11 @@ class InternalSongFileMapper {
 			return null;
 		}
 
-		return InternalSongFile::fromRow($row);
+		$file = InternalSongFile::fromRow($row);
+		if ($file->id !== null) {
+			$file->voiceIds = $this->getVoiceIdsForFiles([$file->id])[$file->id] ?? [];
+		}
+		return $file;
 	}
 
 	/**
@@ -97,7 +106,11 @@ class InternalSongFileMapper {
 			return null;
 		}
 
-		return InternalSongFile::fromRow($row);
+		$file = InternalSongFile::fromRow($row);
+		if ($file->id !== null) {
+			$file->voiceIds = $this->getVoiceIdsForFiles([$file->id])[$file->id] ?? [];
+		}
+		return $file;
 	}
 
 	public function insert(InternalSongFile $file): InternalSongFile {
@@ -111,6 +124,8 @@ class InternalSongFileMapper {
 		if ($file->pageOrder !== null) {
 			$file->pageOrder = InternalSongFile::normalizePageOrder($file->pageOrder, $file->pageCount);
 		}
+		$file->category = InternalSongFile::normalizeCategory($file->category, $file->type);
+		$file->audioRole = InternalSongFile::normalizeAudioRole($file->audioRole);
 
 		$qb = $this->db->getQueryBuilder();
 		$qb->insert(self::TABLE_NAME)
@@ -129,10 +144,17 @@ class InternalSongFileMapper {
 				'deleted_at' => $qb->createNamedParameter($file->deletedAt, IQueryBuilder::PARAM_INT),
 				'crop_boxes' => $qb->createNamedParameter($file->cropBoxes, IQueryBuilder::PARAM_STR),
 				'crop_boxes_hash' => $qb->createNamedParameter($file->cropBoxesHash, IQueryBuilder::PARAM_INT),
+				'category' => $qb->createNamedParameter($file->category, IQueryBuilder::PARAM_STR),
+				'audio_role' => $qb->createNamedParameter($file->audioRole, IQueryBuilder::PARAM_STR),
 			]);
 
 		$qb->executeStatement();
 		$file->id = (int)$this->db->lastInsertId(self::TABLE_NAME);
+
+		if ($file->voiceIds !== []) {
+			$this->setFileVoices($file->id, $file->voiceIds);
+			$file->voiceIds = $this->getVoiceIdsForFiles([$file->id])[$file->id] ?? [];
+		}
 
 		return $file;
 	}
@@ -148,9 +170,12 @@ class InternalSongFileMapper {
 		if ($file->pageOrder !== null) {
 			$file->pageOrder = InternalSongFile::normalizePageOrder($file->pageOrder, $file->pageCount);
 		}
+		$file->category = InternalSongFile::normalizeCategory($file->category, $file->type);
+		$file->audioRole = InternalSongFile::normalizeAudioRole($file->audioRole);
 
 		$qb = $this->db->getQueryBuilder();
 		$qb->update(self::TABLE_NAME)
+			->set('song_id', $qb->createNamedParameter($file->songId, IQueryBuilder::PARAM_INT))
 			->set('page_order', $qb->createNamedParameter($file->pageOrder, IQueryBuilder::PARAM_STR))
 			->set('page_count', $qb->createNamedParameter($file->pageCount, IQueryBuilder::PARAM_INT))
 			->set('file_size', $qb->createNamedParameter($file->fileSize, IQueryBuilder::PARAM_INT))
@@ -161,11 +186,110 @@ class InternalSongFileMapper {
 			->set('deleted_at', $qb->createNamedParameter($file->deletedAt, IQueryBuilder::PARAM_INT))
 			->set('crop_boxes', $qb->createNamedParameter($file->cropBoxes, IQueryBuilder::PARAM_STR))
 			->set('crop_boxes_hash', $qb->createNamedParameter($file->cropBoxesHash, IQueryBuilder::PARAM_INT))
+			->set('category', $qb->createNamedParameter($file->category, IQueryBuilder::PARAM_STR))
+			->set('audio_role', $qb->createNamedParameter($file->audioRole, IQueryBuilder::PARAM_STR))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($file->id, IQueryBuilder::PARAM_INT)));
 
 		$qb->executeStatement();
 
 		return $file;
+	}
+
+	/**
+	 * @param list<int> $songFileIds
+	 * @return array<int, list<int>>
+	 */
+	public function getVoiceIdsForFiles(array $songFileIds): array {
+		if ($songFileIds === []) {
+			return [];
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('fv.song_file_id', 'fv.voice_id')
+			->from(self::VOICE_JUNCTION_TABLE_NAME, 'fv')
+			->leftJoin('fv', InternalEntityMapper::TABLE_NAME, 'e', $qb->expr()->eq('fv.voice_id', 'e.id'))
+			->where($qb->expr()->in('fv.song_file_id', $qb->createNamedParameter($songFileIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere(
+				$qb->expr()->orX(
+					$qb->expr()->isNull('e.id'),
+					$qb->expr()->isNull('e.deleted_at'),
+				),
+			)
+			->orderBy('fv.id', 'ASC');
+
+		$result = $qb->executeQuery();
+		$grouped = [];
+		while ($row = $result->fetchAssociative()) {
+			$sfId = (int)$row['song_file_id'];
+			$vId = (int)$row['voice_id'];
+			if ($vId > 0) {
+				$grouped[$sfId][] = $vId;
+			}
+		}
+		$result->closeCursor();
+
+		return $grouped;
+	}
+
+	/**
+	 * Replace the multi-voice assignment list for a song file.
+	 * Passing an empty array marks the file as Global (0 voices).
+	 *
+	 * @param list<int> $voiceIds
+	 */
+	public function setFileVoices(int $songFileId, array $voiceIds): void {
+		$cleanIds = array_values(array_unique(array_filter(
+			array_map(static fn (mixed $v): int => is_numeric($v) ? (int)$v : 0, $voiceIds),
+			static fn (int $v): bool => $v > 0,
+		)));
+
+		$qbDel = $this->db->getQueryBuilder();
+		$qbDel->delete(self::VOICE_JUNCTION_TABLE_NAME)
+			->where($qbDel->expr()->eq('song_file_id', $qbDel->createNamedParameter($songFileId, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+
+		$now = time();
+		foreach ($cleanIds as $voiceId) {
+			$qbIns = $this->db->getQueryBuilder();
+			$qbIns->insert(self::VOICE_JUNCTION_TABLE_NAME)
+				->values([
+					'song_file_id' => $qbIns->createNamedParameter($songFileId, IQueryBuilder::PARAM_INT),
+					'voice_id' => $qbIns->createNamedParameter($voiceId, IQueryBuilder::PARAM_INT),
+					'created_at' => $qbIns->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+				])
+				->executeStatement();
+		}
+	}
+
+	/**
+	 * Find active song IDs in a library that have at least one active file assigned to any of the given voice IDs.
+	 *
+	 * @param list<int> $voiceIds
+	 * @return array<int, true>
+	 */
+	public function findSongIdsForVoices(int $libraryId, array $voiceIds): array {
+		if ($voiceIds === []) {
+			return [];
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('f.song_id')
+			->from(self::VOICE_JUNCTION_TABLE_NAME, 'fv')
+			->innerJoin('fv', self::TABLE_NAME, 'f', $qb->expr()->eq('fv.song_file_id', 'f.id'))
+			->innerJoin('f', InternalSongMapper::TABLE_NAME, 's', $qb->expr()->eq('f.song_id', 's.id'))
+			->where($qb->expr()->eq('s.library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('fv.voice_id', $qb->createNamedParameter($voiceIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qb->expr()->isNull('f.deleted_at'))
+			->andWhere($qb->expr()->isNull('s.deleted_at'));
+
+		$result = $qb->executeQuery();
+		$songIds = [];
+		while ($row = $result->fetchAssociative()) {
+			$songIds[(int)$row['song_id']] = true;
+		}
+		$result->closeCursor();
+
+		return $songIds;
 	}
 
 	public function updateCropBoxesByFileId(int $fileId, ?string $cropBoxesJson, ?int $cropBoxesHash): int {
@@ -234,6 +358,13 @@ class InternalSongFileMapper {
 			$this->deleteAssociatedMiscFileRecord($file, $hardDelete, $now);
 		}
 
+		if ($hardDelete) {
+			$qbVoices = $this->db->getQueryBuilder();
+			$qbVoices->delete(self::VOICE_JUNCTION_TABLE_NAME)
+				->where($qbVoices->expr()->eq('song_file_id', $qbVoices->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+				->executeStatement();
+		}
+
 		$qb = $this->db->getQueryBuilder();
 		if ($hardDelete) {
 			$qb->delete(self::TABLE_NAME);
@@ -248,6 +379,17 @@ class InternalSongFileMapper {
 	}
 
 	public function deleteAllForSong(int $songId, bool $hardDelete = false): void {
+		if ($hardDelete) {
+			$existing = $this->findAllForSong($songId, true);
+			$sfIds = array_values(array_filter(array_column($existing, 'id'), static fn (?int $id): bool => $id !== null));
+			if ($sfIds !== []) {
+				$qbVoices = $this->db->getQueryBuilder();
+				$qbVoices->delete(self::VOICE_JUNCTION_TABLE_NAME)
+					->where($qbVoices->expr()->in('song_file_id', $qbVoices->createNamedParameter($sfIds, IQueryBuilder::PARAM_INT_ARRAY)))
+					->executeStatement();
+			}
+		}
+
 		$qb = $this->db->getQueryBuilder();
 		if ($hardDelete) {
 			$qb->delete(self::TABLE_NAME);
@@ -319,6 +461,19 @@ class InternalSongFileMapper {
 			$files[] = InternalSongFile::fromRow($row);
 		}
 		$result->closeCursor();
+
+		$ids = array_values(array_filter(
+			array_column($files, 'id'),
+			static fn (?int $id): bool => $id !== null,
+		));
+		if ($ids !== []) {
+			$voicesByFile = $this->getVoiceIdsForFiles($ids);
+			foreach ($files as $file) {
+				if ($file->id !== null) {
+					$file->voiceIds = $voicesByFile[$file->id] ?? [];
+				}
+			}
+		}
 
 		return $files;
 	}

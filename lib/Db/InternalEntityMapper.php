@@ -174,11 +174,16 @@ class InternalEntityMapper {
 		$qb = $this->db->getQueryBuilder();
 
 		if ($hardDelete) {
-			// Unlink all songs
+			// Unlink all songs and file voice links
 			$unlinkQb = $this->db->getQueryBuilder();
 			$unlinkQb->delete(self::JUNCTION_TABLE_NAME)
 				->where($unlinkQb->expr()->eq('entity_id', $unlinkQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 			$unlinkQb->executeStatement();
+
+			$fvDel = $this->db->getQueryBuilder();
+			$fvDel->delete(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+				->where($fvDel->expr()->eq('voice_id', $fvDel->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+			$fvDel->executeStatement();
 
 			if ($entity !== null && $entity->clientId !== null && isset(\OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityConfig::BY_TYPE[$entity->type])) {
 				$cfg = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityConfig::BY_TYPE[$entity->type];
@@ -393,6 +398,38 @@ class InternalEntityMapper {
 				$affectedSongIds[$songId] = true;
 			}
 
+			// Re-point any per-file voice assignments from dupId to keepId
+			$fvQb = $this->db->getQueryBuilder();
+			$fvQb->select('fv.id', 'fv.song_file_id', 'f.song_id')
+				->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME, 'fv')
+				->leftJoin('fv', InternalSongFileMapper::TABLE_NAME, 'f', $fvQb->expr()->eq('fv.song_file_id', 'f.id'))
+				->where($fvQb->expr()->eq('fv.voice_id', $fvQb->createNamedParameter($dupId, IQueryBuilder::PARAM_INT)));
+			$fvRows = $fvQb->executeQuery()->fetchAllAssociative();
+			foreach ($fvRows as $fvRow) {
+				$sfId = (int)$fvRow['song_file_id'];
+				if (isset($fvRow['song_id']) && $fvRow['song_id'] !== null) {
+					$affectedSongIds[(int)$fvRow['song_id']] = true;
+				}
+				$chkQb = $this->db->getQueryBuilder();
+				$chkQb->select('id')
+					->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+					->where($chkQb->expr()->eq('song_file_id', $chkQb->createNamedParameter($sfId, IQueryBuilder::PARAM_INT)))
+					->andWhere($chkQb->expr()->eq('voice_id', $chkQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)))
+					->setMaxResults(1);
+				if ($chkQb->executeQuery()->fetchOne() !== false) {
+					$delFv = $this->db->getQueryBuilder();
+					$delFv->delete(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+						->where($delFv->expr()->eq('id', $delFv->createNamedParameter((int)$fvRow['id'], IQueryBuilder::PARAM_INT)))
+						->executeStatement();
+				} else {
+					$upFv = $this->db->getQueryBuilder();
+					$upFv->update(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+						->set('voice_id', $upFv->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
+						->where($upFv->expr()->eq('id', $upFv->createNamedParameter((int)$fvRow['id'], IQueryBuilder::PARAM_INT)))
+						->executeStatement();
+				}
+			}
+
 			// Delete duplicate entity
 			$this->delete($dupId);
 			$mergedCount++;
@@ -487,6 +524,7 @@ class InternalEntityMapper {
 			'signatures' => 'signature',
 			'sourcetypes' => 'sourcetype',
 			'instruments' => 'instrument',
+			'voices' => 'voice',
 			'arrangers' => 'arranger',
 			default => $t,
 		};
@@ -511,6 +549,7 @@ class InternalEntityMapper {
 				'signature' => 'time signatures',
 				'sourcetype' => 'source types',
 				'instrument' => 'instruments',
+				'voice' => 'voices',
 				'arranger' => 'arrangers',
 				default => $norm . 's',
 			};

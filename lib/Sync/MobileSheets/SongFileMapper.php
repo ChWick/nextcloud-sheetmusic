@@ -29,7 +29,8 @@ class SongFileMapper extends AbstractDatabaseMapper {
 	 * Map a file path's extension to MobileSheets Files.Type.
 	 */
 	public static function determineFileType(string $path): int {
-		return InternalSongFile::determineFileType($path);
+		$type = InternalSongFile::determineFileType($path);
+		return $type <= InternalSongFile::FILE_TYPE_ABC ? $type : InternalSongFile::FILE_TYPE_OTHER;
 	}
 
 	/**

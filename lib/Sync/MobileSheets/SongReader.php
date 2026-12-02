@@ -187,7 +187,7 @@ class SongReader extends AbstractDatabaseMapper {
 					isset($row['Opus']) ? (string)$row['Opus'] : '',
 					isset($row['CatalogNumber']) ? (string)$row['CatalogNumber'] : '',
 					isset($row['SongNumber']) ? (string)$row['SongNumber'] : '',
-					$this->resolveEntities($songInstruments[$songId] ?? [], $instrumentsById),
+					voices: $this->resolveEntities($songInstruments[$songId] ?? [], $instrumentsById),
 				);
 			}
 		}
@@ -204,7 +204,7 @@ class SongReader extends AbstractDatabaseMapper {
 			years: $years,
 			signatures: $signatures,
 			sourceTypes: $sourceTypes,
-			instruments: $instruments,
+			voices: $instruments,
 		);
 	}
 

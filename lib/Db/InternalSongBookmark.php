@@ -13,6 +13,9 @@ use JsonSerializable;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBookmark;
 
 class InternalSongBookmark implements JsonSerializable {
+	/**
+	 * @param array<int, array{pageNum: int, endPage: ?int}> $filePages
+	 */
 	public function __construct(
 		public ?int $id,
 		public int $songId,
@@ -23,6 +26,7 @@ class InternalSongBookmark implements JsonSerializable {
 		public int $showInLibrary = 1,
 		public int $createdAt = 0,
 		public int $updatedAt = 0,
+		public array $filePages = [],
 	) {
 	}
 
@@ -51,11 +55,12 @@ class InternalSongBookmark implements JsonSerializable {
 			pageNum: $this->pageNum,
 			showInLibrary: $this->showInLibrary,
 			endPage: $this->endPage,
+			filePages: $this->filePages,
 		);
 	}
 
 	/**
-	 * @return array{id: ?int, songId: int, name: string, pageNum: int, endPage: ?int, position: int, showInLibrary: int}
+	 * @return array{id: ?int, songId: int, name: string, pageNum: int, endPage: ?int, position: int, showInLibrary: int, filePages: object}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -66,6 +71,7 @@ class InternalSongBookmark implements JsonSerializable {
 			'endPage' => $this->endPage,
 			'position' => $this->position,
 			'showInLibrary' => $this->showInLibrary,
+			'filePages' => (object)$this->filePages,
 		];
 	}
 }

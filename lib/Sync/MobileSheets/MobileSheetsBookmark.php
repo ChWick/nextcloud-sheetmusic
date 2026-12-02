@@ -12,6 +12,9 @@ namespace OCA\SheetMusic\Sync\MobileSheets;
 use JsonSerializable;
 
 class MobileSheetsBookmark implements JsonSerializable {
+	/**
+	 * @param array<int, array{pageNum: int, endPage: ?int}> $filePages
+	 */
 	public function __construct(
 		public readonly int $id,
 		public readonly int $songId,
@@ -19,11 +22,12 @@ class MobileSheetsBookmark implements JsonSerializable {
 		public readonly int $pageNum,
 		public readonly int $showInLibrary = 0,
 		public readonly ?int $endPage = null,
+		public readonly array $filePages = [],
 	) {
 	}
 
 	/**
-	 * @return array{id: int, songId: int, name: string, pageNum: int, showInLibrary: int, endPage?: int|null}
+	 * @return array{id: int, songId: int, name: string, pageNum: int, showInLibrary: int, endPage?: int|null, filePages: object}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -33,6 +37,7 @@ class MobileSheetsBookmark implements JsonSerializable {
 			'pageNum' => $this->pageNum,
 			'showInLibrary' => $this->showInLibrary,
 			'endPage' => $this->endPage,
+			'filePages' => (object)$this->filePages,
 		];
 	}
 }

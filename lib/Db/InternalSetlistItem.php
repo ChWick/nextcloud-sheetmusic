@@ -26,6 +26,7 @@ class InternalSetlistItem implements JsonSerializable {
 		public ?int $endPage = null,
 		public ?int $duration = null,
 		public ?string $artist = null,
+		public ?int $preferredFileId = null,
 	) {
 	}
 
@@ -47,6 +48,9 @@ class InternalSetlistItem implements JsonSerializable {
 			endPage: isset($row['end_page']) && $row['end_page'] !== null ? (int)$row['end_page'] : null,
 			duration: isset($row['duration']) && $row['duration'] !== null ? (int)$row['duration'] : null,
 			artist: isset($row['artist']) ? (string)$row['artist'] : null,
+			preferredFileId: isset($row['preferred_file_id']) && $row['preferred_file_id'] !== null && (int)$row['preferred_file_id'] > 0
+				? (int)$row['preferred_file_id']
+				: null,
 		);
 	}
 
@@ -59,6 +63,7 @@ class InternalSetlistItem implements JsonSerializable {
 			'setlist_id' => $this->setlistId,
 			'song_id' => $this->songId,
 			'bookmark_id' => $this->bookmarkId,
+			'preferred_file_id' => $this->preferredFileId,
 			'position' => $this->position,
 			'created_at' => $this->createdAt,
 			'updated_at' => $this->updatedAt,
@@ -71,6 +76,7 @@ class InternalSetlistItem implements JsonSerializable {
 	 *     setlistId: int,
 	 *     songId: int,
 	 *     bookmarkId: ?int,
+	 *     preferredFileId: ?int,
 	 *     position: int,
 	 *     songTitle: ?string,
 	 *     bookmarkName: ?string,
@@ -86,6 +92,7 @@ class InternalSetlistItem implements JsonSerializable {
 			'setlistId' => $this->setlistId,
 			'songId' => $this->songId,
 			'bookmarkId' => $this->bookmarkId,
+			'preferredFileId' => $this->preferredFileId,
 			'position' => $this->position,
 			'songTitle' => $this->songTitle,
 			'bookmarkName' => $this->bookmarkName,

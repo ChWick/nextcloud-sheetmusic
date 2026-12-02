@@ -107,6 +107,21 @@ return [
 			'verb' => 'POST',
 		],
 		[
+			'name' => 'Api#updateSongFileMeta',
+			'url' => '/api/songs/{id}/file/{fileId}/meta',
+			'verb' => 'POST',
+		],
+		[
+			'name' => 'Api#reassignSongFile',
+			'url' => '/api/songs/{id}/file/{fileId}/reassign',
+			'verb' => 'POST',
+		],
+		[
+			'name' => 'Api#setBookmarkFilePage',
+			'url' => '/api/songs/{id}/bookmarks/{bookmarkId}/file-page',
+			'verb' => 'POST',
+		],
+		[
 			'name' => 'SongFile#saveFileCropBoxes',
 			'url' => '/api/files/{fileId}/crop-boxes',
 			'verb' => 'POST',
@@ -158,6 +173,11 @@ return [
 			'verb' => 'POST',
 		],
 		[
+			'name' => 'Api#createVoice',
+			'url' => '/api/voices',
+			'verb' => 'POST',
+		],
+		[
 			'name' => 'Api#createArranger',
 			'url' => '/api/arrangers',
 			'verb' => 'POST',
@@ -205,6 +225,11 @@ return [
 		[
 			'name' => 'Api#deleteInstrument',
 			'url' => '/api/instruments/{id}',
+			'verb' => 'DELETE',
+		],
+		[
+			'name' => 'Api#deleteVoice',
+			'url' => '/api/voices/{id}',
 			'verb' => 'DELETE',
 		],
 		[

@@ -238,7 +238,13 @@ class InternalSongMapper {
 
 		$sid = (int)$internalSong->id;
 		$entitiesByType = [];
+		$entitiesById = [];
 		if ($this->entityMapper !== null) {
+			foreach ($this->entityMapper->findAllForLibrary($internalSong->libraryId) as $libEntity) {
+				if ($libEntity->id !== null) {
+					$entitiesById[(int)$libEntity->id] = $libEntity;
+				}
+			}
 			foreach ($this->entityMapper->findEntitiesForSongOrderedByLink($sid) as $entity) {
 				$normType = InternalEntityMapper::normalizeType($entity->type);
 				$entitiesByType[$normType][] = $entity->toMobileSheetsEntity($normType);
@@ -263,7 +269,7 @@ class InternalSongMapper {
 			? $this->bookmarkMapper->findForSong($sid)
 			: [];
 
-		return $this->buildMobileSheetsSong($internalSong, $songFiles, $entitiesByType, $songBookmarks);
+		return $this->buildMobileSheetsSong($internalSong, $songFiles, $entitiesByType, $songBookmarks, $entitiesById);
 	}
 
 	public function findByUuid(string $uuid): ?InternalSong {
@@ -287,6 +293,26 @@ class InternalSongMapper {
 			->from(self::TABLE_NAME)
 			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->eq('title', $qb->createNamedParameter($title, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->isNull('deleted_at'))
+			->setMaxResults(1);
+
+		$row = $qb->executeQuery()->fetchAssociative();
+		if ($row === false) {
+			return null;
+		}
+
+		return InternalSong::fromRow($row);
+	}
+
+	public function findByFolderId(int $libraryId, int $folderId): ?InternalSong {
+		if ($folderId <= 0) {
+			return null;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('folder_id', $qb->createNamedParameter($folderId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->isNull('deleted_at'))
 			->setMaxResults(1);
 
@@ -371,6 +397,8 @@ class InternalSongMapper {
 				'created_at' => $qb->createNamedParameter($song->createdAt, IQueryBuilder::PARAM_INT),
 				'updated_at' => $qb->createNamedParameter($song->updatedAt, IQueryBuilder::PARAM_INT),
 				'deleted_at' => $qb->createNamedParameter($song->deletedAt, IQueryBuilder::PARAM_INT),
+				'folder_id' => $qb->createNamedParameter($song->folderId, IQueryBuilder::PARAM_INT),
+				'midi_commands_json' => $qb->createNamedParameter($song->midiCommandsJson, IQueryBuilder::PARAM_STR),
 			]);
 
 		$qb->executeStatement();
@@ -407,6 +435,8 @@ class InternalSongMapper {
 			->set('client_id', $qb->createNamedParameter($song->clientId, IQueryBuilder::PARAM_INT))
 			->set('updated_at', $qb->createNamedParameter($song->updatedAt, IQueryBuilder::PARAM_INT))
 			->set('deleted_at', $qb->createNamedParameter($song->deletedAt, IQueryBuilder::PARAM_INT))
+			->set('folder_id', $qb->createNamedParameter($song->folderId, IQueryBuilder::PARAM_INT))
+			->set('midi_commands_json', $qb->createNamedParameter($song->midiCommandsJson, IQueryBuilder::PARAM_STR))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($song->id, IQueryBuilder::PARAM_INT)));
 
 		$qb->executeStatement();
@@ -741,6 +771,25 @@ class InternalSongMapper {
 			$files = array_values(array_filter($files, fn ($f) => isset($matchingIds[(int)$f->songId])));
 			$songBookmarks = array_values(array_filter($songBookmarks, fn ($b) => isset($matchingIds[(int)$b->songId])));
 			$songEntities = array_intersect_key($songEntities, $matchingIds);
+
+			$subVoiceIds = $this->sublibraryService->getSublibraryVoiceIds($sublibrary);
+			if ($subVoiceIds !== []) {
+				$strictVoiceFilter = $this->sublibraryService->isStrictVoiceFilter($sublibrary);
+				if ($strictVoiceFilter) {
+					$files = array_values(array_filter(
+						$files,
+						static fn (InternalSongFile $f): bool => $f->voiceIds === [] || array_intersect($f->voiceIds, $subVoiceIds) !== [],
+					));
+				}
+				usort($files, static function (InternalSongFile $a, InternalSongFile $b) use ($subVoiceIds): int {
+					$aMatch = array_intersect($a->voiceIds, $subVoiceIds) !== [] ? 0 : 1;
+					$bMatch = array_intersect($b->voiceIds, $subVoiceIds) !== [] ? 0 : 1;
+					if ($aMatch !== $bMatch) {
+						return $aMatch <=> $bMatch;
+					}
+					return ((int)$a->id) <=> ((int)$b->id);
+				});
+			}
 		}
 
 		$fileIds = array_values(array_unique(array_filter(array_column($files, 'fileId'))));
@@ -788,8 +837,14 @@ class InternalSongMapper {
 				$songFiles[$sid] ?? [],
 				$resolvedEntities,
 				$songBookmarks[$sid] ?? [],
+				$entitiesById,
 			);
 		}
+
+		$mergedVoices = array_values(array_merge(
+			$groupedEntities['voice'] ?? [],
+			$groupedEntities['instrument'] ?? [],
+		));
 
 		return new LibraryData(
 			songs: $resultSongs,
@@ -803,8 +858,8 @@ class InternalSongMapper {
 			years: $groupedEntities['year'] ?? [],
 			signatures: $groupedEntities['signature'] ?? [],
 			sourceTypes: $groupedEntities['sourcetype'] ?? [],
-			instruments: $groupedEntities['instrument'] ?? [],
 			arrangers: $groupedEntities['arranger'] ?? [],
+			voices: $mergedVoices,
 		);
 	}
 
@@ -824,6 +879,9 @@ class InternalSongMapper {
 			fileId: (int)$file->fileId,
 			updatedAt: self::toMilliseconds($file->updatedAt),
 			cropBoxes: $file->getCropBoxesMap(),
+			category: $file->category,
+			audioRole: $file->audioRole,
+			voiceIds: $file->voiceIds,
 		);
 	}
 
@@ -831,13 +889,32 @@ class InternalSongMapper {
 	 * @param list<MobileSheetsFile> $files
 	 * @param array<string, list<object>> $entitiesByType
 	 * @param list<InternalSongBookmark> $bookmarks
+	 * @param array<int, InternalEntity> $entitiesById
 	 */
 	private function buildMobileSheetsSong(
 		InternalSong $song,
 		array $files,
 		array $entitiesByType,
 		array $bookmarks,
+		array $entitiesById = [],
 	): MobileSheetsSong {
+		$voicesById = [];
+		foreach (array_merge($entitiesByType['voice'] ?? [], $entitiesByType['instrument'] ?? []) as $entObj) {
+			if ($entObj instanceof MobileSheetsCustomGroup) {
+				$voicesById[$entObj->id] = $entObj;
+			}
+		}
+		foreach ($files as $file) {
+			foreach ($file->voiceIds as $voiceId) {
+				if (!isset($voicesById[$voiceId]) && isset($entitiesById[$voiceId])) {
+					$entObj = $entitiesById[$voiceId]->toMobileSheetsEntity('voice');
+					if ($entObj instanceof MobileSheetsCustomGroup) {
+						$voicesById[$voiceId] = $entObj;
+					}
+				}
+			}
+		}
+
 		return new MobileSheetsSong(
 			id: (int)$song->id,
 			title: $song->title,
@@ -869,8 +946,10 @@ class InternalSongMapper {
 			opus: $song->opus ?? '',
 			catalogNumber: $song->catalogNumber ?? '',
 			songNumber: $song->songNumber ?? '',
-			instruments: $entitiesByType['instrument'] ?? [],
 			arrangers: $entitiesByType['arranger'] ?? [],
+			folderId: $song->folderId,
+			voices: array_values($voicesById),
+			midiCommands: $song->getMidiCommands(),
 		);
 	}
 }

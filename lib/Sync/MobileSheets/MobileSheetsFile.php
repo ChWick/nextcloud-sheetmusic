@@ -12,6 +12,7 @@ namespace OCA\SheetMusic\Sync\MobileSheets;
 class MobileSheetsFile {
 	/**
 	 * @param ?array<string, array{left: float, top: float, right: float, bottom: float}> $cropBoxes
+	 * @param list<int> $voiceIds
 	 */
 	public function __construct(
 		public readonly int $id,
@@ -21,6 +22,9 @@ class MobileSheetsFile {
 		public readonly int $fileId = 0,
 		public readonly ?int $updatedAt = null,
 		public readonly ?array $cropBoxes = null,
+		public readonly string $category = 'score',
+		public readonly ?string $audioRole = null,
+		public readonly array $voiceIds = [],
 	) {
 	}
 }

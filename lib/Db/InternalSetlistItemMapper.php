@@ -124,6 +124,7 @@ class InternalSetlistItemMapper {
 				'setlist_id' => $qb->createNamedParameter($item->setlistId, IQueryBuilder::PARAM_INT),
 				'song_id' => $qb->createNamedParameter($item->songId, IQueryBuilder::PARAM_INT),
 				'bookmark_id' => $qb->createNamedParameter($item->bookmarkId, IQueryBuilder::PARAM_INT),
+				'preferred_file_id' => $qb->createNamedParameter($item->preferredFileId, IQueryBuilder::PARAM_INT),
 				'position' => $qb->createNamedParameter($item->position, IQueryBuilder::PARAM_INT),
 				'created_at' => $qb->createNamedParameter($item->createdAt > 0 ? $item->createdAt : $time, IQueryBuilder::PARAM_INT),
 				'updated_at' => $qb->createNamedParameter($item->updatedAt > 0 ? $item->updatedAt : $time, IQueryBuilder::PARAM_INT),
@@ -142,6 +143,7 @@ class InternalSetlistItemMapper {
 		$qb->update(self::TABLE_NAME)
 			->set('song_id', $qb->createNamedParameter($item->songId, IQueryBuilder::PARAM_INT))
 			->set('bookmark_id', $qb->createNamedParameter($item->bookmarkId, IQueryBuilder::PARAM_INT))
+			->set('preferred_file_id', $qb->createNamedParameter($item->preferredFileId, IQueryBuilder::PARAM_INT))
 			->set('position', $qb->createNamedParameter($item->position, IQueryBuilder::PARAM_INT))
 			->set('updated_at', $qb->createNamedParameter(time(), IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($item->id, IQueryBuilder::PARAM_INT)));

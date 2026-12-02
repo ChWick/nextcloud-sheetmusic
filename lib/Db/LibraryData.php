@@ -34,8 +34,8 @@ class LibraryData implements \JsonSerializable {
 	 * @param list<MobileSheetsYear> $years
 	 * @param list<MobileSheetsSignature> $signatures
 	 * @param list<MobileSheetsSourceType> $sourceTypes
-	 * @param list<MobileSheetsEntity> $instruments
-	 * @param list<MobileSheetsEntity> $arrangers
+	 * @param list<object> $arrangers
+	 * @param list<object> $voices
 	 */
 	public function __construct(
 		public array $songs = [],
@@ -49,9 +49,9 @@ class LibraryData implements \JsonSerializable {
 		public array $years = [],
 		public array $signatures = [],
 		public array $sourceTypes = [],
-		public array $instruments = [],
 		public array $arrangers = [],
 		public ?int $createdSongId = null,
+		public array $voices = [],
 	) {
 	}
 
@@ -71,9 +71,9 @@ class LibraryData implements \JsonSerializable {
 			years: $data['years'] ?? [],
 			signatures: $data['signatures'] ?? [],
 			sourceTypes: $data['sourceTypes'] ?? [],
-			instruments: $data['instruments'] ?? [],
 			arrangers: $data['arrangers'] ?? [],
 			createdSongId: isset($data['createdSongId']) ? (int)$data['createdSongId'] : null,
+			voices: $data['voices'] ?? ($data['instruments'] ?? []),
 		);
 	}
 
@@ -93,7 +93,7 @@ class LibraryData implements \JsonSerializable {
 			'years' => $this->years,
 			'signatures' => $this->signatures,
 			'sourceTypes' => $this->sourceTypes,
-			'instruments' => $this->instruments,
+			'voices' => $this->voices,
 			'arrangers' => $this->arrangers,
 		];
 		if ($this->createdSongId !== null) {
