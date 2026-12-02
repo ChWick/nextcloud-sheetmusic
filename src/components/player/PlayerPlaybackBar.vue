@@ -3,6 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import PauseIcon from 'vue-material-design-icons/Pause.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
+import RayEndIcon from 'vue-material-design-icons/RayEnd.vue'
+import RayStartIcon from 'vue-material-design-icons/RayStart.vue'
+import RepeatIcon from 'vue-material-design-icons/Repeat.vue'
+import RepeatOffIcon from 'vue-material-design-icons/RepeatOff.vue'
 import StopIcon from 'vue-material-design-icons/Stop.vue'
 import TuneVariantIcon from 'vue-material-design-icons/TuneVariant.vue'
 import ViewportPopover from '../ViewportPopover.vue'
@@ -66,11 +70,12 @@ const emit = defineEmits<{
 
 const isMixerOpen = ref(false)
 const isSpeedOpen = ref(false)
+const isLoopOpen = ref(false)
 
 const SPEED_PRESETS = [0.5, 0.75, 0.85, 1.0, 1.15, 1.25, 1.5]
 
-watch([isMixerOpen, isSpeedOpen], ([mOpen, sOpen]) => {
-	const anyOpen = mOpen || sOpen
+watch([isMixerOpen, isSpeedOpen, isLoopOpen], ([mOpen, sOpen, lOpen]) => {
+	const anyOpen = mOpen || sOpen || lOpen
 	emit('update:popoverOpen', anyOpen)
 	if (anyOpen) {
 		emit('pauseAutoHide')
@@ -110,18 +115,23 @@ function cycleStereoBalance() {
 	}
 }
 
-function handleLoopButton() {
-	if (props.loopA === null) {
-		emit('markLoopA')
-	} else if (props.loopB === null) {
-		if (props.currentTime > props.loopA + 0.1) {
-			emit('markLoopB')
-		} else {
-			emit('clearLoop')
-		}
-	} else {
-		emit('clearLoop')
-	}
+const canSetLoopB = computed(() => props.currentTime > (props.loopA ?? 0) + 0.1)
+
+const hasLoop = computed(() => props.loopA !== null || props.loopB !== null)
+
+function onSetLoopA() {
+	emit('markLoopA')
+	isLoopOpen.value = false
+}
+
+function onSetLoopB() {
+	emit('markLoopB')
+	isLoopOpen.value = false
+}
+
+function onClearLoop() {
+	emit('clearLoop')
+	isLoopOpen.value = false
 }
 
 const loopLabel = computed(() => {
@@ -129,22 +139,9 @@ const loopLabel = computed(() => {
 		return `${formatClock(props.loopA)}–${formatClock(props.loopB)}`
 	}
 	if (props.loopA !== null) {
-		return `A: ${formatClock(props.loopA)} → B?`
+		return `A: ${formatClock(props.loopA)}`
 	}
 	return 'A–B'
-})
-
-const loopTitle = computed(() => {
-	if (props.loopA === null) {
-		return t('sheetmusic', 'Set A-B loop start (A) at current time')
-	}
-	if (props.loopB === null) {
-		if (props.currentTime > props.loopA + 0.1) {
-			return t('sheetmusic', 'Set A-B loop end (B) at current time')
-		}
-		return t('sheetmusic', 'Click to cancel A-B loop, or play/seek forward to set end (B)')
-	}
-	return t('sheetmusic', 'Click to clear A-B loop')
 })
 </script>
 
@@ -195,14 +192,54 @@ const loopTitle = computed(() => {
 				data-test="playback-seek-slider"
 				@input="emit('seek', Number(($event.target as HTMLInputElement).value))">
 
-			<button
-				type="button"
-				:class="[$style.chipBtn, (loopA !== null || loopEnabled) && $style.chipActive]"
-				:title="loopTitle"
-				data-test="playback-loop-btn"
-				@click.stop="handleLoopButton">
-				{{ loopLabel }}
-			</button>
+			<ViewportPopover
+				v-model:open="isLoopOpen"
+				pane-test-id="playback-loop-popover"
+				:pane-class="$style.loopPopover"
+				:gap="8"
+				teleport>
+				<template #trigger="{ toggle }">
+					<button
+						type="button"
+						:class="[$style.chipBtn, (loopA !== null || loopEnabled || isLoopOpen) && $style.chipActive]"
+						:title="t('sheetmusic', 'A-B practice loop')"
+						data-test="playback-loop-btn"
+						@click.stop="toggle">
+						<RepeatIcon :size="14" />
+						<span>{{ loopLabel }}</span>
+					</button>
+				</template>
+				<div :class="$style.loopPopoverBody">
+					<button
+						type="button"
+						:class="$style.loopActionBtn"
+						data-test="playback-loop-set-a"
+						@click="onSetLoopA">
+						<RayStartIcon :size="16" />
+						<span :class="$style.loopActionLabel">{{ t('sheetmusic', 'Set start (A)') }}</span>
+						<span :class="$style.loopActionMeta">{{ loopA !== null ? formatClock(loopA) : formatClock(currentTime) }}</span>
+					</button>
+					<button
+						type="button"
+						:class="$style.loopActionBtn"
+						:disabled="!canSetLoopB"
+						data-test="playback-loop-set-b"
+						@click="onSetLoopB">
+						<RayEndIcon :size="16" />
+						<span :class="$style.loopActionLabel">{{ t('sheetmusic', 'Set end (B)') }}</span>
+						<span :class="$style.loopActionMeta">{{ loopB !== null ? formatClock(loopB) : formatClock(currentTime) }}</span>
+					</button>
+					<button
+						type="button"
+						:class="$style.loopActionBtn"
+						:disabled="!hasLoop"
+						data-test="playback-loop-clear"
+						@click="onClearLoop">
+						<RepeatOffIcon :size="16" />
+						<span :class="$style.loopActionLabel">{{ t('sheetmusic', 'Clear loop') }}</span>
+					</button>
+				</div>
+			</ViewportPopover>
 
 			<ViewportPopover
 				v-model:open="isSpeedOpen"
@@ -405,6 +442,53 @@ button[type='button'].chipActive {
 .speedPopover {
 	padding: 10px;
 	width: 220px;
+}
+
+.loopPopover {
+	padding: 6px;
+	min-width: 190px;
+}
+
+.loopPopoverBody {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+button[type='button'].loopActionBtn {
+	width: 100%;
+	min-height: 32px;
+	margin: 0;
+	padding: 4px 8px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--color-main-text);
+	font-size: 0.82rem;
+	text-align: left;
+	cursor: pointer;
+}
+
+button[type='button'].loopActionBtn:hover:not(:disabled) {
+	background: var(--color-background-hover);
+}
+
+button[type='button'].loopActionBtn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.loopActionLabel {
+	flex: 1;
+}
+
+.loopActionMeta {
+	font-size: 0.74rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-maxcontrast);
 }
 
 .speedPopoverBody {
