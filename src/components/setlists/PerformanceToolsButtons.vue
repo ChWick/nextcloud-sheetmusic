@@ -3,7 +3,6 @@ import { ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import MetronomeIcon from 'vue-material-design-icons/Metronome.vue'
-import MusicNoteIcon from 'vue-material-design-icons/MusicNote.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import PerformanceMetronomePanel from './PerformanceMetronomePanel.vue'
 import PerformancePitchPipePanel from './PerformancePitchPipePanel.vue'
@@ -53,6 +52,7 @@ const emit = defineEmits<{
 
 const isMetronomeOpen = ref(false)
 const isPitchPipeOpen = ref(false)
+const pitchPipeMode = ref<'pipe' | 'tuner'>('pipe')
 
 watch(isMetronomeOpen, (open) => {
 	if (open) isPitchPipeOpen.value = false
@@ -86,12 +86,19 @@ function openMetronome(): void {
 	isMetronomeOpen.value = true
 }
 
-function openPitchPipe(): void {
+function openPitchPipe(mode: 'pipe' | 'tuner' = 'pipe'): void {
 	isMetronomeOpen.value = false
-	isPitchPipeOpen.value = true
+	pitchPipeMode.value = mode
+	setTimeout(() => {
+		isPitchPipeOpen.value = true
+	}, 0)
 }
 
-defineExpose({ closeOpenPopover, openMetronome, openPitchPipe })
+function openTuner(): void {
+	openPitchPipe('tuner')
+}
+
+defineExpose({ closeOpenPopover, openMetronome, openPitchPipe, openTuner })
 </script>
 
 <template>
@@ -140,20 +147,6 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe })
 		pane-test-id="performance-pitch-pipe-popover"
 		:pane-class="$style.toolPopover"
 		:gap="6">
-		<template #trigger="{ toggle }">
-			<NcButton
-				:variant="isPitchPipeOpen || activePitchClass !== null ? 'primary' : 'tertiary'"
-				:title="t('sheetmusic', 'Pitch pipe & tuner')"
-				:aria-label="t('sheetmusic', 'Pitch pipe & tuner')"
-				data-test="performance-pitch-pipe-button"
-				@click="toggle">
-				<template #icon><MusicNoteIcon :size="20" /></template>
-				<template v-if="activePitchClass !== null">
-					{{ activeNoteLabel }}
-				</template>
-			</NcButton>
-		</template>
-
 		<PerformancePitchPipePanel
 			:active-pitch-class="activePitchClass"
 			:active-note-label="activeNoteLabel"
@@ -163,6 +156,7 @@ defineExpose({ closeOpenPopover, openMetronome, openPitchPipe })
 			:waveform="waveform"
 			:song-key-pitch-class="songKeyPitchClass"
 			:song-key-label="songKeyLabel"
+			:initial-mode="pitchPipeMode"
 			@toggle-note="emit('toggleNote', $event)"
 			@stop="emit('stopPitch')"
 			@update:octave="emit('update:octave', $event)"

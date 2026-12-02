@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import MicrophoneOutlineIcon from 'vue-material-design-icons/MicrophoneOutline.vue'
+import MusicNoteIcon from 'vue-material-design-icons/MusicNote.vue'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import CogOutlineIcon from 'vue-material-design-icons/CogOutline.vue'
@@ -83,6 +87,7 @@ const emit = defineEmits<{
 	stop: []
 	openInspector: []
 	openPitchPipe: []
+	openTuner: []
 	openMetronome: []
 	selectScoreFile: [fileId: number]
 	jumpToBookmark: [pageNum: number]
@@ -405,17 +410,32 @@ function handleBackClick() {
 				</template>
 			</NcButton>
 
-			<NcButton
-				v-if="showSettingsButton"
-				:variant="isSettingsOpen || isSetlistOverride ? 'primary' : 'tertiary'"
-				:title="t('sheetmusic', 'Viewer settings & defaults')"
-				:aria-label="t('sheetmusic', 'Viewer settings & defaults')"
-				@click="emit('toggleSettings')">
-				<template #icon><CogOutlineIcon :size="20" /></template>
-				<template v-if="isSetlistOverride">
-					{{ t('sheetmusic', 'Custom') }}
-				</template>
-			</NcButton>
+			<NcActions
+				:aria-label="t('sheetmusic', 'More player tools')"
+				data-test="performance-more-tools-menu">
+				<NcActionButton
+					:close-after-click="true"
+					data-test="performance-menu-pitch-pipe"
+					@click="emit('openPitchPipe')">
+					<template #icon><MusicNoteIcon :size="20" /></template>
+					{{ t('sheetmusic', 'Pitch Pipe') }}
+				</NcActionButton>
+				<NcActionButton
+					:close-after-click="true"
+					data-test="performance-menu-tuner"
+					@click="emit('openTuner')">
+					<template #icon><MicrophoneOutlineIcon :size="20" /></template>
+					{{ t('sheetmusic', 'Tuner') }}
+				</NcActionButton>
+				<NcActionButton
+					v-if="showSettingsButton"
+					:close-after-click="true"
+					data-test="performance-menu-settings"
+					@click="emit('toggleSettings')">
+					<template #icon><CogOutlineIcon :size="20" /></template>
+					{{ t('sheetmusic', 'Viewer settings & defaults') }}
+				</NcActionButton>
+			</NcActions>
 
 			<NcButton
 				variant="tertiary"

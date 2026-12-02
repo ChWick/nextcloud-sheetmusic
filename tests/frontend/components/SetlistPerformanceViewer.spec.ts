@@ -233,6 +233,12 @@ describe('SetlistPerformanceViewer', () => {
 				songs: sampleSongs,
 				libraryId: 1,
 			},
+			global: {
+				stubs: {
+					NcActions: { template: '<div data-test="performance-more-tools-menu"><slot /></div>' },
+					NcActionButton: { template: '<button type="button" @click="$emit(\'click\')"><slot /></button>', emits: ['click'] },
+				},
+			},
 			attachTo: document.body,
 		})
 
@@ -242,8 +248,8 @@ describe('SetlistPerformanceViewer', () => {
 		;(document.body.querySelector('[data-test="performance-layout-option-double"]') as HTMLButtonElement)?.click()
 		await wrapper.vm.$nextTick()
 
-		// Open Viewer Settings and enable custom settings for this setlist
-		const settingsButton = document.body.querySelector('button[aria-label="Viewer settings & defaults"]') as HTMLButtonElement | null
+		// Open Viewer Settings via the More player tools (...) menu and enable custom settings for this setlist
+		const settingsButton = document.body.querySelector('[data-test="performance-menu-settings"]') as HTMLButtonElement | null
 		expect(settingsButton).not.toBeNull()
 		settingsButton!.click()
 		await wrapper.vm.$nextTick()
@@ -299,7 +305,7 @@ describe('SetlistPerformanceViewer', () => {
 		expect(document.body.querySelector('button[aria-label="Previous song"]')).toBeNull()
 		expect(document.body.querySelector('button[aria-label="Next song"]')).toBeNull()
 		expect(document.body.querySelector('button[aria-label="Setlist items"]')).toBeNull()
-		expect(document.body.querySelector('button[aria-label="Viewer settings & defaults"]')).not.toBeNull()
+		expect(document.body.querySelector('[data-test="performance-more-tools-menu"]')).not.toBeNull()
 
 		// Page navigation controls remain available
 		expect(document.body.querySelector('button[aria-label="Previous page"]')).not.toBeNull()

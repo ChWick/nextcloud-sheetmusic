@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import A4CalibrationControl from './A4CalibrationControl.vue'
 import PerformancePitchPipeSection from './PerformancePitchPipeSection.vue'
@@ -7,7 +7,7 @@ import PerformanceTunerSection from './PerformanceTunerSection.vue'
 import type { PitchOctave } from '../../composables/usePitchPipe'
 import type { PitchWaveform } from '../../utils/audio-engine'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
 	activePitchClass: number | null
 	activeNoteLabel: string
 	activeFrequency: number | null
@@ -16,9 +16,11 @@ withDefaults(defineProps<{
 	waveform: PitchWaveform
 	songKeyPitchClass?: number | null
 	songKeyLabel?: string | null
+	initialMode?: 'pipe' | 'tuner'
 }>(), {
 	songKeyPitchClass: null,
 	songKeyLabel: null,
+	initialMode: 'pipe',
 })
 
 const emit = defineEmits<{
@@ -29,7 +31,11 @@ const emit = defineEmits<{
 	'update:waveform': [waveform: PitchWaveform]
 }>()
 
-const mode = ref<'pipe' | 'tuner'>('pipe')
+const mode = ref<'pipe' | 'tuner'>(props.initialMode)
+
+watch(() => props.initialMode, (next) => {
+	mode.value = next
+})
 </script>
 
 <template>

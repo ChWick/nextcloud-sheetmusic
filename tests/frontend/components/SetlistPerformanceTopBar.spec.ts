@@ -24,7 +24,7 @@ describe('SetlistPerformanceTopBar', () => {
 		expect(wrapper.text()).toContain('Blue Bossa')
 		expect(wrapper.text()).toContain('Bridge')
 		expect(wrapper.text()).toContain('Friday Gig')
-		expect(wrapper.text()).toContain('Custom')
+		expect(wrapper.find('[data-test="performance-more-tools-menu"]').exists()).toBe(true)
 	})
 
 	it('emits exit, toggleAnnotations, toggleSettings, and toggleFullscreen', async () => {
@@ -41,17 +41,27 @@ describe('SetlistPerformanceTopBar', () => {
 				isSettingsOpen: false,
 				isSetlistOverride: false,
 			},
+			global: {
+				stubs: {
+					NcActions: { template: '<div data-test="performance-more-tools-menu"><slot /></div>' },
+					NcActionButton: { template: '<button type="button" @click="$emit(\'click\')"><slot /></button>', emits: ['click'] },
+				},
+			},
 		})
 
 		await wrapper.find('[data-test="stop-performance-button"]').trigger('click')
 		await wrapper.find('button[aria-label="Toggle annotations"]').trigger('click')
-		await wrapper.find('button[aria-label="Viewer settings & defaults"]').trigger('click')
+		await wrapper.find('[data-test="performance-menu-pitch-pipe"]').trigger('click')
+		await wrapper.find('[data-test="performance-menu-tuner"]').trigger('click')
+		await wrapper.find('[data-test="performance-menu-settings"]').trigger('click')
 		await wrapper.find('[data-test="performance-concert-mode-button"]').trigger('click')
 		await wrapper.find('button[aria-label="Fullscreen"]').trigger('click')
 
 		expect(wrapper.emitted('exit')).toHaveLength(1)
 		expect(wrapper.emitted('stop')).toHaveLength(1)
 		expect(wrapper.emitted('toggleAnnotations')).toHaveLength(1)
+		expect(wrapper.emitted('openPitchPipe')).toHaveLength(1)
+		expect(wrapper.emitted('openTuner')).toHaveLength(1)
 		expect(wrapper.emitted('toggleSettings')).toHaveLength(1)
 		expect(wrapper.emitted('enterConcertMode')).toHaveLength(1)
 		expect(wrapper.emitted('toggleFullscreen')).toHaveLength(1)
