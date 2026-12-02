@@ -172,11 +172,13 @@ class LibraryIntegrityService {
 								$preset,
 							);
 						} catch (NoNamingRuleException) {
-							// Song missing composer, artist, or collection - still ensure it lives inside a song folder under Songs/
+							// Song missing composer, artist, or collection - still ensure it lives inside a song subfolder under Songs/
 							if (!SongPathNamingRule::isDisabledPreset($preset) && $relativeToTarget !== null) {
 								$normalizedRel = ltrim($relativeToTarget, '/');
 								$songsPrefix = strtolower(SongPathNamingRule::SONGS_DIR . '/');
-								if (!str_starts_with(strtolower($normalizedRel), $songsPrefix)) {
+								$inSongsSubdir = str_starts_with(strtolower($normalizedRel), $songsPrefix)
+									&& str_contains(substr($normalizedRel, strlen($songsPrefix)), '/');
+								if (!$inSongsSubdir) {
 									$songFolder = SongPathNamingRule::createSongFolderPath($song, true, $preset);
 									$validTargetPaths = [rtrim($songFolder, '/') . '/' . basename($normalizedRel)];
 								} else {
@@ -282,11 +284,17 @@ class LibraryIntegrityService {
 						);
 					}
 
-					// Check naming rule compliance (files linked to a song must never sit directly at the library root)
-					$isAtLibraryRoot = $relativeToTarget !== null && !str_contains(ltrim($relativeToTarget, '/'), '/');
-					$isCompliant = !$isAtLibraryRoot && (!$autoPaths || !$hasNamingRule);
+					// Check naming rule compliance (files linked to a song must never sit directly at the library root or unorganized at Songs/ root)
+					$normalizedRelForRootCheck = $relativeToTarget !== null ? ltrim($relativeToTarget, '/') : '';
+					$songsPrefixLower = strtolower(SongPathNamingRule::SONGS_DIR . '/');
+					$isAtLibraryRoot = $relativeToTarget !== null && !str_contains($normalizedRelForRootCheck, '/');
+					$isAtSongsRoot = $relativeToTarget !== null
+						&& str_starts_with(strtolower($normalizedRelForRootCheck), $songsPrefixLower)
+						&& !str_contains(substr($normalizedRelForRootCheck, strlen($songsPrefixLower)), '/');
+					$isOutsideSongSubdir = $isAtLibraryRoot || $isAtSongsRoot;
+					$isCompliant = !$isOutsideSongSubdir && (!$autoPaths || !$hasNamingRule);
 					if (!$isAtLibraryRoot && $autoPaths && $hasNamingRule) {
-						$normalizedRelative = strtolower(ltrim($relativeToTarget, '/'));
+						$normalizedRelative = strtolower($normalizedRelForRootCheck);
 						foreach ($validTargetPaths as $validPath) {
 							if ($normalizedRelative === strtolower(ltrim($validPath, '/'))) {
 								$isCompliant = true;
@@ -297,15 +305,15 @@ class LibraryIntegrityService {
 
 					if (!$isCompliant) {
 						$suggestedPath = $validTargetPaths[0] ?? null;
-						if ($isAtLibraryRoot && $suggestedPath === null) {
+						if ($isOutsideSongSubdir && $suggestedPath === null) {
 							$songFolder = SongPathNamingRule::createSongFolderPath($song, $autoPaths, $preset);
 							$suggestedPath = rtrim($songFolder, '/') . '/' . basename($file->path);
 						}
 						$namingRuleIssuesBySong[$song->id][] = new IntegrityIssue(
 							type: IntegrityIssue::TYPE_INVALID_NAMING_RULE,
 							severity: IntegrityIssue::SEVERITY_WARNING,
-							message: $isAtLibraryRoot
-								? sprintf('File "%s" is stored directly at the library root instead of inside a song folder.', basename($file->path))
+							message: $isOutsideSongSubdir
+								? sprintf('File "%s" is stored outside a song folder.', basename($file->path))
 								: sprintf('File path "%s" does not match standard naming rule.', basename($file->path)),
 							songId: $song->id,
 							songTitle: $song->title,

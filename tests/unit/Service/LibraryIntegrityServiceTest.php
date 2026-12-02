@@ -999,24 +999,24 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		$fixture = \TestSupport\MobileSheetsTestDatabase::create();
 		$databasePath = $fixture['path'];
 		$database = $fixture['connection'];
-		// Song with no composer, artist, or collection
+		// Song with no composer, artist, or collection inside its own Songs/ subfolder
 		$database->exec("INSERT INTO Songs (Id, Title) VALUES (5, 'Song Without Rule')");
-		$database->exec("INSERT INTO Files (Id, SongId, Path) VALUES (50, 5, '/remote.php/dav/files/user1/Noten/Songs/Song Without Rule.pdf')");
+		$database->exec("INSERT INTO Files (Id, SongId, Path) VALUES (50, 5, '/remote.php/dav/files/user1/Noten/Songs/Song Without Rule/Song Without Rule.pdf')");
 
 		$targetFolder = $this->createMock(Folder::class);
 		$targetFolder->method('getPath')->willReturn('/user1/files/Noten');
-		$targetFolder->method('nodeExists')->willReturnCallback(static fn (string $path): bool => $path === 'Songs/Song Without Rule.pdf');
+		$targetFolder->method('nodeExists')->willReturnCallback(static fn (string $path): bool => $path === 'Songs/Song Without Rule/Song Without Rule.pdf');
 		$targetFolder->method('getDirectoryListing')->willReturn([]);
 
 		$pdf = $this->createMock(\OCP\Files\File::class);
 		$pdf->method('getContent')->willReturn(self::minimalPdf());
 		$pdf->method('getMTime')->willReturn(1);
-		$targetFolder->method('get')->with('Songs/Song Without Rule.pdf')->willReturn($pdf);
+		$targetFolder->method('get')->with('Songs/Song Without Rule/Song Without Rule.pdf')->willReturn($pdf);
 
 		[$fileManager, $rootFolder, $pathResolver] = $this->createIntegrityFileManager(
 			$databasePath,
 			$targetFolder,
-			['Noten/Songs/Song Without Rule.pdf' => $pdf],
+			['Noten/Songs/Song Without Rule/Song Without Rule.pdf' => $pdf],
 		);
 
 		$libraryService = $this->createLibraryService();

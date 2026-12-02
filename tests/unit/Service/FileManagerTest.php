@@ -813,7 +813,7 @@ final class FileManagerTest extends TestCase {
 		$this->regenerate(new MobileSheetsSong(2, 'Untitled'), 'Noten/source/SomeFile.pdf');
 
 		self::assertSame(
-			[['from' => 'Noten/source/SomeFile.pdf', 'to' => 'Noten/Songs/SomeFile.pdf']],
+			[['from' => 'Noten/source/SomeFile.pdf', 'to' => 'Noten/Songs/Untitled/SomeFile.pdf']],
 			$this->moves,
 		);
 	}
@@ -1424,9 +1424,9 @@ final class FileManagerTest extends TestCase {
 		$log = $fileManager->regenerateFilePaths(1, $this->user());
 
 		self::assertSame(
-			[['from' => 'Noten/source/SomeFile.pdf', 'to' => 'Noten/Songs/SomeFile.pdf']],
+			[['from' => 'Noten/source/SomeFile.pdf', 'to' => 'Noten/Songs/Untitled/SomeFile.pdf']],
 			$this->moves,
-			'songs without composer/artist/collection still move into Songs/',
+			'songs without composer/artist/collection still move into a song subfolder under Songs/',
 		);
 		self::assertCount(1, $log);
 		self::assertSame(MobileSheetsFileLogEntry::LEVEL_INFO, $log[0]->level);
@@ -1758,17 +1758,17 @@ final class FileManagerTest extends TestCase {
 		$song = new MobileSheetsSong(
 			2,
 			'Untitled',
-			[new MobileSheetsFile(21, $this->sourceWebdav('Noten/Songs/T-Pen 2_QG.pdf'))],
+			[new MobileSheetsFile(21, $this->sourceWebdav('Noten/Songs/Untitled/T-Pen 2_QG.pdf'))],
 		);
-		$this->files = ['Noten/Songs/T-Pen 2_QG.pdf' => 'PAYLOAD'];
-		$this->folders = ['Noten' => true, 'Noten/Songs' => true];
+		$this->files = ['Noten/Songs/Untitled/T-Pen 2_QG.pdf' => 'PAYLOAD'];
+		$this->folders = ['Noten' => true, 'Noten/Songs' => true, 'Noten/Songs/Untitled' => true];
 		$this->storeSong($song);
 
 		$result = $this->fileManager->regenerateSongFilePaths(2, $this->user(), $this->libraryFolder, $this->databaseFixture['path']);
 		self::assertInstanceOf(MobileSheetsSong::class, $result);
-		self::assertSame([], $this->moves, 'file already in Songs/ stays in place');
+		self::assertSame([], $this->moves, 'file already in Songs/<Song>/ stays in place');
 		self::assertSame([], $this->databaseUpdates());
-		self::assertSame('PAYLOAD', $this->files['Noten/Songs/T-Pen 2_QG.pdf']);
+		self::assertSame('PAYLOAD', $this->files['Noten/Songs/Untitled/T-Pen 2_QG.pdf']);
 	}
 
 	public function testRegenerateSongFilePathsThrowsWhenTheSongIsUnknown(): void {

@@ -293,9 +293,12 @@ class FilePathRegenerator {
 			);
 		} catch (NoNamingRuleException $e) {
 			if (SongPathNamingRule::isDisabledPreset($preset)) {
-				throw $e;
+				$songFolder = SongPathNamingRule::createSongFolderPath($song, false, $preset);
+				$validTargetPaths = [rtrim($songFolder, '/') . '/' . SongPathNamingRule::normalizeGeneratedPathSegment(basename($file->path))];
+			} else {
+				$songFolder = SongPathNamingRule::createSongFolderPath($song, true, $preset);
+				$validTargetPaths = [rtrim($songFolder, '/') . '/' . SongPathNamingRule::normalizeGeneratedPathSegment(basename($file->path))];
 			}
-			$validTargetPaths = [SongPathNamingRule::SONGS_DIR . '/' . SongPathNamingRule::normalizeGeneratedPathSegment(basename($file->path))];
 		}
 		$relativeTarget = $validTargetPaths[0];
 
