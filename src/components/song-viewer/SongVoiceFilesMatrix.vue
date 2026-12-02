@@ -79,6 +79,7 @@ const emit = defineEmits<{
 const isSaving = ref(false)
 const renamingFileId = ref<number | null>(null)
 const renameDraft = ref('')
+const renameExt = ref('')
 
 const openVoiceMenuKey = ref<string | null>(null)
 const openBookmarksMenuKey = ref<string | null>(null)
@@ -380,26 +381,45 @@ async function handleAudioRoleChange(file: SongFile, roleValue: string) {
 	}
 }
 
+function splitFilename(filename: string): { base: string; ext: string } {
+	const dotIdx = filename.lastIndexOf('.')
+	if (dotIdx <= 0) {
+		return { base: filename, ext: '' }
+	}
+	return {
+		base: filename.slice(0, dotIdx),
+		ext: filename.slice(dotIdx),
+	}
+}
+
 function startRename(file: SongFile) {
+	const { base, ext } = splitFilename(getFileName(file.path))
 	renamingFileId.value = file.id
-	renameDraft.value = getFileName(file.path)
+	renameDraft.value = base
+	renameExt.value = ext
 }
 
 function cancelRename() {
 	renamingFileId.value = null
 	renameDraft.value = ''
+	renameExt.value = ''
 }
 
 async function commitRename(file: SongFile) {
-	const trimmed = renameDraft.value.trim()
-	if (!trimmed || trimmed === getFileName(file.path) || props.libraryId <= 0) {
+	let base = renameDraft.value.trim()
+	const ext = renameExt.value
+	if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) {
+		base = base.slice(0, -ext.length).trim()
+	}
+	const fullName = `${base}${ext}`
+	if (!base || fullName === getFileName(file.path) || props.libraryId <= 0) {
 		cancelRename()
 		return
 	}
 	isSaving.value = true
 	try {
 		const data = await updateSongFileMeta(props.libraryId, props.song.id, file.id, {
-			newFilename: trimmed,
+			newFilename: fullName,
 		})
 		cancelRename()
 		emit('updated', data)
@@ -542,6 +562,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										@click.stop
 										@keydown.enter.prevent="commitRename(file)"
 										@keydown.esc.prevent="cancelRename">
+									<span v-if="renameExt" :class="$style.metaHint">{{ renameExt }}</span>
 									<button type="button" :class="$style.iconMiniBtn" @click.stop="commitRename(file)">
 										<CheckIcon :size="16" />
 									</button>
