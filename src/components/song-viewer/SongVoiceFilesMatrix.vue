@@ -9,7 +9,6 @@ import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBoldBoxOutline.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
-import CallMergeIcon from 'vue-material-design-icons/CallMerge.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
@@ -20,9 +19,10 @@ import MusicClefTrebleIcon from 'vue-material-design-icons/MusicClefTreble.vue'
 import PauseIcon from 'vue-material-design-icons/Pause.vue'
 import PencilOutlineIcon from 'vue-material-design-icons/PencilOutline.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
-import UploadIcon from 'vue-material-design-icons/Upload.vue'
 import ViewportPopover from '../ViewportPopover.vue'
+import SongFileAddActions from './SongFileAddActions.vue'
 import { apiPost } from '../../api/client'
 import { reassignSongFile, updateSongFileMeta, uploadSongFile } from '../../api/songFiles'
 import { formatFileVoicesLabel } from '../../composables/useActiveVoicePreference'
@@ -75,27 +75,29 @@ const emit = defineEmits<{
 	'voice-created': [voice: Voice]
 }>()
 
-const uploadInputRef = ref<HTMLInputElement | null>(null)
 const isSaving = ref(false)
 const renamingFileId = ref<number | null>(null)
 const renameDraft = ref('')
 
-const openVoiceMenuFileId = ref<number | null>(null)
-const openBookmarksMenuFileId = ref<number | null>(null)
+const openVoiceMenuKey = ref<string | null>(null)
+const openBookmarksMenuKey = ref<string | null>(null)
 const newVoiceName = ref('')
 const openMoveMenuFileId = ref<number | null>(null)
 const moveTargetSongId = ref<string>('')
 const splitNewSongTitle = ref('')
+const emptyVoiceIds = ref<number[]>([])
+const isAddVoiceMenuOpen = ref(false)
+const addVoiceName = ref('')
 
-function openBookmarksPopover(fileId: number) {
+function openBookmarksPopover(key: string) {
 	setTimeout(() => {
-		openBookmarksMenuFileId.value = Number(fileId)
+		openBookmarksMenuKey.value = key
 	}, 0)
 }
 
-function openVoicePopover(fileId: number) {
+function openVoicePopover(key: string) {
 	setTimeout(() => {
-		openVoiceMenuFileId.value = Number(fileId)
+		openVoiceMenuKey.value = key
 	}, 0)
 }
 
@@ -135,6 +137,9 @@ interface VoiceGroup {
 
 const voiceGroups = computed<VoiceGroup[]>(() => {
 	const byVoice = new Map<number, SongFile[]>()
+	for (const vid of emptyVoiceIds.value) {
+		byVoice.set(vid, [])
+	}
 	for (const f of files.value) {
 		for (const vid of f.voiceIds ?? []) {
 			const bucket = byVoice.get(vid) ?? []
@@ -153,11 +158,42 @@ const voiceGroups = computed<VoiceGroup[]>(() => {
 		})
 	}
 
-	return groups.sort((a, b) => {
-		if (a.isMyVoice !== b.isMyVoice) return a.isMyVoice ? -1 : 1
-		return a.voice.name.localeCompare(b.voice.name)
-	})
+	return groups.sort((a, b) => a.voice.name.localeCompare(b.voice.name))
 })
+
+const availableVoicesToAdd = computed(() => {
+	const existing = new Set(voiceGroups.value.map((vg) => vg.voice.id))
+	return catalogVoices.value.filter((v) => !existing.has(v.id))
+})
+
+function addExistingVoiceToSong(voiceId: number) {
+	if (!emptyVoiceIds.value.includes(voiceId)) {
+		emptyVoiceIds.value = [...emptyVoiceIds.value, voiceId]
+	}
+	isAddVoiceMenuOpen.value = false
+}
+
+async function createAndAddVoiceToSong() {
+	const name = addVoiceName.value.trim()
+	if (!name || props.libraryId <= 0) return
+	isSaving.value = true
+	try {
+		const created = await (apiPost as any)('/api/voices', {
+			libraryId: props.libraryId,
+			name,
+		}) as Voice
+		addVoiceName.value = ''
+		emit('voice-created', created)
+		if (created?.id && !emptyVoiceIds.value.includes(created.id)) {
+			emptyVoiceIds.value = [...emptyVoiceIds.value, created.id]
+		}
+		isAddVoiceMenuOpen.value = false
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to create voice.')))
+	} finally {
+		isSaving.value = false
+	}
+}
 
 const globalFiles = computed(() => files.value.filter((f) => !f.voiceIds || f.voiceIds.length === 0))
 const globalScoreFiles = computed(() => globalFiles.value.filter((f) => inferFileCategory(f) === 'score'))
@@ -167,28 +203,65 @@ const globalSupplementalFiles = computed(() => globalFiles.value.filter((f) => i
 
 const otherSongs = computed(() => props.allSongs.filter((s) => s.id !== props.song.id))
 
-function triggerUpload() {
-	uploadInputRef.value?.click()
-}
-
-async function handleFileUploadChange(event: Event) {
-	const input = event.target as HTMLInputElement
-	const picked = Array.from(input.files ?? [])
-	input.value = ''
+async function handleUploadFiles(picked: File[], targetVoice: number | null = null) {
 	if (picked.length === 0 || props.libraryId <= 0) return
 
 	isSaving.value = true
 	try {
 		let latestData: LibraryData | null = null
 		for (const f of picked) {
-			const res = await uploadSongFile(props.libraryId, props.song.id, f)
+			const res = await uploadSongFile(
+				props.libraryId,
+				props.song.id,
+				f,
+				targetVoice ? { voiceIds: [targetVoice] } : undefined,
+			)
 			latestData = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
+		}
+		if (targetVoice) {
+			emptyVoiceIds.value = emptyVoiceIds.value.filter((id) => id !== targetVoice)
 		}
 		if (latestData) {
 			emit('updated', latestData)
 		}
 	} catch (err) {
 		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to upload file.')))
+	} finally {
+		isSaving.value = false
+	}
+}
+
+async function handleAttachNextcloud(
+	payload: { path: string; name: string; action: 'copy' | 'move' },
+	targetVoice: number | null = null,
+) {
+	if (props.libraryId <= 0) return
+	const existingIds = new Set(files.value.map((f) => Number(f.id)))
+	isSaving.value = true
+	try {
+		const res = await apiPost('/api/songs/{id}/file/attach', {
+			libraryId: props.libraryId,
+			sourcePath: payload.path,
+			action: payload.action,
+		}, {
+			pathParams: { id: props.song.id },
+		})
+		let latestData = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
+		if (targetVoice && latestData?.songs) {
+			const updatedSong = latestData.songs.find((s) => s.id === props.song.id)
+			const addedFile = updatedSong?.files?.find((f) => !existingIds.has(Number(f.id)))
+			if (addedFile) {
+				latestData = await updateSongFileMeta(props.libraryId, props.song.id, addedFile.id, {
+					voiceIds: [targetVoice],
+				})
+			}
+			emptyVoiceIds.value = emptyVoiceIds.value.filter((id) => id !== targetVoice)
+		}
+		if (latestData) {
+			emit('updated', latestData)
+		}
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to attach file from Nextcloud.')))
 	} finally {
 		isSaving.value = false
 	}
@@ -354,34 +427,44 @@ async function handleSplitIntoNewSong(file: SongFile) {
 		<div :class="$style.matrixHeader">
 			<h4 :class="$style.matrixTitle">{{ t('sheetmusic', 'Voices, Scores & Song Files') }}</h4>
 			<div v-if="canWrite" :class="$style.matrixHeaderActions">
-				<input
-					ref="uploadInputRef"
-					type="file"
-					multiple
-					hidden
-					@change="handleFileUploadChange">
-				<NcButton
-					v-if="pdfFiles.length >= 2"
-					size="small"
-					variant="secondary"
-					data-test="hub-merge-pdfs-button"
-					@click="emit('merge-pdfs')">
-					<template #icon><CallMergeIcon :size="18" /></template>
-					{{ t('sheetmusic', 'Merge PDFs') }}
-				</NcButton>
-				<NcButton
-					size="small"
-					variant="secondary"
-					:disabled="isSaving"
-					data-test="hub-upload-file-button"
-					@click="triggerUpload">
-					<template #icon><UploadIcon :size="18" /></template>
-					{{ t('sheetmusic', 'Add Files') }}
-				</NcButton>
+				<ViewportPopover
+					v-model:open="isAddVoiceMenuOpen"
+					:pane-class="$style.popoverPane"
+					pane-test-id="add-voice-popover">
+					<template #trigger="{ toggle }">
+						<NcButton
+							size="small"
+							variant="secondary"
+							:disabled="isSaving"
+							data-test="hub-add-voice-button"
+							@click="toggle">
+							<template #icon><PlusIcon :size="18" /></template>
+							{{ t('sheetmusic', 'Add Voice') }}
+						</NcButton>
+					</template>
+					<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Add Voice to Song') }}</div>
+					<button
+						v-for="v in availableVoicesToAdd"
+						:key="v.id"
+						type="button"
+						:class="$style.popoverOption"
+						@click="addExistingVoiceToSong(v.id)">
+						<span>{{ v.name }}</span>
+					</button>
+					<div :class="$style.newVoiceRow">
+						<input
+							v-model="addVoiceName"
+							type="text"
+							:placeholder="t('sheetmusic', 'New voice (e.g. Alto)…')"
+							:class="$style.smallInput"
+							@keydown.enter.prevent="createAndAddVoiceToSong">
+						<button type="button" :class="$style.smallActionBtn" @click="createAndAddVoiceToSong">+</button>
+					</div>
+				</ViewportPopover>
 			</div>
 		</div>
 
-		<div v-if="files.length === 0" :class="$style.emptyCard" data-test="song-no-files-notice">
+		<div v-if="files.length === 0 && voiceGroups.length === 0" :class="$style.emptyCard" data-test="song-no-files-notice">
 			{{ t('sheetmusic', 'No files attached to this song.') }}
 		</div>
 
@@ -396,14 +479,30 @@ async function handleSplitIntoNewSong(file: SongFile) {
 				<div
 					v-for="vg in voiceGroups"
 					:key="vg.voice.id"
-					:class="[$style.voiceGroupCard, vg.isMyVoice && $style.myVoiceCard]"
+					:class="$style.voiceGroupCard"
 					:data-test="`voice-group-${vg.voice.id}`">
 					<div :class="$style.voiceGroupHeader">
 						<strong :class="$style.voiceGroupName">{{ vg.voice.name }}</strong>
-						<span v-if="vg.isMyVoice" :class="$style.myVoiceTag">{{ t('sheetmusic', 'My Voice') }}</span>
+						<SongFileAddActions
+							v-if="canWrite && vg.files.length > 0"
+							compact
+							:disabled="isSaving"
+							:target-name="vg.voice.name"
+							@upload="handleUploadFiles($event, vg.voice.id)"
+							@attach-nextcloud="handleAttachNextcloud($event, vg.voice.id)" />
 					</div>
 
-					<div :class="$style.fileList">
+					<div v-if="vg.files.length === 0" :class="$style.emptyVoiceRow">
+						<span :class="$style.emptyHint">{{ t('sheetmusic', 'No files yet.') }}</span>
+						<SongFileAddActions
+							v-if="canWrite"
+							:disabled="isSaving"
+							:target-name="vg.voice.name"
+							@upload="handleUploadFiles($event, vg.voice.id)"
+							@attach-nextcloud="handleAttachNextcloud($event, vg.voice.id)" />
+					</div>
+
+					<div v-else :class="$style.fileList">
 						<div
 							v-for="file in vg.files"
 							:key="`${vg.voice.id}-${file.id}`"
@@ -483,7 +582,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										v-if="isPdfFile(file.path) && ((song.bookmarks?.length ?? 0) > 0 || canWrite)"
 										:close-after-click="true"
 										:data-test="`bookmarks-menu-file-${file.id}`"
-										@click="openBookmarksPopover(file.id)">
+										@click="openBookmarksPopover(`${vg.voice.id}-${file.id}`)">
 										<template #icon><BookmarkOutlineIcon :size="20" /></template>
 										{{ t('sheetmusic', 'Bookmarks') }}
 									</NcActionButton>
@@ -501,7 +600,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										v-if="canWrite"
 										:close-after-click="true"
 										:data-test="`assign-voice-btn-${file.id}`"
-										@click="openVoicePopover(file.id)">
+										@click="openVoicePopover(`${vg.voice.id}-${file.id}`)">
 										<template #icon><MusicClefTrebleIcon :size="20" /></template>
 										{{ t('sheetmusic', 'Assign voices ({voices})', { voices: formatFileVoicesLabel(file, catalogVoices) }) }}
 									</NcActionButton>
@@ -517,10 +616,10 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 								<ViewportPopover
 									v-if="isPdfFile(file.path) && ((song.bookmarks?.length ?? 0) > 0 || canWrite)"
-									:open="openBookmarksMenuFileId === file.id"
+									:open="openBookmarksMenuKey === `${vg.voice.id}-${file.id}`"
 									:pane-class="$style.popoverPane"
 									:pane-test-id="`bookmarks-popover-file-${file.id}`"
-									@update:open="openBookmarksMenuFileId = $event ? Number(file.id) : null">
+									@update:open="openBookmarksMenuKey = $event ? `${vg.voice.id}-${file.id}` : null">
 									<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Bookmarks') }}</div>
 									<template v-if="(song.bookmarks?.length ?? 0) > 0">
 										<button
@@ -529,7 +628,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 											type="button"
 											:class="$style.popoverOption"
 											:data-test="`jump-bookmark-file-${file.id}-${bm.id ?? bIdx}`"
-											@click="openBookmarksMenuFileId = null; emit('play-score', file, resolved.pageNum)">
+											@click="openBookmarksMenuKey = null; emit('play-score', file, resolved.pageNum)">
 											<span>{{ bm.name }}</span>
 											<span :class="$style.metaHint">{{ formatBookmarkPageBadge(resolved) }}</span>
 										</button>
@@ -540,7 +639,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										type="button"
 										:class="$style.popoverOption"
 										:data-test="`edit-bookmarks-file-${file.id}`"
-										@click="openBookmarksMenuFileId = null; emit('edit-bookmarks', Number(file.id))">
+										@click="openBookmarksMenuKey = null; emit('edit-bookmarks', Number(file.id))">
 										<span>{{ t('sheetmusic', 'Edit bookmarks…') }}</span>
 										<PencilOutlineIcon :size="14" />
 									</button>
@@ -548,9 +647,9 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 								<ViewportPopover
 									v-if="canWrite"
-									:open="openVoiceMenuFileId === file.id"
+									:open="openVoiceMenuKey === `${vg.voice.id}-${file.id}`"
 									:pane-class="$style.popoverPane"
-									@update:open="openVoiceMenuFileId = $event ? file.id : null">
+									@update:open="openVoiceMenuKey = $event ? `${vg.voice.id}-${file.id}` : null">
 									<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Assigned Voices') }}</div>
 									<button type="button" :class="$style.popoverOption" @click="clearVoicesOnFile(file)">
 										<span>{{ t('sheetmusic', 'Global (All Voices)') }}</span>
@@ -581,9 +680,16 @@ async function handleSplitIntoNewSong(file: SongFile) {
 		</section>
 
 		<!-- Global Song Files -->
-		<section v-if="globalFiles.length > 0" :class="$style.cardSection" data-test="global-files-section">
+		<section v-if="globalFiles.length > 0 || canWrite" :class="$style.cardSection" data-test="global-files-section">
 			<div :class="$style.sectionTitleRow">
 				<span :class="$style.sectionTitle">{{ t('sheetmusic', 'Global Song Files (All Voices)') }}</span>
+				<SongFileAddActions
+					v-if="canWrite"
+					compact
+					:disabled="isSaving"
+					:target-name="t('sheetmusic', 'Global Song Files')"
+					@upload="handleUploadFiles($event, null)"
+					@attach-nextcloud="handleAttachNextcloud($event, null)" />
 			</div>
 
 			<!-- 1. Global Scores -->
@@ -642,7 +748,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 									v-if="isPdfFile(file.path) && ((song.bookmarks?.length ?? 0) > 0 || canWrite)"
 									:close-after-click="true"
 									:data-test="`bookmarks-menu-file-${file.id}`"
-									@click="openBookmarksPopover(file.id)">
+									@click="openBookmarksPopover(`global-${file.id}`)">
 									<template #icon><BookmarkOutlineIcon :size="20" /></template>
 									{{ t('sheetmusic', 'Bookmarks') }}
 								</NcActionButton>
@@ -676,7 +782,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 									v-if="canWrite"
 									:close-after-click="true"
 									:data-test="`assign-voice-btn-${file.id}`"
-									@click="openVoicePopover(file.id)">
+									@click="openVoicePopover(`global-${file.id}`)">
 									<template #icon><MusicClefTrebleIcon :size="20" /></template>
 									{{ t('sheetmusic', 'Assign voices ({voices})', { voices: formatFileVoicesLabel(file, catalogVoices) }) }}
 								</NcActionButton>
@@ -701,10 +807,10 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 							<ViewportPopover
 								v-if="isPdfFile(file.path) && ((song.bookmarks?.length ?? 0) > 0 || canWrite)"
-								:open="openBookmarksMenuFileId === file.id"
+								:open="openBookmarksMenuKey === `global-${file.id}`"
 								:pane-class="$style.popoverPane"
 								:pane-test-id="`bookmarks-popover-file-${file.id}`"
-								@update:open="openBookmarksMenuFileId = $event ? Number(file.id) : null">
+								@update:open="openBookmarksMenuKey = $event ? `global-${file.id}` : null">
 								<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Bookmarks') }}</div>
 								<template v-if="(song.bookmarks?.length ?? 0) > 0">
 									<button
@@ -713,7 +819,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										type="button"
 										:class="$style.popoverOption"
 										:data-test="`jump-bookmark-file-${file.id}-${bm.id ?? bIdx}`"
-										@click="openBookmarksMenuFileId = null; emit('play-score', file, resolved.pageNum)">
+										@click="openBookmarksMenuKey = null; emit('play-score', file, resolved.pageNum)">
 										<span>{{ bm.name }}</span>
 										<span :class="$style.metaHint">{{ formatBookmarkPageBadge(resolved) }}</span>
 									</button>
@@ -724,7 +830,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 									type="button"
 									:class="$style.popoverOption"
 									:data-test="`edit-bookmarks-file-${file.id}`"
-									@click="openBookmarksMenuFileId = null; emit('edit-bookmarks', Number(file.id))">
+									@click="openBookmarksMenuKey = null; emit('edit-bookmarks', Number(file.id))">
 									<span>{{ t('sheetmusic', 'Edit bookmarks…') }}</span>
 									<PencilOutlineIcon :size="14" />
 								</button>
@@ -732,9 +838,9 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 							<ViewportPopover
 								v-if="canWrite"
-								:open="openVoiceMenuFileId === file.id"
+								:open="openVoiceMenuKey === `global-${file.id}`"
 								:pane-class="$style.popoverPane"
-								@update:open="openVoiceMenuFileId = $event ? file.id : null">
+								@update:open="openVoiceMenuKey = $event ? `global-${file.id}` : null">
 								<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Assign Voices') }}</div>
 								<label v-for="v in catalogVoices" :key="v.id" :class="$style.popoverCheckRow">
 									<input
@@ -858,7 +964,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 								<NcActionButton
 									v-if="canWrite"
 									:close-after-click="true"
-									@click="openVoicePopover(file.id)">
+									@click="openVoicePopover(`audio-${file.id}`)">
 									<template #icon><MusicClefTrebleIcon :size="20" /></template>
 									{{ t('sheetmusic', 'Assign voices ({voices})', { voices: formatFileVoicesLabel(file, catalogVoices) }) }}
 								</NcActionButton>
@@ -873,9 +979,9 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 							<ViewportPopover
 								v-if="canWrite"
-								:open="openVoiceMenuFileId === file.id"
+								:open="openVoiceMenuKey === `audio-${file.id}`"
 								:pane-class="$style.popoverPane"
-								@update:open="openVoiceMenuFileId = $event ? file.id : null">
+								@update:open="openVoiceMenuKey = $event ? `audio-${file.id}` : null">
 								<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Assign Voices') }}</div>
 								<label v-for="v in catalogVoices" :key="v.id" :class="$style.popoverCheckRow">
 									<input
