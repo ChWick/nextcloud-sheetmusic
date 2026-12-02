@@ -109,7 +109,7 @@ describe('pitch-detector & microphone tuner', () => {
 		expect(snapped).toBeCloseTo(329.63, 1)
 	})
 
-	it('switches between Pitch Pipe and Tuner tabs, stops drone on mic start, and surfaces permission errors', async () => {
+	it('renders Pitch Pipe or Tuner by initialMode, stops drone on mic start, and surfaces permission errors', async () => {
 		const deniedErr = new Error('Permission denied')
 		deniedErr.name = 'NotAllowedError'
 		Object.defineProperty(window, 'AudioContext', {
@@ -142,7 +142,7 @@ describe('pitch-detector & microphone tuner', () => {
 		expect(wrapper.find('[data-test="pitch-pipe-note-grid"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="tuner-section"]').exists()).toBe(false)
 
-		await wrapper.find('[data-test="pitch-mode-tuner"]').trigger('click')
+		await wrapper.setProps({ initialMode: 'tuner' })
 		expect(wrapper.find('[data-test="tuner-section"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="pitch-pipe-note-grid"]').exists()).toBe(false)
 		// Shared A4 calibration remains visible in Tuner mode
@@ -243,9 +243,9 @@ describe('pitch-detector & microphone tuner', () => {
 				octave: 4,
 				a4Hz: 440,
 				waveform: 'triangle',
+				initialMode: 'tuner',
 			},
 		})
-		await wrapper.get('[data-test="pitch-mode-tuner"]').trigger('click')
 		await wrapper.get('[data-test="tuner-toggle-button"]').trigger('click')
 		await vi.waitFor(() => {
 			expect(getUserMedia).toHaveBeenCalledTimes(2)
@@ -253,8 +253,8 @@ describe('pitch-detector & microphone tuner', () => {
 		})
 		expect(getUserMedia).toHaveBeenLastCalledWith({ audio: true })
 
-		// Switching back to Pitch Pipe unmounts PerformanceTunerSection and stops the mic track
-		await wrapper.get('[data-test="pitch-mode-pipe"]').trigger('click')
+		// Unmounting stops the mic track
+		wrapper.unmount()
 		expect(stopTrack).toHaveBeenCalledTimes(1)
 	})
 })

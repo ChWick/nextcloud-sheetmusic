@@ -53,40 +53,36 @@ test.describe('Performance Mode Metronome & Pitch Pipe', () => {
 	})
 
 	test('plays pitch pipe notes, highlights song key, updates octave & A4 calibration, and handles Escape', async ({ page }) => {
-		// Open metronome first, then open pitch pipe to verify mutual exclusion
-		await page.locator('[data-test="performance-metronome-button"]').click()
-		await expect(page.locator('[data-test="metronome-panel"]')).toBeVisible()
-
-		const pitchBtn = page.locator('[data-test="performance-pitch-pipe-button"]')
-		await pitchBtn.click()
-		await expect(page.locator('[data-test="pitch-pipe-panel"]')).toBeVisible()
-		await expect(page.locator('[data-test="metronome-panel"]')).toBeHidden()
+		// Open Pitch Pipe from the top bar ... menu
+		await page.locator('[data-test="performance-more-menu"] button').first().click()
+		await page.locator('[data-test="performance-more-pitch-pipe"]').click()
+		const pitchDialog = page.locator('[data-test="performance-pitch-pipe-popover"]')
+		await expect(pitchDialog).toBeVisible()
 
 		// Verify song key C Major is displayed and C note is highlighted
-		await expect(page.locator('[data-test="pitch-pipe-song-key"]')).toContainText('C Major')
-		await expect(page.locator('[data-test="pitch-note-0"]')).toHaveAttribute('data-song-key', 'true')
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-song-key"]')).toContainText('C Major')
+		await expect(pitchDialog.locator('[data-test="pitch-note-0"]')).toHaveAttribute('data-song-key', 'true')
 
 		// Play A4 (440.0 Hz)
-		await page.locator('[data-test="pitch-note-9"]').click()
-		await expect(page.locator('[data-test="pitch-pipe-status"]')).toContainText('A4')
-		await expect(page.locator('[data-test="pitch-pipe-status"]')).toContainText('440.0 Hz')
-		await expect(pitchBtn).toContainText('A4')
+		await pitchDialog.locator('[data-test="pitch-note-9"]').click()
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-status"]')).toContainText('A4')
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-status"]')).toContainText('440.0 Hz')
 
 		// Calibrate A4 to 442 Hz and switch to octave 5 -> 884.0 Hz
-		await page.locator('[data-test="pitch-a4-preset-442"]').click()
-		await expect(page.locator('[data-test="pitch-pipe-status"]')).toContainText('442.0 Hz')
+		await pitchDialog.locator('[data-test="pitch-a4-preset-442"]').click()
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-status"]')).toContainText('442.0 Hz')
 
-		await page.locator('[data-test="pitch-octave-5"]').click()
-		await expect(page.locator('[data-test="pitch-pipe-status"]')).toContainText('A5')
-		await expect(page.locator('[data-test="pitch-pipe-status"]')).toContainText('884.0 Hz')
+		await pitchDialog.locator('[data-test="pitch-octave-5"]').click()
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-status"]')).toContainText('A5')
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-status"]')).toContainText('884.0 Hz')
 
 		// Stop pitch pipe
-		await page.locator('[data-test="pitch-pipe-stop-button"]').click()
-		await expect(page.locator('[data-test="pitch-pipe-status"]')).toContainText('Tap a note')
+		await pitchDialog.locator('[data-test="pitch-pipe-stop-button"]').click()
+		await expect(pitchDialog.locator('[data-test="pitch-pipe-status"]')).toContainText('Tap a note')
 
-		// Pressing Escape closes the open popover without closing performance mode
+		// Pressing Escape closes the open floating dialog without closing performance mode
 		await page.keyboard.press('Escape')
-		await expect(page.locator('[data-test="pitch-pipe-panel"]')).toBeHidden()
+		await expect(pitchDialog).toBeHidden()
 		await expect(page.locator('[data-test="stop-performance-button"]')).toBeVisible()
 	})
 
@@ -164,7 +160,7 @@ test.describe('Performance Mode Metronome & Pitch Pipe', () => {
 			})
 
 			const origCreate = AudioContext.prototype.createMediaStreamSource
-			AudioContext.prototype.createMediaStreamSource = function (stream: MediaStream) {
+			AudioContext.prototype.createMediaStreamSource = function(stream: MediaStream) {
 				if (stream === fakeStream) {
 					const osc = this.createOscillator()
 					osc.type = 'sine'
@@ -177,13 +173,13 @@ test.describe('Performance Mode Metronome & Pitch Pipe', () => {
 			}
 		})
 
-		await page.locator('[data-test="performance-pitch-pipe-button"]').click()
-		await expect(page.locator('[data-test="pitch-pipe-panel"]')).toBeVisible()
-
-		// Switch to Tuner tab and start microphone
-		await page.locator('[data-test="pitch-mode-tuner"]').click()
-		await expect(page.locator('[data-test="tuner-section"]')).toBeVisible()
-		await page.locator('[data-test="tuner-toggle-button"]').click()
+		// Open Tuner from the top bar ... menu
+		await page.locator('[data-test="performance-more-menu"] button').first().click()
+		await page.locator('[data-test="performance-more-tuner"]').click()
+		const tunerDialog = page.locator('[data-test="performance-tuner-popover"]')
+		await expect(tunerDialog).toBeVisible()
+		await expect(tunerDialog.locator('[data-test="tuner-section"]')).toBeVisible()
+		await tunerDialog.locator('[data-test="tuner-toggle-button"]').click()
 
 		// Real YIN pitch detection on 440 Hz sine wave -> A4, in tune
 		await expect(page.locator('[data-test="tuner-note"]')).toHaveText('A4', { timeout: 5000 })

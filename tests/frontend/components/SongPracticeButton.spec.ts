@@ -30,9 +30,6 @@ describe('SongPracticeButton', () => {
 				songTitle: 'Symphony No. 5',
 				syncedBpm: 120,
 			},
-			global: {
-				stubs: { Teleport: true },
-			},
 		})
 
 		await wrapper.find('[data-test="song-practice-button"]').trigger('click')

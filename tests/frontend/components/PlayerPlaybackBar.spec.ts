@@ -1,0 +1,73 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import PlayerPlaybackBar from '../../../src/components/player/PlayerPlaybackBar.vue'
+
+describe('PlayerPlaybackBar A-B loop dropdown', () => {
+	const baseProps = {
+		visible: true,
+		hasPlayback: true,
+		isPlaying: false,
+		currentTime: 0,
+		duration: 120,
+		playbackRate: 1,
+		stereoBalance: 0,
+		loopA: null as number | null,
+		loopB: null as number | null,
+		loopEnabled: false,
+		playAlongMuteMyVoice: false,
+		sources: [],
+		selectedSourceKey: '',
+		engineKind: 'midi' as const,
+		channels: [],
+		dockedInStage: false,
+	}
+
+	it('opens dropdown with set start, set end, and clear actions with proper disabled states', async () => {
+		const wrapper = mount(PlayerPlaybackBar, {
+			props: baseProps,
+			attachTo: document.body,
+		})
+
+		await wrapper.get('[data-test="playback-loop-btn"]').trigger('click')
+		const popover = document.body.querySelector('[data-test="playback-loop-popover"]') as HTMLElement
+		expect(popover).not.toBeNull()
+
+		const setABtn = popover.querySelector('[data-test="playback-loop-set-a"]') as HTMLButtonElement
+		const setBBtn = popover.querySelector('[data-test="playback-loop-set-b"]') as HTMLButtonElement
+		const clearBtn = popover.querySelector('[data-test="playback-loop-clear"]') as HTMLButtonElement
+
+		// At 0:00 with no loop, Set A is enabled; Set B and Clear are disabled
+		expect(setABtn.disabled).toBe(false)
+		expect(setBBtn.disabled).toBe(true)
+		expect(clearBtn.disabled).toBe(true)
+
+		setABtn.click()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.emitted('markLoopA')).toHaveLength(1)
+
+		// Advance time past loopA and reopen dropdown
+		await wrapper.setProps({ loopA: 0, currentTime: 30 })
+		await wrapper.get('[data-test="playback-loop-btn"]').trigger('click')
+		const popover2 = document.body.querySelector('[data-test="playback-loop-popover"]') as HTMLElement
+		const setBBtn2 = popover2.querySelector('[data-test="playback-loop-set-b"]') as HTMLButtonElement
+		const clearBtn2 = popover2.querySelector('[data-test="playback-loop-clear"]') as HTMLButtonElement
+
+		expect(setBBtn2.disabled).toBe(false)
+		expect(clearBtn2.disabled).toBe(false)
+
+		setBBtn2.click()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.emitted('markLoopB')).toHaveLength(1)
+
+		// Clear loop
+		await wrapper.setProps({ loopA: 0, loopB: 30, loopEnabled: true })
+		await wrapper.get('[data-test="playback-loop-btn"]').trigger('click')
+		const popover3 = document.body.querySelector('[data-test="playback-loop-popover"]') as HTMLElement
+		const clearBtn3 = popover3.querySelector('[data-test="playback-loop-clear"]') as HTMLButtonElement
+		clearBtn3.click()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.emitted('clearLoop')).toHaveLength(1)
+
+		wrapper.unmount()
+	})
+})
