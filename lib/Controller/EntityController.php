@@ -92,6 +92,12 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/voices')]
+	public function createVoice(?int $libraryId = null, ?string $name = null): DataResponse {
+		return $this->handleCreate('voice', $libraryId, $this->resolveParam($name, 'name'));
+	}
+
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/arrangers')]
 	public function createArranger(?int $libraryId = null, ?string $name = null): DataResponse {
 		return $this->handleCreate('arranger', $libraryId, $this->resolveParam($name, 'name'));
@@ -161,6 +167,12 @@ class EntityController extends OCSController {
 	#[ApiRoute(verb: 'DELETE', url: '/api/instruments/{id}')]
 	public function deleteInstrument(int $id, ?int $libraryId = null): DataResponse {
 		return $this->handleDelete('instruments', $id, $libraryId);
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'DELETE', url: '/api/voices/{id}')]
+	public function deleteVoice(int $id, ?int $libraryId = null): DataResponse {
+		return $this->handleDelete('voices', $id, $libraryId);
 	}
 
 	#[NoAdminRequired]

@@ -151,26 +151,39 @@ class LibraryIntegrityService {
 				$validTargetPaths = [];
 				$hasNamingRule = true;
 				if ($autoPaths) {
-					try {
-						$validTargetPaths = createTargetPaths(
-							$song,
-							getFileExtension($file->path),
-							fileIndexOf($song, $file),
-							fileCountForExtension($song, $file),
-							$preset,
-						);
-					} catch (NoNamingRuleException) {
-						// Song missing composer, artist, or collection - still ensure it lives under Songs/
-						if (!SongPathNamingRule::isDisabledPreset($preset) && $relativeToTarget !== null) {
-							$normalizedRel = ltrim($relativeToTarget, '/');
-							$songsPrefix = strtolower(SongPathNamingRule::SONGS_DIR . '/');
-							if (!str_starts_with(strtolower($normalizedRel), $songsPrefix)) {
-								$validTargetPaths = [SongPathNamingRule::SONGS_DIR . '/' . basename($normalizedRel)];
+					if ($song->folderId !== null && $song->folderId > 0) {
+						if (SongPathNamingRule::isDisabledPreset($preset)) {
+							$hasNamingRule = false;
+						} else {
+							$folderPaths = SongPathNamingRule::createSongFolderPaths($song, true, $preset);
+							$fileBase = basename($file->path);
+							$validTargetPaths = array_values(array_map(
+								static fn (string $fp): string => rtrim($fp, '/') . '/' . $fileBase,
+								$folderPaths,
+							));
+						}
+					} else {
+						try {
+							$validTargetPaths = createTargetPaths(
+								$song,
+								getFileExtension($file->path),
+								fileIndexOf($song, $file),
+								fileCountForExtension($song, $file),
+								$preset,
+							);
+						} catch (NoNamingRuleException) {
+							// Song missing composer, artist, or collection - still ensure it lives under Songs/
+							if (!SongPathNamingRule::isDisabledPreset($preset) && $relativeToTarget !== null) {
+								$normalizedRel = ltrim($relativeToTarget, '/');
+								$songsPrefix = strtolower(SongPathNamingRule::SONGS_DIR . '/');
+								if (!str_starts_with(strtolower($normalizedRel), $songsPrefix)) {
+									$validTargetPaths = [SongPathNamingRule::SONGS_DIR . '/' . basename($normalizedRel)];
+								} else {
+									$hasNamingRule = false;
+								}
 							} else {
 								$hasNamingRule = false;
 							}
-						} else {
-							$hasNamingRule = false;
 						}
 					}
 				}
@@ -788,7 +801,7 @@ class LibraryIntegrityService {
 			'years:' => implode('|', $extractNames($song->years)),
 			'signatures:' => implode('|', $extractNames($song->signatures)),
 			'sourceTypes:' => implode('|', $extractNames($song->sourceTypes)),
-			'instruments:' => implode('|', $extractNames($song->instruments)),
+			'voices:' => implode('|', $extractNames($song->voices)),
 			'arrangers:' => implode('|', $extractNames($song->arrangers)),
 			'opus:' => $normalizeString($song->opus),
 			'catalogNumber:' => $normalizeString($song->catalogNumber),

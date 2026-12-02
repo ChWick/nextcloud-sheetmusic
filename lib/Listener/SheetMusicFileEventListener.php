@@ -113,17 +113,44 @@ class SheetMusicFileEventListener implements IEventListener {
 	}
 
 	public function onNodeRenamed(Node $source, Node $target): void {
-		if (!($target instanceof File)) {
+		$sourceLib = $this->findLibraryForNode($source);
+		$targetLib = $this->findLibraryForNode($target);
+
+		if ($target instanceof \OCP\Files\Folder) {
+			$libToTouch = $targetLib ?? $sourceLib;
+			if ($libToTouch?->id !== null) {
+				$this->libraryMapper->touch($libToTouch->id);
+			}
 			return;
 		}
 
-		$sourceLib = $this->findLibraryForNode($source);
-		$targetLib = $this->findLibraryForNode($target);
+		if (!($target instanceof File)) {
+			return;
+		}
 
 		if ($sourceLib === null && $targetLib !== null) {
 			// File moved INTO library
 			$this->onNodeCreated($target);
 			return;
+		}
+
+		// If a tracked file was moved into another song's dedicated folder inside the same library,
+		// automatically re-link its song_id to that folder's song.
+		if ($targetLib !== null && $targetLib->id !== null) {
+			$parent = $target->getParent();
+			if ($parent instanceof \OCP\Files\Folder) {
+				$destSong = $this->songMapper->findByFolderId($targetLib->id, (int)$parent->getId());
+				if ($destSong !== null && $destSong->id !== null) {
+					$tracked = $this->songFileMapper->findByFileId((int)$target->getId(), includeDeleted: false);
+					foreach ($tracked as $sf) {
+						if ($sf->songId !== $destSong->id) {
+							$sf->songId = (int)$destSong->id;
+							$sf->updatedAt = time();
+							$this->songFileMapper->update($sf);
+						}
+					}
+				}
+			}
 		}
 
 		// Touch affected library if moved out of library or renamed within/between libraries

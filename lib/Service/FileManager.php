@@ -363,6 +363,18 @@ class FileManager {
 		string $preset = SongPathNamingRule::PRESET_AUTO,
 		?array &$log = null,
 	): bool {
+		if ($song->folderId !== null && $song->folderId > 0) {
+			return $this->pathRegenerator->regenerateSongFolder(
+				$song,
+				$song->folderId,
+				$user,
+				$targetFolder,
+				$hashCodes,
+				$preset,
+				$log,
+			);
+		}
+
 		$anyMoved = false;
 		foreach ($song->files as $file) {
 			try {

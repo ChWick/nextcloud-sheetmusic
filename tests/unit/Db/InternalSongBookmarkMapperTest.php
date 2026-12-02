@@ -216,4 +216,67 @@ final class InternalSongBookmarkMapperTest extends TestCase {
 		self::assertNotSame($id1, $updated[2]->id);
 		self::assertNotSame($id2, $updated[2]->id);
 	}
+
+	public function testPerFileBookmarkPageMappingsRoundTripAndCascade(): void {
+		$songId = (int)$this->song->id;
+
+		// Ensure table exists in test DB if running before occ upgrade
+		$this->dbConn->executeStatement('
+			CREATE TABLE IF NOT EXISTS *PREFIX*sheetmusic_bookmark_pages (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				bookmark_id INTEGER NOT NULL,
+				song_file_id INTEGER NOT NULL,
+				page_num INTEGER NOT NULL DEFAULT 1,
+				end_page INTEGER DEFAULT NULL,
+				created_at INTEGER NOT NULL DEFAULT 0,
+				updated_at INTEGER NOT NULL DEFAULT 0
+			)
+		');
+
+		$this->bookmarkMapper->setBookmarksForSong($songId, [
+			[
+				'name' => 'II. Andante',
+				'pageNum' => 5,
+				'endPage' => 8,
+				'filePages' => [
+					101 => ['pageNum' => 5, 'endPage' => 8],
+					102 => ['pageNum' => 2, 'endPage' => 3],
+				],
+			],
+		]);
+
+		$bms = $this->bookmarkMapper->findForSong($songId);
+		self::assertCount(1, $bms);
+		$bmId = (int)$bms[0]->id;
+		self::assertSame(['pageNum' => 5, 'endPage' => 8], $bms[0]->filePages[101]);
+		self::assertSame(['pageNum' => 2, 'endPage' => 3], $bms[0]->filePages[102]);
+
+		// Updating without filePages preserves existing per-file mappings
+		$this->bookmarkMapper->setBookmarksForSong($songId, [
+			[
+				'id' => $bmId,
+				'name' => 'II. Andante (Revised)',
+				'pageNum' => 5,
+				'endPage' => 8,
+			],
+		]);
+		$afterPreserve = $this->bookmarkMapper->findById($bmId);
+		self::assertNotNull($afterPreserve);
+		self::assertSame('II. Andante (Revised)', $afterPreserve->name);
+		self::assertSame(['pageNum' => 2, 'endPage' => 3], $afterPreserve->filePages[102]);
+
+		// Pinning & unpinning a single file
+		$this->bookmarkMapper->setBookmarkPageForFile($bmId, 103, 4, null);
+		$afterPin = $this->bookmarkMapper->findById($bmId);
+		self::assertSame(['pageNum' => 4, 'endPage' => null], $afterPin?->filePages[103]);
+
+		$this->bookmarkMapper->setBookmarkPageForFile($bmId, 102, null);
+		$afterUnpin = $this->bookmarkMapper->findById($bmId);
+		self::assertArrayNotHasKey(102, $afterUnpin?->filePages ?? []);
+		self::assertArrayHasKey(101, $afterUnpin?->filePages ?? []);
+
+		// Deleting bookmark cleans up its file page rows
+		$this->bookmarkMapper->delete($bmId);
+		self::assertNull($this->bookmarkMapper->findById($bmId));
+	}
 }

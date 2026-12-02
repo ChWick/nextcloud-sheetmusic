@@ -59,7 +59,18 @@ class SongFileController extends OCSController {
 			['songId' => $id, 'libraryId' => $libraryId],
 			function (IUser $user, array $fileInfo) use ($id, $libraryId): ?LibraryData {
 				[$pageCount, $pageOrder] = $this->extractPageMetadataParams();
-				return $this->songFileService->uploadSongFile($user, $libraryId, $id, $fileInfo, $pageCount, $pageOrder);
+				[$category, $audioRole, , $voiceIds] = $this->extractFileRoleAndVoiceParams();
+				return $this->songFileService->uploadSongFile(
+					$user,
+					$libraryId,
+					$id,
+					$fileInfo,
+					$pageCount,
+					$pageOrder,
+					$category,
+					$audioRole,
+					$voiceIds,
+				);
 			},
 		);
 	}
@@ -215,7 +226,17 @@ class SongFileController extends OCSController {
 		}
 
 		try {
-			$result = $this->songFileService->attachNextcloudFile($user, $libraryId, $id, $sourcePath, $action);
+			[$category, $audioRole, , $voiceIds] = $this->extractFileRoleAndVoiceParams();
+			$result = $this->songFileService->attachNextcloudFile(
+				$user,
+				$libraryId,
+				$id,
+				$sourcePath,
+				$action,
+				$category,
+				$audioRole,
+				$voiceIds,
+			);
 			if ($result === null) {
 				return new DataResponse([], Http::STATUS_NOT_FOUND);
 			}
@@ -253,6 +274,88 @@ class SongFileController extends OCSController {
 			$libraryId,
 			fn (IUser $user, int $libId): ?LibraryData => $this->songFileService->updateSongFilePageOrder($user, $libId, $id, $fileId, $pageOrder),
 		);
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/file/{fileId}/meta')]
+	public function updateSongFileMeta(int $id, int $fileId, ?int $libraryId = null): DataResponse {
+		$libraryId ??= ((int)$this->request->getParam('libraryId', 0) ?: null);
+		if ($libraryId === null) {
+			return new DataResponse([], Http::STATUS_BAD_REQUEST);
+		}
+
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		[$category, $audioRole, $hasAudioRole, $voiceIds] = $this->extractFileRoleAndVoiceParams();
+		$rawNewFilename = $this->request->getParam('newFilename');
+		$newFilename = is_string($rawNewFilename) && trim($rawNewFilename) !== '' ? trim($rawNewFilename) : null;
+
+		try {
+			$result = $this->songFileService->updateSongFileMeta(
+				$user,
+				$libraryId,
+				$id,
+				$fileId,
+				$category,
+				$audioRole,
+				$hasAudioRole,
+				$voiceIds,
+				$newFilename,
+			);
+			if ($result === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
+			return new DataResponse($result);
+		} catch (\OCA\SheetMusic\Service\FileAlreadyExistsException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_CONFLICT);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		} catch (\Throwable) {
+			return new DataResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/file/{fileId}/reassign')]
+	public function reassignSongFile(int $id, int $fileId, ?int $libraryId = null): DataResponse {
+		$libraryId ??= ((int)$this->request->getParam('libraryId', 0) ?: null);
+		if ($libraryId === null) {
+			return new DataResponse([], Http::STATUS_BAD_REQUEST);
+		}
+
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$rawTargetSongId = $this->request->getParam('targetSongId');
+		$targetSongId = ($rawTargetSongId !== null && is_numeric($rawTargetSongId) && (int)$rawTargetSongId > 0)
+			? (int)$rawTargetSongId
+			: null;
+		$rawNewTitle = $this->request->getParam('newSongTitle');
+		$newSongTitle = is_string($rawNewTitle) && trim($rawNewTitle) !== '' ? trim($rawNewTitle) : null;
+
+		try {
+			$result = $this->songFileService->reassignSongFile(
+				$user,
+				$libraryId,
+				$id,
+				$fileId,
+				$targetSongId,
+				$newSongTitle,
+			);
+			if ($result === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
+			return new DataResponse($result);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		} catch (\Throwable) {
+			return new DataResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
 	}
 
 	/**
@@ -383,6 +486,45 @@ class SongFileController extends OCSController {
 		$pageOrder = is_string($pageOrderParam) && trim($pageOrderParam) !== '' ? trim($pageOrderParam) : null;
 
 		return [$pageCount, $pageOrder];
+	}
+
+	/**
+	 * @return array{?string, ?string, bool, ?list<int>}
+	 */
+	private function extractFileRoleAndVoiceParams(): array {
+		$params = $this->request->getParams();
+		$rawCategory = $params['category'] ?? null;
+		$category = is_string($rawCategory) && trim($rawCategory) !== '' ? trim($rawCategory) : null;
+
+		$hasAudioRole = array_key_exists('audioRole', $params);
+		$rawAudioRole = $params['audioRole'] ?? null;
+		$audioRole = is_string($rawAudioRole) && trim($rawAudioRole) !== '' ? trim($rawAudioRole) : null;
+
+		$voiceIds = null;
+		if (array_key_exists('voiceIds', $params)) {
+			$rawVoices = $params['voiceIds'];
+			if (is_string($rawVoices)) {
+				$trimmed = trim($rawVoices);
+				if ($trimmed === '' || $trimmed === '[]') {
+					$voiceIds = [];
+				} else {
+					$decoded = json_decode($trimmed, true);
+					$rawVoices = is_array($decoded) ? $decoded : explode(',', $trimmed);
+				}
+			}
+			if ($voiceIds === null) {
+				$voiceIds = [];
+				if (is_array($rawVoices)) {
+					foreach ($rawVoices as $v) {
+						if (is_numeric($v) && (int)$v > 0) {
+							$voiceIds[] = (int)$v;
+						}
+					}
+				}
+			}
+		}
+
+		return [$category, $audioRole, $hasAudioRole, $voiceIds];
 	}
 
 	/**

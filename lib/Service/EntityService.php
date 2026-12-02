@@ -86,11 +86,16 @@ class EntityService {
 		try {
 			$normType = InternalEntityMapper::normalizeType($entityType);
 			$entity = $this->internalEntityMapper->findById($id);
-			if ($entity === null || $entity->libraryId !== $targetLibraryId || $entity->type !== $normType) {
+			$isVoiceOrInstrument = static fn (string $t): bool => $t === 'voice' || $t === 'instrument';
+			$typesMatch = $entity !== null && (
+				$entity->type === $normType
+				|| ($isVoiceOrInstrument($entity->type) && $isVoiceOrInstrument($normType))
+			);
+			if ($entity === null || $entity->libraryId !== $targetLibraryId || !$typesMatch) {
 				return null;
 			}
 
-			$existing = $this->internalEntityMapper->findByName($targetLibraryId, $normType, $trimmed);
+			$existing = $this->internalEntityMapper->findByName($targetLibraryId, $entity->type, $trimmed);
 			if ($existing !== null && (int)$existing->id !== $id) {
 				return ['error' => 'An entry with this name already exists. Use Merge to combine them.'];
 			}

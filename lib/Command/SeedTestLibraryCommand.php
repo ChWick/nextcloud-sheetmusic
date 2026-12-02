@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Command;
 
 use OCA\SheetMusic\Db\InternalEntity;
+use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongBookmark;
 use OCA\SheetMusic\Db\InternalSongBookmarkMapper;
@@ -35,6 +36,7 @@ class SeedTestLibraryCommand extends Command {
 		private InternalSongFileMapper $songFileMapper,
 		private InternalSongBookmarkMapper $bookmarkMapper,
 		private SetlistService $setlistService,
+		private InternalEntityMapper $entityMapper,
 	) {
 		parent::__construct();
 	}
@@ -42,6 +44,7 @@ class SeedTestLibraryCommand extends Command {
 	protected function configure(): void {
 		$this
 			->setName('sheetmusic:seed-test-library')
+			->setAliases(['sheetmusic:testdata'])
 			->setDescription('Ensure a valid test sheet music library with real public-domain scores and a setlist exists')
 			->addOption('user', 'u', InputOption::VALUE_OPTIONAL, 'Target Nextcloud user ID', 'admin')
 			->addOption('path', 'p', InputOption::VALUE_OPTIONAL, 'Library folder path in user files', '/SheetMusicTest')
@@ -247,14 +250,383 @@ class SeedTestLibraryCommand extends Command {
 			}
 		}
 
-		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with " . count($songIds) . " songs and setlist '{$setlistName}' (ID: {$setlistId}).</info>");
+		[$quartetSongCount, $quartetSetlistId, $quartetSetlistName] = $this->seedMultiVoiceQuartetSongs(
+			$user,
+			$libraryFolder,
+			$libraryId,
+			$fixturesDir,
+			$now,
+			$force,
+		);
+
+		$totalSongs = count($songIds) + $quartetSongCount;
+		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs and setlists '{$setlistName}' (ID: {$setlistId}) and '{$quartetSetlistName}' (ID: {$quartetSetlistId}).</info>");
 		return Command::SUCCESS;
+	}
+
+	private function findOrCreateEntity(int $libraryId, string $type, string $name, int $now): int {
+		$existing = $this->entityMapper->findByName($libraryId, $type, $name);
+		if ($existing !== null && $existing->id !== null) {
+			return (int)$existing->id;
+		}
+		$created = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: InternalEntity::generateUuid(),
+			libraryId: $libraryId,
+			type: $type,
+			name: $name,
+			createdAt: $now,
+			updatedAt: $now,
+		));
+		return (int)$created->id;
+	}
+
+	/**
+	 * Seeds two multi-voice String Quartet songs (each in its own folder with Full Score + 4 part PDFs),
+	 * two-layer global bookmarks with per-file page mappings, and a dedicated Quartet Setlist.
+	 *
+	 * @return array{0: int, 1: int, 2: string}
+	 */
+	private function seedMultiVoiceQuartetSongs(
+		\OCP\IUser $user,
+		Folder $libraryFolder,
+		int $libraryId,
+		string $fixturesDir,
+		int $now,
+		bool $force,
+	): array {
+		$voiceNames = ['Violin 1', 'Violin 2', 'Viola', 'Cello'];
+		$voiceIds = [];
+		foreach ($voiceNames as $vn) {
+			$voiceIds[$vn] = $this->findOrCreateEntity($libraryId, 'voice', $vn, $now);
+		}
+
+		$quartetSpecs = [
+			[
+				'title' => 'Eine kleine Nachtmusik, K. 525 (String Quartet)',
+				'composer' => 'Wolfgang Amadeus Mozart',
+				'folder' => 'Mozart - Eine kleine Nachtmusik K. 525',
+				'fixtureDir' => 'mozart-kv525',
+				'duration' => 360,
+				'midi' => 'Movement 1 (Allegro).mid',
+				'parts' => [
+					['filename' => 'Full Score.pdf', 'voice' => null, 'pages' => 20, 'subtitle' => 'Full Score (All Voices)'],
+					['filename' => 'Violin 1.pdf', 'voice' => 'Violin 1', 'pages' => 9, 'subtitle' => 'Violin 1 Part'],
+					['filename' => 'Violin 2.pdf', 'voice' => 'Violin 2', 'pages' => 8, 'subtitle' => 'Violin 2 Part'],
+					['filename' => 'Viola.pdf', 'voice' => 'Viola', 'pages' => 7, 'subtitle' => 'Viola Part'],
+					['filename' => 'Cello.pdf', 'voice' => 'Cello', 'pages' => 6, 'subtitle' => 'Cello Part'],
+				],
+				'bookmarks' => [
+					[
+						'name' => 'I. Allegro',
+						'pageNum' => 1,
+						'endPage' => 7,
+						'filePages' => [
+							'Full Score.pdf' => ['pageNum' => 1, 'endPage' => 7],
+							'Violin 1.pdf' => ['pageNum' => 1, 'endPage' => 3],
+							'Violin 2.pdf' => ['pageNum' => 1, 'endPage' => 3],
+							'Viola.pdf' => ['pageNum' => 1, 'endPage' => 2],
+							'Cello.pdf' => ['pageNum' => 1, 'endPage' => 2],
+						],
+					],
+					[
+						'name' => 'II. Romanze (Andante)',
+						'pageNum' => 8,
+						'endPage' => 12,
+						'filePages' => [
+							'Full Score.pdf' => ['pageNum' => 8, 'endPage' => 12],
+							'Violin 1.pdf' => ['pageNum' => 4, 'endPage' => 5],
+							'Violin 2.pdf' => ['pageNum' => 4, 'endPage' => 5],
+							'Viola.pdf' => ['pageNum' => 3, 'endPage' => 4],
+							// Intentionally unmapped for Cello.pdf to demonstrate unmapped setlist bookmark fallback
+						],
+					],
+					[
+						'name' => 'III. Menuetto',
+						'pageNum' => 13,
+						'endPage' => 14,
+						'filePages' => [
+							'Full Score.pdf' => ['pageNum' => 13, 'endPage' => 14],
+							'Violin 1.pdf' => ['pageNum' => 6, 'endPage' => 6],
+							'Violin 2.pdf' => ['pageNum' => 6, 'endPage' => 6],
+							'Viola.pdf' => ['pageNum' => 5, 'endPage' => 5],
+							'Cello.pdf' => ['pageNum' => 4, 'endPage' => 4],
+						],
+					],
+				],
+			],
+			[
+				'title' => 'String Quartet in C Major, Op. 76 No. 3 "Emperor"',
+				'composer' => 'Joseph Haydn',
+				'folder' => 'Haydn - String Quartet Op. 76 No. 3 Emperor',
+				'fixtureDir' => 'haydn-op76-n3',
+				'duration' => 420,
+				'midi' => 'Full Quartet.mid',
+				'parts' => [
+					['filename' => 'Full Score.pdf', 'voice' => null, 'pages' => 14, 'subtitle' => 'Full Score (All Voices)'],
+					['filename' => 'Violin 1.pdf', 'voice' => 'Violin 1', 'pages' => 6, 'subtitle' => 'Violin 1 Part'],
+					['filename' => 'Violin 2.pdf', 'voice' => 'Violin 2', 'pages' => 6, 'subtitle' => 'Violin 2 Part'],
+					['filename' => 'Viola.pdf', 'voice' => 'Viola', 'pages' => 5, 'subtitle' => 'Viola Part'],
+					['filename' => 'Cello.pdf', 'voice' => 'Cello', 'pages' => 5, 'subtitle' => 'Cello Part'],
+				],
+				'bookmarks' => [
+					[
+						'name' => 'I. Allegro',
+						'pageNum' => 1,
+						'endPage' => 5,
+						'filePages' => [
+							'Full Score.pdf' => ['pageNum' => 1, 'endPage' => 5],
+							'Violin 1.pdf' => ['pageNum' => 1, 'endPage' => 2],
+							'Violin 2.pdf' => ['pageNum' => 1, 'endPage' => 2],
+							'Viola.pdf' => ['pageNum' => 1, 'endPage' => 2],
+							'Cello.pdf' => ['pageNum' => 1, 'endPage' => 2],
+						],
+					],
+					[
+						'name' => 'II. Poco adagio (Theme & Variations)',
+						'pageNum' => 6,
+						'endPage' => 10,
+						'filePages' => [
+							'Full Score.pdf' => ['pageNum' => 6, 'endPage' => 10],
+							'Violin 1.pdf' => ['pageNum' => 3, 'endPage' => 4],
+							'Violin 2.pdf' => ['pageNum' => 3, 'endPage' => 4],
+							'Viola.pdf' => ['pageNum' => 3, 'endPage' => 3],
+							'Cello.pdf' => ['pageNum' => 3, 'endPage' => 3],
+						],
+					],
+				],
+			],
+		];
+
+		$quartetSongsByTitle = [];
+		$bookmarkIdsBySongAndName = [];
+
+		foreach ($quartetSpecs as $spec) {
+			$songFolderName = $spec['folder'];
+			if ($libraryFolder->nodeExists($songFolderName)) {
+				$songFolder = $libraryFolder->get($songFolderName);
+				if (!$songFolder instanceof Folder) {
+					$songFolder = $libraryFolder->newFolder($songFolderName . '-dir');
+				}
+			} else {
+				$songFolder = $libraryFolder->newFolder($songFolderName);
+			}
+
+			$song = $this->songMapper->findByTitle($libraryId, $spec['title']);
+			if ($song === null) {
+				$song = $this->songMapper->insert(new InternalSong(
+					uuid: InternalEntity::generateUuid(),
+					libraryId: $libraryId,
+					title: $spec['title'],
+					sortTitle: $spec['title'],
+					duration: $spec['duration'],
+					folderId: $songFolder->getId(),
+					createdAt: $now,
+					updatedAt: $now,
+				));
+			} else {
+				$song->duration = $spec['duration'];
+				$song->folderId = $songFolder->getId();
+				$song->updatedAt = $now;
+				$song = $this->songMapper->update($song);
+			}
+
+			$songId = (int)$song->id;
+			$quartetSongsByTitle[$spec['title']] = $songId;
+
+			$composerId = $this->findOrCreateEntity($libraryId, 'composer', $spec['composer'], $now);
+			$this->entityMapper->setSongEntitiesForType($songId, 'composer', [$composerId]);
+
+			$songFileIdByName = [];
+			foreach ($spec['parts'] as $part) {
+				$partFilename = $part['filename'];
+				$fixtureFilePath = $fixturesDir . '/' . $spec['fixtureDir'] . '/' . $partFilename;
+				$pdfBytes = is_file($fixtureFilePath)
+					? (string)file_get_contents($fixtureFilePath)
+					: $this->buildMultiPagePdf($spec['title'], $part['pages'], false, $part['subtitle']);
+				if ($songFolder->nodeExists($partFilename)) {
+					$node = $songFolder->get($partFilename);
+					if ($node instanceof \OCP\Files\File && ($force || $node->getSize() === 0)) {
+						$node->putContent($pdfBytes);
+					}
+				} else {
+					$node = $songFolder->newFile($partFilename, $pdfBytes);
+				}
+
+				if (!$node instanceof \OCP\Files\File) {
+					continue;
+				}
+				$ncFileId = $node->getId();
+				// Query after newFile() because SheetMusicFileEventListener may have auto-indexed the node
+				$linkedFiles = array_values(array_filter(
+					$this->songFileMapper->findByFileId($ncFileId),
+					static fn (InternalSongFile $f): bool => $f->songId === $songId,
+				));
+				$sf = $linkedFiles[0] ?? null;
+				for ($d = 1, $len = count($linkedFiles); $d < $len; $d++) {
+					$dupId = (int)$linkedFiles[$d]->id;
+					if ($dupId > 0) {
+						$this->bookmarkMapper->deletePagesForFile($dupId);
+						$this->songFileMapper->delete($dupId, true);
+					}
+				}
+				if ($sf === null) {
+					$sf = $this->songFileMapper->insert(new InternalSongFile(
+						uuid: InternalEntity::generateUuid(),
+						songId: $songId,
+						fileId: $ncFileId,
+						pageOrder: '1-' . $part['pages'],
+						pageCount: $part['pages'],
+						fileSize: strlen($pdfBytes),
+						type: InternalSongFile::FILE_TYPE_PDF,
+						category: InternalSongFile::CATEGORY_SCORE,
+						createdAt: $now,
+						updatedAt: $now,
+					));
+				} else {
+					$sf->pageOrder = '1-' . $part['pages'];
+					$sf->pageCount = $part['pages'];
+					$sf->fileSize = strlen($pdfBytes);
+					$sf->type = InternalSongFile::FILE_TYPE_PDF;
+					$sf->category = InternalSongFile::CATEGORY_SCORE;
+					$sf->updatedAt = $now;
+					$sf = $this->songFileMapper->update($sf);
+				}
+
+				$sfId = (int)$sf->id;
+				$songFileIdByName[$partFilename] = $sfId;
+				$partVoiceIds = ($part['voice'] !== null && isset($voiceIds[$part['voice']]))
+					? [$voiceIds[$part['voice']]]
+					: [];
+				$this->songFileMapper->setFileVoices($sfId, $partVoiceIds);
+			}
+
+			$midiFilename = $spec['midi'] ?? null;
+			if ($midiFilename !== null) {
+				$midiFixturePath = $fixturesDir . '/' . $spec['fixtureDir'] . '/' . $midiFilename;
+				if (is_file($midiFixturePath)) {
+					$midiBytes = (string)file_get_contents($midiFixturePath);
+					if ($songFolder->nodeExists($midiFilename)) {
+						$midiNode = $songFolder->get($midiFilename);
+						if ($midiNode instanceof \OCP\Files\File && ($force || $midiNode->getSize() === 0)) {
+							$midiNode->putContent($midiBytes);
+						}
+					} else {
+						$midiNode = $songFolder->newFile($midiFilename, $midiBytes);
+					}
+					if ($midiNode instanceof \OCP\Files\File) {
+						$midiFileId = $midiNode->getId();
+						$linkedMidi = array_values(array_filter(
+							$this->songFileMapper->findByFileId($midiFileId),
+							static fn (InternalSongFile $f): bool => $f->songId === $songId,
+						));
+						$midiSf = $linkedMidi[0] ?? null;
+						for ($d = 1, $len = count($linkedMidi); $d < $len; $d++) {
+							$dupId = (int)$linkedMidi[$d]->id;
+							if ($dupId > 0) {
+								$this->songFileMapper->delete($dupId, true);
+							}
+						}
+						if ($midiSf === null) {
+							$this->songFileMapper->insert(new InternalSongFile(
+								uuid: InternalEntity::generateUuid(),
+								songId: $songId,
+								fileId: $midiFileId,
+								pageOrder: '',
+								pageCount: 0,
+								fileSize: strlen($midiBytes),
+								type: InternalSongFile::FILE_TYPE_OTHER,
+								category: InternalSongFile::CATEGORY_AUDIO,
+								audioRole: InternalSongFile::AUDIO_ROLE_MIDI,
+								createdAt: $now,
+								updatedAt: $now,
+							));
+						} else {
+							$midiSf->fileSize = strlen($midiBytes);
+							$midiSf->type = InternalSongFile::FILE_TYPE_OTHER;
+							$midiSf->category = InternalSongFile::CATEGORY_AUDIO;
+							$midiSf->audioRole = InternalSongFile::AUDIO_ROLE_MIDI;
+							$midiSf->updatedAt = $now;
+							$this->songFileMapper->update($midiSf);
+						}
+					}
+				}
+			}
+
+			$bookmarkPayload = [];
+			foreach ($spec['bookmarks'] as $pos => $bmSpec) {
+				$resolvedFilePages = [];
+				foreach ($bmSpec['filePages'] as $partName => $range) {
+					if (isset($songFileIdByName[$partName])) {
+						$resolvedFilePages[$songFileIdByName[$partName]] = $range;
+					}
+				}
+				$bookmarkPayload[] = [
+					'name' => $bmSpec['name'],
+					'pageNum' => $bmSpec['pageNum'],
+					'endPage' => $bmSpec['endPage'],
+					'position' => $pos,
+					'showInLibrary' => 1,
+					'filePages' => $resolvedFilePages,
+				];
+			}
+			$this->bookmarkMapper->setBookmarksForSong($songId, $bookmarkPayload);
+			foreach ($this->bookmarkMapper->findForSong($songId) as $savedBm) {
+				$bookmarkIdsBySongAndName[$songId][$savedBm->name] = (int)$savedBm->id;
+			}
+		}
+
+		$quartetSetlistName = 'String Quartet Concert Setlist';
+		$existingSetlists = $this->setlistService->getSetlists($user, $libraryId) ?? [];
+		$quartetSetlist = null;
+		foreach ($existingSetlists as $sl) {
+			if (($sl['name'] ?? '') === $quartetSetlistName) {
+				$quartetSetlist = $sl;
+				break;
+			}
+		}
+		if ($quartetSetlist === null) {
+			$created = $this->setlistService->createSetlist($user, $libraryId, $quartetSetlistName);
+			$quartetSetlistId = (int)$created->id;
+		} else {
+			$quartetSetlistId = (int)$quartetSetlist['id'];
+		}
+
+		$fullQuartetSetlist = $this->setlistService->getSetlist($user, $libraryId, $quartetSetlistId);
+		if (empty($fullQuartetSetlist['items'])) {
+			$mozartId = $quartetSongsByTitle['Eine kleine Nachtmusik, K. 525 (String Quartet)'];
+			$haydnId = $quartetSongsByTitle['String Quartet in C Major, Op. 76 No. 3 "Emperor"'];
+
+			$this->setlistService->addItem(
+				$user,
+				$libraryId,
+				$quartetSetlistId,
+				$mozartId,
+				$bookmarkIdsBySongAndName[$mozartId]['I. Allegro'] ?? null,
+			);
+			$this->setlistService->addItem(
+				$user,
+				$libraryId,
+				$quartetSetlistId,
+				$mozartId,
+				$bookmarkIdsBySongAndName[$mozartId]['II. Romanze (Andante)'] ?? null,
+			);
+			$this->setlistService->addItem(
+				$user,
+				$libraryId,
+				$quartetSetlistId,
+				$haydnId,
+				$bookmarkIdsBySongAndName[$haydnId]['II. Poco adagio (Theme & Variations)'] ?? null,
+			);
+		}
+
+		return [count($quartetSpecs), $quartetSetlistId, $quartetSetlistName];
 	}
 
 	/**
 	 * Build a minimal, valid multi-page PDF 1.4 document with visible page labels.
 	 */
-	private function buildMultiPagePdf(string $title, int $pageCount, bool $landscape = false): string {
+	private function buildMultiPagePdf(string $title, int $pageCount, bool $landscape = false, string $subtitle = ''): string {
 		$objects = [];
 		$pageIds = [];
 
@@ -263,7 +635,9 @@ class SeedTestLibraryCommand extends Command {
 		$objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
 
 		$nextId = 4;
-		$escapedTitle = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $title);
+		$escapePdf = static fn (string $s): string => str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $s);
+		$escapedTitle = $escapePdf($title);
+		$escapedSubtitle = $escapePdf($subtitle);
 		$mediaBox = $landscape ? '[0 0 792 612]' : '[0 0 612 792]';
 		$startY = $landscape ? 540 : 720;
 
@@ -272,7 +646,10 @@ class SeedTestLibraryCommand extends Command {
 			$contentObjId = $nextId++;
 			$pageIds[] = "{$pageObjId} 0 R";
 
-			$stream = "BT\n/F1 28 Tf\n72 {$startY} Td\n({$escapedTitle}) Tj\n0 -42 Td\n/F1 20 Tf\n(Page {$p} of {$pageCount}) Tj\nET";
+			$subtitleOp = $escapedSubtitle !== ''
+				? "\n0 -32 Td\n/F1 22 Tf\n({$escapedSubtitle}) Tj\n0 -32 Td"
+				: "\n0 -42 Td";
+			$stream = "BT\n/F1 24 Tf\n72 {$startY} Td\n({$escapedTitle}) Tj{$subtitleOp}\n/F1 18 Tf\n(Page {$p} of {$pageCount}) Tj\nET";
 			$len = strlen($stream);
 
 			$objects[$pageObjId] = "<< /Type /Page /Parent 2 0 R /MediaBox {$mediaBox} /Resources << /Font << /F1 3 0 R >> >> /Contents {$contentObjId} 0 R >>";

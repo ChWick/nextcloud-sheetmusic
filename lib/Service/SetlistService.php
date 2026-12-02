@@ -42,7 +42,22 @@ class SetlistService {
 		private ?LibraryService $libraryService = null,
 		private ?InternalSetlistFileMapper $internalSetlistFileMapper = null,
 		private ?IRootFolder $rootFolder = null,
+		private ?SublibraryService $sublibraryService = null,
 	) {
+	}
+
+	/**
+	 * @return array<int, bool>|null
+	 */
+	private function resolveSublibrarySongFilter(int $libraryId): ?array {
+		if ($this->sublibraryService === null || $libraryId < LibraryShareService::SUBLIBRARY_ID_OFFSET) {
+			return null;
+		}
+		$sub = $this->sublibraryService->getSublibrary($libraryId - LibraryShareService::SUBLIBRARY_ID_OFFSET);
+		if ($sub === null) {
+			return null;
+		}
+		return $this->sublibraryService->getMatchingSongIds($sub);
 	}
 
 	/**
@@ -61,6 +76,18 @@ class SetlistService {
 
 		$setlistIds = array_map(fn ($s) => (int)$s->id, $setlists);
 		$counts = $this->internalSetlistItemMapper->getItemCountForSetlists($setlistIds);
+		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
+		if ($allowedSongs !== null) {
+			$groupedItems = $this->internalSetlistItemMapper->findForSetlists($setlistIds);
+			$counts = [];
+			foreach ($setlistIds as $sid) {
+				$filtered = array_filter(
+					$groupedItems[$sid] ?? [],
+					static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
+				);
+				$counts[$sid] = count($filtered);
+			}
+		}
 		$fileCounts = $this->internalSetlistFileMapper?->getFileCountForSetlists($setlistIds) ?? [];
 
 		$result = [];
@@ -94,6 +121,18 @@ class SetlistService {
 
 		$setlistIds = array_map(fn ($s) => (int)$s->id, $setlists);
 		$counts = $this->internalSetlistItemMapper->getItemCountForSetlists($setlistIds);
+		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
+		if ($allowedSongs !== null) {
+			$groupedItems = $this->internalSetlistItemMapper->findForSetlists($setlistIds);
+			$counts = [];
+			foreach ($setlistIds as $sid) {
+				$filtered = array_filter(
+					$groupedItems[$sid] ?? [],
+					static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
+				);
+				$counts[$sid] = count($filtered);
+			}
+		}
 		$fileCounts = $this->internalSetlistFileMapper?->getFileCountForSetlists($setlistIds) ?? [];
 
 		$result = [];
@@ -125,6 +164,13 @@ class SetlistService {
 		}
 
 		$items = $this->internalSetlistItemMapper->findForSetlist($id);
+		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
+		if ($allowedSongs !== null) {
+			$items = array_values(array_filter(
+				$items,
+				static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
+			));
+		}
 		$files = $this->internalSetlistFileMapper?->findForSetlist($id) ?? [];
 
 		return [
@@ -154,6 +200,13 @@ class SetlistService {
 		}
 
 		$items = $this->internalSetlistItemMapper->findForSetlist($id);
+		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
+		if ($allowedSongs !== null) {
+			$items = array_values(array_filter(
+				$items,
+				static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
+			));
+		}
 		$files = $this->internalSetlistFileMapper?->findForSetlist($id) ?? [];
 
 		return [
@@ -268,6 +321,7 @@ class SetlistService {
 		int $songId,
 		?int $bookmarkId = null,
 		?int $position = null,
+		?int $preferredFileId = null,
 	): ?InternalSetlistItem {
 		if ($this->findUserWritableLibrary($user, $libraryId) === null) {
 			return null;
@@ -304,6 +358,7 @@ class SetlistService {
 			position: $position,
 			createdAt: $now,
 			updatedAt: $now,
+			preferredFileId: ($preferredFileId !== null && $preferredFileId > 0) ? $preferredFileId : null,
 		);
 
 		$inserted = $this->internalSetlistItemMapper->insert($item);
@@ -323,6 +378,8 @@ class SetlistService {
 		int $itemId,
 		?int $bookmarkId = null,
 		bool $hasBookmarkParam = true,
+		?int $preferredFileId = null,
+		bool $hasPreferredFileParam = false,
 	): ?InternalSetlistItem {
 		if ($this->findUserWritableLibrary($user, $libraryId) === null) {
 			return null;
@@ -348,6 +405,14 @@ class SetlistService {
 			}
 			if ($item->bookmarkId !== $bookmarkId) {
 				$item->bookmarkId = $bookmarkId;
+				$changed = true;
+			}
+		}
+
+		if ($hasPreferredFileParam) {
+			$cleanPref = ($preferredFileId !== null && $preferredFileId > 0) ? $preferredFileId : null;
+			if ($item->preferredFileId !== $cleanPref) {
+				$item->preferredFileId = $cleanPref;
 				$changed = true;
 			}
 		}
@@ -418,6 +483,12 @@ class SetlistService {
 	private function resolveTargetLibraryId(int $libraryId): int {
 		if ($this->libraryService !== null) {
 			return $this->libraryService->getTargetLibraryId($libraryId);
+		}
+		if ($this->sublibraryService !== null && $libraryId >= LibraryShareService::SUBLIBRARY_ID_OFFSET) {
+			$sub = $this->sublibraryService->getSublibrary($libraryId - LibraryShareService::SUBLIBRARY_ID_OFFSET);
+			if ($sub !== null) {
+				return $sub->libraryId;
+			}
 		}
 		return $libraryId;
 	}

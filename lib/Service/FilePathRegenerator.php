@@ -96,6 +96,125 @@ class FilePathRegenerator {
 	}
 
 	/**
+	 * Turn a desired relative folder path into one that is not occupied by another song's folder or file.
+	 */
+	public function uniqueRelativeFolderPath(Folder $userFolder, string $targetRelative, ?string $keepRelative = null): string {
+		$targetRelative = trim($targetRelative, '/');
+		$keepRelative = $keepRelative === null ? null : trim($keepRelative, '/');
+
+		if ($targetRelative === $keepRelative || !$userFolder->nodeExists($targetRelative)) {
+			return $targetRelative;
+		}
+
+		$folderName = basename($targetRelative);
+		$directory = str_replace(DIRECTORY_SEPARATOR, '/', dirname($targetRelative));
+		$prefix = ($directory === '' || $directory === '.') ? '' : rtrim($directory, '/') . '/';
+
+		for ($counter = 2; $counter <= self::MAX_UNIQUE_NAME_ATTEMPTS; $counter++) {
+			$candidate = $prefix . $folderName . ' (' . $counter . ')';
+			if ($candidate === $keepRelative || !$userFolder->nodeExists($candidate)) {
+				return $candidate;
+			}
+		}
+
+		throw new \RuntimeException(sprintf(
+			'Cannot find a free folder name for "%s" in "%s"',
+			$targetRelative,
+			$userFolder->getPath(),
+		));
+	}
+
+	/**
+	 * Move a Song Folder (1-folder-per-song model) as a single unit to its naming-rule location,
+	 * preserving every inner file's short custom filename and Nextcloud fileId.
+	 *
+	 * @param list<MobileSheetsFileLogEntry>|null $log
+	 */
+	public function regenerateSongFolder(
+		MobileSheetsSong $song,
+		int $folderId,
+		IUser $user,
+		Folder $targetFolder,
+		?MobileSheetsHashCodesFile $hashCodes = null,
+		string $preset = SongPathNamingRule::PRESET_AUTO,
+		?array &$log = null,
+	): bool {
+		if (SongPathNamingRule::isDisabledPreset($preset)) {
+			return false;
+		}
+
+		$userFolder = $this->rootFolder->getUserFolder($user->getUID());
+		$nodes = $userFolder->getById($folderId);
+		if ($nodes === [] || !($nodes[0] instanceof Folder)) {
+			return false;
+		}
+
+		$folderNode = $nodes[0];
+		$sourceRelative = $this->pathResolver->relativeToUserFolder($folderNode->getPath(), $user);
+		if ($sourceRelative === null || $sourceRelative === '') {
+			return false;
+		}
+		$sourceRelative = trim($sourceRelative, '/');
+
+		$targetBaseRelative = $this->pathResolver->relativeToUserFolder($targetFolder->getPath(), $user) ?? '';
+		$targetPrefix = $targetBaseRelative === '' ? '' : rtrim($targetBaseRelative, '/') . '/';
+
+		$validFolderPaths = SongPathNamingRule::createSongFolderPaths($song, true, $preset);
+		foreach ($validFolderPaths as $validRel) {
+			$candidate = trim($targetPrefix . ltrim($validRel, '/'), '/');
+			if ($sourceRelative === $candidate) {
+				if ($log !== null) {
+					foreach ($song->files as $file) {
+						$log[] = MobileSheetsFileLogEntry::forSongFile(
+							$song,
+							$file,
+							'Song folder already at its regenerated path',
+							MobileSheetsFileLogEntry::LEVEL_INFO,
+							MobileSheetsFileLogEntry::CODE_PATH_CURRENT,
+							$file->fileId > 0 ? $file->fileId : null,
+						);
+					}
+				}
+				return false;
+			}
+		}
+
+		$desiredRelative = trim($targetPrefix . ltrim($validFolderPaths[0], '/'), '/');
+		$uniqueTargetRelative = $this->uniqueRelativeFolderPath($userFolder, $desiredRelative, $sourceRelative);
+		if ($uniqueTargetRelative === $sourceRelative) {
+			return false;
+		}
+
+		$this->ensureParentFolder($userFolder, $uniqueTargetRelative);
+		$targetInternalPath = rtrim($userFolder->getPath(), '/') . '/' . $uniqueTargetRelative;
+
+		SheetMusicFileEventListener::runWithoutListener(static function () use ($folderNode, $targetInternalPath): void {
+			$folderNode->move($targetInternalPath);
+		});
+
+		$emptyFolderBoundary = $this->pathResolver->relativeToUserFolder($targetFolder->getPath(), $user) ?? '';
+		$this->removeEmptyParentFolders($userFolder, $sourceRelative, $emptyFolderBoundary);
+
+		foreach ($song->files as $file) {
+			$fileName = basename($file->path);
+			$newWebdav = $this->pathResolver->forTarget($uniqueTargetRelative . '/' . $fileName, $user, $userFolder->getPath())->webdav;
+			$hashCodes?->updatePath($file->path, $newWebdav);
+			if ($log !== null) {
+				$log[] = MobileSheetsFileLogEntry::forSongFile(
+					$song,
+					$file,
+					sprintf('Moved song folder to "%s"', $uniqueTargetRelative),
+					MobileSheetsFileLogEntry::LEVEL_INFO,
+					MobileSheetsFileLogEntry::CODE_PATH_MOVED,
+					$file->fileId > 0 ? $file->fileId : null,
+				);
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Create the folder chain a target path needs, one level at a time.
 	 *
 	 * @param string $targetRelative path relative to the user folder

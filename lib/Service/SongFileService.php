@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\InternalEntity;
+use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalLibrary;
+use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongHistory;
@@ -18,6 +20,7 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
+use OCA\SheetMusic\Util\SongFileClassifier;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -37,6 +40,7 @@ class SongFileService {
 		private ?SongHistoryService $songHistoryService = null,
 		private ?SublibraryService $sublibraryService = null,
 		private ?PdfCropService $pdfCropService = null,
+		private ?InternalEntityMapper $internalEntityMapper = null,
 	) {
 	}
 
@@ -141,6 +145,9 @@ class SongFileService {
 		}
 	}
 
+	/**
+	 * @param list<int>|null $voiceIds
+	 */
 	public function uploadSongFile(
 		IUser $user,
 		int $libraryId,
@@ -148,6 +155,9 @@ class SongFileService {
 		?array $fileInfo,
 		?int $explicitPageCount = null,
 		?string $explicitPageOrder = null,
+		?string $category = null,
+		?string $audioRole = null,
+		?array $voiceIds = null,
 	): ?LibraryData {
 		$autoPaths = $this->libraryService->isAutoPathsEnabled($user->getUID(), $libraryId);
 		$stored = $this->storeUploadedSongFile(
@@ -160,6 +170,9 @@ class SongFileService {
 			explicitPageCount: $explicitPageCount,
 			explicitPageOrder: $explicitPageOrder,
 			syncAfter: true,
+			category: $category,
+			audioRole: $audioRole,
+			voiceIds: $voiceIds,
 		);
 		if ($stored === null) {
 			return null;
@@ -239,8 +252,9 @@ class SongFileService {
 	}
 
 	/**
-	 * Store an uploaded file node in the library folder and record it on the song.
+	 * Store an uploaded file node in the song's dedicated folder and record it on the song.
 	 *
+	 * @param list<int>|null $voiceIds
 	 * @return array{file: File, userFolder: Folder, targetLibraryId: int}|null
 	 */
 	private function storeUploadedSongFile(
@@ -253,17 +267,26 @@ class SongFileService {
 		?int $explicitPageCount,
 		?string $explicitPageOrder,
 		bool $syncAfter,
+		?string $category = null,
+		?string $audioRole = null,
+		?array $voiceIds = null,
 	): ?array {
 		$content = $this->readUploadedFileContent($fileInfo);
-		$fileName = basename((string)($fileInfo['name'] ?? $defaultName));
+		$fileName = SongPathNamingRule::normalizeGeneratedPathSegment(basename((string)($fileInfo['name'] ?? $defaultName)));
 
 		$target = $this->resolveLibraryTarget($user, $libraryId);
 		if ($target === null) {
 			return null;
 		}
-		['userFolder' => $userFolder, 'libraryDir' => $libraryDir] = $target;
+		['userFolder' => $userFolder, 'targetFolder' => $libraryFolder, 'libraryDir' => $libraryDir] = $target;
 
-		$targetRelative = $this->resolveDestinationPath($userFolder, $libraryDir, $fileName, $alwaysUniquePath);
+		$targetLibraryId = $this->libraryService->getTargetLibraryId($libraryId);
+		$songFolder = $this->ensureSongFolderForSong($user, $targetLibraryId, $songId, $userFolder, $libraryFolder, $libraryDir);
+		$songFolderRel = $songFolder !== null
+			? ltrim((string)($userFolder->getRelativePath($songFolder->getPath()) ?? $libraryDir), '/')
+			: $libraryDir;
+
+		$targetRelative = $this->resolveDestinationPath($userFolder, $songFolderRel, $fileName, $alwaysUniquePath);
 		$this->fileManager->ensureParentFolder($userFolder, $targetRelative);
 		// Create the file with its content in one step, suppressing the file event
 		// listener so it does not parse the PDF and create a redundant stub song.
@@ -271,7 +294,6 @@ class SongFileService {
 			static fn () => $userFolder->newFile($targetRelative, $content)
 		);
 
-		$targetLibraryId = $this->libraryService->getTargetLibraryId($libraryId);
 		$this->cleanupAutoIndexedStubForNewUpload($songId, (int)$targetFile->getId());
 		$this->recordSongFile(
 			$songId,
@@ -282,6 +304,9 @@ class SongFileService {
 			$explicitPageOrder,
 			$content,
 			syncAfter: $syncAfter,
+			explicitCategory: $category,
+			explicitAudioRole: $audioRole,
+			explicitVoiceIds: $voiceIds,
 		);
 
 		return [
@@ -442,12 +467,18 @@ class SongFileService {
 		return $this->findLibraryDataForResponse($user, $libraryId);
 	}
 
+	/**
+	 * @param list<int>|null $voiceIds
+	 */
 	public function attachNextcloudFile(
 		IUser $user,
 		int $libraryId,
 		int $songId,
 		string $sourcePath,
 		string $action = 'copy',
+		?string $category = null,
+		?string $audioRole = null,
+		?array $voiceIds = null,
 	): ?LibraryData {
 		if ($sourcePath === '') {
 			throw new \InvalidArgumentException('Source path cannot be empty');
@@ -458,22 +489,27 @@ class SongFileService {
 		if ($target === null) {
 			return null;
 		}
-		['userFolder' => $userFolder, 'targetFolder' => $targetFolder, 'libraryDir' => $libraryDir] = $target;
+		['userFolder' => $userFolder, 'targetFolder' => $libraryFolder, 'libraryDir' => $libraryDir] = $target;
 
 		$sourceNode = $userFolder->get(ltrim($sourcePath, '/'));
 		if ($sourceNode->getType() !== 'file') {
 			return null;
 		}
 
+		$targetLibraryId = $this->libraryService->getTargetLibraryId($libraryId);
+		$songFolder = $this->ensureSongFolderForSong($user, $targetLibraryId, $songId, $userFolder, $libraryFolder, $libraryDir);
+		$destFolder = $songFolder ?? $libraryFolder;
+		$destFolderRel = ltrim((string)($userFolder->getRelativePath($destFolder->getPath()) ?? $libraryDir), '/');
+
 		$autoPaths = $this->libraryService->isAutoPathsEnabled($user->getUID(), $libraryId);
-		$targetName = $sourceNode->getName();
+		$targetName = SongPathNamingRule::normalizeGeneratedPathSegment($sourceNode->getName());
 		$sourceRelative = ltrim($sourcePath, '/');
-		$targetRelative = ($libraryDir === '' ? '' : $libraryDir . '/') . $targetName;
+		$targetRelative = ($destFolderRel === '' ? '' : $destFolderRel . '/') . $targetName;
 
 		if ($sourceRelative !== $targetRelative) {
-			$targetRelative = $this->resolveDestinationPath($userFolder, $libraryDir, $targetName, $autoPaths);
+			$targetRelative = $this->resolveDestinationPath($userFolder, $destFolderRel, $targetName, $autoPaths);
 			$targetName = basename($targetRelative);
-			$targetInternalPath = $targetFolder->getPath() . '/' . $targetName;
+			$targetInternalPath = rtrim($destFolder->getPath(), '/') . '/' . $targetName;
 
 			SheetMusicFileEventListener::runWithoutListener(static function () use ($action, $sourceNode, $targetInternalPath): void {
 				if ($action === 'move') {
@@ -484,9 +520,16 @@ class SongFileService {
 			});
 		}
 
-		$attachedFile = $targetFolder->get($targetName);
-		$targetLibraryId = $this->libraryService->getTargetLibraryId($libraryId);
-		$this->recordSongFile($songId, $user, $attachedFile, $targetLibraryId);
+		$attachedFile = $destFolder->get($targetName);
+		$this->recordSongFile(
+			$songId,
+			$user,
+			$attachedFile,
+			$targetLibraryId,
+			explicitCategory: $category,
+			explicitAudioRole: $audioRole,
+			explicitVoiceIds: $voiceIds,
+		);
 		$this->recordSongFileHistory($songId, $user, 'Attached file: ' . $targetName);
 
 		return $this->findLibraryDataForResponse($user, $libraryId);
@@ -619,6 +662,358 @@ class SongFileService {
 		}
 	}
 
+	/**
+	 * Update per-file category, audio role, assigned multi-voice list, and/or short filename.
+	 *
+	 * @param list<int>|null $voiceIds
+	 */
+	public function updateSongFileMeta(
+		IUser $user,
+		int $libraryId,
+		int $songId,
+		int $fileId,
+		?string $category = null,
+		?string $audioRole = null,
+		bool $hasAudioRole = false,
+		?array $voiceIds = null,
+		?string $newFilename = null,
+	): ?LibraryData {
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+
+		$fileRecord = $this->resolveSongFileRecord($fileId, $songId);
+		if ($fileRecord === null || $fileRecord->id === null) {
+			return null;
+		}
+
+		$song = $this->internalSongMapper->findById($fileRecord->songId);
+		if ($song === null || $song->libraryId !== $targetLibraryId) {
+			return null;
+		}
+
+		$now = time();
+		$changed = false;
+
+		if ($category !== null && trim($category) !== '') {
+			$normCategory = strtolower(trim($category));
+			if (!in_array($normCategory, InternalSongFile::VALID_CATEGORIES, true)) {
+				throw new \InvalidArgumentException('Invalid file category');
+			}
+			if ($fileRecord->category !== $normCategory) {
+				$fileRecord->category = $normCategory;
+				$changed = true;
+			}
+		}
+
+		if ($hasAudioRole) {
+			$normRole = InternalSongFile::normalizeAudioRole($audioRole);
+			if ($audioRole !== null && trim($audioRole) !== '' && $normRole === null) {
+				throw new \InvalidArgumentException('Invalid audio role');
+			}
+			if ($fileRecord->audioRole !== $normRole) {
+				$fileRecord->audioRole = $normRole;
+				$changed = true;
+			}
+		}
+
+		if ($voiceIds !== null) {
+			$validVoiceIds = $this->filterValidLibraryVoiceIds($targetLibraryId, $voiceIds);
+			$this->internalSongFileMapper->setFileVoices($fileRecord->id, $validVoiceIds);
+			$fileRecord->voiceIds = $validVoiceIds;
+			$changed = true;
+		}
+
+		if ($newFilename !== null && trim($newFilename) !== '') {
+			['node' => $targetNode] = $this->resolveSongFileNode($user, (int)$fileRecord->id, $fileRecord->songId);
+			$currentName = $targetNode->getName();
+			$currentExt = SongPathNamingRule::getFileExtension($currentName);
+			$requested = trim($newFilename);
+			if ($currentExt !== '' && SongPathNamingRule::getFileExtension($requested) === '') {
+				$requested .= $currentExt;
+			}
+			$safeNewName = SongPathNamingRule::normalizeGeneratedPathSegment($requested);
+			if ($safeNewName !== $currentName) {
+				$parentFolder = $targetNode->getParent();
+				if ($parentFolder->nodeExists($safeNewName)) {
+					throw new FileAlreadyExistsException(sprintf('File "%s" already exists in this song folder.', $safeNewName));
+				}
+				$newInternalPath = rtrim($parentFolder->getPath(), '/') . '/' . $safeNewName;
+				SheetMusicFileEventListener::runWithoutListener(static function () use ($targetNode, $newInternalPath): void {
+					$targetNode->move($newInternalPath);
+				});
+				$changed = true;
+			}
+		}
+
+		if ($changed) {
+			$fileRecord->updatedAt = $now;
+			$this->internalSongFileMapper->update($fileRecord);
+			$this->recordSongFileHistory(
+				$fileRecord->songId,
+				$user,
+				'Updated file role or voice assignment',
+				touchSong: true,
+				timestamp: $now,
+			);
+			$this->libraryMapper->touch($targetLibraryId);
+		}
+
+		return $this->findLibraryDataForResponse($user, $libraryId);
+	}
+
+	/**
+	 * Move a file from one song into an existing song's folder OR split it into a brand-new song + folder.
+	 */
+	public function reassignSongFile(
+		IUser $user,
+		int $libraryId,
+		int $songId,
+		int $fileId,
+		?int $targetSongId = null,
+		?string $newSongTitle = null,
+	): ?LibraryData {
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+
+		$fileRecord = $this->resolveSongFileRecord($fileId, $songId);
+		if ($fileRecord === null || $fileRecord->id === null) {
+			return null;
+		}
+
+		$sourceSong = $this->internalSongMapper->findById($fileRecord->songId);
+		if ($sourceSong === null || $sourceSong->libraryId !== $targetLibraryId) {
+			return null;
+		}
+
+		$createdNewSong = false;
+		$destSong = null;
+		if ($targetSongId !== null && $targetSongId > 0) {
+			$destSong = $this->internalSongMapper->findById($targetSongId);
+			if ($destSong === null || $destSong->libraryId !== $targetLibraryId || $destSong->deletedAt !== null) {
+				throw new \InvalidArgumentException('Target song not found in library');
+			}
+		} elseif ($newSongTitle !== null && trim($newSongTitle) !== '') {
+			$cleanTitle = trim($newSongTitle);
+			$now = time();
+			$destSong = $this->internalSongMapper->insert(new InternalSong(
+				id: null,
+				uuid: InternalEntity::generateUuid(),
+				libraryId: $targetLibraryId,
+				title: $cleanTitle,
+				sortTitle: $cleanTitle,
+				createdAt: $now,
+				updatedAt: $now,
+			));
+			if ($this->internalEntityMapper !== null && $destSong->id !== null) {
+				foreach ($this->internalEntityMapper->findEntityIdsForSong((int)$sourceSong->id) as $entId) {
+					$this->internalEntityMapper->linkSongEntity((int)$destSong->id, $entId);
+				}
+			}
+			$createdNewSong = true;
+		} else {
+			throw new \InvalidArgumentException('Either targetSongId or newSongTitle is required');
+		}
+
+		if ($destSong->id === null || $destSong->id === $sourceSong->id) {
+			return $this->findLibraryDataForResponse($user, $libraryId);
+		}
+
+		$target = $this->resolveLibraryTarget($user, $libraryId);
+		if ($target !== null) {
+			['userFolder' => $userFolder, 'targetFolder' => $libraryFolder, 'libraryDir' => $libraryDir] = $target;
+			$destFolder = $this->ensureSongFolderForSong(
+				$user,
+				$targetLibraryId,
+				(int)$destSong->id,
+				$userFolder,
+				$libraryFolder,
+				$libraryDir,
+			);
+			if ($destFolder !== null) {
+				try {
+					['node' => $fileNode] = $this->resolveSongFileNode($user, (int)$fileRecord->id, $fileRecord->songId);
+					$destFolderRel = ltrim((string)($userFolder->getRelativePath($destFolder->getPath()) ?? ''), '/');
+					$uniqueRel = $this->fileManager->uniqueRelativePath(
+						$userFolder,
+						($destFolderRel === '' ? '' : $destFolderRel . '/') . $fileNode->getName(),
+					);
+					$destInternalPath = rtrim($userFolder->getPath(), '/') . '/' . $uniqueRel;
+					if ($fileNode->getPath() !== $destInternalPath) {
+						SheetMusicFileEventListener::runWithoutListener(static function () use ($fileNode, $destInternalPath): void {
+							$fileNode->move($destInternalPath);
+						});
+					}
+				} catch (\Throwable $e) {
+					$this->logger->warning('Could not physically move reassigned song file', [
+						'exception' => $e,
+						'fileId' => $fileRecord->id,
+					]);
+				}
+			}
+		}
+
+		$now = time();
+		$fileRecord->songId = (int)$destSong->id;
+		$fileRecord->updatedAt = $now;
+		$this->internalSongFileMapper->update($fileRecord);
+
+		$this->recordSongFileHistory((int)$sourceSong->id, $user, 'Moved file to "' . $destSong->title . '"', touchSong: true, timestamp: $now);
+		$this->recordSongFileHistory((int)$destSong->id, $user, 'Received file from "' . $sourceSong->title . '"', touchSong: true, timestamp: $now);
+		$this->libraryMapper->touch($targetLibraryId);
+
+		$data = $this->findLibraryDataForResponse($user, $libraryId);
+		if ($createdNewSong) {
+			$data->createdSongId = (int)$destSong->id;
+		}
+		return $data;
+	}
+
+	/**
+	 * Ensure a Song owns a dedicated folder (`sheetmusic_songs.folder_id`) inside the library,
+	 * creating it if missing and adopting/moving any loose files already belonging to that song.
+	 */
+	public function ensureSongFolderForSong(
+		IUser $user,
+		int $targetLibraryId,
+		int $songId,
+		?Folder $userFolder = null,
+		?Folder $libraryFolder = null,
+		?string $libraryDir = null,
+	): ?Folder {
+		if ($songId <= 0) {
+			return null;
+		}
+		$song = $this->internalSongMapper->findById($songId);
+		if ($song === null || $song->libraryId !== $targetLibraryId) {
+			return null;
+		}
+
+		if ($userFolder === null || $libraryFolder === null || $libraryDir === null) {
+			$target = $this->resolveLibraryTarget($user, $targetLibraryId);
+			if ($target === null) {
+				return null;
+			}
+			['userFolder' => $userFolder, 'targetFolder' => $libraryFolder, 'libraryDir' => $libraryDir] = $target;
+		}
+
+		if ($song->folderId !== null && $song->folderId > 0) {
+			try {
+				$nodes = $userFolder->getById($song->folderId);
+				if ($nodes !== [] && $nodes[0] instanceof Folder) {
+					return $nodes[0];
+				}
+			} catch (\Throwable) {
+			}
+		}
+
+		$autoPaths = $this->libraryService->isAutoPathsEnabled($user->getUID(), $targetLibraryId);
+		$preset = $this->libraryService->getNamingRulePreset($user->getUID(), $targetLibraryId);
+		$msSong = $this->internalSongMapper->findSong($songId, $user);
+
+		$relSongFolder = $msSong !== null
+			? SongPathNamingRule::createSongFolderPath($msSong, $autoPaths, $preset)
+			: SongPathNamingRule::normalizeGeneratedPathSegment($song->title !== '' ? $song->title : 'Untitled');
+
+		$baseDesiredRel = trim(($libraryDir === '' ? '' : $libraryDir . '/') . ltrim($relSongFolder, '/'), '/');
+		$finalRel = $baseDesiredRel;
+		$songFolder = null;
+
+		for ($counter = 2; $counter <= 200; $counter++) {
+			if (!$userFolder->nodeExists($finalRel)) {
+				break;
+			}
+			$existingNode = $userFolder->get($finalRel);
+			if ($existingNode instanceof Folder) {
+				$owner = $this->internalSongMapper->findByFolderId($targetLibraryId, (int)$existingNode->getId());
+				if ($owner === null || $owner->id === $song->id) {
+					$songFolder = $existingNode;
+					break;
+				}
+			}
+			$finalRel = $baseDesiredRel . ' (' . $counter . ')';
+		}
+
+		if ($songFolder === null) {
+			$parentRel = str_replace(DIRECTORY_SEPARATOR, '/', dirname($finalRel));
+			if ($parentRel !== '' && $parentRel !== '.') {
+				$this->fileManager->ensureParentFolder($userFolder, $finalRel);
+			}
+			/** @var Folder $songFolder */
+			$songFolder = SheetMusicFileEventListener::runWithoutListener(
+				static fn () => $userFolder->newFolder($finalRel),
+			);
+		}
+
+		$song->folderId = (int)$songFolder->getId();
+		$this->internalSongMapper->update($song);
+
+		// Move any existing loose files of this song into its newly assigned Song Folder
+		$existingSongFiles = $this->internalSongFileMapper->findAllForSong($songId);
+		foreach ($existingSongFiles as $sf) {
+			try {
+				$nodes = $userFolder->getById($sf->fileId);
+				if ($nodes === [] || !($nodes[0] instanceof File)) {
+					continue;
+				}
+				$fNode = $nodes[0];
+				$parent = $fNode->getParent();
+				if ($parent instanceof Folder && (int)$parent->getId() === (int)$songFolder->getId()) {
+					continue;
+				}
+				// Skip if shared with another active song
+				$shared = array_filter(
+					$this->internalSongFileMapper->findByFileId($sf->fileId),
+					static fn (InternalSongFile $other): bool => $other->songId !== $songId && $other->deletedAt === null,
+				);
+				if ($shared !== []) {
+					continue;
+				}
+				$songFolderRel = ltrim((string)($userFolder->getRelativePath($songFolder->getPath()) ?? ''), '/');
+				$destRel = $this->fileManager->uniqueRelativePath(
+					$userFolder,
+					($songFolderRel === '' ? '' : $songFolderRel . '/') . $fNode->getName(),
+				);
+				$destInternal = rtrim($userFolder->getPath(), '/') . '/' . $destRel;
+				SheetMusicFileEventListener::runWithoutListener(static function () use ($fNode, $destInternal): void {
+					$fNode->move($destInternal);
+				});
+			} catch (\Throwable) {
+			}
+		}
+
+		return $songFolder;
+	}
+
+	/**
+	 * @param array<mixed> $voiceIds
+	 * @return list<int>
+	 */
+	private function filterValidLibraryVoiceIds(int $targetLibraryId, array $voiceIds): array {
+		$clean = array_values(array_unique(array_filter(
+			array_map(static fn (mixed $v): int => is_numeric($v) ? (int)$v : 0, $voiceIds),
+			static fn (int $v): bool => $v > 0,
+		)));
+		if ($clean === [] || $this->internalEntityMapper === null) {
+			return $clean;
+		}
+		$allowed = [];
+		foreach ($clean as $vid) {
+			$ent = $this->internalEntityMapper->findById($vid);
+			if ($ent !== null
+				&& $ent->libraryId === $targetLibraryId
+				&& $ent->deletedAt === null
+				&& in_array(InternalEntityMapper::normalizeType($ent->type), ['voice', 'instrument'], true)
+			) {
+				$allowed[] = $vid;
+			}
+		}
+		return $allowed;
+	}
+
 	public function syncSongFileMetadata(
 		IUser $user,
 		string $databasePath = '',
@@ -725,6 +1120,9 @@ class SongFileService {
 		}
 	}
 
+	/**
+	 * @param list<int>|null $explicitVoiceIds
+	 */
 	private function recordSongFile(
 		int $songId,
 		IUser $user,
@@ -734,6 +1132,9 @@ class SongFileService {
 		?string $explicitPageOrder = null,
 		?string $uploadedContent = null,
 		bool $syncAfter = true,
+		?string $explicitCategory = null,
+		?string $explicitAudioRole = null,
+		?array $explicitVoiceIds = null,
 	): void {
 		$fileSize = (int)$file->getSize();
 		$fileHash = null;
@@ -768,6 +1169,17 @@ class SongFileService {
 			}
 		}
 
+		$classified = SongFileClassifier::classifyPath($fileName);
+		$resolvedCategory = ($explicitCategory !== null && in_array($explicitCategory, InternalSongFile::VALID_CATEGORIES, true))
+			? $explicitCategory
+			: $classified['category'];
+		$resolvedAudioRole = $explicitAudioRole !== null
+			? InternalSongFile::normalizeAudioRole($explicitAudioRole)
+			: $classified['audioRole'];
+		$resolvedVoiceIds = $explicitVoiceIds !== null
+			? $this->filterValidLibraryVoiceIds($libraryId, $explicitVoiceIds)
+			: [];
+
 		$existingFiles = $this->internalSongFileMapper->findAllForSong($songId);
 		$updatedExisting = false;
 		foreach ($existingFiles as $existing) {
@@ -776,9 +1188,18 @@ class SongFileService {
 				$existing->fileHash = $fileHash;
 				$existing->pageOrder = InternalSongFile::refreshPageOrder($existing->pageOrder, $existing->pageCount, $pageCount);
 				$existing->pageCount = $pageCount;
+				if ($explicitCategory !== null) {
+					$existing->category = $resolvedCategory;
+				}
+				if ($explicitAudioRole !== null) {
+					$existing->audioRole = $resolvedAudioRole;
+				}
 				$existing->invalidateCropBoxes();
 				$existing->updatedAt = time();
 				$this->internalSongFileMapper->update($existing);
+				if ($explicitVoiceIds !== null && $existing->id !== null) {
+					$this->internalSongFileMapper->setFileVoices($existing->id, $resolvedVoiceIds);
+				}
 				$updatedExisting = true;
 				break;
 			}
@@ -794,7 +1215,10 @@ class SongFileService {
 				pageCount: $pageCount,
 				fileSize: $fileSize,
 				fileHash: $fileHash,
-				type: InternalSongFile::determineFileType($fileName),
+				type: $classified['type'],
+				category: $resolvedCategory,
+				audioRole: $resolvedAudioRole,
+				voiceIds: $resolvedVoiceIds,
 			);
 			$this->internalSongFileMapper->insert($internalSongFile);
 		}

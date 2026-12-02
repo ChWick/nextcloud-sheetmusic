@@ -79,6 +79,9 @@ final class SongFileServiceTest extends TestCase {
 			$this->songMapper,
 			$this->libraryMapper,
 			$this->historyService,
+			null,
+			null,
+			$this->entityMapper,
 		);
 	}
 
@@ -120,8 +123,8 @@ final class SongFileServiceTest extends TestCase {
 		self::assertTrue($this->libraryFolder->nodeExists('score.pdf'));
 		self::assertSame('EXISTING_DESTINATION', $this->libraryFolder->get('score.pdf')->getContent(), 'Existing destination file must NOT be overwritten');
 
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/score (2).pdf'));
-		self::assertSame('NEW_ATTACHMENT', $this->libraryFolder->get('Songs/score (2).pdf')->getContent(), 'New attachment must be copied to non-conflicting unique name under Songs/');
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Song One/score.pdf'));
+		self::assertSame('NEW_ATTACHMENT', $this->libraryFolder->get('Songs/Song One/score.pdf')->getContent(), 'New attachment must be copied into the song folder under Songs/');
 	}
 
 	public function testAttachNextcloudFileMovesWithoutOverwritingExistingFile(): void {
@@ -156,8 +159,8 @@ final class SongFileServiceTest extends TestCase {
 		self::assertTrue($this->libraryFolder->nodeExists('score.pdf'));
 		self::assertSame('EXISTING_DESTINATION', $this->libraryFolder->get('score.pdf')->getContent(), 'Existing destination file must NOT be overwritten');
 
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/score (2).pdf'));
-		self::assertSame('NEW_ATTACHMENT', $this->libraryFolder->get('Songs/score (2).pdf')->getContent(), 'New attachment must be moved to non-conflicting unique name under Songs/');
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Song Two/score.pdf'));
+		self::assertSame('NEW_ATTACHMENT', $this->libraryFolder->get('Songs/Song Two/score.pdf')->getContent(), 'New attachment must be moved into the song folder under Songs/');
 
 		self::assertFalse($uploadsDir->nodeExists('score.pdf'), 'Source file must be moved');
 	}
@@ -170,8 +173,10 @@ final class SongFileServiceTest extends TestCase {
 			title: 'Song Three',
 		));
 
-		// Existing file at destination in library
-		$existingFile = $this->libraryFolder->newFile('uploaded.pdf');
+		// Existing file inside the song's dedicated folder
+		$songsDir = $this->libraryFolder->newFolder('Songs');
+		$songThreeDir = $songsDir->newFolder('Song Three');
+		$existingFile = $songThreeDir->newFile('uploaded.pdf');
 		$existingFile->putContent('EXISTING_FILE');
 		$this->createdUserNodes[] = $existingFile;
 
@@ -195,11 +200,11 @@ final class SongFileServiceTest extends TestCase {
 			unlink($tmpFile);
 		}
 
-		self::assertTrue($this->libraryFolder->nodeExists('uploaded.pdf'));
-		self::assertSame('EXISTING_FILE', $this->libraryFolder->get('uploaded.pdf')->getContent(), 'Existing file must NOT be overwritten');
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Song Three/uploaded.pdf'));
+		self::assertSame('EXISTING_FILE', $this->libraryFolder->get('Songs/Song Three/uploaded.pdf')->getContent(), 'Existing file must NOT be overwritten');
 
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/uploaded (2).pdf'));
-		self::assertSame('UPLOADED_CONTENT', $this->libraryFolder->get('Songs/uploaded (2).pdf')->getContent());
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Song Three/uploaded (2).pdf'));
+		self::assertSame('UPLOADED_CONTENT', $this->libraryFolder->get('Songs/Song Three/uploaded (2).pdf')->getContent());
 	}
 
 	public function testDetachSongFileKeepsThePhysicalFile(): void {
@@ -245,7 +250,8 @@ final class SongFileServiceTest extends TestCase {
 
 		$this->libraryMapper->setSettingsForUser('admin', $this->libraryId, autoPaths: false);
 
-		$existingFile = $this->libraryFolder->newFile('existing.pdf');
+		$songDir = $this->libraryFolder->newFolder('Song Fail');
+		$existingFile = $songDir->newFile('existing.pdf');
 		$existingFile->putContent('%PDF-1.4 existing');
 		$this->createdUserNodes[] = $existingFile;
 
@@ -286,7 +292,7 @@ final class SongFileServiceTest extends TestCase {
 			unlink($tmpFile);
 		}
 
-		self::assertTrue($this->libraryFolder->nodeExists('new_no_reloc.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Song No Reloc/new_no_reloc.pdf'));
 	}
 
 	public function testUploadSongFileStoresExplicitPageCountAndOrder(): void {
@@ -526,8 +532,8 @@ final class SongFileServiceTest extends TestCase {
 		}
 
 		self::assertFalse($this->libraryFolder->nodeExists('raw_scan.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Beethoven/Beethoven - Moonlight Sonata.pdf'));
-		self::assertSame('MOONLIGHT_PDF', $this->libraryFolder->get('Songs/Beethoven/Beethoven - Moonlight Sonata.pdf')->getContent());
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Beethoven/Beethoven - Moonlight Sonata/raw_scan.pdf'));
+		self::assertSame('MOONLIGHT_PDF', $this->libraryFolder->get('Songs/Beethoven/Beethoven - Moonlight Sonata/raw_scan.pdf')->getContent());
 	}
 
 	public function testAttachNextcloudFileAppliesSelectedNamingRulePreset(): void {
@@ -572,8 +578,8 @@ final class SongFileServiceTest extends TestCase {
 
 		self::assertNotNull($result);
 		self::assertFalse($this->libraryFolder->nodeExists('scan_123.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/The Beatles/The Beatles - Yesterday.pdf'));
-		self::assertSame('YESTERDAY_PDF', $this->libraryFolder->get('Songs/The Beatles/The Beatles - Yesterday.pdf')->getContent());
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/The Beatles/The Beatles - Yesterday/scan_123.pdf'));
+		self::assertSame('YESTERDAY_PDF', $this->libraryFolder->get('Songs/The Beatles/The Beatles - Yesterday/scan_123.pdf')->getContent());
 	}
 
 	public function testUploadSongFileStaysInLibraryRootWhenNamingRulePresetIsDisabled(): void {
@@ -607,11 +613,11 @@ final class SongFileServiceTest extends TestCase {
 			unlink($tmpFile);
 		}
 
-		self::assertTrue($this->libraryFolder->nodeExists('keep_in_root.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Flat Song/keep_in_root.pdf'));
 		self::assertFalse($this->libraryFolder->nodeExists('Songs'));
 	}
 
-	public function testDeleteSongFileRegeneratesRemainingFilePath(): void {
+	public function testDeleteSongFilePreservesSongFolderAndRemainingCustomFilename(): void {
 		$this->libraryMapper->setSettingsForUser('admin', $this->libraryId, autoPaths: true, namingRulePreset: SongPathNamingRule::PRESET_COMPOSER);
 
 		$song = $this->songMapper->insert(new InternalSong(
@@ -644,18 +650,17 @@ final class SongFileServiceTest extends TestCase {
 
 		$files = $this->songFileMapper->findAllForSong((int)$song->id);
 		self::assertCount(2, $files);
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/001 Chopin - Prelude.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/002 Chopin - Prelude.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Prelude/part1.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Prelude/part2.pdf'));
 
-		// Delete second file; remaining file should lose the 001 prefix
+		// Delete second file; remaining file retains its short filename inside the song folder
 		$this->service->deleteSongFile($this->user, $this->libraryId, (int)$song->id, (int)$files[1]->id);
 
-		self::assertFalse($this->libraryFolder->nodeExists('Songs/Chopin/002 Chopin - Prelude.pdf'));
-		self::assertFalse($this->libraryFolder->nodeExists('Songs/Chopin/001 Chopin - Prelude.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Prelude.pdf'));
+		self::assertFalse($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Prelude/part2.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Prelude/part1.pdf'));
 	}
 
-	public function testDetachSongFileRegeneratesRemainingFilePath(): void {
+	public function testDetachSongFileKeepsPhysicalFileInsideSongFolder(): void {
 		$this->libraryMapper->setSettingsForUser('admin', $this->libraryId, autoPaths: true, namingRulePreset: SongPathNamingRule::PRESET_COMPOSER);
 
 		$song = $this->songMapper->insert(new InternalSong(
@@ -688,18 +693,17 @@ final class SongFileServiceTest extends TestCase {
 
 		$files = $this->songFileMapper->findAllForSong((int)$song->id);
 		self::assertCount(2, $files);
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/001 Liszt - Etude.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/002 Liszt - Etude.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/Liszt - Etude/e1.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/Liszt - Etude/e2.pdf'));
 
-		// Detach second file: detached physical file stays on disk, remaining file drops 001 prefix
+		// Detach second file: both physical files remain in the song folder
 		$this->service->detachSongFile($this->user, $this->libraryId, (int)$song->id, (int)$files[1]->id);
 
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/002 Liszt - Etude.pdf'));
-		self::assertFalse($this->libraryFolder->nodeExists('Songs/Liszt/001 Liszt - Etude.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/Liszt - Etude.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/Liszt - Etude/e2.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Liszt/Liszt - Etude/e1.pdf'));
 	}
 
-	public function testAttachNextcloudFileStaysInLibraryRootWhenAutoPathsDisabled(): void {
+	public function testAttachNextcloudFileStaysInRootSongFolderWhenAutoPathsDisabled(): void {
 		$this->libraryMapper->setSettingsForUser('admin', $this->libraryId, autoPaths: false, namingRulePreset: SongPathNamingRule::PRESET_COMPOSER);
 
 		$song = $this->songMapper->insert(new InternalSong(
@@ -732,7 +736,8 @@ final class SongFileServiceTest extends TestCase {
 		);
 
 		self::assertNotNull($result);
-		self::assertTrue($this->libraryFolder->nodeExists('nocturne_raw.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Nocturne in /nocturne_raw.pdf') || $this->libraryFolder->nodeExists('Nocturne/nocturne_raw.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Nocturne/nocturne_raw.pdf'));
 		self::assertFalse($this->libraryFolder->nodeExists('Songs'));
 	}
 
@@ -837,8 +842,8 @@ final class SongFileServiceTest extends TestCase {
 		self::assertCount(1, $remainingFiles);
 		self::assertFalse($this->libraryFolder->nodeExists('part1.pdf'));
 		self::assertFalse($this->libraryFolder->nodeExists('part2.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Beethoven/Beethoven - Moonlight Sonata.pdf'));
-		self::assertSame('MERGED_PDF_CONTENT', $this->libraryFolder->get('Songs/Beethoven/Beethoven - Moonlight Sonata.pdf')->getContent());
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Beethoven/Beethoven - Moonlight Sonata/Moonlight Sonata.pdf'));
+		self::assertSame('MERGED_PDF_CONTENT', $this->libraryFolder->get('Songs/Beethoven/Beethoven - Moonlight Sonata/Moonlight Sonata.pdf')->getContent());
 	}
 
 	public function testMergeSongFilesKeepsOriginalsAndRecomputesAllPaths(): void {
@@ -900,8 +905,84 @@ final class SongFileServiceTest extends TestCase {
 		self::assertNotNull($result);
 		$allFiles = $this->songFileMapper->findAllForSong((int)$song->id);
 		self::assertCount(3, $allFiles);
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/001 Chopin - Nocturne.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/002 Chopin - Nocturne.pdf'));
-		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/003 Chopin - Nocturne.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Nocturne/raw1.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Nocturne/raw2.pdf'));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Chopin/Chopin - Nocturne/Nocturne.pdf'));
+	}
+
+	public function testUpdateSongFileMetaAndReassignSongFile(): void {
+		$voiceSop = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'v-sop',
+			libraryId: $this->libraryId,
+			type: 'voice',
+			name: 'Soprano',
+		));
+		$voiceAlto = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'v-alto',
+			libraryId: $this->libraryId,
+			type: 'voice',
+			name: 'Alto',
+		));
+		$song = $this->songMapper->insert(new InternalSong(
+			id: null,
+			uuid: 's-meta-1',
+			libraryId: $this->libraryId,
+			title: 'Requiem',
+		));
+
+		$tmpPath = tempnam(sys_get_temp_dir(), 'meta_mp3_');
+		self::assertIsString($tmpPath);
+		file_put_contents($tmpPath, 'MP3_AUDIO');
+		try {
+			$this->service->uploadSongFile(
+				$this->user,
+				$this->libraryId,
+				(int)$song->id,
+				['name' => 'track1.mp3', 'tmp_name' => $tmpPath],
+			);
+		} finally {
+			@unlink($tmpPath);
+		}
+
+		$files = $this->songFileMapper->findAllForSong((int)$song->id);
+		self::assertCount(1, $files);
+		$sf = $files[0];
+
+		// Update multi-voice assignment, audio role, and short filename inside the song folder
+		$this->service->updateSongFileMeta(
+			$this->user,
+			$this->libraryId,
+			(int)$song->id,
+			(int)$sf->id,
+			category: InternalSongFile::CATEGORY_AUDIO,
+			audioRole: InternalSongFile::AUDIO_ROLE_BACKING,
+			hasAudioRole: true,
+			voiceIds: [(int)$voiceSop->id, (int)$voiceAlto->id],
+			newFilename: 'Soprano Alto Backing',
+		);
+
+		$reloaded = $this->songFileMapper->findById((int)$sf->id);
+		self::assertNotNull($reloaded);
+		self::assertSame(InternalSongFile::CATEGORY_AUDIO, $reloaded->category);
+		self::assertSame(InternalSongFile::AUDIO_ROLE_BACKING, $reloaded->audioRole);
+		self::assertSame([(int)$voiceSop->id, (int)$voiceAlto->id], $reloaded->voiceIds);
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Requiem/Soprano Alto Backing.mp3'));
+
+		// Split file into a brand-new song with its own dedicated folder
+		$splitData = $this->service->reassignSongFile(
+			$this->user,
+			$this->libraryId,
+			(int)$song->id,
+			(int)$sf->id,
+			targetSongId: null,
+			newSongTitle: 'Lacrimosa',
+		);
+		self::assertNotNull($splitData);
+		self::assertNotNull($splitData->createdSongId);
+		self::assertEmpty($this->songFileMapper->findAllForSong((int)$song->id));
+		self::assertCount(1, $this->songFileMapper->findAllForSong($splitData->createdSongId));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Lacrimosa/Soprano Alto Backing.mp3'));
 	}
 }

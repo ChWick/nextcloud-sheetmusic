@@ -469,9 +469,9 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			'keywords' => [['keywords' => 'classical, piano'], ['keywords' => 'romantic, piano']],
 			'custom' => [['custom' => 'Edition A'], ['custom' => 'Edition B']],
 			'custom2' => [['custom2' => 'Folder 1'], ['custom2' => 'Folder 2']],
-			'instruments' => [
-				['instruments' => [new MobileSheetsCustomGroup(1, 'Piano')]],
-				['instruments' => [new MobileSheetsCustomGroup(2, 'Violin')]],
+			'voices' => [
+				['voices' => [new MobileSheetsCustomGroup(1, 'Piano')]],
+				['voices' => [new MobileSheetsCustomGroup(2, 'Violin')]],
 			],
 			'arrangers' => [
 				['arrangers' => [new MobileSheetsCustomGroup(1, 'Liszt')]],
@@ -506,7 +506,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			'keywords' => 'piano',
 			'custom' => 'notes',
 			'custom2' => 'extra',
-			'instruments' => [new MobileSheetsCustomGroup(1, 'Piano')],
+			'voices' => [new MobileSheetsCustomGroup(1, 'Piano')],
 			'arrangers' => [new MobileSheetsCustomGroup(1, 'Original')],
 		];
 
@@ -554,7 +554,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			opus: 'Op. 27 No. 2',
 			catalogNumber: 'LIB-42',
 			songNumber: '12',
-			instruments: [new MobileSheetsCustomGroup(1, 'Piano')],
+			voices: [new MobileSheetsCustomGroup(1, 'Piano')],
 			arrangers: [new MobileSheetsCustomGroup(1, 'Urtext')],
 		);
 		$songB = new MobileSheetsSong(
@@ -571,7 +571,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			opus: 'op. 27 no. 2',
 			catalogNumber: 'lib-42',
 			songNumber: ' 12 ',
-			instruments: [new MobileSheetsCustomGroup(2, 'piano')],
+			voices: [new MobileSheetsCustomGroup(2, 'piano')],
 			arrangers: [new MobileSheetsCustomGroup(2, 'urtext')],
 		);
 

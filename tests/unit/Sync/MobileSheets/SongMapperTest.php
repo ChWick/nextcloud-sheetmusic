@@ -1110,7 +1110,7 @@ final class SongMapperTest extends TestCase {
 
 		$data = $mapper->findLibraryData($this->databasePath);
 
-		$instrumentNames = $this->names($data->instruments);
+		$instrumentNames = $this->names($data->voices);
 		self::assertContains('Pipe Organ', $instrumentNames);
 		self::assertContains('Harpsichord', $instrumentNames);
 		self::assertNotContains('Jazz Ensemble', $instrumentNames);
@@ -1122,7 +1122,7 @@ final class SongMapperTest extends TestCase {
 
 		// Check song 1's resolved entities
 		$song = array_values(array_filter($data->songs, static fn ($s) => $s->id === 1))[0];
-		$songInstrumentNames = $this->names($song->instruments);
+		$songInstrumentNames = $this->names($song->voices);
 		self::assertContains('Pipe Organ', $songInstrumentNames);
 		self::assertContains('Harpsichord', $songInstrumentNames);
 		self::assertNotContains('Jazz Ensemble', $songInstrumentNames);

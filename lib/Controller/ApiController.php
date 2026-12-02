@@ -475,6 +475,34 @@ class ApiController extends OCSController {
 
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/file/{fileId}/meta')]
+	public function updateSongFileMeta(int $id, int $fileId, ?int $libraryId = null): DataResponse {
+		return $this->songFileController->updateSongFileMeta($id, $fileId, $libraryId);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/file/{fileId}/reassign')]
+	public function reassignSongFile(int $id, int $fileId, ?int $libraryId = null): DataResponse {
+		return $this->songFileController->reassignSongFile($id, $fileId, $libraryId);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/bookmarks/{bookmarkId}/file-page')]
+	public function setBookmarkFilePage(
+		int $id,
+		int $bookmarkId,
+		?int $libraryId = null,
+		?int $songFileId = null,
+		mixed $pageNum = null,
+		mixed $endPage = null,
+	): DataResponse {
+		return $this->songController->setBookmarkFilePage($id, $bookmarkId, $libraryId, $songFileId, $pageNum, $endPage);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'POST', url: '/api/composers')]
 	public function createComposer(?int $libraryId = null, ?string $name = null): DataResponse {
 		return $this->entityController->createComposer($libraryId, $name);
@@ -548,6 +576,13 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/instruments')]
 	public function createInstrument(?int $libraryId = null, ?string $name = null): DataResponse {
 		return $this->entityController->createInstrument($libraryId, $name);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/voices')]
+	public function createVoice(?int $libraryId = null, ?string $name = null): DataResponse {
+		return $this->entityController->createVoice($libraryId, $name);
 	}
 
 	#[NoAdminRequired]
@@ -636,6 +671,13 @@ class ApiController extends OCSController {
 
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'DELETE', url: '/api/voices/{id}')]
+	public function deleteVoice(int $id, ?int $libraryId = null): DataResponse {
+		return $this->entityController->deleteVoice($id, $libraryId);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'DELETE', url: '/api/arrangers/{id}')]
 	public function deleteArranger(int $id, ?int $libraryId = null): DataResponse {
 		return $this->entityController->deleteArranger($id, $libraryId);
@@ -708,15 +750,15 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}/items')]
-	public function addSetlistItem(int $id, ?int $libraryId = null, ?int $songId = null, ?int $bookmarkId = null, ?int $position = null): DataResponse {
-		return $this->setlistController->addItem($id, $libraryId, $songId, $bookmarkId, $position);
+	public function addSetlistItem(int $id, ?int $libraryId = null, ?int $songId = null, ?int $bookmarkId = null, ?int $position = null, ?int $preferredFileId = null): DataResponse {
+		return $this->setlistController->addItem($id, $libraryId, $songId, $bookmarkId, $position, $preferredFileId);
 	}
 
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}/items/{itemId}')]
-	public function updateSetlistItem(int $id, int $itemId, ?int $libraryId = null, ?int $bookmarkId = null): DataResponse {
-		return $this->setlistController->updateItem($id, $itemId, $libraryId, $bookmarkId);
+	public function updateSetlistItem(int $id, int $itemId, ?int $libraryId = null, ?int $bookmarkId = null, ?int $preferredFileId = null): DataResponse {
+		return $this->setlistController->updateItem($id, $itemId, $libraryId, $bookmarkId, $preferredFileId);
 	}
 
 	#[NoAdminRequired]

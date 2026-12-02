@@ -23,6 +23,63 @@ use PHPUnit\Framework\TestCase;
 class MobileSheetsEndToEndSyncTest extends TestCase {
 	private MobileSheetsEndToEndSyncHarness $harness;
 
+	private function resolveClientFilePath(string $fileName): string {
+		$direct = $this->harness->clientFilesDir . '/' . $fileName;
+		if (file_exists($direct)) {
+			return $direct;
+		}
+		if (is_dir($this->harness->clientFilesDir)) {
+			$it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->harness->clientFilesDir, \FilesystemIterator::SKIP_DOTS));
+			foreach ($it as $fileInfo) {
+				if ($fileInfo->isFile() && $fileInfo->getFilename() === $fileName) {
+					return $fileInfo->getPathname();
+				}
+			}
+		}
+		return $direct;
+	}
+
+	private function libraryContainsFile(\OCP\Files\Folder $folder, string $fileName): bool {
+		if ($folder->nodeExists($fileName)) {
+			return true;
+		}
+		foreach ($folder->getDirectoryListing() as $node) {
+			if ($node instanceof \OCP\Files\Folder && $this->libraryContainsFile($node, $fileName)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private function deleteLibraryFile(\OCP\Files\Folder $folder, string $fileName): void {
+		if ($folder->nodeExists($fileName)) {
+			$folder->get($fileName)->delete();
+			return;
+		}
+		foreach ($folder->getDirectoryListing() as $node) {
+			if ($node instanceof \OCP\Files\Folder && $this->libraryContainsFile($node, $fileName)) {
+				$this->deleteLibraryFile($node, $fileName);
+				return;
+			}
+		}
+	}
+
+	private function assertClientFileExists(string $fileName): void {
+		$path = $this->resolveClientFilePath($fileName);
+		self::assertFileExists($path);
+	}
+
+	private function assertClientFileDoesNotExist(string $fileName): void {
+		$direct = $this->harness->clientFilesDir . '/' . $fileName;
+		self::assertFileDoesNotExist($direct);
+		if (is_dir($this->harness->clientFilesDir)) {
+			$it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->harness->clientFilesDir, \FilesystemIterator::SKIP_DOTS));
+			foreach ($it as $fileInfo) {
+				self::assertNotSame($fileName, $fileInfo->getFilename(), "Unexpected client file {$fileName} still exists at {$fileInfo->getPathname()}");
+			}
+		}
+	}
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->harness = new MobileSheetsEndToEndSyncHarness();
@@ -165,7 +222,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		self::assertStringEndsWith('clair_de_lune.pdf', (string)$clientFiles[0]['Path']);
 		self::assertSame(3, (int)$clientFiles[0]['SourceFilePageCount']);
 		self::assertSame('1-3', $clientFiles[0]['PageOrder']);
-		self::assertFileExists($this->harness->clientFilesDir . '/clair_de_lune.pdf');
+		$this->assertClientFileExists('clair_de_lune.pdf');
 		self::assertStringContainsString('clair_de_lune.pdf', $this->harness->getClientHashCodesContent());
 	}
 
@@ -260,7 +317,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		$this->harness->sync();
 
 		self::assertCount(1, $this->harness->getClientTableRows('Songs'));
-		self::assertFileExists($this->harness->clientFilesDir . '/gymnopedie_1.pdf');
+		$this->assertClientFileExists('gymnopedie_1.pdf');
 
 		// Delete song in Nextcloud and sync
 		$this->harness->ncDeleteSong($ncSongId, deleteFiles: true);
@@ -270,7 +327,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		self::assertFalse($this->harness->getLibraryFolder()->nodeExists('gymnopedie_1.pdf'));
 		self::assertSame([], $this->harness->getClientTableRows('Songs'));
 		self::assertSame([], $this->harness->getClientTableRows('Files'));
-		self::assertFileDoesNotExist($this->harness->clientFilesDir . '/gymnopedie_1.pdf');
+		$this->assertClientFileDoesNotExist('gymnopedie_1.pdf');
 		self::assertSame('', $this->harness->getClientHashCodesContent());
 	}
 
@@ -773,7 +830,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 
 		self::assertCount(4, $this->harness->getClientTableRows('Songs'));
 		self::assertCount(2, $this->harness->getClientTableRows('Composer'));
-		self::assertFileExists($this->harness->clientFilesDir . '/invention_1.pdf');
+		$this->assertClientFileExists('invention_1.pdf');
 
 		// Modify on MobileSheets client: rename 'Invention No. 1 in C Major' and add it to 'Baroque Masterworks'
 		$invClientRow = array_values(array_filter(
@@ -835,7 +892,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		self::assertSame('1-4', $clientFiles[0]['PageOrder']);
 		self::assertNotSame($origHash, (int)$clientFiles[0]['FileHash']);
 		self::assertNotSame($origSize, (int)$clientFiles[0]['FileSize']);
-		self::assertSame($fourPagePdf, (string)file_get_contents($this->harness->clientFilesDir . '/etude_op10_1.pdf'));
+		self::assertSame($fourPagePdf, (string)file_get_contents($this->resolveClientFilePath('etude_op10_1.pdf')));
 
 		// 3. Replace PDF content on MobileSheets client with a 6-page PDF and custom PageOrder
 		$sixPagePdf = MobileSheetsEndToEndSyncHarness::generateValidPdf('Etude Op. 10 No. 1 - Client Annotated 6 Pages', 6);
@@ -859,7 +916,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		$this->harness->sync();
 
 		self::assertCount(2, $this->harness->getClientTableRows('Files'));
-		self::assertFileExists($this->harness->clientFilesDir . '/external_coda.pdf');
+		$this->assertClientFileExists('external_coda.pdf');
 
 		// 5. Detach both files in Nextcloud via SongFileService::detachSongFile
 		//    -> Song remains in Nextcloud (now fileless) and is removed from client mobilesheets.db
@@ -867,8 +924,8 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 			$this->harness->ncDetachSongFile($ncSongId, $f->id);
 		}
 		// Delete the unreferenced physical files from the library folder so reconciler doesn't re-index them
-		$this->harness->getLibraryFolder()->get('etude_op10_1.pdf')->delete();
-		$this->harness->getLibraryFolder()->get('external_coda.pdf')->delete();
+		$this->deleteLibraryFile($this->harness->getLibraryFolder(), 'etude_op10_1.pdf');
+		$this->deleteLibraryFile($this->harness->getLibraryFolder(), 'external_coda.pdf');
 
 		$this->harness->sync(allowSongsWithoutFilesInNc: true);
 
@@ -1223,7 +1280,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 
 		// Verify physical file was uploaded to Nextcloud library folder with exact content
 		$libFolder = $this->harness->getLibraryFolder();
-		self::assertTrue($libFolder->nodeExists('quartet_part1_violin1.pdf'));
+		self::assertTrue($this->libraryContainsFile($libFolder, 'quartet_part1_violin1.pdf'));
 		self::assertTrue($libFolder->nodeExists('quartet_part2_violin2.pdf'));
 		$uploadedNode = $libFolder->get('quartet_part2_violin2.pdf');
 		self::assertInstanceOf(\OCP\Files\File::class, $uploadedNode);
@@ -1464,14 +1521,14 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		$this->harness->sync();
 
 		// Verify client received the new file on disk, in `Files`, and in `mobilesheets_hashcodes.txt`
-		self::assertFileExists($this->harness->clientFilesDir . '/trio_piano.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/trio_horn.pdf');
-		self::assertSame($hornPdf, file_get_contents($this->harness->clientFilesDir . '/trio_horn.pdf'));
+		$this->assertClientFileExists('trio_piano.pdf');
+		$this->assertClientFileExists('trio_horn.pdf');
+		self::assertSame($hornPdf, file_get_contents($this->resolveClientFilePath('trio_horn.pdf')));
 
 		$clientFiles = $this->harness->getClientTableRows('Files');
 		self::assertCount(2, $clientFiles);
 		$clientRelPaths = array_map(
-			fn (array $r): string => $this->harness->extractLibraryRelativePath((string)$r['Path']),
+			fn (array $r): string => basename((string)$r['Path']),
 			$clientFiles
 		);
 		sort($clientRelPaths);
@@ -1502,8 +1559,8 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		);
 		$this->harness->sync();
 
-		self::assertFileExists($this->harness->clientFilesDir . '/cello_sonata_piano.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/cello_sonata_cello.pdf');
+		$this->assertClientFileExists('cello_sonata_piano.pdf');
+		$this->assertClientFileExists('cello_sonata_cello.pdf');
 		self::assertCount(2, $this->harness->getClientTableRows('Files'));
 
 		// In Nextcloud app, user deletes `cello_sonata_cello.pdf` from the song
@@ -1517,8 +1574,8 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		$this->harness->sync();
 
 		// Verify `cello_sonata_cello.pdf` was deleted on the client while `cello_sonata_piano.pdf` remains
-		self::assertFileExists($this->harness->clientFilesDir . '/cello_sonata_piano.pdf');
-		self::assertFileDoesNotExist($this->harness->clientFilesDir . '/cello_sonata_cello.pdf');
+		$this->assertClientFileExists('cello_sonata_piano.pdf');
+		$this->assertClientFileDoesNotExist('cello_sonata_cello.pdf');
 
 		$clientFiles = $this->harness->getClientTableRows('Files');
 		self::assertCount(1, $clientFiles);
@@ -1546,7 +1603,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		);
 		$this->harness->sync();
 
-		self::assertFileExists($this->harness->clientFilesDir . '/ballade1_scan_old.pdf');
+		$this->assertClientFileExists('ballade1_scan_old.pdf');
 		self::assertCount(1, $this->harness->getClientTableRows('Files'));
 
 		// In Nextcloud app, user deletes the old scan and uploads the clean engraved PDF
@@ -1560,9 +1617,9 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		$this->harness->sync();
 
 		// Verify client local files, `Files` table, and `mobilesheets_hashcodes.txt` have only the new file
-		self::assertFileDoesNotExist($this->harness->clientFilesDir . '/ballade1_scan_old.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/ballade1_engraved_new.pdf');
-		self::assertSame($newEngravedPdf, file_get_contents($this->harness->clientFilesDir . '/ballade1_engraved_new.pdf'));
+		$this->assertClientFileDoesNotExist('ballade1_scan_old.pdf');
+		$this->assertClientFileExists('ballade1_engraved_new.pdf');
+		self::assertSame($newEngravedPdf, file_get_contents($this->resolveClientFilePath('ballade1_engraved_new.pdf')));
 
 		$clientFiles = $this->harness->getClientTableRows('Files');
 		self::assertCount(1, $clientFiles);
@@ -1591,13 +1648,13 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 
 		$this->harness->sync();
 
-		self::assertFileDoesNotExist($this->harness->clientFilesDir . '/ballade1_engraved_new.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/ballade1_coda_notes.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/ballade1_henle_urtext.pdf');
-		self::assertSame($henlePdf, file_get_contents($this->harness->clientFilesDir . '/ballade1_henle_urtext.pdf'));
+		$this->assertClientFileDoesNotExist('ballade1_engraved_new.pdf');
+		$this->assertClientFileExists('ballade1_coda_notes.pdf');
+		$this->assertClientFileExists('ballade1_henle_urtext.pdf');
+		self::assertSame($henlePdf, file_get_contents($this->resolveClientFilePath('ballade1_henle_urtext.pdf')));
 
 		$clientRelPaths2 = array_map(
-			fn (array $r): string => $this->harness->extractLibraryRelativePath((string)$r['Path']),
+			fn (array $r): string => basename((string)$r['Path']),
 			$this->harness->getClientTableRows('Files')
 		);
 		sort($clientRelPaths2);
@@ -1674,7 +1731,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 
 		// Client side: score deleted, violin kept, song kept
 		self::assertFileDoesNotExist($this->harness->clientFilesDir . '/sinfonia_score.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/sinfonia_violin.pdf');
+		$this->assertClientFileExists('sinfonia_violin.pdf');
 
 		$clientSongs = $this->harness->getClientTableRows('Songs');
 		self::assertCount(1, $clientSongs, 'Song must be kept on client');
@@ -1703,7 +1760,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		$this->harness->ncUploadFileToSong($ncSong->id, 'sinfonia_viola.pdf', $violaPdf);
 		$this->harness->sync();
 
-		self::assertFileExists($this->harness->clientFilesDir . '/sinfonia_viola.pdf');
+		$this->assertClientFileExists('sinfonia_viola.pdf');
 		self::assertCount(2, $this->harness->getClientTableRows('Files'));
 		self::assertCount(2, $this->harness->getNextcloudLibraryData()->songs[0]->files);
 
@@ -1719,7 +1776,7 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 
 		// Server side: violin deleted, viola kept, song kept
 		self::assertFalse($libFolder->nodeExists('sinfonia_violin.pdf'), 'Violin part must be deleted from server');
-		self::assertTrue($libFolder->nodeExists('sinfonia_viola.pdf'), 'Viola part must be kept on server');
+		self::assertTrue($this->libraryContainsFile($libFolder, 'sinfonia_viola.pdf'), 'Viola part must be kept on server');
 
 		$ncDataFinal = $this->harness->getNextcloudLibraryData();
 		self::assertCount(1, $ncDataFinal->songs, 'Song must be kept on server');
@@ -1727,8 +1784,8 @@ class MobileSheetsEndToEndSyncTest extends TestCase {
 		self::assertSame('sinfonia_viola.pdf', basename($ncDataFinal->songs[0]->files[0]->path));
 
 		// Client side: violin deleted, viola kept, song kept
-		self::assertFileDoesNotExist($this->harness->clientFilesDir . '/sinfonia_violin.pdf');
-		self::assertFileExists($this->harness->clientFilesDir . '/sinfonia_viola.pdf');
+		$this->assertClientFileDoesNotExist('sinfonia_violin.pdf');
+		$this->assertClientFileExists('sinfonia_viola.pdf');
 
 		$clientSongsFinal = $this->harness->getClientTableRows('Songs');
 		self::assertCount(1, $clientSongsFinal, 'Song must be kept on client');

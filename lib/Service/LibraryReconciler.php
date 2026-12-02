@@ -21,6 +21,7 @@ use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
+use OCA\SheetMusic\Util\SongFileClassifier;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -28,13 +29,20 @@ use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 
 class LibraryReconciler {
-	/** Ignored filenames and extensions for sheet music */
+	/** Ignored filenames and metadata artifacts */
 	private const IGNORED_NAMES = [
 		'mobilesheets.db',
 		'mobilesheets.db-wal',
 		'mobilesheets.db-journal',
 		'mobilesheets.db-shm',
 		'mobilesheets_hashcodes.txt',
+		'thumbs.db',
+		'desktop.ini',
+	];
+
+	private const IGNORED_ROOT_FOLDERS = [
+		'setlists',
+		'sublibraries',
 	];
 
 	public function __construct(
@@ -65,30 +73,14 @@ class LibraryReconciler {
 			return ['indexed' => 0, 'pruned' => 0];
 		}
 
-		$user = $this->userManager->get($lib->userId);
-		if ($user === null) {
+		$libFolderNode = $this->resolveLibraryRootFolder($lib);
+		if ($libFolderNode === null) {
 			return ['indexed' => 0, 'pruned' => 0];
 		}
 
-		$userFolder = $this->rootFolder->getUserFolder($user->getUID());
-		$cleanLibPath = $lib->folderPath();
-
-		if ($cleanLibPath === '') {
-			$libFolderNode = $userFolder;
-		} else {
-			if (!$userFolder->nodeExists($cleanLibPath)) {
-				return ['indexed' => 0, 'pruned' => 0];
-			}
-			$libFolderNode = $userFolder->get($cleanLibPath);
-		}
-
-		if (!($libFolderNode instanceof Folder)) {
-			return ['indexed' => 0, 'pruned' => 0];
-		}
-
-		// 1. Collect all physical music files in the library folder
+		// 1. Collect all physical files in the library folder (excluding DB/system folders)
 		$physicalFiles = []; // fileId => File
-		$this->collectMusicFiles($libFolderNode, $physicalFiles);
+		$this->collectLibraryFiles($libFolderNode, $physicalFiles, isRoot: true);
 
 		// 2. Load existing tracked files from database
 		$trackedFiles = $this->songFileMapper->findAllForLibrary($lib->id, includeDeleted: false);
@@ -103,6 +95,8 @@ class LibraryReconciler {
 		$totalPhysical = count($physicalFiles);
 		$currentIndex = 0;
 		$entityCache = [];
+		$existingVoices = $this->loadExistingVoices((int)$lib->id);
+
 		if ($importPdfMetadata && $this->entityMapper !== null) {
 			foreach ($this->entityMapper->findAllForLibrary($lib->id) as $existingEntity) {
 				if ($existingEntity->id !== null) {
@@ -129,13 +123,9 @@ class LibraryReconciler {
 				continue;
 			}
 
-			$this->indexFile($lib, $fileNode, $importPdfMetadata, $entityCache);
+			$this->indexFile($lib, $fileNode, $importPdfMetadata, $entityCache, $libFolderNode, $existingVoices);
 			$indexedCount++;
 		}
-
-		// 4. Do not prune tracked files whose physical file is no longer present.
-		// Missing physical files must remain attached as tracked files so the integrity check
-		// can report them as missing files. Only manual user action should detach or delete them.
 
 		if ($indexedCount > 0 || $updatedFactsCount > 0) {
 			$this->libraryMapper->touch($lib->id);
@@ -200,15 +190,24 @@ class LibraryReconciler {
 
 	/**
 	 * @param array<string, array<string, int>> $entityCache
+	 * @param list<InternalEntity>|null $existingVoices
 	 */
 	public function indexFile(
 		InternalLibrary $library,
 		File $fileNode,
 		bool $importPdfMetadata = false,
 		array &$entityCache = [],
+		?Folder $libFolderNode = null,
+		?array $existingVoices = null,
 	): void {
+		if ($library->id === null) {
+			return;
+		}
+
+		$libFolderNode ??= $this->resolveLibraryRootFolder($library);
+		$existingVoices ??= $this->loadExistingVoices($library->id);
+
 		$filename = $fileNode->getName();
-		$title = $this->extractTitleFromFilename($filename);
 		$pdfMetadata = null;
 		$pdfBookmarks = [];
 
@@ -246,35 +245,79 @@ class LibraryReconciler {
 			}
 		}
 
-		if ($pdfMetadata !== null && trim($pdfMetadata['title']) !== '') {
-			$title = trim($pdfMetadata['title']);
+		$parentFolder = $fileNode->getParent();
+		$song = null;
+
+		// 1. Check if parent folder is already owned by a Song via folder_id
+		if ($parentFolder instanceof Folder) {
+			$song = $this->songMapper->findByFolderId($library->id, (int)$parentFolder->getId());
 		}
 
-		// Check if song with that title already exists in the library
-		$song = $this->songMapper->findByTitle($library->id, $title);
-		if ($song === null) {
-			$song = new InternalSong(
-				uuid: InternalEntity::generateUuid(),
-				libraryId: $library->id,
-				title: $title,
-				sortTitle: $title,
-				createdAt: time(),
-				updatedAt: time(),
-			);
-			$song = $this->songMapper->insert($song);
+		// 2. Check if parent folder is an unlinked leaf Song Folder inside the library
+		if ($song === null
+			&& $parentFolder instanceof Folder
+			&& $libFolderNode !== null
+			&& $this->isCandidateSongFolder($parentFolder, $libFolderNode)
+		) {
+			$song = $this->findSongOwningSiblingInFolder($library->id, $parentFolder, (int)$fileNode->getId());
+			if ($song !== null) {
+				$song->folderId = (int)$parentFolder->getId();
+				$this->songMapper->update($song);
+			} else {
+				$folderTitle = ($pdfMetadata !== null && trim($pdfMetadata['title']) !== '')
+					? trim($pdfMetadata['title'])
+					: $this->extractTitleFromFolder($parentFolder, $libFolderNode);
+				$song = new InternalSong(
+					uuid: InternalEntity::generateUuid(),
+					libraryId: $library->id,
+					title: $folderTitle,
+					sortTitle: $folderTitle,
+					createdAt: time(),
+					updatedAt: time(),
+					folderId: (int)$parentFolder->getId(),
+				);
+				$song = $this->songMapper->insert($song);
+			}
 		}
+
+		// 3. Loose file in library root (or non-leaf category folder): wrap into a dedicated Song Folder
+		if ($song === null) {
+			$title = $this->extractTitleFromFilename($filename);
+			if ($pdfMetadata !== null && trim($pdfMetadata['title']) !== '') {
+				$title = trim($pdfMetadata['title']);
+			}
+
+			$song = $this->songMapper->findByTitle($library->id, $title);
+			if ($song === null) {
+				$song = new InternalSong(
+					uuid: InternalEntity::generateUuid(),
+					libraryId: $library->id,
+					title: $title,
+					sortTitle: $title,
+					createdAt: time(),
+					updatedAt: time(),
+				);
+				$song = $this->songMapper->insert($song);
+			}
+		}
+
+		$classified = SongFileClassifier::classifyPath($filename);
+		$matchedVoices = SongFileClassifier::matchExistingVoices($filename, $existingVoices);
 
 		$songFile = new InternalSongFile(
 			uuid: InternalEntity::generateUuid(),
-			songId: $song->id,
-			fileId: $fileNode->getId(),
+			songId: (int)$song->id,
+			fileId: (int)$fileNode->getId(),
 			pageOrder: $pageOrder,
 			pageCount: $pageCount,
 			fileSize: $fileSize,
 			fileHash: $hash,
-			type: InternalSongFile::determineFileType($filename),
+			type: $classified['type'],
 			createdAt: time(),
 			updatedAt: time(),
+			category: $classified['category'],
+			audioRole: $classified['audioRole'],
+			voiceIds: $matchedVoices,
 		);
 
 		$this->songFileMapper->insert($songFile);
@@ -293,6 +336,99 @@ class LibraryReconciler {
 				$this->bookmarkMapper->setBookmarksForSong($song->id, $pdfBookmarks);
 			}
 		}
+	}
+
+	private function resolveLibraryRootFolder(InternalLibrary $lib): ?Folder {
+		$user = $this->userManager->get($lib->userId);
+		if ($user === null) {
+			return null;
+		}
+
+		try {
+			$userFolder = $this->rootFolder->getUserFolder($user->getUID());
+			$cleanLibPath = $lib->folderPath();
+			if ($cleanLibPath === '') {
+				return $userFolder;
+			}
+			if (!$userFolder->nodeExists($cleanLibPath)) {
+				return null;
+			}
+			$node = $userFolder->get($cleanLibPath);
+			return $node instanceof Folder ? $node : null;
+		} catch (\Throwable) {
+			return null;
+		}
+	}
+
+	/**
+	 * @return list<InternalEntity>
+	 */
+	private function loadExistingVoices(int $libraryId): array {
+		if ($this->entityMapper === null) {
+			return [];
+		}
+		return array_values(array_merge(
+			$this->entityMapper->findAllForLibrary($libraryId, 'voice'),
+			$this->entityMapper->findAllForLibrary($libraryId, 'instrument'),
+		));
+	}
+
+	private function isCandidateSongFolder(Folder $folder, Folder $libRoot): bool {
+		if ((int)$folder->getId() === (int)$libRoot->getId()) {
+			return false;
+		}
+
+		$nameLower = strtolower($folder->getName());
+		if (str_starts_with($nameLower, '.')
+			|| $nameLower === strtolower(SongPathNamingRule::SONGS_DIR)
+			|| in_array($nameLower, self::IGNORED_ROOT_FOLDERS, true)
+		) {
+			return false;
+		}
+
+		// Guard: if a folder contains non-hidden child folders, treat it as a category/composer container,
+		// NOT as a single song folder, so multi-folder hierarchies are never collapsed into one song.
+		foreach ($folder->getDirectoryListing() as $child) {
+			if ($child instanceof Folder && !str_starts_with($child->getName(), '.')) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private function findSongOwningSiblingInFolder(int $libraryId, Folder $folder, int $excludeFileId): ?InternalSong {
+		foreach ($folder->getDirectoryListing() as $child) {
+			if (!($child instanceof File) || (int)$child->getId() === $excludeFileId) {
+				continue;
+			}
+			$matches = $this->songFileMapper->findByFileId((int)$child->getId(), includeDeleted: false);
+			foreach ($matches as $sf) {
+				$candidate = $this->songMapper->findById($sf->songId);
+				if ($candidate !== null && $candidate->libraryId === $libraryId && $candidate->deletedAt === null) {
+					return $candidate;
+				}
+			}
+		}
+		return null;
+	}
+
+	private function extractTitleFromFolder(Folder $folder, Folder $libRoot): string {
+		$folderName = trim($folder->getName());
+		$parent = $folder->getParent();
+		if ($parent instanceof Folder && (int)$parent->getId() !== (int)$libRoot->getId()) {
+			$parentName = trim($parent->getName());
+			if ($parentName !== '' && strcasecmp($parentName, SongPathNamingRule::SONGS_DIR) !== 0) {
+				$prefix = $parentName . ' - ';
+				if (stripos($folderName, $prefix) === 0) {
+					$stripped = trim(substr($folderName, strlen($prefix)));
+					if ($stripped !== '') {
+						return $stripped;
+					}
+				}
+			}
+		}
+		return $this->extractTitleFromFilename($folderName);
 	}
 
 	/**
@@ -332,9 +468,6 @@ class LibraryReconciler {
 	}
 
 	/**
-	 * Find an existing entity by type and name in the library, or create a new one.
-	 * Caches results in $entityCache to guarantee identical names share the exact same entity ID.
-	 *
 	 * @param array<string, array<string, int>> $entityCache
 	 */
 	public function resolveOrCreateEntity(
@@ -363,7 +496,6 @@ class LibraryReconciler {
 			return $existing->id;
 		}
 
-		// Check if an existing entity in the library matches case-insensitively
 		$allInLib = $this->entityMapper->findAllForLibrary($libraryId, $normType);
 		foreach ($allInLib as $candidate) {
 			if ($candidate->id !== null && mb_strtolower($candidate->name, 'UTF-8') === $lookupKey) {
@@ -406,7 +538,9 @@ class LibraryReconciler {
 	}
 
 	public function extractTitleFromFilename(string $filename): string {
-		$base = pathinfo($filename, PATHINFO_FILENAME);
+		$base = str_contains($filename, '.')
+			? pathinfo($filename, PATHINFO_FILENAME)
+			: $filename;
 		// Remove 3-digit index prefixes like "001 "
 		$cleaned = preg_replace('/^\d{3}\s+/', '', $base);
 		// Replace underscores with spaces
@@ -416,11 +550,21 @@ class LibraryReconciler {
 	}
 
 	public function isIgnoredFilename(string $filename): bool {
+		if ($filename === '' || str_starts_with($filename, '.') || str_starts_with($filename, '~$')) {
+			return true;
+		}
 		$lower = strtolower($filename);
 		if (in_array($lower, self::IGNORED_NAMES, true)) {
 			return true;
 		}
-		if (str_ends_with($lower, '.db') || str_ends_with($lower, '_hashcodes.txt')) {
+		if (str_ends_with($lower, '.db')
+			|| str_ends_with($lower, '.db-wal')
+			|| str_ends_with($lower, '.db-shm')
+			|| str_ends_with($lower, '.db-journal')
+			|| str_ends_with($lower, '_hashcodes.txt')
+			|| str_ends_with($lower, '.part')
+			|| str_ends_with($lower, '.filepart')
+		) {
 			return true;
 		}
 		return false;
@@ -429,30 +573,24 @@ class LibraryReconciler {
 	/**
 	 * @param array<int, File> $result
 	 */
-	private function collectMusicFiles(Folder $folder, array &$result): void {
+	private function collectLibraryFiles(Folder $folder, array &$result, bool $isRoot = false): void {
 		foreach ($folder->getDirectoryListing() as $node) {
 			if ($node instanceof File) {
 				$name = $node->getName();
 				if ($this->isIgnoredFilename($name)) {
 					continue;
 				}
-
-				$ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-				if ($this->isMusicExtension($ext)) {
-					$result[$node->getId()] = $node;
-				}
+				$result[(int)$node->getId()] = $node;
 			} elseif ($node instanceof Folder) {
-				$this->collectMusicFiles($node, $result);
+				$folderName = $node->getName();
+				if (str_starts_with($folderName, '.')) {
+					continue;
+				}
+				if ($isRoot && in_array(strtolower($folderName), self::IGNORED_ROOT_FOLDERS, true)) {
+					continue;
+				}
+				$this->collectLibraryFiles($node, $result, isRoot: false);
 			}
 		}
-	}
-
-	private function isMusicExtension(string $extension): bool {
-		return match ($extension) {
-			'pdf', 'png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'svg',
-			'txt', 'cho', 'chopro', 'crd', 'chordpro', 'abc',
-			'mp3', 'm4a', 'ogg', 'flac', 'wav' => true,
-			default => false,
-		};
 	}
 }

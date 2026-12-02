@@ -192,7 +192,14 @@ class SetlistController extends OCSController {
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}/items')]
-	public function addItem(int $id, ?int $libraryId = null, ?int $songId = null, ?int $bookmarkId = null, ?int $position = null): DataResponse {
+	public function addItem(
+		int $id,
+		?int $libraryId = null,
+		?int $songId = null,
+		?int $bookmarkId = null,
+		?int $position = null,
+		?int $preferredFileId = null,
+	): DataResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
@@ -206,12 +213,15 @@ class SetlistController extends OCSController {
 		if ($position === null && $this->request->getParam('position') !== null && $this->request->getParam('position') !== '') {
 			$position = (int)$this->request->getParam('position');
 		}
+		if ($preferredFileId === null && $this->request->getParam('preferredFileId') !== null && $this->request->getParam('preferredFileId') !== '') {
+			$preferredFileId = (int)$this->request->getParam('preferredFileId');
+		}
 
 		if ($libraryId <= 0 || $songId <= 0) {
 			return new DataResponse([], Http::STATUS_BAD_REQUEST);
 		}
 
-		$item = $this->setlistService->addItem($user, $libraryId, $id, $songId, $bookmarkId, $position);
+		$item = $this->setlistService->addItem($user, $libraryId, $id, $songId, $bookmarkId, $position, $preferredFileId);
 		if ($item === null) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);
 		}
@@ -221,7 +231,13 @@ class SetlistController extends OCSController {
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}/items/{itemId}')]
-	public function updateItem(int $id, int $itemId, ?int $libraryId = null, ?int $bookmarkId = null): DataResponse {
+	public function updateItem(
+		int $id,
+		int $itemId,
+		?int $libraryId = null,
+		?int $bookmarkId = null,
+		?int $preferredFileId = null,
+	): DataResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
@@ -238,6 +254,11 @@ class SetlistController extends OCSController {
 			$rawBookmark = $params['bookmarkId'];
 			$bookmarkId = ($rawBookmark !== null && $rawBookmark !== '') ? (int)$rawBookmark : null;
 		}
+		$hasPreferredFileParam = array_key_exists('preferredFileId', $params) || $preferredFileId !== null;
+		if (array_key_exists('preferredFileId', $params)) {
+			$rawPref = $params['preferredFileId'];
+			$preferredFileId = ($rawPref !== null && $rawPref !== '' && (int)$rawPref > 0) ? (int)$rawPref : null;
+		}
 
 		$item = $this->setlistService->updateItem(
 			$user,
@@ -246,6 +267,8 @@ class SetlistController extends OCSController {
 			$itemId,
 			$bookmarkId,
 			$hasBookmarkParam,
+			$preferredFileId,
+			$hasPreferredFileParam,
 		);
 		if ($item === null) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);

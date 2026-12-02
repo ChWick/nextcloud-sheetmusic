@@ -11,6 +11,8 @@ namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
+use OCA\SheetMusic\Db\InternalSongFile;
+use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSublibrary;
 use OCA\SheetMusic\Db\SublibraryMapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -40,7 +42,7 @@ class SublibraryService {
 	}
 
 	/**
-	 * @param array<string, list<string>|string> $filters
+	 * @param array<string, mixed> $filters
 	 */
 	public function createSublibrary(int $libraryId, string $name, string $slug, array $filters = []): InternalSublibrary {
 		$cleanSlug = $this->sanitizeSlug($slug !== '' ? $slug : $name);
@@ -55,7 +57,7 @@ class SublibraryService {
 	}
 
 	/**
-	 * @param array<string, list<string>|string> $filters
+	 * @param array<string, mixed> $filters
 	 */
 	public function updateSublibrary(int $id, string $name, string $slug, array $filters = []): InternalSublibrary {
 		$sublibrary = $this->sublibraryMapper->findById($id);
@@ -76,77 +78,100 @@ class SublibraryService {
 	}
 
 	/**
+	 * Whether this sublibrary strictly hides files assigned to other voices (keeping only matching voice + global files).
+	 */
+	public function isStrictVoiceFilter(InternalSublibrary $sublibrary): bool {
+		$filters = $sublibrary->filters;
+		foreach (['strictVoiceFiles', 'strict_voice_files', 'strictVoiceFilter'] as $key) {
+			if (isset($filters[$key])) {
+				$val = $filters[$key];
+				if (is_bool($val)) {
+					return $val;
+				}
+				if (is_string($val)) {
+					return in_array(strtolower(trim($val)), ['1', 'true', 'yes'], true);
+				}
+				if (is_int($val)) {
+					return $val !== 0;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Resolve voice/instrument entity IDs referenced by this sublibrary's filters.
+	 *
+	 * @return list<int>
+	 */
+	public function getSublibraryVoiceIds(InternalSublibrary $sublibrary): array {
+		$filters = $sublibrary->filters;
+		$voiceNames = [];
+		foreach ($filters as $rawType => $values) {
+			if ($this->isOptionFilterKey((string)$rawType, $values)) {
+				continue;
+			}
+			$normType = InternalEntityMapper::normalizeType((string)$rawType);
+			if ($normType === 'voice' || $normType === 'instrument') {
+				foreach ($this->cleanFilterValues($values) as $v) {
+					$voiceNames[] = $v;
+				}
+			}
+		}
+
+		if ($voiceNames === []) {
+			return [];
+		}
+
+		return $this->findEntityIdsByNames($sublibrary->libraryId, ['voice', 'instrument'], array_values(array_unique($voiceNames)));
+	}
+
+	/**
 	 * Get map of songId => true for all songs in the library matching the sublibrary's filters.
 	 *
 	 * @return array<int, bool>
 	 */
 	public function getMatchingSongIds(InternalSublibrary $sublibrary): array {
 		$filters = $sublibrary->filters;
-		if (empty($filters)) {
-			// No filters: all non-deleted songs in the library match
-			$qb = $this->db->getQueryBuilder();
-			$qb->select('id')
-				->from('sheetmusic_songs')
-				->where($qb->expr()->eq('library_id', $qb->createNamedParameter($sublibrary->libraryId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qb->expr()->isNull('deleted_at'));
-
-			$res = $qb->executeQuery();
-			$matches = [];
-			while ($row = $res->fetchAssociative()) {
-				$matches[(int)$row['id']] = true;
+		$hasActiveEntityFilter = false;
+		foreach ($filters as $rawType => $values) {
+			if ($this->isOptionFilterKey((string)$rawType, $values)) {
+				continue;
 			}
-			$res->closeCursor();
+			if ($this->cleanFilterValues($values) !== []) {
+				$hasActiveEntityFilter = true;
+				break;
+			}
+		}
 
-			return $matches;
+		if (!$hasActiveEntityFilter) {
+			return $this->fetchAllActiveSongIds($sublibrary->libraryId);
 		}
 
 		$matchingSongIds = null;
 
-		foreach ($filters as $type => $values) {
-			$type = InternalEntityMapper::normalizeType((string)$type);
+		foreach ($filters as $rawType => $values) {
+			if ($this->isOptionFilterKey((string)$rawType, $values)) {
+				continue;
+			}
+
+			$type = InternalEntityMapper::normalizeType((string)$rawType);
 			$cleanValues = $this->cleanFilterValues($values);
 
 			if (empty($cleanValues)) {
 				continue;
 			}
 
-			// Find entity IDs matching these names
-			$qbEntities = $this->db->getQueryBuilder();
-			$qbEntities->select('id')
-				->from(InternalEntityMapper::TABLE_NAME)
-				->where($qbEntities->expr()->eq('library_id', $qbEntities->createNamedParameter($sublibrary->libraryId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qbEntities->expr()->eq('type', $qbEntities->createNamedParameter($type, IQueryBuilder::PARAM_STR)))
-				->andWhere($qbEntities->expr()->in('name', $qbEntities->createNamedParameter($cleanValues, IQueryBuilder::PARAM_STR_ARRAY)))
-				->andWhere($qbEntities->expr()->isNull('deleted_at'));
+			$typesToQuery = ($type === 'voice' || $type === 'instrument')
+				? ['voice', 'instrument']
+				: [$type];
 
-			$entityRes = $qbEntities->executeQuery();
-			$entityIds = [];
-			while ($row = $entityRes->fetchAssociative()) {
-				$entityIds[] = (int)$row['id'];
-			}
-			$entityRes->closeCursor();
-
+			$entityIds = $this->findEntityIdsByNames($sublibrary->libraryId, $typesToQuery, $cleanValues);
 			if (empty($entityIds)) {
-				// No entities match this required filter in this library, so 0 songs match
 				return [];
 			}
 
-			// Find all active song IDs linked to these entities
-			$qbSongs = $this->db->getQueryBuilder();
-			$qbSongs->select('se.song_id')
-				->from(InternalEntityMapper::JUNCTION_TABLE_NAME, 'se')
-				->innerJoin('se', 'sheetmusic_songs', 's', $qbSongs->expr()->eq('se.song_id', 's.id'))
-				->where($qbSongs->expr()->in('se.entity_id', $qbSongs->createNamedParameter($entityIds, IQueryBuilder::PARAM_INT_ARRAY)))
-				->andWhere($qbSongs->expr()->eq('s.library_id', $qbSongs->createNamedParameter($sublibrary->libraryId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qbSongs->expr()->isNull('se.deleted_at'))
-				->andWhere($qbSongs->expr()->isNull('s.deleted_at'));
-
-			$songRes = $qbSongs->executeQuery();
-			$currentTypeMatches = [];
-			while ($row = $songRes->fetchAssociative()) {
-				$currentTypeMatches[(int)$row['song_id']] = true;
-			}
-			$songRes->closeCursor();
+			$currentTypeMatches = $this->findSongIdsForEntityFilter($sublibrary->libraryId, $type, $entityIds);
 
 			if ($matchingSongIds === null) {
 				$matchingSongIds = $currentTypeMatches;
@@ -171,8 +196,11 @@ class SublibraryService {
 			return true;
 		}
 
-		foreach ($filters as $type => $values) {
-			$type = InternalEntityMapper::normalizeType((string)$type);
+		foreach ($filters as $rawType => $values) {
+			if ($this->isOptionFilterKey((string)$rawType, $values)) {
+				continue;
+			}
+			$type = InternalEntityMapper::normalizeType((string)$rawType);
 			$cleanValues = $this->cleanFilterValues($values);
 			if (empty($cleanValues)) {
 				continue;
@@ -188,10 +216,6 @@ class SublibraryService {
 
 	/**
 	 * Enforce sublibrary invariant on an incoming/updated song ("Prevent Dropping").
-	 * If the song does not currently satisfy any filter criteria, inject the first
-	 * specified filter value so it remains in the sublibrary.
-	 *
-	 * @return bool True if any attributes were injected/linked
 	 */
 	public function ensureSongMatchesSublibrary(InternalSublibrary $sublibrary, int $songId): bool {
 		$filters = $sublibrary->filters;
@@ -201,17 +225,23 @@ class SublibraryService {
 
 		$modified = false;
 
-		foreach ($filters as $type => $values) {
-			$type = InternalEntityMapper::normalizeType((string)$type);
+		foreach ($filters as $rawType => $values) {
+			if ($this->isOptionFilterKey((string)$rawType, $values)) {
+				continue;
+			}
+			$type = InternalEntityMapper::normalizeType((string)$rawType);
 			$cleanValues = $this->cleanFilterValues($values);
 			if (empty($cleanValues)) {
 				continue;
 			}
 
 			if (!$this->songMatchesFilter($songId, $type, $cleanValues)) {
-				// Inject the primary (first) value
 				$targetName = $cleanValues[0];
 				$entity = $this->entityMapper->findByName($sublibrary->libraryId, $type, $targetName);
+				if ($entity === null && ($type === 'voice' || $type === 'instrument')) {
+					$altType = $type === 'voice' ? 'instrument' : 'voice';
+					$entity = $this->entityMapper->findByName($sublibrary->libraryId, $altType, $targetName);
+				}
 				if ($entity === null) {
 					$entity = new InternalEntity(
 						uuid: InternalEntity::generateUuid(),
@@ -223,7 +253,14 @@ class SublibraryService {
 				}
 
 				if ($entity->id !== null) {
-					$this->entityMapper->linkSongEntity($songId, $entity->id);
+					if ($type === 'voice') {
+						$assignedToFile = $this->assignVoiceToSongScoreFiles($songId, $entity->id);
+						if (!$assignedToFile) {
+							$this->entityMapper->linkSongEntity($songId, $entity->id);
+						}
+					} else {
+						$this->entityMapper->linkSongEntity($songId, $entity->id);
+					}
 					$modified = true;
 				}
 			}
@@ -241,33 +278,216 @@ class SublibraryService {
 			return;
 		}
 
-		foreach ($filters as $type => $values) {
-			$type = InternalEntityMapper::normalizeType((string)$type);
+		foreach ($filters as $rawType => $values) {
+			if ($this->isOptionFilterKey((string)$rawType, $values)) {
+				continue;
+			}
+			$type = InternalEntityMapper::normalizeType((string)$rawType);
 			$cleanValues = array_map(static fn ($v) => mb_strtolower($v), $this->cleanFilterValues($values));
 			if (empty($cleanValues)) {
 				continue;
 			}
 
-			$entities = $this->entityMapper->findEntitiesForSong($songId, $type);
-			foreach ($entities as $entity) {
-				if ($entity->id !== null && in_array(mb_strtolower(trim($entity->name)), $cleanValues, true)) {
-					$this->entityMapper->unlinkSongEntity($songId, $entity->id);
+			$typesToCheck = ($type === 'voice' || $type === 'instrument') ? ['voice', 'instrument'] : [$type];
+			foreach ($typesToCheck as $checkType) {
+				$entities = $this->entityMapper->findEntitiesForSong($songId, $checkType);
+				foreach ($entities as $entity) {
+					if ($entity->id !== null && in_array(mb_strtolower(trim($entity->name)), $cleanValues, true)) {
+						$this->entityMapper->unlinkSongEntity($songId, $entity->id);
+					}
+				}
+			}
+
+			if ($type === 'voice' || $type === 'instrument') {
+				$voiceEntities = array_merge(
+					$this->entityMapper->findAllForLibrary($sublibrary->libraryId, 'voice'),
+					$this->entityMapper->findAllForLibrary($sublibrary->libraryId, 'instrument'),
+				);
+				$matchingVoiceIds = [];
+				foreach ($voiceEntities as $ve) {
+					if ($ve->id !== null && in_array(mb_strtolower(trim($ve->name)), $cleanValues, true)) {
+						$matchingVoiceIds[] = (int)$ve->id;
+					}
+				}
+				if ($matchingVoiceIds !== []) {
+					$qbFiles = $this->db->getQueryBuilder();
+					$qbFiles->select('id')
+						->from(InternalSongFileMapper::TABLE_NAME)
+						->where($qbFiles->expr()->eq('song_id', $qbFiles->createNamedParameter($songId, IQueryBuilder::PARAM_INT)));
+					$sfIds = array_map(static fn (array $r): int => (int)$r['id'], $qbFiles->executeQuery()->fetchAllAssociative());
+					if ($sfIds !== []) {
+						$qbDel = $this->db->getQueryBuilder();
+						$qbDel->delete(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+							->where($qbDel->expr()->in('song_file_id', $qbDel->createNamedParameter($sfIds, IQueryBuilder::PARAM_INT_ARRAY)))
+							->andWhere($qbDel->expr()->in('voice_id', $qbDel->createNamedParameter($matchingVoiceIds, IQueryBuilder::PARAM_INT_ARRAY)))
+							->executeStatement();
+					}
 				}
 			}
 		}
+	}
+
+	private function isOptionFilterKey(string $key, mixed $values): bool {
+		$lower = strtolower(trim($key));
+		if (in_array($lower, ['strictvoicefiles', 'strict_voice_files', 'strictvoicefilter'], true)) {
+			return true;
+		}
+		return is_bool($values);
+	}
+
+	/**
+	 * @return array<int, bool>
+	 */
+	private function fetchAllActiveSongIds(int $libraryId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from('sheetmusic_songs')
+			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('deleted_at'));
+
+		$res = $qb->executeQuery();
+		$matches = [];
+		while ($row = $res->fetchAssociative()) {
+			$matches[(int)$row['id']] = true;
+		}
+		$res->closeCursor();
+
+		return $matches;
+	}
+
+	/**
+	 * @param list<string> $types
+	 * @param list<string> $cleanValues
+	 * @return list<int>
+	 */
+	private function findEntityIdsByNames(int $libraryId, array $types, array $cleanValues): array {
+		$qbEntities = $this->db->getQueryBuilder();
+		$qbEntities->select('id', 'name')
+			->from(InternalEntityMapper::TABLE_NAME)
+			->where($qbEntities->expr()->eq('library_id', $qbEntities->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qbEntities->expr()->in('type', $qbEntities->createNamedParameter($types, IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($qbEntities->expr()->isNull('deleted_at'));
+
+		$lowerAllowed = array_map(static fn (string $v): string => mb_strtolower($v), $cleanValues);
+		$entityRes = $qbEntities->executeQuery();
+		$entityIds = [];
+		while ($row = $entityRes->fetchAssociative()) {
+			if (in_array(mb_strtolower(trim((string)$row['name'])), $lowerAllowed, true)) {
+				$entityIds[] = (int)$row['id'];
+			}
+		}
+		$entityRes->closeCursor();
+
+		return array_values(array_unique($entityIds));
+	}
+
+	/**
+	 * @param list<int> $entityIds
+	 * @return array<int, bool>
+	 */
+	private function findSongIdsForEntityFilter(int $libraryId, string $type, array $entityIds): array {
+		$matches = [];
+
+		// 1. Song-level entity links
+		$qbSongs = $this->db->getQueryBuilder();
+		$qbSongs->select('se.song_id')
+			->from(InternalEntityMapper::JUNCTION_TABLE_NAME, 'se')
+			->innerJoin('se', 'sheetmusic_songs', 's', $qbSongs->expr()->eq('se.song_id', 's.id'))
+			->where($qbSongs->expr()->in('se.entity_id', $qbSongs->createNamedParameter($entityIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qbSongs->expr()->eq('s.library_id', $qbSongs->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qbSongs->expr()->isNull('se.deleted_at'))
+			->andWhere($qbSongs->expr()->isNull('s.deleted_at'));
+
+		$songRes = $qbSongs->executeQuery();
+		while ($row = $songRes->fetchAssociative()) {
+			$matches[(int)$row['song_id']] = true;
+		}
+		$songRes->closeCursor();
+
+		// 2. Per-file multi-voice links when filtering by voice or instrument
+		if ($type === 'voice' || $type === 'instrument') {
+			$qbFileVoices = $this->db->getQueryBuilder();
+			$qbFileVoices->selectDistinct('f.song_id')
+				->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME, 'fv')
+				->innerJoin('fv', InternalSongFileMapper::TABLE_NAME, 'f', $qbFileVoices->expr()->eq('fv.song_file_id', 'f.id'))
+				->innerJoin('f', 'sheetmusic_songs', 's', $qbFileVoices->expr()->eq('f.song_id', 's.id'))
+				->where($qbFileVoices->expr()->in('fv.voice_id', $qbFileVoices->createNamedParameter($entityIds, IQueryBuilder::PARAM_INT_ARRAY)))
+				->andWhere($qbFileVoices->expr()->eq('s.library_id', $qbFileVoices->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbFileVoices->expr()->isNull('f.deleted_at'))
+				->andWhere($qbFileVoices->expr()->isNull('s.deleted_at'));
+
+			$fvRes = $qbFileVoices->executeQuery();
+			while ($row = $fvRes->fetchAssociative()) {
+				$matches[(int)$row['song_id']] = true;
+			}
+			$fvRes->closeCursor();
+		}
+
+		return $matches;
+	}
+
+	private function assignVoiceToSongScoreFiles(int $songId, int $voiceId): bool {
+		$qbFiles = $this->db->getQueryBuilder();
+		$qbFiles->select('id')
+			->from(InternalSongFileMapper::TABLE_NAME)
+			->where($qbFiles->expr()->eq('song_id', $qbFiles->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qbFiles->expr()->eq('category', $qbFiles->createNamedParameter(InternalSongFile::CATEGORY_SCORE, IQueryBuilder::PARAM_STR)))
+			->andWhere($qbFiles->expr()->isNull('deleted_at'));
+		$rows = $qbFiles->executeQuery()->fetchAllAssociative();
+		if ($rows === []) {
+			return false;
+		}
+
+		$now = time();
+		foreach ($rows as $row) {
+			$sfId = (int)$row['id'];
+			$qbIns = $this->db->getQueryBuilder();
+			$qbIns->insert(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+				->values([
+					'song_file_id' => $qbIns->createNamedParameter($sfId, IQueryBuilder::PARAM_INT),
+					'voice_id' => $qbIns->createNamedParameter($voiceId, IQueryBuilder::PARAM_INT),
+					'created_at' => $qbIns->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+				])
+				->executeStatement();
+		}
+		return true;
 	}
 
 	/**
 	 * @param list<string> $cleanValues Case-insensitive allowed values
 	 */
 	private function songMatchesFilter(int $songId, string $type, array $cleanValues): bool {
-		$entities = $this->entityMapper->findEntitiesForSong($songId, $type);
 		$lowerAllowed = array_map(static fn ($v) => mb_strtolower($v), $cleanValues);
-		foreach ($entities as $entity) {
-			if (in_array(mb_strtolower(trim($entity->name)), $lowerAllowed, true)) {
-				return true;
+		$typesToCheck = ($type === 'voice' || $type === 'instrument') ? ['voice', 'instrument'] : [$type];
+
+		foreach ($typesToCheck as $checkType) {
+			$entities = $this->entityMapper->findEntitiesForSong($songId, $checkType);
+			foreach ($entities as $entity) {
+				if (in_array(mb_strtolower(trim($entity->name)), $lowerAllowed, true)) {
+					return true;
+				}
 			}
 		}
+
+		if ($type === 'voice' || $type === 'instrument') {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('e.name')
+				->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME, 'fv')
+				->innerJoin('fv', InternalSongFileMapper::TABLE_NAME, 'f', $qb->expr()->eq('fv.song_file_id', 'f.id'))
+				->innerJoin('fv', InternalEntityMapper::TABLE_NAME, 'e', $qb->expr()->eq('fv.voice_id', 'e.id'))
+				->where($qb->expr()->eq('f.song_id', $qb->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qb->expr()->isNull('f.deleted_at'))
+				->andWhere($qb->expr()->isNull('e.deleted_at'));
+			$res = $qb->executeQuery();
+			while ($row = $res->fetchAssociative()) {
+				if (in_array(mb_strtolower(trim((string)$row['name'])), $lowerAllowed, true)) {
+					$res->closeCursor();
+					return true;
+				}
+			}
+			$res->closeCursor();
+		}
+
 		return false;
 	}
 
@@ -275,6 +495,9 @@ class SublibraryService {
 	 * @return list<string>
 	 */
 	private function cleanFilterValues(mixed $values): array {
+		if (is_bool($values)) {
+			return [];
+		}
 		$allowed = is_array($values) ? array_values($values) : [$values];
 		return array_values(array_filter(
 			array_map(static fn ($v) => trim((string)$v), $allowed),

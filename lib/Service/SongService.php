@@ -125,6 +125,7 @@ class SongService {
 		string $songNumber = '',
 		array $instrumentIds = [],
 		array $arrangerIds = [],
+		?array $midiCommands = null,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -150,7 +151,7 @@ class SongService {
 				createdAt: $now,
 				updatedAt: $now,
 			);
-			$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $songNumber);
+			$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $songNumber, $midiCommands);
 			$createdSong = $this->internalSongMapper->insert($song);
 			$songId = (int)$createdSong->id;
 
@@ -175,6 +176,12 @@ class SongService {
 
 			if ($this->internalSongBookmarkMapper !== null && !empty($bookmarks)) {
 				$this->internalSongBookmarkMapper->setBookmarksForSong($songId, $bookmarks);
+			}
+
+			try {
+				$this->songFileService->ensureSongFolderForSong($user, $targetLibraryId, $songId);
+			} catch (\Throwable) {
+				// Best-effort when creating a song on a virtual library without a backing folder yet
 			}
 
 			$this->libraryMapper->touch($targetLibraryId);
@@ -224,6 +231,7 @@ class SongService {
 		string $songNumber = '',
 		array $instrumentIds = [],
 		array $arrangerIds = [],
+		?array $midiCommands = null,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -239,7 +247,7 @@ class SongService {
 			if ($song !== null && $song->libraryId === $targetLibraryId) {
 				$this->recordInitialHistoryIfMissing($song, $user->getUID());
 
-				$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $songNumber);
+				$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $songNumber, $midiCommands);
 				$song->updatedAt = time();
 				$this->internalSongMapper->update($song);
 
@@ -521,12 +529,22 @@ class SongService {
 				$userFolder = $this->rootFolder->getUserFolder($user->getUID());
 				foreach ($songIds as $songId) {
 					$songId = (int)$songId;
+					$songRecord = $this->internalSongMapper->findById($songId);
 					$files = $this->internalSongFileMapper->findAllForSong($songId);
 					foreach ($files as $file) {
 						try {
 							$nodes = $userFolder->getById($file->fileId);
 							if (!empty($nodes)) {
 								$nodes[0]->delete();
+							}
+						} catch (\Throwable) {
+						}
+					}
+					if ($songRecord !== null && $songRecord->folderId !== null && $songRecord->folderId > 0) {
+						try {
+							$fNodes = $userFolder->getById($songRecord->folderId);
+							if (!empty($fNodes) && $fNodes[0] instanceof Folder && count($fNodes[0]->getDirectoryListing()) === 0) {
+								$fNodes[0]->delete();
 							}
 						} catch (\Throwable) {
 						}
@@ -626,6 +644,7 @@ class SongService {
 		string $opus,
 		string $catalogNumber,
 		string $songNumber,
+		?array $midiCommands = null,
 	): void {
 		$song->title = $title;
 		$song->sortTitle = $sortTitle !== '' ? $sortTitle : null;
@@ -637,6 +656,10 @@ class SongService {
 		$song->opus = $opus !== '' ? $opus : null;
 		$song->catalogNumber = $catalogNumber !== '' ? $catalogNumber : null;
 		$song->songNumber = $songNumber !== '' ? $songNumber : null;
+		if ($midiCommands !== null) {
+			$sanitized = InternalSong::sanitizeMidiCommands($midiCommands);
+			$song->midiCommandsJson = $sanitized !== [] ? (string)json_encode($sanitized) : null;
+		}
 	}
 
 	/**
@@ -775,6 +798,41 @@ class SongService {
 				$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, array_map('intval', (array)$spec));
 			}
 		}
+	}
+
+	public function setBookmarkPageForFile(
+		IUser $user,
+		int $libraryId,
+		int $songId,
+		int $bookmarkId,
+		int $songFileId,
+		?int $pageNum,
+		?int $endPage = null,
+	): ?LibraryData {
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null || $this->internalSongBookmarkMapper === null) {
+			return null;
+		}
+
+		$song = $this->internalSongMapper->findById($songId);
+		if ($song === null || $song->libraryId !== $targetLibraryId) {
+			return null;
+		}
+
+		$bookmark = $this->internalSongBookmarkMapper->findById($bookmarkId);
+		if ($bookmark === null || $bookmark->songId !== $songId) {
+			return null;
+		}
+
+		$file = $this->internalSongFileMapper->findById($songFileId);
+		if ($file === null || $file->songId !== $songId) {
+			return null;
+		}
+
+		$this->internalSongBookmarkMapper->setBookmarkPageForFile($bookmarkId, $songFileId, $pageNum, $endPage);
+		$this->libraryMapper->touch($targetLibraryId);
+
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
 	private function getLibraryDataForResponse(IUser $user, int $libraryId, int $targetLibraryId): LibraryData {

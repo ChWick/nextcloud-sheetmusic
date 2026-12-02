@@ -506,6 +506,70 @@ class SongController extends OCSController {
 			'songNumber' => (string)$this->request->getParam('songNumber', (string)$this->request->getParam('song_number', '')),
 			'instrumentIds' => (array)$this->request->getParam('instrumentIds', (array)$this->request->getParam('instrument_ids', [])),
 			'arrangerIds' => (array)$this->request->getParam('arrangerIds', (array)$this->request->getParam('arranger_ids', [])),
+			'midiCommands' => $this->extractMidiCommandsParam(),
 		];
+	}
+
+	/**
+	 * @return array<mixed>|null
+	 */
+	private function extractMidiCommandsParam(): ?array {
+		$params = $this->request->getParams();
+		if (!array_key_exists('midiCommands', $params)) {
+			return null;
+		}
+		$raw = $params['midiCommands'];
+		if (is_string($raw)) {
+			$trimmed = trim($raw);
+			if ($trimmed === '' || $trimmed === '[]') {
+				return [];
+			}
+			$decoded = json_decode($trimmed, true);
+			return is_array($decoded) ? $decoded : [];
+		}
+		return is_array($raw) ? $raw : [];
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/bookmarks/{bookmarkId}/file-page')]
+	public function setBookmarkFilePage(
+		int $id,
+		int $bookmarkId,
+		?int $libraryId = null,
+		?int $songFileId = null,
+		mixed $pageNum = null,
+		mixed $endPage = null,
+	): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+		$songFileId = $songFileId ?? (int)$this->request->getParam('songFileId', 0);
+		$rawPage = $pageNum ?? $this->request->getParam('pageNum');
+		$rawEnd = $endPage ?? $this->request->getParam('endPage');
+
+		$resolvedPage = ($rawPage !== null && $rawPage !== '' && is_numeric($rawPage)) ? (int)$rawPage : null;
+		$resolvedEnd = ($rawEnd !== null && $rawEnd !== '' && is_numeric($rawEnd)) ? (int)$rawEnd : null;
+
+		if ($id <= 0 || $bookmarkId <= 0 || $libraryId <= 0 || $songFileId <= 0) {
+			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$data = $this->songService->setBookmarkPageForFile(
+			$user,
+			$libraryId,
+			$id,
+			$bookmarkId,
+			$songFileId,
+			$resolvedPage,
+			$resolvedEnd,
+		);
+		if ($data === null) {
+			return new DataResponse(['error' => 'Song, bookmark, or file not found.'], Http::STATUS_NOT_FOUND);
+		}
+
+		return new DataResponse($data, Http::STATUS_OK);
 	}
 }

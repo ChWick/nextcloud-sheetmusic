@@ -614,4 +614,45 @@ class SongPathNamingRule {
 
 		return $paths[0];
 	}
+
+	/**
+	 * Compute all valid relative Song Folder paths (1-folder-per-song model).
+	 *
+	 * - When $autoPaths is false or the preset is disabled, the Song Folder lives
+	 *   directly at the library root: `<Distinct Song Folder>`.
+	 * - When $autoPaths is true, the Song Folder lives under `Songs/<Hierarchy>/<Distinct Song Folder>`
+	 *   (or `Songs/<Distinct Song Folder>` when the song has no composer/artist/book/collection).
+	 *
+	 * @return list<string>
+	 */
+	public static function createSongFolderPaths(
+		MobileSheetsSong $song,
+		bool $autoPaths = true,
+		string $preset = self::PRESET_AUTO,
+	): array {
+		$distinctFolder = self::normalizeGeneratedPathSegment(self::buildSongTitlePart($song));
+
+		if (!$autoPaths || self::isDisabledPreset($preset)) {
+			return [$distinctFolder];
+		}
+
+		try {
+			$rawPaths = self::computeRawTargetPaths($song, '', null, 1, $preset);
+			return array_values(array_map(
+				static fn (string $path): string => self::SONGS_DIR . '/' . ltrim($path, '/'),
+				$rawPaths,
+			));
+		} catch (NoNamingRuleException) {
+			return [self::SONGS_DIR . '/' . $distinctFolder];
+		}
+	}
+
+	public static function createSongFolderPath(
+		MobileSheetsSong $song,
+		bool $autoPaths = true,
+		string $preset = self::PRESET_AUTO,
+	): string {
+		$paths = self::createSongFolderPaths($song, $autoPaths, $preset);
+		return $paths[0];
+	}
 }
