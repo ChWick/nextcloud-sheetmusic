@@ -553,25 +553,19 @@ button[type='button'].layoutOptionBtn {
 
 @media (max-width: 640px) {
 	.bottomBar {
-		flex-wrap: nowrap;
-		overflow-x: auto;
+		flex-wrap: wrap;
+		overflow: visible;
 		padding: 6px 8px;
 		gap: 6px;
-		scrollbar-width: none;
-	}
-
-	.bottomBar::-webkit-scrollbar {
-		display: none;
 	}
 
 	.modeGroup {
-		flex-wrap: nowrap;
-		flex-shrink: 0;
+		flex-wrap: wrap;
 		gap: 6px;
 	}
 
 	.navGroup {
-		flex-shrink: 0;
+		flex-wrap: wrap;
 		gap: 4px;
 	}
 
@@ -580,9 +574,8 @@ button[type='button'].layoutOptionBtn {
 		padding: 0 4px;
 	}
 
-	.layoutSelect {
-		width: 128px;
-		min-width: 118px;
+	.zoomBtnLabel {
+		display: none;
 	}
 }
 </style>

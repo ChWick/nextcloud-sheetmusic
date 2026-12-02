@@ -712,8 +712,9 @@ button[type='button'].unmappedBookmarkBtn {
 	white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
 	.topBar {
+		flex-wrap: wrap;
 		padding: 6px 8px;
 		gap: 6px;
 	}
@@ -725,13 +726,10 @@ button[type='button'].unmappedBookmarkBtn {
 	}
 
 	.topRight {
-		max-width: 58vw;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.topRight::-webkit-scrollbar {
-		display: none;
+		flex-wrap: wrap;
+		max-width: 100%;
+		overflow: visible;
+		margin-left: auto;
 	}
 }
 </style>
