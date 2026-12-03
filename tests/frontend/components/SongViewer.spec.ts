@@ -191,9 +191,10 @@ describe('SongViewer.vue (SongView Hub)', () => {
 		await settle()
 
 		expect(wrapper.find('[data-test="voices-parts-section"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="global-files-section"]').text()).toContain('score.sib')
+		expect(wrapper.find('[data-test="global-files-section"]').text()).toContain('karaoke.mp3')
 		expect(wrapper.find('[data-test="voice-group-2"]').text()).toContain('Alto')
 		expect(wrapper.find('[data-test="voice-group-2"]').text()).toContain('alto.pdf')
-		expect(wrapper.find('[data-test="source-files-subgroup"]').text()).toContain('Sibelius')
 		expect(wrapper.find('[data-test="player-playback-bar"]').exists()).toBe(false)
 
 		await wrapper.find('[data-test="play-audio-file-103"]').trigger('click')
