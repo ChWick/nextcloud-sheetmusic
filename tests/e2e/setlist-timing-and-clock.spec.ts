@@ -36,6 +36,7 @@ test.describe('Setlist timing, break markers, and stage clock', () => {
 		await page.route('**/api/songs/*/annotations**', (route) => fulfillOcs(route, []))
 
 		await page.goto('/#/library/1/setlists')
+		await page.getByRole('button', { name: 'Evening Recital' }).click()
 		const subtitle = page.locator('[data-test="setlist-timing-subtitle"]')
 		await expect(subtitle).toBeVisible()
 		// 360s (6:00) + 480s (8:00) = 14:00 initially

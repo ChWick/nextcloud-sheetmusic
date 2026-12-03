@@ -36,18 +36,10 @@
       :show-back="true"
       :back-title="t('sheetmusic', 'Back to setlists')"
       @back="handleBackToSetlists">
-      <label v-if="voices.length > 0" :class="$style.voicePill">
-        <span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
-        <select
-          :value="activeVoiceId ?? ''"
-          :class="$style.voicePillSelect"
-          :aria-label="t('sheetmusic', 'Select my voice')"
-          data-test="my-voice-selector"
-          @change="setActiveVoiceId(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
-          <option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
-          <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
-        </select>
-      </label>
+      <VoiceSelectorPill
+        :voices="voices"
+        :model-value="activeVoiceId"
+        @update:model-value="setActiveVoiceId" />
     </ViewHeader>
 
     <div :class="$style.detailViewArea">
@@ -184,6 +176,7 @@ import NotFoundState from './NotFoundState.vue'
 import SetlistsSidebar from './setlists/SetlistsSidebar.vue'
 import SetlistDetailHeader from './setlists/SetlistDetailHeader.vue'
 import SetlistFilesSection from './setlists/SetlistFilesSection.vue'
+import VoiceSelectorPill from './setlists/VoiceSelectorPill.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import { getSetlistFileContentUrl } from '../api/setlists'
 import SetlistItemsTable from './setlists/SetlistItemsTable.vue'
