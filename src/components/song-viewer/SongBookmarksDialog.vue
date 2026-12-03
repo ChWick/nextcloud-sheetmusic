@@ -4,6 +4,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import CheckCircleOutlineIcon from 'vue-material-design-icons/CheckCircleOutline.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
@@ -52,7 +53,53 @@ const emit = defineEmits<{
 	updated: [data: LibraryData]
 }>()
 
-const pdfFiles = computed<SongFile[]>(() => getPdfFiles(props.song?.files ?? []))
+const pdfFiles = computed<SongFile[]>(() => {
+	const raw = getPdfFiles(props.song?.files ?? [])
+	return [...raw].sort((a, b) => {
+		const aGlobal = !a.voiceIds || a.voiceIds.length === 0
+		const bGlobal = !b.voiceIds || b.voiceIds.length === 0
+		if (aGlobal !== bGlobal) return aGlobal ? -1 : 1
+		return getPartLabel(a).localeCompare(getPartLabel(b))
+	})
+})
+
+interface PartSelectOption {
+	id: number
+	label: string
+	isGlobal: boolean
+	mapped: number
+	total: number
+	isComplete: boolean
+}
+
+const partSelectOptions = computed<PartSelectOption[]>(() =>
+	pdfFiles.value.map((file) => {
+		const isGlobal = !file.voiceIds || file.voiceIds.length === 0
+		const progress = getPartProgress(file.id)
+		const baseLabel = getPartLabel(file)
+		return {
+			id: file.id,
+			label: isGlobal ? `${t('sheetmusic', 'Global')} · ${baseLabel}` : baseLabel,
+			isGlobal,
+			mapped: progress.mapped,
+			total: progress.total,
+			isComplete: progress.isComplete,
+		}
+	}),
+)
+
+const selectedPartOption = computed<PartSelectOption | null>({
+	get: () => {
+		const currentId = activeFile.value?.id
+		if (currentId === undefined || currentId === null) return null
+		return partSelectOptions.value.find((o) => o.id === currentId) ?? partSelectOptions.value[0] ?? null
+	},
+	set: (opt) => {
+		if (opt) {
+			activeFileId.value = opt.id
+		}
+	},
+})
 
 const activeFileId = ref<number | null>(null)
 const draftBookmarks = ref<DraftBookmark[]>([])
@@ -482,24 +529,37 @@ async function handleSave() {
 				</div>
 
 				<div v-if="pdfFiles.length > 0" :class="$style.partsBar" data-test="bm-dialog-parts-bar">
-					<button
-						v-for="file in pdfFiles"
-						:key="file.id"
-						type="button"
-						:class="[
-							$style.partPill,
-							activeFile?.id === file.id && $style.partActive,
-							getPartProgress(file.id).isComplete ? $style.partComplete : (draftBookmarks.length > 0 && $style.partIncomplete),
-						]"
-						:data-complete="getPartProgress(file.id).isComplete ? 'true' : 'false'"
-						:data-test="`bm-dialog-part-${file.id}`"
-						@click="activeFileId = file.id">
-						<CheckCircleOutlineIcon v-if="getPartProgress(file.id).isComplete" :size="15" />
-						<span :class="$style.partName">{{ getPartLabel(file) }}</span>
-						<span :class="$style.partCount">
-							{{ getPartProgress(file.id).mapped }}/{{ getPartProgress(file.id).total }}
-						</span>
-					</button>
+					<NcSelect
+						v-model="selectedPartOption"
+						:options="partSelectOptions"
+						label="label"
+						:clearable="false"
+						:searchable="true"
+						:input-label="t('sheetmusic', 'Select voice / part')"
+						:placeholder="t('sheetmusic', 'Search voice / part…')"
+						:class="$style.partSelect"
+						data-test="bm-dialog-part-select">
+						<template #option="option">
+							<div :class="$style.partOptionRow">
+								<CheckCircleOutlineIcon
+									v-if="option.isComplete"
+									:size="15"
+									:class="$style.partCompleteIcon" />
+								<span :class="$style.partOptionLabel">{{ option.label }}</span>
+								<span :class="$style.partCount">{{ option.mapped }}/{{ option.total }}</span>
+							</div>
+						</template>
+						<template #selected-option="option">
+							<div :class="$style.partOptionRow">
+								<CheckCircleOutlineIcon
+									v-if="option.isComplete"
+									:size="15"
+									:class="$style.partCompleteIcon" />
+								<span :class="$style.partOptionLabel">{{ option.label }}</span>
+								<span :class="$style.partCount">{{ option.mapped }}/{{ option.total }}</span>
+							</div>
+						</template>
+					</NcSelect>
 				</div>
 
 				<div :class="$style.headerActions">
@@ -538,7 +598,7 @@ async function handleSave() {
 					</div>
 
 					<p :class="$style.hintText">
-						{{ t('sheetmusic', 'Select a bookmark, then click a page thumbnail to set Start (Shift+click for End).') }}
+						{{ t('sheetmusic', 'Select a bookmark, then click Start and End page thumbnails.') }}
 					</p>
 
 					<div v-if="draftBookmarks.length === 0" :class="$style.emptySidebar" data-test="bm-dialog-empty">
@@ -750,9 +810,35 @@ async function handleSave() {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	flex-wrap: wrap;
 	flex: 1;
 	justify-content: center;
+	min-width: 220px;
+	max-width: 420px;
+}
+
+.partSelect {
+	width: 100%;
+}
+
+.partOptionRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-width: 0;
+}
+
+.partOptionLabel {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.partCompleteIcon {
+	color: var(--color-success, #46ba61);
+	flex-shrink: 0;
 }
 
 .partPill {

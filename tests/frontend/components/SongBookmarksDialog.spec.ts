@@ -146,16 +146,13 @@ describe('SongBookmarksDialog.vue', () => {
 		})
 		await settle()
 
-		const violinPill = wrapper.find('[data-test="bm-dialog-part-101"]')
-		const celloPill = wrapper.find('[data-test="bm-dialog-part-102"]')
-
-		expect(violinPill.text()).toContain('Violin 1')
-		expect(violinPill.text()).toContain('2/2')
-		expect(violinPill.attributes('data-complete')).toBe('true')
-
-		expect(celloPill.text()).toContain('Cello')
-		expect(celloPill.text()).toContain('1/2')
-		expect(celloPill.attributes('data-complete')).toBe('false')
+		const partSelect = wrapper.findComponent({ name: 'NcSelect' })
+		expect(partSelect.exists()).toBe(true)
+		const options = partSelect.props('options') as Array<{ id: number; label: string; mapped: number; total: number; isComplete: boolean }>
+		// Sorted alphabetically: Cello before Violin 1
+		expect(options.map((o) => o.label)).toEqual(['Cello', 'Violin 1'])
+		expect(options[0]).toMatchObject({ id: 102, mapped: 1, total: 2, isComplete: false })
+		expect(options[1]).toMatchObject({ id: 101, mapped: 2, total: 2, isComplete: true })
 
 		// Initial fileId 102 (Cello) is loaded and rendered
 		expect(wrapper.find('[data-test="mock-pdf-grid"]').attributes('data-total-pages')).toBe('6')
@@ -186,9 +183,10 @@ describe('SongBookmarksDialog.vue', () => {
 		await wrapper.find('[data-test="mock-page-5"]').trigger('contextmenu')
 		await nextTick()
 
-		const celloPill = wrapper.find('[data-test="bm-dialog-part-102"]')
-		expect(celloPill.text()).toContain('2/2')
-		expect(celloPill.attributes('data-complete')).toBe('true')
+		const partSelect = wrapper.findComponent({ name: 'NcSelect' })
+		const options = partSelect.props('options') as Array<{ id: number; mapped: number; total: number; isComplete: boolean }>
+		const celloOpt = options.find((o) => o.id === 102)
+		expect(celloOpt).toMatchObject({ mapped: 2, total: 2, isComplete: true })
 		expect(wrapper.find('[data-test="bm-dialog-unmapped-1"]').exists()).toBe(false)
 		expect((wrapper.find('[data-test="bm-dialog-start-1"]').element as HTMLInputElement).value).toBe('3')
 		expect((wrapper.find('[data-test="bm-dialog-end-1"]').element as HTMLInputElement).value).toBe('5')
