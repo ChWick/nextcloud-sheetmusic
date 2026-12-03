@@ -110,10 +110,29 @@ const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 	position: sticky;
 	top: 0;
 	align-self: flex-start;
-	height: calc(100vh - var(--header-height, 50px) - 24px);
+	height: calc(100vh - var(--header-height, 50px));
+	max-height: calc(100vh - var(--header-height, 50px));
+	overflow: hidden;
 	display: flex;
 	border-left: 1px solid var(--color-border);
 	background: var(--color-main-background);
+}
+
+.previewSidebarShell :global(.app-sidebar) {
+	height: 100%;
+	max-height: 100%;
+	width: 100%;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+.previewSidebarShell :global(.app-sidebar__content) {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
 }
 
 @media (max-width: 900px) {
@@ -122,7 +141,8 @@ const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 		top: var(--header-height, 50px);
 		right: 0;
 		bottom: 0;
-		height: auto;
+		height: calc(100vh - var(--header-height, 50px));
+		max-height: calc(100vh - var(--header-height, 50px));
 		z-index: 1000;
 		max-width: min(540px, 100vw);
 		box-shadow: -4px 0 20px rgba(0, 0, 0, 0.16);
@@ -130,8 +150,10 @@ const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 }
 
 .previewSidebarBody {
-	height: calc(100vh - 140px);
-	min-height: 400px;
+	flex: 1 1 0;
+	min-height: 0;
+	height: 100%;
+	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -139,7 +161,7 @@ const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 }
 
 .previewSidebarStage {
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	min-height: 0;
 	overflow: auto;
 }
