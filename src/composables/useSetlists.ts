@@ -71,13 +71,7 @@ export function useSetlists(getLibraryId: () => number) {
       setlists.value = list
       if (selectedSetlist.value) {
         const refreshed = list.find(s => s.id === selectedSetlist.value?.id)
-        if (refreshed) {
-          selectedSetlist.value = refreshed
-        } else {
-          selectedSetlist.value = list.length > 0 ? list[0] : null
-        }
-      } else if (list.length > 0) {
-        selectedSetlist.value = list[0]
+        selectedSetlist.value = refreshed ?? null
       }
       if (selectedSetlist.value) {
         await loadCurrentSetlistItems()

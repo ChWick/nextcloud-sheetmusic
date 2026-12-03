@@ -110,8 +110,6 @@ const emit = defineEmits<{
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border-right: 1px solid var(--color-border);
-  padding-right: 16px;
   overflow-y: auto;
 }
 

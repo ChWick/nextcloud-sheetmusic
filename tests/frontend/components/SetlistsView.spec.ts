@@ -120,12 +120,23 @@ describe('SetlistsView.vue', () => {
 
 		expect(wrapper.text()).toContain('Concert Gig')
 		expect(wrapper.text()).toContain('Sunday Service')
+		expect(wrapper.text()).not.toContain('First Song')
 
-		// Items in detail pane
+		// Open setlist detail view
+		await wrapper.find('button[title="Open setlist Concert Gig"]').trigger('click')
+		await flushPromises()
+
+		// Items in detail view
 		expect(wrapper.text()).toContain('First Song')
 		expect(wrapper.text()).toContain('Second Song')
 		expect(wrapper.text()).toContain('Movement II')
 		expect(wrapper.text()).toContain('(p. 4)')
+
+		// Back returns to list view
+		await wrapper.find('[data-test="setlist-back-btn"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.text()).toContain('Sunday Service')
+		expect(wrapper.text()).not.toContain('First Song')
 	})
 
 	it('reorders items when move button is clicked', async () => {
@@ -157,6 +168,9 @@ describe('SetlistsView.vue', () => {
 			},
 		})
 
+		await flushPromises()
+
+		await wrapper.find('button[title="Open setlist Concert Gig"]').trigger('click')
 		await flushPromises()
 
 		// Click Move Down on the first item
@@ -279,6 +293,9 @@ describe('SetlistsView.vue', () => {
 			},
 		})
 
+		await flushPromises()
+
+		await wrapper.find('button[title="Open setlist Concert Gig"]').trigger('click')
 		await flushPromises()
 
 		const select = wrapper.find('select')

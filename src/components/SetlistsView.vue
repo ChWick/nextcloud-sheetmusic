@@ -1,98 +1,98 @@
 <template>
-  <ViewHeader
-    :title="t('sheetmusic', 'Setlists')"
-    :create-label="canWrite ? t('sheetmusic', 'New setlist') : undefined"
-    @create="openCreateDialog">
-    <label v-if="selectedSetlist && voices.length > 0" :class="$style.voicePill">
-      <span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
-      <select
-        :value="activeVoiceId ?? ''"
-        :class="$style.voicePillSelect"
-        :aria-label="t('sheetmusic', 'Select my voice')"
-        data-test="my-voice-selector"
-        @change="setActiveVoiceId(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
-        <option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
-        <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
-      </select>
-    </label>
-  </ViewHeader>
+  <template v-if="!selectedSetlist && !isSetlistNotFound">
+    <ViewHeader
+      :title="t('sheetmusic', 'Setlists')"
+      :create-label="canWrite ? t('sheetmusic', 'New setlist') : undefined"
+      @create="openCreateDialog" />
 
-  <div :class="$style.setlistsArea">
-    <SetlistsSidebar
-      v-model:search-query="searchQuery"
-      :visible-setlists="visibleSetlists"
-      :total-setlists-count="setlists.length"
-      :selected-setlist="selectedSetlist"
-      :is-loading="isLoading"
-      :error-message="errorMessage"
-      :can-write="canWrite"
-      :offline-setlist-ids="offlineSetlistIds"
-      :syncing-offline-setlist-ids="syncingOfflineSetlistIds"
-      @select="selectSetlist"
-      @rename="openRenameDialog"
-      @delete="openDeleteDialog" />
+    <div :class="$style.listViewArea">
+      <SetlistsSidebar
+        v-model:search-query="searchQuery"
+        :visible-setlists="visibleSetlists"
+        :total-setlists-count="setlists.length"
+        :selected-setlist="selectedSetlist"
+        :is-loading="isLoading"
+        :error-message="errorMessage"
+        :can-write="canWrite"
+        :offline-setlist-ids="offlineSetlistIds"
+        :syncing-offline-setlist-ids="syncingOfflineSetlistIds"
+        @select="handleSelectSetlist"
+        @rename="openRenameDialog"
+        @delete="openDeleteDialog" />
+    </div>
+  </template>
 
+  <NotFoundState
+    v-else-if="isSetlistNotFound"
+    :title="t('sheetmusic', 'Setlist not found')"
+    :description="t('sheetmusic', 'The requested setlist does not exist or may have been deleted.')"
+    :action-label="t('sheetmusic', 'Show all setlists')"
+    test-id="setlist-not-found"
+    @action="clearSetlistQuery" />
+
+  <div v-else-if="selectedSetlist" :class="$style.detailViewArea">
     <div :class="$style.detailColumn">
-      <template v-if="selectedSetlist">
-        <SetlistDetailHeader
-          :name="selectedSetlist.name"
-          :item-count="selectedSetlistItems.length"
-          :break-count="selectedSetlistBreaks.length"
-          :total-duration-formatted="combinedDurationFormatted"
-          :can-write="canWrite"
-          :offline-supported="offlineSupported"
-          :is-offline="isSelectedSetlistOffline"
-          :is-syncing-offline="isSelectedSetlistSyncingOffline"
-          :offline-progress-text="selectedSetlistOfflineProgressText"
-          :offline-synced-at="selectedSetlistOfflineSyncedAt"
-          @add-item="openAddItemDialog"
-          @play="openPerformanceMode(0)"
-          @toggle-offline="toggleSelectedSetlistOffline"
-          @sync-offline-now="syncSelectedSetlistNow" />
+      <SetlistDetailHeader
+        :name="selectedSetlist.name"
+        :item-count="selectedSetlistItems.length"
+        :break-count="selectedSetlistBreaks.length"
+        :total-duration-formatted="combinedDurationFormatted"
+        :can-write="canWrite"
+        :offline-supported="offlineSupported"
+        :is-offline="isSelectedSetlistOffline"
+        :is-syncing-offline="isSelectedSetlistSyncingOffline"
+        :offline-progress-text="selectedSetlistOfflineProgressText"
+        :offline-synced-at="selectedSetlistOfflineSyncedAt"
+        @back="handleBackToSetlists"
+        @add-item="openAddItemDialog"
+        @play="openPerformanceMode(0)"
+        @toggle-offline="toggleSelectedSetlistOffline"
+        @sync-offline-now="syncSelectedSetlistNow">
+        <template #controls>
+          <label v-if="voices.length > 0" :class="$style.voicePill">
+            <span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
+            <select
+              :value="activeVoiceId ?? ''"
+              :class="$style.voicePillSelect"
+              :aria-label="t('sheetmusic', 'Select my voice')"
+              data-test="my-voice-selector"
+              @change="setActiveVoiceId(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
+              <option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
+              <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
+            </select>
+          </label>
+        </template>
+      </SetlistDetailHeader>
 
-        <SetlistFilesSection
-          v-if="canWrite || selectedSetlistFiles.length > 0"
-          :files="selectedSetlistFiles"
-          :can-write="canWrite"
-          :is-uploading="isUploadingFile"
-          :upload-error="fileUploadError"
-          @upload="handleUploadSetlistFiles"
-          @attach="handleAttachNextcloudFile"
-          @preview="openFilePreview"
-          @remove="handleRemoveSetlistFile" />
+      <SetlistFilesSection
+        v-if="canWrite || selectedSetlistFiles.length > 0"
+        :files="selectedSetlistFiles"
+        :can-write="canWrite"
+        :is-uploading="isUploadingFile"
+        :upload-error="fileUploadError"
+        @upload="handleUploadSetlistFiles"
+        @attach="handleAttachNextcloudFile"
+        @preview="openFilePreview"
+        @remove="handleRemoveSetlistFile" />
 
-        <SetlistItemsTable
-          :items="selectedSetlistItems"
-          :breaks="selectedSetlistBreaks"
-          :available-songs="songs"
-          :is-loading="isLoadingItems"
-          :can-write="canWrite"
-          @move="handleMoveItem"
-          @open-song="openItemSong"
-          @update-bookmark="handleUpdateItemBookmark"
-          @remove="handleRemoveItem"
-          @add-item="openAddItemDialog"
-          @add-break="handleAddBreak"
-          @update-break="handleUpdateBreak"
-          @remove-break="handleRemoveBreak" />
-      </template>
-
-      <NotFoundState
-        v-else-if="isSetlistNotFound"
-        :title="t('sheetmusic', 'Setlist not found')"
-        :description="t('sheetmusic', 'The requested setlist does not exist or may have been deleted.')"
-        :action-label="t('sheetmusic', 'Show all setlists')"
-        test-id="setlist-not-found"
-        @action="clearSetlistQuery" />
-
-      <div v-else :class="$style.noSelectionArea">
-        <PlaylistMusic :size="64" :class="$style.noSelectionIcon" />
-        <p>{{ t('sheetmusic', 'Select a setlist to view and manage its contents.') }}</p>
-      </div>
+      <SetlistItemsTable
+        :items="selectedSetlistItems"
+        :breaks="selectedSetlistBreaks"
+        :available-songs="songs"
+        :is-loading="isLoadingItems"
+        :can-write="canWrite"
+        @move="handleMoveItem"
+        @open-song="openItemSong"
+        @update-bookmark="handleUpdateItemBookmark"
+        @remove="handleRemoveItem"
+        @add-item="openAddItemDialog"
+        @add-break="handleAddBreak"
+        @update-break="handleUpdateBreak"
+        @remove-break="handleRemoveBreak" />
     </div>
 
     <SongFilePreviewSidebar
-      v-if="previewingFile && selectedSetlist"
+      v-if="previewingFile"
       :title="previewingFile.filename"
       :subname="selectedSetlist.name"
       :file-id="previewingFile.id"
@@ -175,7 +175,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { hasQueryParam, parsePositiveIntQueryParam } from '../utils/route'
 import { translate as t } from '@nextcloud/l10n'
-import PlaylistMusic from 'vue-material-design-icons/PlaylistMusic.vue'
 import ViewHeader from './ViewHeader.vue'
 import NotFoundState from './NotFoundState.vue'
 import SetlistsSidebar from './setlists/SetlistsSidebar.vue'
@@ -563,6 +562,21 @@ function clearSetlistQuery() {
   }
 }
 
+async function handleSelectSetlist(setlist: Setlist) {
+  await selectSetlist(setlist)
+  if (typeof router.replace === 'function') {
+    void router.replace({
+      query: { ...route.query, setlist: String(setlist.id) },
+    })
+  }
+}
+
+function handleBackToSetlists() {
+  previewingFile.value = null
+  selectedSetlist.value = null
+  clearSetlistQuery()
+}
+
 async function restoreSetlistFromRouteQuery() {
   if (!hasSetlistParamInUrl.value) {
     return
@@ -620,31 +634,29 @@ watch(
 </script>
 
 <style module>
-.setlistsArea {
+.listViewArea {
+  padding: 16px;
+  max-width: 960px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.detailViewArea {
   display: flex;
   align-items: stretch;
   gap: 16px;
-  height: calc(var(--body-height, calc(100vh - var(--header-height, 50px))) - 70px);
+  height: var(--body-height, calc(100vh - var(--header-height, 50px)));
   min-height: 400px;
   padding: 16px;
   box-sizing: border-box;
   overflow: hidden;
 }
 
-.setlistsArea > :first-child {
-  flex: 0 0 320px;
-  min-height: 0;
-}
-
 @media (max-width: 768px) {
-  .setlistsArea {
+  .detailViewArea {
     flex-direction: column;
     height: auto;
     overflow: visible;
-  }
-
-  .setlistsArea > :first-child {
-    flex: 0 0 auto;
   }
 }
 
@@ -655,22 +667,6 @@ watch(
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
-  padding-left: 8px;
-}
-
-.noSelectionArea {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 16px;
-  text-align: center;
-  color: var(--color-text-maxcontrast);
-}
-
-.noSelectionIcon {
-  margin-bottom: 16px;
-  opacity: 0.5;
 }
 
 .voicePill {

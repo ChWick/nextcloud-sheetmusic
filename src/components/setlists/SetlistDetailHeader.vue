@@ -1,17 +1,30 @@
 <template>
   <div :class="$style.detailHeader">
-    <div :class="$style.detailTitleArea">
-      <h2 :class="$style.detailTitle">{{ name }}</h2>
-      <span :class="$style.detailSubtitle" data-test="setlist-timing-subtitle">
-        {{ t('sheetmusic', '{count} items', { count: itemCount }, { escape: false }) }}
-        <span v-if="breakCount > 0"> • {{ t('sheetmusic', '{count} breaks', { count: breakCount }, { escape: false }) }}</span>
-        <span v-if="totalDurationFormatted"> • {{ totalDurationFormatted }}</span>
-        <span v-if="isOffline && lastSyncedLabel" data-test="setlist-offline-synced-at">
-          • {{ t('sheetmusic', 'Synced {time}', { time: lastSyncedLabel }, { escape: false }) }}
+    <div :class="$style.detailTitleRow">
+      <NcButton
+        variant="tertiary"
+        :aria-label="t('sheetmusic', 'Back to setlists')"
+        :title="t('sheetmusic', 'Back to setlists')"
+        data-test="setlist-back-btn"
+        @click="emit('back')">
+        <template #icon>
+          <ArrowLeftIcon :size="20" />
+        </template>
+      </NcButton>
+      <div :class="$style.detailTitleArea">
+        <h2 :class="$style.detailTitle">{{ name }}</h2>
+        <span :class="$style.detailSubtitle" data-test="setlist-timing-subtitle">
+          {{ t('sheetmusic', '{count} items', { count: itemCount }, { escape: false }) }}
+          <span v-if="breakCount > 0"> • {{ t('sheetmusic', '{count} breaks', { count: breakCount }, { escape: false }) }}</span>
+          <span v-if="totalDurationFormatted"> • {{ totalDurationFormatted }}</span>
+          <span v-if="isOffline && lastSyncedLabel" data-test="setlist-offline-synced-at">
+            • {{ t('sheetmusic', 'Synced {time}', { time: lastSyncedLabel }, { escape: false }) }}
+          </span>
         </span>
-      </span>
+      </div>
     </div>
     <div :class="$style.actions">
+      <slot name="controls" />
       <ResponsiveNcButton
         v-if="itemCount > 0"
         variant="primary"
@@ -65,8 +78,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
+import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import CloudCheckOutline from 'vue-material-design-icons/CloudCheckOutline.vue'
 import CloudDownloadOutline from 'vue-material-design-icons/CloudDownloadOutline.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
@@ -98,6 +113,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  back: []
   'add-item': []
   play: []
   'toggle-offline': []
@@ -147,11 +163,18 @@ const offlineButtonLabel = computed(() => {
   margin-left: auto;
 }
 
+.detailTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
 .detailTitleArea {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1 1 260px;
   min-width: 0;
 }
 
