@@ -71,20 +71,21 @@ describe('usePdfSplit.ts', () => {
 		expect(split.splitSegments.value).toHaveLength(1)
 	})
 
-	it('toggles page selection and assigns selection to segment', () => {
+	it('selects continuous page ranges and assigns selection to segment', () => {
 		const { split } = setupTest(8)
 		split.initSplitSegments(8, 'Sonata in C')
 
+		// First click sets start page, second click selects continuous range [3..5]
 		split.togglePageSelection(3)
+		expect(split.selectedPages.value).toEqual([3])
 		split.togglePageSelection(5)
-		split.togglePageSelection(4)
-		expect(split.selectedPages.value).toEqual([3, 5, 4])
+		expect(split.selectedPages.value).toEqual([3, 4, 5])
 
-		// Toggle off 5
-		split.togglePageSelection(5)
-		expect(split.selectedPages.value).toEqual([3, 4])
-
+		// Third click starts a new range at page 3, then extends to 7
+		split.togglePageSelection(3)
 		split.togglePageSelection(7)
+		expect(split.selectedPages.value).toEqual([3, 4, 5, 6, 7])
+
 		split.assignSelectedPagesToSegment(split.splitSegments.value[0])
 		expect(split.splitSegments.value[0].startPage).toBe(3)
 		expect(split.splitSegments.value[0].endPage).toBe(7)

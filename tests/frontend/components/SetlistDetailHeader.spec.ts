@@ -8,17 +8,15 @@ import { describe, expect, it } from 'vitest'
 import SetlistDetailHeader from '../../../src/components/setlists/SetlistDetailHeader.vue'
 
 describe('SetlistDetailHeader.vue', () => {
-	it('renders title, item count, optional duration, and emits play and add-item', async () => {
+	it('renders item count, optional duration, and emits play and add-item', async () => {
 		const wrapper = mount(SetlistDetailHeader, {
 			props: {
-				name: 'Autumn Concert',
 				itemCount: 4,
 				totalDurationFormatted: '18:30',
 				canWrite: true,
 			},
 		})
 
-		expect(wrapper.text()).toContain('Autumn Concert')
 		expect(wrapper.text()).toContain('4 items')
 		expect(wrapper.text()).toContain('18:30')
 

@@ -40,11 +40,11 @@ describe('usePdfThumbnails', () => {
 
 		expect(thumbnailCanvases.value[1]).toBeDefined()
 		expect(container.firstChild).toBe(thumbnailCanvases.value[1])
-		expect(thumbnailCanvases.value[1].style.width).toBe('140px')
-		expect(thumbnailCanvases.value[1].style.height).toBe('190px')
+		expect(thumbnailCanvases.value[1].style.width).toBe('217px')
+		expect(thumbnailCanvases.value[1].style.height).toBe('340px')
 	})
 
-	it('fits landscape (90deg rotated) pages within 140x190 display bounds with explicit style dimensions', async () => {
+	it('fits landscape (90deg rotated) pages within 245x340 display bounds with explicit style dimensions', async () => {
 		const landscapePdf = {
 			numPages: 1,
 			getPage: vi.fn(() => Promise.resolve({
@@ -63,10 +63,10 @@ describe('usePdfThumbnails', () => {
 
 		const canvas = thumbnailCanvases.value[1]
 		expect(canvas).toBeDefined()
-		expect(canvas.style.width).toBe('140px')
-		expect(canvas.style.height).toBe('99px')
-		expect(canvas.width).toBe(280)
-		expect(canvas.height).toBe(198)
+		expect(canvas.style.width).toBe('245px')
+		expect(canvas.style.height).toBe('173px')
+		expect(canvas.width).toBe(490)
+		expect(canvas.height).toBe(346)
 	})
 
 	it('updates thumbnail for a page when enhancements change', async () => {
