@@ -439,6 +439,16 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 	pointer-events: none;
 }
 
+.thumbnailSlot :global(canvas) {
+	width: auto !important;
+	height: auto !important;
+	max-width: 170px;
+	max-height: 210px;
+	object-fit: contain;
+	display: block;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
 .pageCardSmall {
 	min-height: 195px;
 }
@@ -450,8 +460,8 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 }
 
 .pageCardSmall .thumbnailSlot :global(canvas) {
-	max-width: 100%;
-	max-height: 136px;
+	max-width: 115px;
+	max-height: 140px;
 }
 
 .pageCardLarge {
@@ -465,16 +475,8 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 }
 
 .pageCardLarge .thumbnailSlot :global(canvas) {
-	max-width: 220px;
-	max-height: 260px;
-}
-
-.thumbnailSlot :global(canvas) {
-	max-width: 140px;
-	max-height: 190px;
-	object-fit: contain;
-	display: block;
-	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+	max-width: 245px;
+	max-height: 295px;
 }
 
 .deletedOverlay {

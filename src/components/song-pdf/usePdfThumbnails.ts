@@ -90,8 +90,8 @@ export function usePdfThumbnails(
 		try {
 			const unscaledViewport = page.getViewport({ scale: 1.0 })
 
-			const maxDisplayWidth = 140
-			const maxDisplayHeight = 190
+			const maxDisplayWidth = 245
+			const maxDisplayHeight = 295
 			const displayScale = Math.min(
 				maxDisplayWidth / Math.max(1, unscaledViewport.width),
 				maxDisplayHeight / Math.max(1, unscaledViewport.height),
