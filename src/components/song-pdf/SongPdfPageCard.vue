@@ -133,29 +133,6 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 			<span v-else-if="rangeRole === 'single'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
 			<span :class="$style.rangeLine" aria-hidden="true" />
 		</div>
-		<!-- Segment color indicators bar in split mode -->
-		<div v-if="activeMode === 'split'" :class="$style.segmentPills">
-			<span
-				v-for="seg in pageSegments"
-				:key="seg.id"
-				:class="$style.segmentPill"
-				:style="{ backgroundColor: seg.color }"
-				:title="seg.title">
-				{{ seg.index }}
-			</span>
-		</div>
-
-		<!-- Bookmark indicators bar in bookmarks mode -->
-		<div v-if="(activeMode === 'bookmarks' || activeMode === 'movements') && activeBookmarkSummaries.length > 0" :class="$style.segmentPills">
-			<span
-				v-for="bm in activeBookmarkSummaries"
-				:key="bm.id"
-				:class="[$style.segmentPill, $style.bookmarkPill]"
-				:title="bm.name">
-				#{{ bm.index }}
-			</span>
-		</div>
-
 		<div :class="$style.canvasWrapper">
 			<div :class="$style.thumbnailStage"
 				:style="{
@@ -171,6 +148,29 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 					:class="$style.cropPreviewFrame"
 					:style="cropOverlayStyle"
 					aria-hidden="true" />
+			</div>
+
+			<!-- Segment color indicators bar in split mode -->
+			<div v-if="activeMode === 'split' && pageSegments.length > 0" :class="$style.segmentPills">
+				<span
+					v-for="seg in pageSegments"
+					:key="seg.id"
+					:class="$style.segmentPill"
+					:style="{ backgroundColor: seg.color }"
+					:title="seg.title">
+					{{ seg.index }}
+				</span>
+			</div>
+
+			<!-- Bookmark indicators bar in bookmarks mode -->
+			<div v-if="(activeMode === 'bookmarks' || activeMode === 'movements') && activeBookmarkSummaries.length > 0" :class="$style.segmentPills">
+				<span
+					v-for="bm in activeBookmarkSummaries"
+					:key="bm.id"
+					:class="[$style.segmentPill, $style.bookmarkPill]"
+					:title="bm.name || `#${bm.index}`">
+					{{ bm.name || `#${bm.index}` }}
+				</span>
 			</div>
 			<div v-if="isDeleted" :class="$style.deletedOverlay">
 				<DeleteOutline :size="28" />
@@ -336,11 +336,14 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 
 .segmentPills {
 	position: absolute;
-	top: 6px;
+	bottom: 6px;
 	left: 6px;
+	right: 6px;
 	display: flex;
+	flex-wrap: wrap;
 	gap: 4px;
 	z-index: 2;
+	pointer-events: none;
 }
 
 .segmentPill {
@@ -357,11 +360,17 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 }
 
 .bookmarkPill {
+	display: inline-block;
 	background-color: var(--color-primary-element);
 	width: auto;
-	min-width: 20px;
-	padding: 0 4px;
+	max-width: 130px;
+	height: auto;
+	line-height: 18px;
+	padding: 0 7px;
 	border-radius: 10px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .canvasWrapper {
