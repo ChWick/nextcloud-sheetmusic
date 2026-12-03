@@ -359,7 +359,7 @@ const sidebarBookmarks = computed(() => {
 	if (!file) return []
 	return songBookmarks.value.map((bm) => ({
 		bookmark: bm,
-		resolved: resolveBookmarkForFile(bm, file, songFiles.value),
+		resolved: resolveBookmarkForFile(bm, file.id, playableScoreFiles.value.length),
 	}))
 })
 
@@ -368,7 +368,7 @@ const playableScoreFiles = computed(() => songFiles.value.filter((f) => isScoreP
 function getBookmarkVoiceTargets(bm: { name: string; pageNum: number; filePages?: Record<string, number> }) {
 	return playableScoreFiles.value.map((file) => {
 		const voiceLabel = formatFileVoicesLabel(file, catalogVoices.value)
-		const resolved = resolveBookmarkForFile(bm as any, file, songFiles.value)
+		const resolved = resolveBookmarkForFile(bm as any, file.id, playableScoreFiles.value.length)
 		return {
 			file,
 			label: voiceLabel ? `${voiceLabel} · ${getFileName(file.path)}` : getFileName(file.path),
