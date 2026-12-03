@@ -6,6 +6,7 @@ import { apiDelete, apiPost } from '../../api/client'
 import { updateSongFile, uploadSongFile } from '../../api/songFiles'
 import { describeRequestFailure } from '../../utils/api'
 import { getFileName } from '../../utils/file'
+import { expandPageRange, nextTwoClickPageRange } from '../../utils/page-range'
 import type { LibraryData, Song, SongFile } from '../../types/song'
 import { ENTITY_COLUMNS, SONG_SCALAR_FIELDS } from '../songs/song-view-columns'
 import type { OriginalSongAction } from './OriginalSongActionSelector.vue'
@@ -115,36 +116,20 @@ export function usePdfSplit(options: {
 
 	function togglePageSelection(pageNum: number, shiftKey = false) {
 		if (shiftKey && lastSelectedPage.value !== null) {
-			const start = Math.min(lastSelectedPage.value, pageNum)
-			const end = Math.max(lastSelectedPage.value, pageNum)
-			const next: number[] = []
-			for (let p = start; p <= end; p++) {
-				next.push(p)
-			}
-			selectedPages.value = next
+			selectedPages.value = expandPageRange(lastSelectedPage.value, pageNum)
 			lastSelectedPage.value = pageNum
 			return
 		}
-		// 2-click continuous range selection:
-		// 1st click sets Start; 2nd click sets End and auto-selects all intermediate pages; 3rd click starts a new range
-		if (selectedPages.value.length === 1) {
-			const anchor = selectedPages.value[0]
-			if (anchor === pageNum) {
-				selectedPages.value = []
-				lastSelectedPage.value = null
-				return
-			}
-			const start = Math.min(anchor, pageNum)
-			const end = Math.max(anchor, pageNum)
-			const next: number[] = []
-			for (let p = start; p <= end; p++) {
-				next.push(p)
-			}
-			selectedPages.value = next
-			lastSelectedPage.value = pageNum
+		if (selectedPages.value.length === 1 && selectedPages.value[0] === pageNum) {
+			selectedPages.value = []
+			lastSelectedPage.value = null
 			return
 		}
-		selectedPages.value = [pageNum]
+		const currentRange = selectedPages.value.length === 1
+			? { start: selectedPages.value[0], end: selectedPages.value[0] }
+			: null
+		const next = nextTwoClickPageRange(currentRange, pageNum)
+		selectedPages.value = expandPageRange(next.start, next.end)
 		lastSelectedPage.value = pageNum
 	}
 

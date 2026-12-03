@@ -17,6 +17,7 @@ import { describeRequestFailure } from '../../utils/api'
 import { getFileName, getPdfFiles } from '../../utils/file'
 import { fetchCachedBinaryFile } from '../../utils/file-binary'
 import { getFileVersionToken, getVersionedFileUrl } from '../../utils/file-version'
+import { nextTwoClickPageRange } from '../../utils/page-range'
 import { destroyPdfJsDocument, loadPdfJsDocument } from '../../utils/pdfjs'
 import type { BookmarkPageSummary } from '../song-pdf/SongPdfPageCard.vue'
 import SongPageOrderZoomModal from '../song-pdf/SongPageOrderZoomModal.vue'
@@ -403,21 +404,13 @@ function handlePageClick(pageNum: number) {
 	if (!bm) return
 	const key = String(activeFile.value.id)
 	const prev = bm.filePages[key]
-	// 2-click continuous range: if a single start page is currently set, clicking another page selects the full range start..end
-	if (prev && prev.pageNum >= 1 && (prev.endPage === null || prev.endPage === undefined || prev.endPage === prev.pageNum) && pageNum !== prev.pageNum) {
-		bm.filePages = {
-			...bm.filePages,
-			[key]: {
-				pageNum: Math.min(prev.pageNum, pageNum),
-				endPage: Math.max(prev.pageNum, pageNum),
-			},
-		}
-		return
-	}
-	// Otherwise start a fresh single-page selection at the clicked page
+	const currentRange = prev && prev.pageNum >= 1
+		? { start: prev.pageNum, end: prev.endPage ?? prev.pageNum }
+		: null
+	const next = nextTwoClickPageRange(currentRange, pageNum)
 	bm.filePages = {
 		...bm.filePages,
-		[key]: { pageNum, endPage: pageNum },
+		[key]: { pageNum: next.start, endPage: next.end },
 	}
 }
 

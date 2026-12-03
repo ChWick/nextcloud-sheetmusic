@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { getSelectionRangeRole } from '../../utils/page-range'
 import SongPdfPageCard, { type BookmarkPageSummary, type SplitSegmentSummary } from './SongPdfPageCard.vue'
 import type { PageCrop } from './crop-types'
 
@@ -29,25 +30,10 @@ const props = withDefaults(
 )
 
 const selectedPageSet = computed(() => new Set(props.selectedPages))
-const selectionRange = computed(() => {
-	if (props.selectedPages.length === 0) return null
-	let min = Infinity
-	let max = -Infinity
-	for (const p of props.selectedPages) {
-		if (p < min) min = p
-		if (p > max) max = p
-	}
-	return { min, max }
-})
 
 function getRangeRole(pageNum: number): 'start' | 'middle' | 'end' | 'single' | null {
 	if (props.activeMode !== 'split' && props.activeMode !== 'bookmarks') return null
-	const range = selectionRange.value
-	if (!range || !selectedPageSet.value.has(pageNum)) return null
-	if (range.min === range.max) return 'single'
-	if (pageNum === range.min) return 'start'
-	if (pageNum === range.max) return 'end'
-	return 'middle'
+	return getSelectionRangeRole(pageNum, props.selectedPages)
 }
 const EMPTY_SEGMENTS: SplitSegmentSummary[] = []
 const EMPTY_BOOKMARKS: BookmarkPageSummary[] = []

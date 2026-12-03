@@ -21,14 +21,11 @@ import type {
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
-import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
-import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
-import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
@@ -45,11 +42,11 @@ import { useSongPlayback } from '../composables/useSongPlayback'
 import { useWebMidi } from '../composables/useWebMidi'
 import type { SheetAnnotation } from '../types/annotation'
 import { getFileName, getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
-import { formatBookmarkPageBadge, resolveBookmarkForFile } from '../utils/bookmarks'
+import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
 import DeleteSongDialog from './DeleteSongDialog.vue'
-import FilePreviewer from './FilePreviewer.vue'
+import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
 import SongEditor from './SongEditor.vue'
@@ -351,8 +348,6 @@ watch(
 	},
 	{ immediate: true },
 )
-
-const sidebarPreviewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 
 const sidebarBookmarks = computed(() => {
 	const file = previewDialogFile.value
@@ -660,118 +655,58 @@ defineExpose({
 			:pdf-files="songPdfFiles"
 			@merged="handleUpdated" />
 
-		<Teleport to="body">
-			<div v-if="previewDialogFile && song" :class="$style.previewSidebarShell">
-				<NcAppSidebar
-					:name="getFileName(previewDialogFile.path)"
-					:subname="song.title"
-					data-test="song-file-preview-sidebar"
-					@close="previewDialogFile = null">
-					<div :class="$style.previewSidebarBody">
-						<div v-if="isSidebarPreviewAudio && playback.hasPlayback.value" :class="$style.audioDialogBody">
-							<PlayerPlaybackBar
-								:visible="true"
-								:has-playback="playback.hasPlayback.value"
-								:is-loading="playback.isLoading.value"
-								:is-playing="playback.isPlaying.value"
-								:current-time="playback.currentTime.value"
-								:duration="playback.duration.value"
-								:playback-rate="playback.playbackRate.value"
-								:bpm="playback.bpm.value"
-								:stereo-balance="playback.stereoBalance.value"
-								:loop-a="playback.loopA.value"
-								:loop-b="playback.loopB.value"
-								:loop-enabled="playback.loopEnabled.value"
-								:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
-								:active-voice-id="activeVoiceId"
-								:active-voice-name="activeVoiceName"
-								:sources="playback.availableSources.value"
-								:selected-source-key="playback.selectedSourceKey.value"
-								:engine-kind="playback.activeEngineKind.value"
-								:channels="playback.channels.value"
-								:voices="catalogVoices"
-								:can-write="canWrite"
-								:docked-in-stage="false"
-								@toggle-play="playback.togglePlay()"
-								@stop="playback.stop()"
-								@seek="playback.seek($event)"
-								@update:playback-rate="playback.setPlaybackRate($event)"
-								@update:stereo-balance="playback.setStereoBalance($event)"
-								@mark-loop-a="playback.markLoopA()"
-								@mark-loop-b="playback.markLoopB()"
-								@clear-loop="playback.clearLoop()"
-								@toggle-loop="playback.toggleLoop()"
-								@select-source="playback.selectSource($event, playback.isPlaying.value)"
-								@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
-								@toggle-channel-mute="playback.toggleChannelMute($event)"
-								@toggle-channel-solo="playback.toggleChannelSolo($event)"
-								@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-								@assign-file-voice="handleAssignPlaybackFileVoice" />
-						</div>
-						<template v-else>
-							<div :class="$style.previewSidebarStage">
-								<FilePreviewer
-									ref="sidebarPreviewerRef"
-									:file-id="previewDialogFile.id"
-									:file-path="previewDialogFileUrl"
-									:hide-toolbar="true"
-									initial-page-layout="continuous"
-									initial-zoom-mode="fit-width"
-									:annotation-context="{
-										libraryId,
-										songId: song.id,
-										fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
-									}"
-									:can-write="canWrite" />
-							</div>
-							<div
-								v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1 || sidebarBookmarks.length > 0"
-								:class="$style.previewSidebarBar"
-								data-test="song-file-preview-bar">
-								<div v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1" :class="$style.previewPageNav">
-									<NcButton
-										size="small"
-										variant="tertiary"
-										:disabled="(sidebarPreviewerRef?.currentPage ?? 1) <= 1"
-										:aria-label="t('sheetmusic', 'Previous page')"
-										@click="sidebarPreviewerRef?.prevPage()">
-										<template #icon><ChevronLeftIcon :size="18" /></template>
-									</NcButton>
-									<span :class="$style.previewPageCount">
-										{{ sidebarPreviewerRef?.currentPage ?? 1 }} / {{ sidebarPreviewerRef?.totalPages ?? 1 }}
-									</span>
-									<NcButton
-										size="small"
-										variant="tertiary"
-										:disabled="(sidebarPreviewerRef?.currentPage ?? 1) >= (sidebarPreviewerRef?.totalPages ?? 1)"
-										:aria-label="t('sheetmusic', 'Next page')"
-										@click="sidebarPreviewerRef?.nextPage()">
-										<template #icon><ChevronRightIcon :size="18" /></template>
-									</NcButton>
-								</div>
-								<NcActions
-									v-if="sidebarBookmarks.length > 0"
-									:force-menu="true"
-									:menu-name="t('sheetmusic', 'Bookmarks')"
-									:aria-label="t('sheetmusic', 'Jump to bookmark')"
-									data-test="song-file-preview-bookmarks">
-									<template #icon>
-										<BookmarkOutlineIcon :size="18" />
-									</template>
-									<NcActionButton
-										v-for="({ bookmark: bm, resolved }, idx) in sidebarBookmarks"
-										:key="bm.id ?? idx"
-										:close-after-click="true"
-										@click="sidebarPreviewerRef?.goToPage(resolved.pageNum)">
-										{{ bm.name }} ({{ formatBookmarkPageBadge(resolved) }})
-									</NcActionButton>
-								</NcActions>
-							</div>
-						</template>
-					</div>
-				</NcAppSidebar>
-			</div>
-		</Teleport>
+		<SongFilePreviewSidebar
+			:file="previewDialogFile"
+			:file-url="previewDialogFileUrl"
+			:song="song"
+			:library-id="libraryId"
+			:bookmarks="sidebarBookmarks"
+			:can-write="canWrite"
+			:is-audio="isSidebarPreviewAudio && playback.hasPlayback.value"
+			@close="previewDialogFile = null">
+			<template #audioPlayer>
+				<div :class="$style.audioDialogBody">
+					<PlayerPlaybackBar
+						:visible="true"
+						:has-playback="playback.hasPlayback.value"
+						:is-loading="playback.isLoading.value"
+						:is-playing="playback.isPlaying.value"
+						:current-time="playback.currentTime.value"
+						:duration="playback.duration.value"
+						:playback-rate="playback.playbackRate.value"
+						:bpm="playback.bpm.value"
+						:stereo-balance="playback.stereoBalance.value"
+						:loop-a="playback.loopA.value"
+						:loop-b="playback.loopB.value"
+						:loop-enabled="playback.loopEnabled.value"
+						:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
+						:active-voice-id="activeVoiceId"
+						:active-voice-name="activeVoiceName"
+						:sources="playback.availableSources.value"
+						:selected-source-key="playback.selectedSourceKey.value"
+						:engine-kind="playback.activeEngineKind.value"
+						:channels="playback.channels.value"
+						:voices="catalogVoices"
+						:can-write="canWrite"
+						:docked-in-stage="false"
+						@toggle-play="playback.togglePlay()"
+						@stop="playback.stop()"
+						@seek="playback.seek($event)"
+						@update:playback-rate="playback.setPlaybackRate($event)"
+						@update:stereo-balance="playback.setStereoBalance($event)"
+						@mark-loop-a="playback.markLoopA()"
+						@mark-loop-b="playback.markLoopB()"
+						@clear-loop="playback.clearLoop()"
+						@toggle-loop="playback.toggleLoop()"
+						@select-source="playback.selectSource($event, playback.isPlaying.value)"
+						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+						@toggle-channel-mute="playback.toggleChannelMute($event)"
+						@toggle-channel-solo="playback.toggleChannelSolo($event)"
+						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+						@assign-file-voice="handleAssignPlaybackFileVoice" />
+				</div>
+			</template>
+		</SongFilePreviewSidebar>
 
 		<SetlistPerformanceViewer
 			v-if="isPerformanceMode && song"
