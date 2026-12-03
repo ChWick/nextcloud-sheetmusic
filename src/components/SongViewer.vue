@@ -42,7 +42,7 @@ import { usePracticeSessionTracker } from '../composables/usePracticeSessionTrac
 import { useSongPlayback } from '../composables/useSongPlayback'
 import { useWebMidi } from '../composables/useWebMidi'
 import type { SheetAnnotation } from '../types/annotation'
-import { getFileName, getPdfFiles, isScorePlayableFile, openFileExternally } from '../utils/file'
+import { getFileName, getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
 import { formatBookmarkPageBadge, resolveBookmarkForFile } from '../utils/bookmarks'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
@@ -361,11 +361,18 @@ const sidebarBookmarks = computed(() => {
 	}))
 })
 
+const isSidebarPreviewAudio = computed(() => (
+	previewDialogFile.value !== null && isPlaybackFile(previewDialogFile.value)
+))
+
 function handleSelectFile(fileId: string) {
 	selectFile(fileId)
 	const found = songFiles.value.find((f) => String(f.id) === String(fileId)) ?? null
 	if (found) {
 		previewDialogFile.value = found
+		if (isPlaybackFile(found)) {
+			void playback.selectSource(String(found.id), false)
+		}
 	}
 }
 
@@ -614,64 +621,106 @@ defineExpose({
 					data-test="song-file-preview-sidebar"
 					@close="previewDialogFile = null">
 					<div :class="$style.previewSidebarBody">
-						<div :class="$style.previewSidebarStage">
-							<FilePreviewer
-								ref="sidebarPreviewerRef"
-								:file-id="previewDialogFile.id"
-								:file-path="previewDialogFileUrl"
-								:hide-toolbar="true"
-								initial-page-layout="single"
-								initial-zoom-mode="fit-page"
-								:annotation-context="{
-									libraryId,
-									songId: song.id,
-									fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
-								}"
-								:can-write="canWrite" />
+						<div v-if="isSidebarPreviewAudio && playback.hasPlayback.value" :class="$style.audioDialogBody">
+							<PlayerPlaybackBar
+								:visible="true"
+								:has-playback="playback.hasPlayback.value"
+								:is-loading="playback.isLoading.value"
+								:is-playing="playback.isPlaying.value"
+								:current-time="playback.currentTime.value"
+								:duration="playback.duration.value"
+								:playback-rate="playback.playbackRate.value"
+								:bpm="playback.bpm.value"
+								:stereo-balance="playback.stereoBalance.value"
+								:loop-a="playback.loopA.value"
+								:loop-b="playback.loopB.value"
+								:loop-enabled="playback.loopEnabled.value"
+								:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
+								:active-voice-id="activeVoiceId"
+								:active-voice-name="activeVoiceName"
+								:sources="playback.availableSources.value"
+								:selected-source-key="playback.selectedSourceKey.value"
+								:engine-kind="playback.activeEngineKind.value"
+								:channels="playback.channels.value"
+								:voices="catalogVoices"
+								:can-write="canWrite"
+								:docked-in-stage="false"
+								@toggle-play="playback.togglePlay()"
+								@stop="playback.stop()"
+								@seek="playback.seek($event)"
+								@update:playback-rate="playback.setPlaybackRate($event)"
+								@update:stereo-balance="playback.setStereoBalance($event)"
+								@mark-loop-a="playback.markLoopA()"
+								@mark-loop-b="playback.markLoopB()"
+								@clear-loop="playback.clearLoop()"
+								@toggle-loop="playback.toggleLoop()"
+								@select-source="playback.selectSource($event, playback.isPlaying.value)"
+								@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+								@toggle-channel-mute="playback.toggleChannelMute($event)"
+								@toggle-channel-solo="playback.toggleChannelSolo($event)"
+								@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+								@assign-file-voice="handleAssignPlaybackFileVoice" />
 						</div>
-						<div
-							v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1 || sidebarBookmarks.length > 0"
-							:class="$style.previewSidebarBar"
-							data-test="song-file-preview-bar">
-							<div v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1" :class="$style.previewPageNav">
-								<NcButton
-									size="small"
-									variant="tertiary"
-									:disabled="(sidebarPreviewerRef?.currentPage ?? 1) <= 1"
-									:aria-label="t('sheetmusic', 'Previous page')"
-									@click="sidebarPreviewerRef?.prevPage()">
-									<template #icon><ChevronLeftIcon :size="18" /></template>
-								</NcButton>
-								<span :class="$style.previewPageCount">
-									{{ sidebarPreviewerRef?.currentPage ?? 1 }} / {{ sidebarPreviewerRef?.totalPages ?? 1 }}
-								</span>
-								<NcButton
-									size="small"
-									variant="tertiary"
-									:disabled="(sidebarPreviewerRef?.currentPage ?? 1) >= (sidebarPreviewerRef?.totalPages ?? 1)"
-									:aria-label="t('sheetmusic', 'Next page')"
-									@click="sidebarPreviewerRef?.nextPage()">
-									<template #icon><ChevronRightIcon :size="18" /></template>
-								</NcButton>
+						<template v-else>
+							<div :class="$style.previewSidebarStage">
+								<FilePreviewer
+									ref="sidebarPreviewerRef"
+									:file-id="previewDialogFile.id"
+									:file-path="previewDialogFileUrl"
+									:hide-toolbar="true"
+									initial-page-layout="single"
+									initial-zoom-mode="fit-page"
+									:annotation-context="{
+										libraryId,
+										songId: song.id,
+										fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
+									}"
+									:can-write="canWrite" />
 							</div>
-							<NcActions
-								v-if="sidebarBookmarks.length > 0"
-								:force-menu="true"
-								:menu-name="t('sheetmusic', 'Bookmarks')"
-								:aria-label="t('sheetmusic', 'Jump to bookmark')"
-								data-test="song-file-preview-bookmarks">
-								<template #icon>
-									<BookmarkOutlineIcon :size="18" />
-								</template>
-								<NcActionButton
-									v-for="({ bookmark: bm, resolved }, idx) in sidebarBookmarks"
-									:key="bm.id ?? idx"
-									:close-after-click="true"
-									@click="sidebarPreviewerRef?.goToPage(resolved.pageNum)">
-									{{ bm.name }} ({{ formatBookmarkPageBadge(resolved) }})
-								</NcActionButton>
-							</NcActions>
-						</div>
+							<div
+								v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1 || sidebarBookmarks.length > 0"
+								:class="$style.previewSidebarBar"
+								data-test="song-file-preview-bar">
+								<div v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1" :class="$style.previewPageNav">
+									<NcButton
+										size="small"
+										variant="tertiary"
+										:disabled="(sidebarPreviewerRef?.currentPage ?? 1) <= 1"
+										:aria-label="t('sheetmusic', 'Previous page')"
+										@click="sidebarPreviewerRef?.prevPage()">
+										<template #icon><ChevronLeftIcon :size="18" /></template>
+									</NcButton>
+									<span :class="$style.previewPageCount">
+										{{ sidebarPreviewerRef?.currentPage ?? 1 }} / {{ sidebarPreviewerRef?.totalPages ?? 1 }}
+									</span>
+									<NcButton
+										size="small"
+										variant="tertiary"
+										:disabled="(sidebarPreviewerRef?.currentPage ?? 1) >= (sidebarPreviewerRef?.totalPages ?? 1)"
+										:aria-label="t('sheetmusic', 'Next page')"
+										@click="sidebarPreviewerRef?.nextPage()">
+										<template #icon><ChevronRightIcon :size="18" /></template>
+									</NcButton>
+								</div>
+								<NcActions
+									v-if="sidebarBookmarks.length > 0"
+									:force-menu="true"
+									:menu-name="t('sheetmusic', 'Bookmarks')"
+									:aria-label="t('sheetmusic', 'Jump to bookmark')"
+									data-test="song-file-preview-bookmarks">
+									<template #icon>
+										<BookmarkOutlineIcon :size="18" />
+									</template>
+									<NcActionButton
+										v-for="({ bookmark: bm, resolved }, idx) in sidebarBookmarks"
+										:key="bm.id ?? idx"
+										:close-after-click="true"
+										@click="sidebarPreviewerRef?.goToPage(resolved.pageNum)">
+										{{ bm.name }} ({{ formatBookmarkPageBadge(resolved) }})
+									</NcActionButton>
+								</NcActions>
+							</div>
+						</template>
 					</div>
 				</NcAppSidebar>
 			</div>
