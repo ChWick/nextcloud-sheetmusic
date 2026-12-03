@@ -715,8 +715,8 @@ defineExpose({
 									:file-id="previewDialogFile.id"
 									:file-path="previewDialogFileUrl"
 									:hide-toolbar="true"
-									initial-page-layout="single"
-									initial-zoom-mode="fit-page"
+									initial-page-layout="continuous"
+									initial-zoom-mode="fit-width"
 									:annotation-context="{
 										libraryId,
 										songId: song.id,
