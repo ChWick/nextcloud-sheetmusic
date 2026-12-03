@@ -44,9 +44,11 @@
           :is-offline="isSelectedSetlistOffline"
           :is-syncing-offline="isSelectedSetlistSyncingOffline"
           :offline-progress-text="selectedSetlistOfflineProgressText"
+          :offline-synced-at="selectedSetlistOfflineSyncedAt"
           @add-item="openAddItemDialog"
           @play="openPerformanceMode(0)"
-          @toggle-offline="toggleSelectedSetlistOffline" />
+          @toggle-offline="toggleSelectedSetlistOffline"
+          @sync-offline-now="syncSelectedSetlistNow" />
 
         <SetlistFilesSection
           v-if="canWrite || selectedSetlistFiles.length > 0"
@@ -467,8 +469,10 @@ const {
   isSelectedSetlistOffline,
   isSelectedSetlistSyncingOffline,
   selectedSetlistOfflineProgressText,
+  selectedSetlistOfflineSyncedAt,
   removeOffline,
   toggleSelectedSetlistOffline,
+  syncSelectedSetlistNow,
 } = useSetlistOfflineSync({
   getLibraryId: () => props.selectedLibrary,
   selectedSetlist,

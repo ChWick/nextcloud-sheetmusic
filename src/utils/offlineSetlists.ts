@@ -1,3 +1,5 @@
+import { showInfo } from '@nextcloud/dialogs'
+import { translate as t } from '@nextcloud/l10n'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { apiGet } from '../api/client'
 import { OCS_JSON_HEADERS, ocsUrl } from '../api/ocs'
@@ -18,6 +20,8 @@ export interface OfflineSetlistRecord {
 	syncedAt: number
 	urls: string[]
 	fileCount: number
+	/** Transient flag set by syncSetlistOffline indicating whether any cached resource changed. */
+	hasChanges?: boolean
 }
 
 function makeKey(libraryId: number, setlistId: number): string {
@@ -65,16 +69,20 @@ function isVersionedBinaryUrl(url: string): boolean {
 		&& url.includes('v=')
 }
 
-async function cacheUrl(cache: Cache, url: string): Promise<void> {
+async function cacheUrl(cache: Cache, url: string): Promise<boolean> {
 	// Skip re-downloading immutable versioned PDFs/files that are already cached
 	if (isVersionedBinaryUrl(url)) {
 		const existing = await cache.match(url)
 		if (existing) {
-			return
+			return false
 		}
 	}
 
 	const isOcs = url.includes('/ocs/v2.php/')
+	const existingText = isOcs
+		? await (await cache.match(url))?.text().catch(() => null) ?? null
+		: null
+
 	const response = await fetch(url, {
 		credentials: 'include',
 		headers: isOcs
@@ -84,7 +92,17 @@ async function cacheUrl(cache: Cache, url: string): Promise<void> {
 	if (!response.ok) {
 		throw new Error(`Failed to cache ${url}: HTTP ${response.status}`)
 	}
+
+	let changed = true
+	if (isOcs && existingText !== null) {
+		const freshText = await response.clone().text().catch(() => null)
+		if (freshText !== null && freshText === existingText) {
+			changed = false
+		}
+	}
+
 	await cache.put(url, response)
+	return changed
 }
 
 export async function syncSetlistOffline(params: {
@@ -149,9 +167,13 @@ export async function syncSetlistOffline(params: {
 	const cache = await caches.open(OFFLINE_SETLIST_CACHE)
 
 	let completed = 0
+	let anyUrlChanged = false
 	onProgress?.(0, urlList.length)
 	for (const url of urlList) {
-		await cacheUrl(cache, url)
+		const changed = await cacheUrl(cache, url)
+		if (changed) {
+			anyUrlChanged = true
+		}
 		completed++
 		onProgress?.(completed, urlList.length)
 	}
@@ -168,6 +190,14 @@ export async function syncSetlistOffline(params: {
 
 	const map = getOfflineSetlistMap()
 	const previous = map[makeKey(libraryId, setlistId)]
+	const prevUrlSet = new Set(previous?.urls ?? [])
+	const removedAnyUrl = previous ? previous.urls.some((u) => !urls.has(u)) : false
+	const addedAnyUrl = previous ? urlList.some((u) => !prevUrlSet.has(u)) : true
+	const hasChanges = !previous || anyUrlChanged || removedAnyUrl || addedAnyUrl
+		|| previous.setlistName !== record.setlistName
+		|| previous.itemCount !== record.itemCount
+		|| previous.fileCount !== record.fileCount
+
 	map[makeKey(libraryId, setlistId)] = record
 	saveOfflineSetlistMap(map)
 
@@ -185,7 +215,7 @@ export async function syncSetlistOffline(params: {
 		await cacheIntoAppShell(new URL(pdfWorker, window.location.href).toString())
 	}
 
-	return record
+	return { ...record, hasChanges }
 }
 
 function collectRetainedUrls(map: Record<string, OfflineSetlistRecord>): Set<string> {
@@ -254,17 +284,21 @@ export async function syncAllOfflineSetlists(): Promise<void> {
 			byLibrary.set(entry.libraryId, list)
 		}
 
+		const updatedNames: string[] = []
 		for (const [libraryId, records] of byLibrary.entries()) {
 			try {
 				const res = await apiGet('/api/songs', { queryParams: { id: libraryId } })
 				const songs = (res.data.ocs.data.songs ?? []) as Song[]
 				for (const record of records) {
 					try {
-						await syncSetlistOffline({
+						const synced = await syncSetlistOffline({
 							libraryId,
 							setlistId: record.setlistId,
 							songs,
 						})
+						if (synced.hasChanges) {
+							updatedNames.push(synced.setlistName || `#${record.setlistId}`)
+						}
 					} catch {
 						// Ignore individual setlist failures during background sync
 					}
@@ -272,6 +306,12 @@ export async function syncAllOfflineSetlists(): Promise<void> {
 			} catch {
 				// Ignore library fetch failures when offline/unreachable
 			}
+		}
+
+		if (updatedNames.length === 1) {
+			showInfo(t('sheetmusic', 'Offline setlist "{name}" synced with latest changes.', { name: updatedNames[0] }))
+		} else if (updatedNames.length > 1) {
+			showInfo(t('sheetmusic', 'Synced {count} offline setlists with latest changes.', { count: updatedNames.length }))
 		}
 	})().finally(() => {
 		activeBackgroundSync = null

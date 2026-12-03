@@ -4,7 +4,7 @@
  */
 
 import { computed, ref, type Ref } from 'vue'
-import { showError, showSuccess } from '@nextcloud/dialogs'
+import { showError, showInfo, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import type { Setlist, Song } from '../types/song'
 import {
@@ -48,6 +48,47 @@ export function useSetlistOfflineSync(options: {
 	const selectedSetlistOfflineProgressText = computed(() =>
 		options.selectedSetlist.value ? (syncingProgressBySetlistId.value[options.selectedSetlist.value.id] ?? '') : '',
 	)
+
+	const selectedSetlistOfflineSyncedAt = computed<number | null>(() => {
+		const sl = options.selectedSetlist.value
+		if (!sl) return null
+		const rec = offlineSetlistMap.value[`${options.getLibraryId()}:${sl.id}`]
+		return rec?.syncedAt ?? null
+	})
+
+	async function syncSelectedSetlistNow() {
+		if (!options.selectedSetlist.value) return
+		const setlistId = options.selectedSetlist.value.id
+		if (setlistId in syncingProgressBySetlistId.value) return
+
+		syncingProgressBySetlistId.value = {
+			...syncingProgressBySetlistId.value,
+			[setlistId]: t('sheetmusic', 'Syncing…'),
+		}
+		try {
+			const synced = await syncSetlistOffline({
+				libraryId: options.getLibraryId(),
+				setlistId,
+				songs: options.songs.value,
+				onProgress: (done, total) => {
+					syncingProgressBySetlistId.value = {
+						...syncingProgressBySetlistId.value,
+						[setlistId]: `${done}/${total}`,
+					}
+				},
+			})
+			refreshOfflineMap()
+			if (synced.hasChanges) {
+				showInfo(t('sheetmusic', 'Offline setlist "{name}" synced with latest changes.', { name: synced.setlistName }))
+			}
+		} catch {
+			showError(t('sheetmusic', 'Could not sync offline setlist.'))
+		} finally {
+			const next = { ...syncingProgressBySetlistId.value }
+			delete next[setlistId]
+			syncingProgressBySetlistId.value = next
+		}
+	}
 
 	async function removeOffline(setlistId: number) {
 		await removeSetlistOffline(options.getLibraryId(), setlistId)
@@ -99,8 +140,10 @@ export function useSetlistOfflineSync(options: {
 		isSelectedSetlistOffline,
 		isSelectedSetlistSyncingOffline,
 		selectedSetlistOfflineProgressText,
+		selectedSetlistOfflineSyncedAt,
 		refreshOfflineMap,
 		removeOffline,
+		syncSelectedSetlistNow,
 		toggleSelectedSetlistOffline,
 	}
 }

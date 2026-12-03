@@ -6,6 +6,9 @@
         {{ t('sheetmusic', '{count} items', { count: itemCount }, { escape: false }) }}
         <span v-if="breakCount > 0"> • {{ t('sheetmusic', '{count} breaks', { count: breakCount }, { escape: false }) }}</span>
         <span v-if="totalDurationFormatted"> • {{ totalDurationFormatted }}</span>
+        <span v-if="isOffline && lastSyncedLabel" data-test="setlist-offline-synced-at">
+          • {{ t('sheetmusic', 'Synced {time}', { time: lastSyncedLabel }, { escape: false }) }}
+        </span>
       </span>
     </div>
     <div :class="$style.actions">
@@ -34,6 +37,18 @@
         </template>
       </ResponsiveNcButton>
       <ResponsiveNcButton
+        v-if="offlineSupported && isOffline"
+        variant="tertiary"
+        collapse-at="container-560"
+        :disabled="isSyncingOffline"
+        :label="t('sheetmusic', 'Sync now')"
+        data-test="sync-offline-now-btn"
+        @click="emit('sync-offline-now')">
+        <template #icon>
+          <RefreshIcon :size="20" />
+        </template>
+      </ResponsiveNcButton>
+      <ResponsiveNcButton
         v-if="canWrite !== false"
         :variant="itemCount > 0 ? 'secondary' : 'primary'"
         collapse-at="container-560"
@@ -56,6 +71,7 @@ import CloudCheckOutline from 'vue-material-design-icons/CloudCheckOutline.vue'
 import CloudDownloadOutline from 'vue-material-design-icons/CloudDownloadOutline.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -68,6 +84,7 @@ const props = withDefaults(
     isOffline?: boolean
     isSyncingOffline?: boolean
     offlineProgressText?: string
+    offlineSyncedAt?: number | null
   }>(),
   {
     breakCount: 0,
@@ -76,6 +93,7 @@ const props = withDefaults(
     isOffline: false,
     isSyncingOffline: false,
     offlineProgressText: '',
+    offlineSyncedAt: null,
   },
 )
 
@@ -83,7 +101,20 @@ const emit = defineEmits<{
   'add-item': []
   play: []
   'toggle-offline': []
+  'sync-offline-now': []
 }>()
+
+const lastSyncedLabel = computed(() => {
+  if (!props.offlineSyncedAt) return ''
+  try {
+    return new Date(props.offlineSyncedAt).toLocaleString(undefined, {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+  } catch {
+    return new Date(props.offlineSyncedAt).toLocaleString()
+  }
+})
 
 const offlineButtonLabel = computed(() => {
   if (props.isSyncingOffline) {
