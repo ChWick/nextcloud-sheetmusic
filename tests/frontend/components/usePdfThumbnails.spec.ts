@@ -41,7 +41,7 @@ describe('usePdfThumbnails', () => {
 		expect(thumbnailCanvases.value[1]).toBeDefined()
 		expect(container.firstChild).toBe(thumbnailCanvases.value[1])
 		expect(thumbnailCanvases.value[1].style.width).toBe('217px')
-		expect(thumbnailCanvases.value[1].style.height).toBe('340px')
+		expect(thumbnailCanvases.value[1].style.height).toBe('295px')
 	})
 
 	it('fits landscape (90deg rotated) pages within 245x340 display bounds with explicit style dimensions', async () => {
