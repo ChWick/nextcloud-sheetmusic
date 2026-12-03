@@ -82,7 +82,7 @@
     <SongViewer
       v-else
       ref="songViewerRef"
-      :key="openSong ? `${openSong.id}-${openSong.lastModified ?? ''}` : 'no-song'"
+      :key="openSong ? openSong.id : 'no-song'"
       :hide-header="true"
       :song="openSong"
       :all-songs="songs"
