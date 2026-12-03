@@ -501,46 +501,6 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 <template>
 	<div :class="$style.matrixRoot" data-test="song-voice-files-matrix">
-		<div :class="$style.matrixHeader">
-			<h4 :class="$style.matrixTitle">{{ t('sheetmusic', 'Voices, Scores & Song Files') }}</h4>
-			<div v-if="canWrite" :class="$style.matrixHeaderActions">
-				<ViewportPopover
-					v-model:open="isAddVoiceMenuOpen"
-					:pane-class="$style.popoverPane"
-					pane-test-id="add-voice-popover">
-					<template #trigger="{ toggle }">
-						<NcButton
-							size="small"
-							variant="secondary"
-							:disabled="isSaving"
-							data-test="hub-add-voice-button"
-							@click="toggle">
-							<template #icon><PlusIcon :size="18" /></template>
-							{{ t('sheetmusic', 'Add Voice') }}
-						</NcButton>
-					</template>
-					<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Add Voice to Song') }}</div>
-					<button
-						v-for="v in availableVoicesToAdd"
-						:key="v.id"
-						type="button"
-						:class="$style.popoverOption"
-						@click="addExistingVoiceToSong(v.id)">
-						<span>{{ v.name }}</span>
-					</button>
-					<div :class="$style.newVoiceRow">
-						<input
-							v-model="addVoiceName"
-							type="text"
-							:placeholder="t('sheetmusic', 'New voice (e.g. Alto)…')"
-							:class="$style.smallInput"
-							@keydown.enter.prevent="createAndAddVoiceToSong">
-						<button type="button" :class="$style.smallActionBtn" @click="createAndAddVoiceToSong">+</button>
-					</div>
-				</ViewportPopover>
-			</div>
-		</div>
-
 		<div v-if="files.length === 0 && emptyVoiceIds.length === 0" :class="$style.emptyCard" data-test="song-no-files-notice">
 			{{ t('sheetmusic', 'No files attached to this song.') }}
 		</div>
@@ -550,6 +510,42 @@ async function handleSplitIntoNewSong(file: SongFile) {
 			<div :class="$style.sectionTitleRow">
 				<MusicClefTrebleIcon :size="18" />
 				<span :class="$style.sectionTitle">{{ t('sheetmusic', 'Voices & Instrument Parts') }}</span>
+				<div v-if="canWrite" :class="$style.matrixHeaderActions">
+					<ViewportPopover
+						v-model:open="isAddVoiceMenuOpen"
+						:pane-class="$style.popoverPane"
+						pane-test-id="add-voice-popover">
+						<template #trigger="{ toggle }">
+							<NcButton
+								size="small"
+								variant="secondary"
+								:disabled="isSaving"
+								data-test="hub-add-voice-button"
+								@click="toggle">
+								<template #icon><PlusIcon :size="18" /></template>
+								{{ t('sheetmusic', 'Add Voice') }}
+							</NcButton>
+						</template>
+						<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Add Voice to Song') }}</div>
+						<button
+							v-for="v in availableVoicesToAdd"
+							:key="v.id"
+							type="button"
+							:class="$style.popoverOption"
+							@click="addExistingVoiceToSong(v.id)">
+							<span>{{ v.name }}</span>
+						</button>
+						<div :class="$style.newVoiceRow">
+							<input
+								v-model="addVoiceName"
+								type="text"
+								:placeholder="t('sheetmusic', 'New voice (e.g. Alto)…')"
+								:class="$style.smallInput"
+								@keydown.enter.prevent="createAndAddVoiceToSong">
+							<button type="button" :class="$style.smallActionBtn" @click="createAndAddVoiceToSong">+</button>
+						</div>
+					</ViewportPopover>
+				</div>
 			</div>
 
 			<div :class="$style.voiceGroupList">
@@ -780,21 +776,8 @@ async function handleSplitIntoNewSong(file: SongFile) {
 	gap: 14px;
 }
 
-.matrixHeader {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	flex-wrap: wrap;
-}
-
-.matrixTitle {
-	margin: 0;
-	font-size: 1.02rem;
-	font-weight: 600;
-}
-
 .matrixHeaderActions {
+	margin-left: auto;
 	display: flex;
 	align-items: center;
 	gap: 8px;
