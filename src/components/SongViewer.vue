@@ -31,6 +31,7 @@ import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
+import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -46,6 +47,7 @@ import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
 import DeleteSongDialog from './DeleteSongDialog.vue'
+import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
@@ -420,9 +422,18 @@ const previewDialogFileUrl = computed(() => {
 	)
 })
 
+const isAddToSetlistOpen = ref(false)
+const addToSetlistBookmark = ref<import('../types/song').Bookmark | null>(null)
+
+function openAddToSetlist(bookmark: import('../types/song').Bookmark | null = null) {
+	addToSetlistBookmark.value = bookmark
+	isAddToSetlistOpen.value = true
+}
+
 defineExpose({
 	openInExternalViewer,
 	openVersionsModal,
+	openAddToSetlist,
 	promptDelete: () => { isDeleteDialogOpen.value = true },
 	startEditing: () => { isEditing.value = true },
 	startPerformanceMode,
@@ -585,6 +596,16 @@ defineExpose({
 									{{ target.label }}
 								</NcActionButton>
 							</NcActions>
+							<NcButton
+								v-if="canWrite && libraryId && libraryId > 0"
+								size="small"
+								variant="tertiary"
+								:title="t('sheetmusic', 'Add bookmark to setlist')"
+								:aria-label="t('sheetmusic', 'Add bookmark to setlist')"
+								:data-test="`hub-bookmark-add-setlist-${bm.id ?? idx}`"
+								@click="openAddToSetlist(bm)">
+								<template #icon><PlaylistPlusIcon :size="18" /></template>
+							</NcButton>
 						</div>
 					</div>
 				</div>
@@ -676,6 +697,13 @@ defineExpose({
 			:library-id="libraryId ?? -1"
 			:file-count="songFiles.length"
 			@deleted="handleSongDeleted" />
+
+		<AddToSetlistDialog
+			:open="isAddToSetlistOpen"
+			:library-id="libraryId ?? -1"
+			:song="song"
+			:bookmark="addToSetlistBookmark"
+			@close="isAddToSetlistOpen = false" />
 
 		<SongPdfVersionsModal
 			v-model:open="isVersionsModalOpen"

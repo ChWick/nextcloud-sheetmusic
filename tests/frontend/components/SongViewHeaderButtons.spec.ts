@@ -95,16 +95,19 @@ describe('SongViewHeaderButtons.vue', () => {
 		expect(actionsMenu.exists()).toBe(true)
 
 		const actionButtons = wrapper.findAllComponents({ name: 'NcActionButton' })
-		// History, Duplicate, Delete
-		expect(actionButtons.length).toBe(3)
+		// Add to setlist, History, Duplicate, Delete
+		expect(actionButtons.length).toBe(4)
 
 		await actionButtons[0].trigger('click')
-		expect(wrapper.emitted('openHistory')).toBeTruthy()
+		expect(wrapper.emitted('addToSetlist')).toBeTruthy()
 
 		await actionButtons[1].trigger('click')
-		expect(wrapper.emitted('duplicate')).toBeTruthy()
+		expect(wrapper.emitted('openHistory')).toBeTruthy()
 
 		await actionButtons[2].trigger('click')
+		expect(wrapper.emitted('duplicate')).toBeTruthy()
+
+		await actionButtons[3].trigger('click')
 		expect(wrapper.emitted('deleteView')).toBeTruthy()
 	})
 })

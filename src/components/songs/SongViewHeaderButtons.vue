@@ -57,6 +57,12 @@
     <NcActions
       v-if="canWrite"
       :aria-label="t('sheetmusic', 'More song actions')">
+      <NcActionButton v-if="openSong" :close-after-click="true" data-test="song-add-to-setlist-action" @click="$emit('addToSetlist')">
+        <template #icon>
+          <PlaylistPlusIcon :size="20" />
+        </template>
+        {{ t('sheetmusic', 'Add to setlist') }}
+      </NcActionButton>
       <NcActionButton v-if="openSong" :close-after-click="true" @click="$emit('openHistory')">
         <template #icon>
           <History :size="20" />
@@ -90,6 +96,7 @@ import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline
 import History from 'vue-material-design-icons/History.vue'
 import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
 import type { Song } from '../../types/song'
 
 const props = withDefaults(defineProps<{
@@ -109,6 +116,7 @@ defineEmits<{
 	cancelCreate: []
 	saveCreate: []
 	duplicate: []
+	addToSetlist: []
 	edit: []
 	deleteView: []
 }>()
