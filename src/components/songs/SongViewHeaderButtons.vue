@@ -54,17 +54,6 @@
     </ResponsiveNcButton>
   </template>
   <template v-else-if="!standaloneCreate && !isEditInUrl && !isModifyPdfInUrl">
-    <ResponsiveNcButton
-      v-if="canWrite"
-      variant="secondary"
-      icon-only
-      data-test="song-hub-edit-button"
-      :label="t('sheetmusic', 'Edit song')"
-      @click="$emit('edit')">
-      <template #icon>
-        <PencilIcon :size="20" />
-      </template>
-    </ResponsiveNcButton>
     <NcActions
       v-if="canWrite"
       :aria-label="t('sheetmusic', 'More song actions')">
@@ -101,7 +90,6 @@ import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline
 import History from 'vue-material-design-icons/History.vue'
 import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
-import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import type { Song } from '../../types/song'
 
 const props = withDefaults(defineProps<{
