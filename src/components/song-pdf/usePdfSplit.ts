@@ -117,20 +117,34 @@ export function usePdfSplit(options: {
 		if (shiftKey && lastSelectedPage.value !== null) {
 			const start = Math.min(lastSelectedPage.value, pageNum)
 			const end = Math.max(lastSelectedPage.value, pageNum)
+			const next: number[] = []
 			for (let p = start; p <= end; p++) {
-				if (!selectedPages.value.includes(p)) {
-					selectedPages.value.push(p)
-				}
+				next.push(p)
 			}
+			selectedPages.value = next
 			lastSelectedPage.value = pageNum
 			return
 		}
-		const idx = selectedPages.value.indexOf(pageNum)
-		if (idx >= 0) {
-			selectedPages.value.splice(idx, 1)
-		} else {
-			selectedPages.value.push(pageNum)
+		// 2-click continuous range selection:
+		// 1st click sets Start; 2nd click sets End and auto-selects all intermediate pages; 3rd click starts a new range
+		if (selectedPages.value.length === 1) {
+			const anchor = selectedPages.value[0]
+			if (anchor === pageNum) {
+				selectedPages.value = []
+				lastSelectedPage.value = null
+				return
+			}
+			const start = Math.min(anchor, pageNum)
+			const end = Math.max(anchor, pageNum)
+			const next: number[] = []
+			for (let p = start; p <= end; p++) {
+				next.push(p)
+			}
+			selectedPages.value = next
+			lastSelectedPage.value = pageNum
+			return
 		}
+		selectedPages.value = [pageNum]
 		lastSelectedPage.value = pageNum
 	}
 

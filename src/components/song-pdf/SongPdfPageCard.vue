@@ -25,6 +25,7 @@ const props = withDefaults(
 		pageNum: number
 		activeMode: 'rotate' | 'crop' | 'enhance' | 'split' | 'bookmarks' | 'movements'
 		isSelected?: boolean
+		rangeRole?: 'start' | 'middle' | 'end' | 'single' | null
 		isCropped?: boolean
 		isEnhanced?: boolean
 		isDeleted?: boolean
@@ -41,6 +42,7 @@ const props = withDefaults(
 	}>(),
 	{
 		isSelected: false,
+		rangeRole: null,
 		isCropped: false,
 		isEnhanced: false,
 		isDeleted: false,
@@ -108,11 +110,29 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 			thumbnailSize === 'small' && $style.pageCardSmall,
 			thumbnailSize === 'large' && $style.pageCardLarge,
 			isSelected && $style.pageCardSelected,
+			rangeRole === 'middle' && $style.pageCardRangeMiddle,
 			activeMode === 'crop' && isCropped && $style.pageCardCropped,
 			activeMode === 'enhance' && isEnhanced && $style.pageCardEnhanced,
 			isDeleted && $style.pageCardDeleted,
 		]"
+		:data-range-role="rangeRole || undefined"
 		@click="handleCardClick($event)">
+		<!-- Continuous range bar (Start -> Middle -> End) -->
+		<div
+			v-if="rangeRole"
+			:class="[
+				$style.rangeBar,
+				rangeRole === 'start' && $style.rangeBarStart,
+				rangeRole === 'middle' && $style.rangeBarMiddle,
+				rangeRole === 'end' && $style.rangeBarEnd,
+				rangeRole === 'single' && $style.rangeBarSingle,
+			]"
+			:data-test="`page-range-bar-${pageNum}`">
+			<span v-if="rangeRole === 'start'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
+			<span v-else-if="rangeRole === 'end'" :class="$style.rangeBadge">{{ t('sheetmusic', 'End') }}</span>
+			<span v-else-if="rangeRole === 'single'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
+			<span :class="$style.rangeLine" aria-hidden="true" />
+		</div>
 		<!-- Segment color indicators bar in split mode -->
 		<div v-if="activeMode === 'split'" :class="$style.segmentPills">
 			<span
@@ -228,6 +248,76 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 .pageCardSelected {
 	border-color: var(--color-primary-element);
 	box-shadow: 0 0 0 2px var(--color-primary-element);
+}
+
+.pageCardRangeMiddle {
+	border-color: var(--color-primary-element);
+	box-shadow: 0 0 0 1px var(--color-primary-element);
+	background: color-mix(in srgb, var(--color-primary-element, #0082c9) 7%, var(--color-main-background));
+}
+
+.rangeBar {
+	position: relative;
+	display: flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 6px;
+	background: color-mix(in srgb, var(--color-primary-element, #0082c9) 12%, var(--color-main-background));
+	border-bottom: 1px solid color-mix(in srgb, var(--color-primary-element, #0082c9) 25%, transparent);
+	flex-shrink: 0;
+}
+
+.rangeLine {
+	position: absolute;
+	top: 50%;
+	height: 3px;
+	background: var(--color-primary-element, #0082c9);
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+
+.rangeBarStart .rangeLine {
+	left: 50%;
+	right: 0;
+}
+
+.rangeBarMiddle .rangeLine {
+	left: 0;
+	right: 0;
+}
+
+.rangeBarEnd .rangeLine {
+	left: 0;
+	right: 50%;
+}
+
+.rangeBarSingle .rangeLine {
+	display: none;
+}
+
+.rangeBarStart {
+	justify-content: flex-start;
+}
+
+.rangeBarEnd {
+	justify-content: flex-end;
+}
+
+.rangeBarSingle {
+	justify-content: center;
+}
+
+.rangeBadge {
+	position: relative;
+	z-index: 1;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element-text, #fff);
+	font-size: 0.7rem;
+	font-weight: 700;
+	line-height: 1.3;
+	letter-spacing: 0.02em;
 }
 
 .pageCardCropped {

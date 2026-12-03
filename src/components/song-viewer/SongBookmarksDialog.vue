@@ -356,10 +356,21 @@ function handlePageClick(pageNum: number) {
 	if (!bm) return
 	const key = String(activeFile.value.id)
 	const prev = bm.filePages[key]
-	const endPage = prev?.endPage && prev.endPage >= pageNum ? prev.endPage : pageNum
+	// 2-click continuous range: if a single start page is currently set, clicking another page selects the full range start..end
+	if (prev && prev.pageNum >= 1 && (prev.endPage === null || prev.endPage === undefined || prev.endPage === prev.pageNum) && pageNum !== prev.pageNum) {
+		bm.filePages = {
+			...bm.filePages,
+			[key]: {
+				pageNum: Math.min(prev.pageNum, pageNum),
+				endPage: Math.max(prev.pageNum, pageNum),
+			},
+		}
+		return
+	}
+	// Otherwise start a fresh single-page selection at the clicked page
 	bm.filePages = {
 		...bm.filePages,
-		[key]: { pageNum, endPage },
+		[key]: { pageNum, endPage: pageNum },
 	}
 }
 

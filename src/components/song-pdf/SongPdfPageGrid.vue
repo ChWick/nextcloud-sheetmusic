@@ -29,6 +29,26 @@ const props = withDefaults(
 )
 
 const selectedPageSet = computed(() => new Set(props.selectedPages))
+const selectionRange = computed(() => {
+	if (props.selectedPages.length === 0) return null
+	let min = Infinity
+	let max = -Infinity
+	for (const p of props.selectedPages) {
+		if (p < min) min = p
+		if (p > max) max = p
+	}
+	return { min, max }
+})
+
+function getRangeRole(pageNum: number): 'start' | 'middle' | 'end' | 'single' | null {
+	if (props.activeMode !== 'split' && props.activeMode !== 'bookmarks') return null
+	const range = selectionRange.value
+	if (!range || !selectedPageSet.value.has(pageNum)) return null
+	if (range.min === range.max) return 'single'
+	if (pageNum === range.min) return 'start'
+	if (pageNum === range.max) return 'end'
+	return 'middle'
+}
 const EMPTY_SEGMENTS: SplitSegmentSummary[] = []
 const EMPTY_BOOKMARKS: BookmarkPageSummary[] = []
 
@@ -60,6 +80,7 @@ const emit = defineEmits<{
 			:page-num="pageNum"
 			:active-mode="activeMode"
 			:is-selected="selectedPageSet.has(pageNum)"
+			:range-role="getRangeRole(pageNum)"
 			:is-cropped="isPageCropped(pageNum)"
 			:is-enhanced="isPageEnhanced(pageNum)"
 			:is-deleted="isPageDeleted(pageNum)"
