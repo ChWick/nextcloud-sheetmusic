@@ -61,6 +61,10 @@ const activeBookmarkSummaries = computed<BookmarkPageSummary[]>(() => {
 	return props.pageMovements || []
 })
 
+const isRangeSelectionMode = computed(() => (
+	props.activeMode === 'split' || props.activeMode === 'bookmarks' || props.activeMode === 'movements'
+))
+
 const emit = defineEmits<{
 	'card-click': [pageNum: number]
 	'card-range-select': [pageNum: number]
@@ -117,23 +121,24 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 		]"
 		:data-range-role="rangeRole || undefined"
 		@click="handleCardClick($event)">
-		<!-- Continuous range bar (Start -> Middle -> End) -->
-		<div
-			v-if="rangeRole"
-			:class="[
-				$style.rangeBar,
-				rangeRole === 'start' && $style.rangeBarStart,
-				rangeRole === 'middle' && $style.rangeBarMiddle,
-				rangeRole === 'end' && $style.rangeBarEnd,
-				rangeRole === 'single' && $style.rangeBarSingle,
-			]"
-			:data-test="`page-range-bar-${pageNum}`">
-			<span v-if="rangeRole === 'start'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
-			<span v-else-if="rangeRole === 'end'" :class="$style.rangeBadge">{{ t('sheetmusic', 'End') }}</span>
-			<span v-else-if="rangeRole === 'single'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
-			<span :class="$style.rangeLine" aria-hidden="true" />
-		</div>
 		<div :class="$style.canvasWrapper">
+			<!-- Continuous range bar (Start -> Middle -> End) floating over top of page -->
+			<div
+				v-if="rangeRole"
+				:class="[
+					$style.rangeBar,
+					rangeRole === 'start' && $style.rangeBarStart,
+					rangeRole === 'middle' && $style.rangeBarMiddle,
+					rangeRole === 'end' && $style.rangeBarEnd,
+					rangeRole === 'single' && $style.rangeBarSingle,
+				]"
+				:data-test="`page-range-bar-${pageNum}`">
+				<span v-if="rangeRole === 'start'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
+				<span v-else-if="rangeRole === 'end'" :class="$style.rangeBadge">{{ t('sheetmusic', 'End') }}</span>
+				<span v-else-if="rangeRole === 'single'" :class="$style.rangeBadge">{{ t('sheetmusic', 'Start') }}</span>
+				<span :class="$style.rangeLine" aria-hidden="true" />
+			</div>
+
 			<div :class="$style.thumbnailStage"
 				:style="{
 					transform: `rotate(${rotationDeg || 0}deg)`,
@@ -186,9 +191,16 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 				@click.stop="emit('zoom-page', pageNum)">
 				<MagnifyPlus :size="15" />
 			</button>
+
+			<span
+				v-if="isRangeSelectionMode"
+				:class="$style.pageNumOverlay"
+				data-test="card-page-num-overlay">
+				{{ t('sheetmusic', 'p. {page}', { page: pageNum }, { escape: false }) }}
+			</span>
 		</div>
 
-		<div :class="$style.cardFooter">
+		<div v-if="!isRangeSelectionMode" :class="$style.cardFooter">
 			<span :class="[$style.pageNumLabel, isDeleted && $style.pageNumLabelDeleted]">
 				{{ t('sheetmusic', 'p. {page}', { page: pageNum }, { escape: false }) }}
 				<span v-if="hasRotation" :class="$style.rotationBadge">
@@ -257,14 +269,16 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 }
 
 .rangeBar {
-	position: relative;
+	position: absolute;
+	top: 6px;
+	left: 0;
+	right: 0;
+	z-index: 3;
 	display: flex;
 	align-items: center;
-	height: 22px;
+	height: 20px;
 	padding: 0 6px;
-	background: color-mix(in srgb, var(--color-primary-element, #0082c9) 12%, var(--color-main-background));
-	border-bottom: 1px solid color-mix(in srgb, var(--color-primary-element, #0082c9) 25%, transparent);
-	flex-shrink: 0;
+	pointer-events: none;
 }
 
 .rangeLine {
@@ -338,11 +352,26 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 	position: absolute;
 	bottom: 6px;
 	left: 6px;
-	right: 6px;
+	right: 52px;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px;
 	z-index: 2;
+	pointer-events: none;
+}
+
+.pageNumOverlay {
+	position: absolute;
+	bottom: 6px;
+	right: 6px;
+	z-index: 2;
+	padding: 1px 7px;
+	border-radius: 10px;
+	background: rgba(0, 0, 0, 0.65);
+	color: #fff;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
 	pointer-events: none;
 }
 
