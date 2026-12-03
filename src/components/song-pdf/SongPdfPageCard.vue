@@ -496,14 +496,15 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 
 .zoomBtn {
 	position: absolute;
-	top: 6px;
-	right: 6px;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
 	z-index: 3;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 26px;
-	height: 26px;
+	width: 30px;
+	height: 30px;
 	border-radius: 50%;
 	border: 1px solid var(--color-border);
 	background-color: rgba(255, 255, 255, 0.9);
@@ -511,7 +512,7 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 	cursor: pointer;
 	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
 	transition: background-color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
-	opacity: 0.85;
+	opacity: 0.75;
 }
 
 .pageCard:hover .zoomBtn {
@@ -520,7 +521,7 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 
 .zoomBtn:hover {
 	background-color: #fff;
-	transform: scale(1.1);
+	transform: translate(-50%, -50%) scale(1.1);
 	color: var(--color-primary-element);
 }
 
