@@ -197,4 +197,31 @@ test.describe('Two-page mixed-size & cropped PDF layout', () => {
 		expect(Math.abs(spread34.slotRects[0].canvasWidth - page3Before.canvasWidth)).toBeLessThanOrEqual(1)
 		expect(Math.abs(spread34.slotRects[0].canvasHeight - page3Before.canvasHeight)).toBeLessThanOrEqual(1)
 	})
+
+	test('stacks Metadata, Bookmarks, and Voices vertically and opens right-hand file preview sidebar on row click', async ({ page }) => {
+		const metaCard = page.locator('[data-test="hub-metadata-card"]')
+		const bookmarksCard = page.locator('[data-test="hub-bookmarks-card"]')
+		const voicesSection = page.locator('[data-test="voices-parts-section"]')
+
+		await expect(metaCard).toBeVisible()
+		await expect(metaCard.locator('[data-test="song-hub-edit-button"]')).toBeVisible()
+		await expect(bookmarksCard).toBeVisible()
+		await expect(voicesSection).toBeVisible()
+
+		const [metaBox, bmBox, voicesBox] = await Promise.all([
+			metaCard.boundingBox(),
+			bookmarksCard.boundingBox(),
+			voicesSection.boundingBox(),
+		])
+		expect(metaBox).not.toBeNull()
+		expect(bmBox).not.toBeNull()
+		expect(voicesBox).not.toBeNull()
+		expect(metaBox!.y).toBeLessThan(bmBox!.y)
+		expect(bmBox!.y).toBeLessThan(voicesBox!.y)
+
+		// Clicking a PDF file row opens the right-hand preview sidebar
+		await voicesSection.locator('[data-test="global-files-section"] [class*="fileRow"]').first().click()
+		const sidebar = page.locator('[data-test="song-file-preview-sidebar"]')
+		await expect(sidebar).toBeVisible()
+	})
 })
