@@ -19,6 +19,8 @@ import type {
 } from '../types/song'
 
 import { translate as t } from '@nextcloud/l10n'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -349,7 +351,6 @@ watch(
 )
 
 const sidebarPreviewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
-const sidebarBookmarkPage = ref<string>('')
 
 const sidebarBookmarks = computed(() => {
 	const file = previewDialogFile.value
@@ -360,20 +361,11 @@ const sidebarBookmarks = computed(() => {
 	}))
 })
 
-function handleSelectSidebarBookmark(event: Event) {
-	const val = Number((event.target as HTMLSelectElement).value)
-	if (Number.isFinite(val) && val >= 1) {
-		sidebarPreviewerRef.value?.goToPage(val)
-	}
-	sidebarBookmarkPage.value = ''
-}
-
 function handleSelectFile(fileId: string) {
 	selectFile(fileId)
 	const found = songFiles.value.find((f) => String(f.id) === String(fileId)) ?? null
 	if (found) {
 		previewDialogFile.value = found
-		sidebarBookmarkPage.value = ''
 	}
 }
 
@@ -628,6 +620,7 @@ defineExpose({
 								:file-id="previewDialogFile.id"
 								:file-path="previewDialogFileUrl"
 								:hide-toolbar="true"
+								initial-page-layout="single"
 								initial-zoom-mode="fit-page"
 								:annotation-context="{
 									libraryId,
@@ -661,23 +654,23 @@ defineExpose({
 									<template #icon><ChevronRightIcon :size="18" /></template>
 								</NcButton>
 							</div>
-							<select
+							<NcActions
 								v-if="sidebarBookmarks.length > 0"
-								v-model="sidebarBookmarkPage"
-								:class="$style.previewBookmarkSelect"
+								:force-menu="true"
+								:menu-name="t('sheetmusic', 'Bookmarks')"
 								:aria-label="t('sheetmusic', 'Jump to bookmark')"
-								data-test="song-file-preview-bookmarks"
-								@change="handleSelectSidebarBookmark">
-								<option value="" disabled>
-									{{ t('sheetmusic', 'Bookmarks…') }}
-								</option>
-								<option
+								data-test="song-file-preview-bookmarks">
+								<template #icon>
+									<BookmarkOutlineIcon :size="18" />
+								</template>
+								<NcActionButton
 									v-for="({ bookmark: bm, resolved }, idx) in sidebarBookmarks"
 									:key="bm.id ?? idx"
-									:value="String(resolved.pageNum)">
+									:close-after-click="true"
+									@click="sidebarPreviewerRef?.goToPage(resolved.pageNum)">
 									{{ bm.name }} ({{ formatBookmarkPageBadge(resolved) }})
-								</option>
-							</select>
+								</NcActionButton>
+							</NcActions>
 						</div>
 					</div>
 				</NcAppSidebar>
@@ -1018,18 +1011,5 @@ button[type='button'].bookmarkBtn:hover {
 	color: var(--color-text-maxcontrast);
 	min-width: 44px;
 	text-align: center;
-}
-
-.previewBookmarkSelect {
-	flex: 1 1 140px;
-	min-width: 0;
-	max-width: 100%;
-	height: 32px;
-	padding: 0 8px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius, 6px);
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.84rem;
 }
 </style>
