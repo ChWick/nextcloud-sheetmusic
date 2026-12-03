@@ -814,9 +814,9 @@ async function handleSplitIntoNewSong(file: SongFile) {
 
 				<NcCheckboxRadioSwitch
 					type="checkbox"
-					:checked="!voiceDialogFile.voiceIds?.length"
+					:model-value="!voiceDialogFile.voiceIds?.length"
 					:disabled="isSaving"
-					@update:checked="clearVoicesOnFile(voiceDialogFile)">
+					@update:model-value="clearVoicesOnFile(voiceDialogFile)">
 					{{ t('sheetmusic', 'Global (All Voices)') }}
 				</NcCheckboxRadioSwitch>
 
@@ -825,9 +825,9 @@ async function handleSplitIntoNewSong(file: SongFile) {
 						v-for="v in catalogVoices"
 						:key="v.id"
 						type="checkbox"
-						:checked="(voiceDialogFile.voiceIds ?? []).includes(v.id)"
+						:model-value="(voiceDialogFile.voiceIds ?? []).includes(v.id)"
 						:disabled="isSaving"
-						@update:checked="toggleVoiceOnFile(voiceDialogFile, v.id)">
+						@update:model-value="toggleVoiceOnFile(voiceDialogFile, v.id)">
 						{{ v.name }}
 					</NcCheckboxRadioSwitch>
 				</div>
