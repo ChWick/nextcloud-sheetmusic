@@ -7,8 +7,7 @@ import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
-import NcDialog from '@nextcloud/vue/components/NcDialog'
+import SongAssignVoicesDialog from './SongAssignVoicesDialog.vue'
 import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBoldBoxOutline.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
@@ -354,8 +353,8 @@ async function clearVoicesOnFile(file: SongFile) {
 	}
 }
 
-async function handleCreateAndAssignVoice(file: SongFile) {
-	const name = newVoiceName.value.trim()
+async function handleCreateAndAssignVoice(file: SongFile, rawName: string) {
+	const name = rawName.trim()
 	if (!name || props.libraryId <= 0) return
 	isSaving.value = true
 	try {
@@ -363,7 +362,6 @@ async function handleCreateAndAssignVoice(file: SongFile) {
 			libraryId: props.libraryId,
 			name,
 		}) as Voice
-		newVoiceName.value = ''
 		if (created?.id) {
 			localCreatedVoices.value = [...localCreatedVoices.value, created]
 		}
@@ -803,59 +801,14 @@ async function handleSplitIntoNewSong(file: SongFile) {
 			</div>
 		</section>
 
-		<NcDialog
-			v-if="voiceDialogFile"
-			:name="t('sheetmusic', 'Assign voices')"
-			size="normal"
-			data-test="assign-voices-dialog"
-			@close="voiceDialogFileId = null">
-			<div :class="$style.voiceDialogBody">
-				<p :class="$style.voiceDialogFileName">{{ getFileName(voiceDialogFile.path) }}</p>
-
-				<NcCheckboxRadioSwitch
-					type="checkbox"
-					:model-value="!voiceDialogFile.voiceIds?.length"
-					:disabled="isSaving"
-					@update:model-value="clearVoicesOnFile(voiceDialogFile)">
-					{{ t('sheetmusic', 'Global (All Voices)') }}
-				</NcCheckboxRadioSwitch>
-
-				<div :class="$style.voiceCheckboxList">
-					<NcCheckboxRadioSwitch
-						v-for="v in catalogVoices"
-						:key="v.id"
-						type="checkbox"
-						:model-value="(voiceDialogFile.voiceIds ?? []).includes(v.id)"
-						:disabled="isSaving"
-						@update:model-value="toggleVoiceOnFile(voiceDialogFile, v.id)">
-						{{ v.name }}
-					</NcCheckboxRadioSwitch>
-				</div>
-
-				<div :class="$style.newVoiceRow">
-					<input
-						v-model="newVoiceName"
-						type="text"
-						:placeholder="t('sheetmusic', 'New voice (e.g. Alto)…')"
-						:class="$style.smallInput"
-						:disabled="isSaving"
-						@keydown.enter.prevent="handleCreateAndAssignVoice(voiceDialogFile)">
-					<NcButton
-						size="small"
-						variant="secondary"
-						:disabled="!newVoiceName.trim() || isSaving"
-						@click="handleCreateAndAssignVoice(voiceDialogFile)">
-						<template #icon><PlusIcon :size="16" /></template>
-						{{ t('sheetmusic', 'Add') }}
-					</NcButton>
-				</div>
-			</div>
-			<template #actions>
-				<NcButton variant="primary" @click="voiceDialogFileId = null">
-					{{ t('sheetmusic', 'Done') }}
-				</NcButton>
-			</template>
-		</NcDialog>
+		<SongAssignVoicesDialog
+			:file="voiceDialogFile"
+			:voices="catalogVoices"
+			:is-saving="isSaving"
+			@close="voiceDialogFileId = null"
+			@clear-voices="clearVoicesOnFile"
+			@toggle-voice="toggleVoiceOnFile"
+			@create-and-assign-voice="handleCreateAndAssignVoice" />
 
 		<ConfirmDeleteDialog
 			:open="pendingDeleteFile !== null"

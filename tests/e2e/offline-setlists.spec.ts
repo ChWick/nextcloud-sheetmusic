@@ -44,6 +44,7 @@ async function setupSetlistsOfflineMocks(page: Page) {
 
 async function saveFirstSetlistOffline(page: Page) {
 	await page.goto('/#/library/1/setlists')
+	await page.getByRole('button', { name: 'Sunday Concert' }).click()
 	await expect(page.getByRole('button', { name: 'Save offline' })).toBeVisible()
 	await page.getByRole('button', { name: 'Save offline' }).click()
 	await expect(page.getByRole('button', { name: 'Available offline' })).toBeVisible()
@@ -54,9 +55,15 @@ test.describe('Offline Setlists & Online/Offline Transitions', () => {
 		await setupSetlistsOfflineMocks(page)
 		await saveFirstSetlistOffline(page)
 
-		await expect(page.locator('[title="Available offline"]').first()).toBeVisible()
+		await expect(page.locator('[data-test="sync-offline-now-btn"]')).toBeVisible()
+		await expect(page.locator('[data-test="setlist-offline-synced-at"]')).toBeVisible()
 		const stored = await page.evaluate(() => localStorage.getItem('sheetmusic_offline_setlists_v1'))
 		expect(stored).toContain('"setlistId":10')
+
+		// Back to setlists returns to selection view showing offline badge
+		await page.getByRole('button', { name: 'Back to setlists' }).click()
+		await expect(page.locator('[title="Available offline"]').first()).toBeVisible()
+		await page.getByRole('button', { name: 'Sunday Concert' }).click()
 
 		// Remove offline availability
 		await page.getByRole('button', { name: 'Available offline' }).click()
@@ -108,16 +115,17 @@ test.describe('Offline Setlists & Online/Offline Transitions', () => {
 		})
 
 		await page.goto('/#/library/1/setlists')
+		await page.getByRole('button', { name: 'Sunday Concert' }).click()
 		await page.getByRole('button', { name: 'Save offline' }).click()
 
-		// Sidebar row for Sunday Concert shows spinning indicator while syncing
+		// Navigate back to list view -> row for Sunday Concert shows spinning indicator while syncing
+		await page.getByRole('button', { name: 'Back to setlists' }).click()
 		await expect(page.locator('span[title="Saving offline…"]')).toBeVisible()
 
-		// Switch to Evening Rehearsal -> header must show its own "Save offline" state, not spinning
+		// Open Evening Rehearsal -> header must show its own "Save offline" state, not spinning
 		await page.getByRole('button', { name: 'Evening Rehearsal' }).click()
 		await expect(page.getByRole('heading', { name: 'Evening Rehearsal' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Save offline' })).toBeVisible()
-		await expect(page.locator('span[title="Saving offline…"]')).toBeVisible()
 
 		releaseAnnotations()
 		await expect(page.getByRole('img', { name: 'Available offline' }).first()).toBeVisible()

@@ -9,12 +9,14 @@ import type { Setlist, Song } from '../../../src/types/song'
 
 const {
 	mockShowSuccess,
+	mockShowInfo,
 	mockShowError,
 	mockGetOfflineSetlistMap,
 	mockSyncSetlistOffline,
 	mockRemoveSetlistOffline,
 } = vi.hoisted(() => ({
 	mockShowSuccess: vi.fn(),
+	mockShowInfo: vi.fn(),
 	mockShowError: vi.fn(),
 	mockGetOfflineSetlistMap: vi.fn(),
 	mockSyncSetlistOffline: vi.fn(),
@@ -23,6 +25,7 @@ const {
 
 vi.mock('@nextcloud/dialogs', () => ({
 	showSuccess: mockShowSuccess,
+	showInfo: mockShowInfo,
 	showError: mockShowError,
 }))
 
@@ -105,5 +108,39 @@ describe('useSetlistOfflineSync', () => {
 		await state.toggleSelectedSetlistOffline()
 		expect(mockShowError).toHaveBeenCalledTimes(1)
 		expect(state.isSelectedSetlistSyncingOffline.value).toBe(false)
+	})
+
+	it('shows info notification on syncSelectedSetlistNow only when hasChanges is true', async () => {
+		const selectedSetlist = ref<Setlist | null>({ id: 10, name: 'Concert' } as Setlist)
+		const songs = ref<Song[]>([])
+		const state = useSetlistOfflineSync({
+			getLibraryId: () => 1,
+			selectedSetlist,
+			songs,
+		})
+
+		mockSyncSetlistOffline.mockResolvedValueOnce({
+			libraryId: 1,
+			setlistId: 10,
+			setlistName: 'Concert',
+			syncedAt: 1700000000000,
+			hasChanges: false,
+		})
+		await state.syncSelectedSetlistNow()
+		expect(mockShowInfo).not.toHaveBeenCalled()
+
+		mockSyncSetlistOffline.mockResolvedValueOnce({
+			libraryId: 1,
+			setlistId: 10,
+			setlistName: 'Concert',
+			syncedAt: 1700000005000,
+			hasChanges: true,
+		})
+		mockGetOfflineSetlistMap.mockReturnValue({
+			'1:10': { libraryId: 1, setlistId: 10, syncedAt: 1700000005000 },
+		})
+		await state.syncSelectedSetlistNow()
+		expect(mockShowInfo).toHaveBeenCalledTimes(1)
+		expect(state.selectedSetlistOfflineSyncedAt.value).toBe(1700000005000)
 	})
 })

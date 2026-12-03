@@ -74,7 +74,6 @@ import RefreshIcon from 'vue-material-design-icons/Refresh.vue'
 
 const props = withDefaults(
   defineProps<{
-    name: string
     itemCount: number
     breakCount?: number
     totalDurationFormatted?: string | null

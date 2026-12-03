@@ -53,7 +53,6 @@
     <div :class="$style.detailViewArea">
       <div :class="$style.detailColumn">
         <SetlistDetailHeader
-          :name="selectedSetlist.name"
           :item-count="selectedSetlistItems.length"
           :break-count="selectedSetlistBreaks.length"
           :total-duration-formatted="combinedDurationFormatted"
