@@ -25,6 +25,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import { computed, ref, watch } from 'vue'
@@ -380,16 +381,6 @@ defineExpose({
 				<h3 :class="$style.title">{{ song.title }}</h3>
 				<div v-if="!isEditing && canWrite" :class="$style.headerActions">
 					<NcButton
-						variant="secondary"
-						:title="t('sheetmusic', 'Edit song')"
-						:aria-label="t('sheetmusic', 'Edit song')"
-						data-test="song-hub-edit-button"
-						@click="isEditing = true">
-						<template #icon>
-							<PencilIcon :size="20" />
-						</template>
-					</NcButton>
-					<NcButton
 						variant="error"
 						:title="t('sheetmusic', 'Delete song')"
 						:aria-label="t('sheetmusic', 'Delete song')"
@@ -420,7 +411,23 @@ defineExpose({
 
 		<!-- Clean 2-Column SongView Hub -->
 		<div v-else :class="$style.hubBody" data-test="song-hub-dashboard">
-			<div :class="$style.heroCard">
+			<div :class="$style.sideCard" data-test="hub-metadata-card">
+				<div :class="$style.sideCardHeader">
+					<span :class="$style.sideCardTitle">
+						<InformationOutlineIcon :size="18" />
+						{{ t('sheetmusic', 'Metadata') }}
+					</span>
+					<div v-if="canWrite" :class="$style.cardHeaderActions">
+						<button
+							type="button"
+							:class="$style.textLinkBtn"
+							data-test="song-hub-edit-button"
+							@click="isEditing = true">
+							<PencilIcon :size="14" />
+							{{ t('sheetmusic', 'Edit') }}
+						</button>
+					</div>
+				</div>
 				<div :class="$style.heroMetaBlock">
 					<SongViewerMetadata :song="song" />
 				</div>

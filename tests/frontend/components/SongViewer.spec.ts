@@ -328,8 +328,8 @@ describe('SongViewer.vue (SongView Hub)', () => {
 		})
 		await settle()
 
-		// Header is hidden, so no duplicate Edit button in hero card
-		expect(wrapper.find('[data-test="song-hub-edit-button"]').exists()).toBe(false)
+		// Edit button now lives in the Metadata card (no duplicate in header)
+		expect(wrapper.find('[data-test="hub-metadata-card"] [data-test="song-hub-edit-button"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="my-voice-selector"]').exists()).toBe(false)
 		expect(wrapper.find('[data-test="play-song-button"]').exists()).toBe(false)
 		expect(wrapper.find('[data-test="play-score-file-101"]').exists()).toBe(true)
