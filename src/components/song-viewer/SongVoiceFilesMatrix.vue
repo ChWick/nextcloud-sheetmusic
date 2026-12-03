@@ -7,6 +7,8 @@ import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBoldBoxOutline.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
@@ -94,7 +96,8 @@ const renamingFileId = ref<number | null>(null)
 const renameDraft = ref('')
 const renameExt = ref('')
 
-const openVoiceMenuKey = ref<string | null>(null)
+const voiceDialogFileId = ref<number | null>(null)
+const localCreatedVoices = ref<Voice[]>([])
 const openBookmarksMenuKey = ref<string | null>(null)
 const newVoiceName = ref('')
 const openMoveMenuFileId = ref<number | null>(null)
@@ -110,10 +113,8 @@ function openBookmarksPopover(key: string) {
 	}, 0)
 }
 
-function openVoicePopover(key: string) {
-	setTimeout(() => {
-		openVoiceMenuKey.value = key
-	}, 0)
+function openVoiceDialog(fileId: number) {
+	voiceDialogFileId.value = Number(fileId)
 }
 
 function openMovePopover(fileId: number) {
@@ -153,7 +154,15 @@ const catalogVoices = computed<Voice[]>(() => {
 	for (const v of props.song.voices ?? []) {
 		map.set(v.id, v)
 	}
+	for (const v of localCreatedVoices.value) {
+		map.set(v.id, v)
+	}
 	return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+})
+
+const voiceDialogFile = computed<SongFile | null>(() => {
+	if (voiceDialogFileId.value === null) return null
+	return files.value.find((f) => Number(f.id) === Number(voiceDialogFileId.value)) ?? null
 })
 
 interface VoiceGroup {
@@ -228,6 +237,9 @@ async function createAndAddVoiceToSong() {
 			name,
 		}) as Voice
 		addVoiceName.value = ''
+		if (created?.id) {
+			localCreatedVoices.value = [...localCreatedVoices.value, created]
+		}
 		emit('voice-created', created)
 		if (created?.id && !emptyVoiceIds.value.includes(created.id)) {
 			emptyVoiceIds.value = [...emptyVoiceIds.value, created.id]
@@ -352,6 +364,9 @@ async function handleCreateAndAssignVoice(file: SongFile) {
 			name,
 		}) as Voice
 		newVoiceName.value = ''
+		if (created?.id) {
+			localCreatedVoices.value = [...localCreatedVoices.value, created]
+		}
 		emit('voice-created', created)
 		if (created?.id) {
 			const nextIds = Array.from(new Set([...(file.voiceIds ?? []), created.id]))
@@ -726,7 +741,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										v-if="canWrite"
 										:close-after-click="true"
 										:data-test="`assign-voice-btn-${file.id}`"
-										@click="openVoicePopover(`${vg.key}-${file.id}`)">
+										@click="openVoiceDialog(file.id)">
 										<template #icon><MusicClefTrebleIcon :size="20" /></template>
 										{{ t('sheetmusic', 'Assign voices ({voices})', { voices: formatFileVoicesLabel(file, catalogVoices) }) }}
 									</NcActionButton>
@@ -781,40 +796,66 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										<PencilOutlineIcon :size="14" />
 									</button>
 								</ViewportPopover>
-
-								<ViewportPopover
-									v-if="canWrite"
-									:open="openVoiceMenuKey === `${vg.key}-${file.id}`"
-									:pane-class="$style.popoverPane"
-									@update:open="openVoiceMenuKey = $event ? `${vg.key}-${file.id}` : null">
-									<div :class="$style.popoverSectionTitle">{{ t('sheetmusic', 'Assigned Voices') }}</div>
-									<button type="button" :class="$style.popoverOption" @click="clearVoicesOnFile(file)">
-										<span>{{ t('sheetmusic', 'Global (All Voices)') }}</span>
-										<CheckIcon v-if="!file.voiceIds?.length" :size="15" />
-									</button>
-									<label v-for="v in catalogVoices" :key="v.id" :class="$style.popoverCheckRow">
-										<input
-											type="checkbox"
-											:checked="(file.voiceIds ?? []).includes(v.id)"
-											@change="toggleVoiceOnFile(file, v.id)">
-										<span>{{ v.name }}</span>
-									</label>
-									<div :class="$style.newVoiceRow">
-										<input
-											v-model="newVoiceName"
-											type="text"
-											:placeholder="t('sheetmusic', 'New voice (e.g. Alto)…')"
-											:class="$style.smallInput"
-											@keydown.enter.prevent="handleCreateAndAssignVoice(file)">
-										<button type="button" :class="$style.smallActionBtn" @click="handleCreateAndAssignVoice(file)">+</button>
-									</div>
-								</ViewportPopover>
 							</div>
 						</div>
 					</div>
 				</div>
 			</div>
 		</section>
+
+		<NcDialog
+			v-if="voiceDialogFile"
+			:name="t('sheetmusic', 'Assign voices')"
+			size="normal"
+			data-test="assign-voices-dialog"
+			@close="voiceDialogFileId = null">
+			<div :class="$style.voiceDialogBody">
+				<p :class="$style.voiceDialogFileName">{{ getFileName(voiceDialogFile.path) }}</p>
+
+				<NcCheckboxRadioSwitch
+					type="checkbox"
+					:checked="!voiceDialogFile.voiceIds?.length"
+					:disabled="isSaving"
+					@update:checked="clearVoicesOnFile(voiceDialogFile)">
+					{{ t('sheetmusic', 'Global (All Voices)') }}
+				</NcCheckboxRadioSwitch>
+
+				<div :class="$style.voiceCheckboxList">
+					<NcCheckboxRadioSwitch
+						v-for="v in catalogVoices"
+						:key="v.id"
+						type="checkbox"
+						:checked="(voiceDialogFile.voiceIds ?? []).includes(v.id)"
+						:disabled="isSaving"
+						@update:checked="toggleVoiceOnFile(voiceDialogFile, v.id)">
+						{{ v.name }}
+					</NcCheckboxRadioSwitch>
+				</div>
+
+				<div :class="$style.newVoiceRow">
+					<input
+						v-model="newVoiceName"
+						type="text"
+						:placeholder="t('sheetmusic', 'New voice (e.g. Alto)…')"
+						:class="$style.smallInput"
+						:disabled="isSaving"
+						@keydown.enter.prevent="handleCreateAndAssignVoice(voiceDialogFile)">
+					<NcButton
+						size="small"
+						variant="secondary"
+						:disabled="!newVoiceName.trim() || isSaving"
+						@click="handleCreateAndAssignVoice(voiceDialogFile)">
+						<template #icon><PlusIcon :size="16" /></template>
+						{{ t('sheetmusic', 'Add') }}
+					</NcButton>
+				</div>
+			</div>
+			<template #actions>
+				<NcButton variant="primary" @click="voiceDialogFileId = null">
+					{{ t('sheetmusic', 'Done') }}
+				</NcButton>
+			</template>
+		</NcDialog>
 
 		<ConfirmDeleteDialog
 			:open="pendingDeleteFile !== null"
@@ -1143,5 +1184,31 @@ button[type='button'].smallActionBtn {
 	.fileActions {
 		justify-content: flex-end;
 	}
+}
+.voiceDialogBody {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 4px 2px;
+}
+
+.voiceDialogFileName {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--color-text-maxcontrast);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.voiceCheckboxList {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-height: 280px;
+	overflow-y: auto;
+	padding: 4px 0;
+	border-top: 1px solid var(--color-border);
+	border-bottom: 1px solid var(--color-border);
 }
 </style>
