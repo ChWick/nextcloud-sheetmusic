@@ -90,6 +90,21 @@
         <p>{{ t('sheetmusic', 'Select a setlist to view and manage its contents.') }}</p>
       </div>
     </div>
+
+    <SongFilePreviewSidebar
+      v-if="previewingFile && selectedSetlist"
+      :title="previewingFile.filename"
+      :subname="selectedSetlist.name"
+      :file-id="previewingFile.id"
+      :file-url="getSetlistFileContentUrl(selectedLibrary, selectedSetlist.id, previewingFile.id, previewingFile.updatedAt)"
+      :annotation-context="{
+        libraryId: selectedLibrary,
+        setlistId: selectedSetlist.id,
+        setlistFileId: previewingFile.id,
+        fileId: previewingFile.ocFileId,
+      }"
+      :can-write="canWrite"
+      @close="previewingFile = null" />
   </div>
 
   <NameInputDialog
@@ -153,14 +168,6 @@
     :can-write="canWrite"
     @updated-library="handleLibraryDataUpdate"
     @close="isPerformanceMode = false" />
-
-  <SetlistFilePreviewDialog
-    v-if="previewingFile && selectedSetlist"
-    :library-id="selectedLibrary"
-    :setlist-id="selectedSetlist.id"
-    :file="previewingFile"
-    :can-write="canWrite"
-    @close="previewingFile = null" />
 </template>
 
 <script setup lang="ts">
@@ -174,7 +181,8 @@ import NotFoundState from './NotFoundState.vue'
 import SetlistsSidebar from './setlists/SetlistsSidebar.vue'
 import SetlistDetailHeader from './setlists/SetlistDetailHeader.vue'
 import SetlistFilesSection from './setlists/SetlistFilesSection.vue'
-import SetlistFilePreviewDialog from './setlists/SetlistFilePreviewDialog.vue'
+import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
+import { getSetlistFileContentUrl } from '../api/setlists'
 import SetlistItemsTable from './setlists/SetlistItemsTable.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
@@ -306,6 +314,7 @@ watch(
   () => [props.selectedLibrary, selectedSetlist.value?.id] as const,
   ([libId, setlistId]) => {
     selectedSetlistBreaks.value = setlistId ? loadSetlistBreaks(libId, setlistId) : []
+    previewingFile.value = null
   },
   { immediate: true },
 )
@@ -612,23 +621,36 @@ watch(
 
 <style module>
 .setlistsArea {
-  display: grid;
-  grid-template-columns: 320px 1fr;
+  display: flex;
+  align-items: stretch;
   gap: 16px;
   height: calc(var(--body-height, calc(100vh - var(--header-height, 50px))) - 70px);
   min-height: 400px;
   padding: 16px;
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+.setlistsArea > :first-child {
+  flex: 0 0 320px;
+  min-height: 0;
 }
 
 @media (max-width: 768px) {
   .setlistsArea {
-    grid-template-columns: 1fr;
+    flex-direction: column;
     height: auto;
+    overflow: visible;
+  }
+
+  .setlistsArea > :first-child {
+    flex: 0 0 auto;
   }
 }
 
 .detailColumn {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;

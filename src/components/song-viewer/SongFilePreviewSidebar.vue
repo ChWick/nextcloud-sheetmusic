@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -13,15 +13,35 @@ import { formatBookmarkPageBadge, type ResolvedBookmarkPage } from '../../utils/
 import { getFileName } from '../../utils/file'
 import FilePreviewer from '../FilePreviewer.vue'
 
-defineProps<{
-	file: SongFile | null
+const props = withDefaults(defineProps<{
+	file?: SongFile | null
 	fileUrl: string
-	song: Song | null
+	song?: Song | null
 	libraryId?: number
-	bookmarks: Array<{ bookmark: Bookmark; resolved: ResolvedBookmarkPage }>
+	bookmarks?: Array<{ bookmark: Bookmark; resolved: ResolvedBookmarkPage }>
 	canWrite?: boolean
 	isAudio?: boolean
-}>()
+	title?: string
+	subname?: string
+	fileId?: number
+	annotationContext?: Record<string, unknown>
+}>(), {
+	file: null,
+	song: null,
+	bookmarks: () => [],
+})
+
+const isOpen = computed(() => Boolean((props.file && props.song) || (props.fileUrl && (props.title || props.fileId))))
+const resolvedTitle = computed(() => props.title ?? (props.file ? getFileName(props.file.path) : ''))
+const resolvedSubname = computed(() => props.subname ?? props.song?.title ?? '')
+const resolvedFileId = computed(() => props.fileId ?? props.file?.id ?? 0)
+const resolvedAnnotationContext = computed(() => props.annotationContext ?? (props.file && props.song
+	? {
+		libraryId: props.libraryId,
+		songId: props.song.id,
+		fileId: Number(props.file.fileId ?? props.file.id),
+	}
+	: undefined))
 
 const emit = defineEmits<{
 	close: []
@@ -63,7 +83,7 @@ onUnmounted(() => {
 
 <template>
 	<div
-		v-if="file && song"
+		v-if="isOpen"
 		:class="$style.previewSidebarShell"
 		:style="sidebarWidth ? { flexBasis: `${sidebarWidth}px`, width: `${sidebarWidth}px` } : undefined">
 		<div
@@ -72,8 +92,8 @@ onUnmounted(() => {
 			data-test="song-file-preview-resize"
 			@pointerdown="startResize" />
 		<NcAppSidebar
-			:name="getFileName(file.path)"
-			:subname="song.title"
+			:name="resolvedTitle"
+			:subname="resolvedSubname"
 			data-test="song-file-preview-sidebar"
 			@close="emit('close')">
 			<div :class="$style.previewSidebarBody">
@@ -82,16 +102,12 @@ onUnmounted(() => {
 					<div :class="$style.previewSidebarStage">
 						<FilePreviewer
 							ref="previewerRef"
-							:file-id="file.id"
+							:file-id="resolvedFileId"
 							:file-path="fileUrl"
 							:hide-toolbar="true"
 							initial-page-layout="continuous"
 							initial-zoom-mode="fit-width"
-							:annotation-context="{
-								libraryId,
-								songId: song.id,
-								fileId: Number(file.fileId ?? file.id),
-							}"
+							:annotation-context="resolvedAnnotationContext"
 							:can-write="canWrite" />
 					</div>
 					<div
