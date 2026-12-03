@@ -54,6 +54,8 @@ const props = withDefaults(
 		importedNextcloudNode?: { path: string, name: string, action?: 'copy' | 'move' } | null
 		/** Hide the in-form buttons when the view provides persistent header actions. */
 		hideActions?: boolean
+		/** Show only the title and metadata fields (for inline editing inside SongViewer's Metadata card). */
+		metadataOnly?: boolean
 	}>(),
 	{
 		song: null,
@@ -430,7 +432,7 @@ defineExpose({
 				</NcButton>
 			</div>
 
-			<nav :class="$style.editorTabs" role="tablist">
+			<nav v-if="!metadataOnly" :class="$style.editorTabs" role="tablist">
 				<button
 					type="button"
 					role="tab"
@@ -519,7 +521,7 @@ defineExpose({
 					:create-arranger-tag="createArrangerTag" />
 			</div>
 
-			<div v-show="activeTab === 'files'">
+			<div v-if="!metadataOnly" v-show="activeTab === 'files'">
 				<SongFileSection
 					ref="fileSection"
 					:current-files="currentFiles"
@@ -541,7 +543,7 @@ defineExpose({
 					@remove-addition="(addition) => addition.remove()" />
 			</div>
 
-			<div v-show="activeTab === 'notes'">
+			<div v-if="!metadataOnly" v-show="activeTab === 'notes'">
 				<SongNotesBookmarksEditor
 					:notes="notes"
 					:bookmarks="bookmarks"
@@ -551,7 +553,7 @@ defineExpose({
 					@update:bookmarks="bookmarks = $event" />
 			</div>
 
-			<div v-show="activeTab === 'midi'">
+			<div v-if="!metadataOnly" v-show="activeTab === 'midi'">
 				<SongMidiCommandsEditor
 					:model-value="midiCommands"
 					:voices="catalogVoices"

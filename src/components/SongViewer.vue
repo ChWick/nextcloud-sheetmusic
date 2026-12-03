@@ -466,17 +466,7 @@ defineExpose({
 			<span>{{ t('sheetmusic', 'Loading song…') }}</span>
 		</div>
 
-		<!-- Full Song Editor View -->
-		<SongEditor
-			v-else-if="isEditing"
-			:song="song"
-			:library-id="libraryId"
-			v-bind="entityListsProps"
-			@saved="handleSaved"
-			@updated="handleUpdated"
-			@cancel="isEditing = false" />
-
-		<!-- Clean 2-Column SongView Hub -->
+		<!-- Clean Vertical SongView Hub -->
 		<div v-else :class="$style.hubBody" data-test="song-hub-dashboard">
 			<div :class="$style.sideCard" data-test="hub-metadata-card">
 				<div :class="$style.sideCardHeader">
@@ -484,7 +474,7 @@ defineExpose({
 						<InformationOutlineIcon :size="18" />
 						{{ t('sheetmusic', 'Metadata') }}
 					</span>
-					<div v-if="canWrite" :class="$style.cardHeaderActions">
+					<div v-if="canWrite && !isEditing" :class="$style.cardHeaderActions">
 						<button
 							type="button"
 							:class="$style.textLinkBtn"
@@ -495,7 +485,16 @@ defineExpose({
 						</button>
 					</div>
 				</div>
-				<div :class="$style.heroMetaBlock">
+				<SongEditor
+					v-if="isEditing"
+					:song="song"
+					:library-id="libraryId"
+					:metadata-only="true"
+					v-bind="entityListsProps"
+					@saved="handleSaved"
+					@updated="handleUpdated"
+					@cancel="isEditing = false" />
+				<div v-else :class="$style.heroMetaBlock">
 					<SongViewerMetadata :song="song" />
 				</div>
 			</div>
