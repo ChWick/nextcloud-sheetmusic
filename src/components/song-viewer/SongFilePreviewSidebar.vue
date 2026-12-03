@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onUnmounted, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -28,10 +28,49 @@ const emit = defineEmits<{
 }>()
 
 const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
+const sidebarWidth = ref<number | null>(null)
+let cleanupResize: (() => void) | null = null
+
+function startResize(event: PointerEvent) {
+	if (event.button !== 0 && event.pointerType === 'mouse') return
+	if (typeof window === 'undefined') return
+	cleanupResize?.()
+	const startX = event.clientX
+	const shell = (event.currentTarget as HTMLElement | null)?.parentElement
+	const startWidth = shell ? shell.getBoundingClientRect().width : 460
+
+	const onMove = (moveEvt: PointerEvent) => {
+		const delta = startX - moveEvt.clientX
+		const maxW = Math.max(320, Math.round(window.innerWidth * 0.75))
+		sidebarWidth.value = Math.max(280, Math.min(maxW, Math.round(startWidth + delta)))
+	}
+	const onUp = () => {
+		window.removeEventListener('pointermove', onMove)
+		window.removeEventListener('pointerup', onUp)
+		window.removeEventListener('pointercancel', onUp)
+		cleanupResize = null
+	}
+	cleanupResize = onUp
+	window.addEventListener('pointermove', onMove)
+	window.addEventListener('pointerup', onUp)
+	window.addEventListener('pointercancel', onUp)
+}
+
+onUnmounted(() => {
+	cleanupResize?.()
+})
 </script>
 
 <template>
-	<div v-if="file && song" :class="$style.previewSidebarShell">
+	<div
+		v-if="file && song"
+		:class="$style.previewSidebarShell"
+		:style="sidebarWidth ? { flexBasis: `${sidebarWidth}px`, width: `${sidebarWidth}px` } : undefined">
+		<div
+			:class="$style.resizeHandle"
+			:title="t('sheetmusic', 'Drag to resize preview width')"
+			data-test="song-file-preview-resize"
+			@pointerdown="startResize" />
 		<NcAppSidebar
 			:name="getFileName(file.path)"
 			:subname="song.title"
@@ -110,12 +149,25 @@ const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 	position: sticky;
 	top: 0;
 	align-self: flex-start;
-	height: calc(100vh - var(--header-height, 50px));
-	max-height: calc(100vh - var(--header-height, 50px));
+	height: calc(100dvh - var(--header-height, 50px) - 72px);
+	max-height: calc(100dvh - var(--header-height, 50px) - 72px);
 	overflow: hidden;
 	display: flex;
 	border-left: 1px solid var(--color-border);
 	background: var(--color-main-background);
+}
+
+.resizeHandle {
+	width: 6px;
+	flex-shrink: 0;
+	cursor: ew-resize;
+	touch-action: none;
+	background: transparent;
+	transition: background-color 0.15s ease;
+}
+
+.resizeHandle:hover {
+	background: color-mix(in srgb, var(--color-primary-element, #0082c9) 35%, transparent);
 }
 
 .previewSidebarShell :global(.app-sidebar) {
