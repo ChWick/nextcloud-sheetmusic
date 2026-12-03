@@ -30,6 +30,7 @@ import PianoIcon from 'vue-material-design-icons/Piano.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
+import ConfirmDeleteDialog from '../ConfirmDeleteDialog.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import SongFileAddActions from './SongFileAddActions.vue'
 import { apiPost } from '../../api/client'
@@ -362,13 +363,20 @@ async function handleCreateAndAssignVoice(file: SongFile) {
 	}
 }
 
-async function handleDeleteFile(file: SongFile) {
+const pendingDeleteFile = ref<SongFile | null>(null)
+const deleteError = ref('')
+
+function handleDeleteFile(file: SongFile) {
 	if (props.libraryId <= 0) return
-	const fileName = getFileName(file.path)
-	if (!window.confirm(t('sheetmusic', 'Delete "{name}" from Nextcloud and this song?', { name: fileName }))) {
-		return
-	}
+	deleteError.value = ''
+	pendingDeleteFile.value = file
+}
+
+async function confirmDeleteFile() {
+	const file = pendingDeleteFile.value
+	if (!file || props.libraryId <= 0) return
 	isSaving.value = true
+	deleteError.value = ''
 	try {
 		const res = await apiPost('/api/songs/{id}/file/{fileId}/delete', {
 			libraryId: props.libraryId,
@@ -376,11 +384,14 @@ async function handleDeleteFile(file: SongFile) {
 			pathParams: { id: props.song.id, fileId: file.id },
 		})
 		const data = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
+		pendingDeleteFile.value = null
 		if (data) {
 			emit('updated', data)
 		}
 	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to delete file.')))
+		const msg = describeRequestFailure(err, t('sheetmusic', 'Failed to delete file.'))
+		deleteError.value = msg
+		showError(msg)
 	} finally {
 		isSaving.value = false
 	}
@@ -766,6 +777,18 @@ async function handleSplitIntoNewSong(file: SongFile) {
 			</div>
 		</section>
 
+		<ConfirmDeleteDialog
+			:open="pendingDeleteFile !== null"
+			:title="t('sheetmusic', 'Delete file')"
+			:confirm-label="t('sheetmusic', 'Delete file')"
+			:is-deleting="isSaving"
+			:error="deleteError"
+			@close="pendingDeleteFile = null; deleteError = ''"
+			@confirm="confirmDeleteFile">
+			<p v-if="pendingDeleteFile">
+				{{ t('sheetmusic', 'Delete "{name}" from Nextcloud and this song?', { name: getFileName(pendingDeleteFile.path) }) }}
+			</p>
+		</ConfirmDeleteDialog>
 	</div>
 </template>
 
