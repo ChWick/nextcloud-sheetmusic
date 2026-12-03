@@ -466,8 +466,9 @@ defineExpose({
 			<span>{{ t('sheetmusic', 'Loading song…') }}</span>
 		</div>
 
-		<!-- Clean Vertical SongView Hub -->
-		<div v-else :class="$style.hubBody" data-test="song-hub-dashboard">
+		<!-- Clean Vertical SongView Hub + Docked Right Preview Sidebar -->
+		<div v-else :class="$style.hubWithSidebar">
+			<div :class="$style.hubBody" data-test="song-hub-dashboard">
 			<div :class="$style.sideCard" data-test="hub-metadata-card">
 				<div :class="$style.sideCardHeader">
 					<span :class="$style.sideCardTitle">
@@ -634,6 +635,39 @@ defineExpose({
 					</div>
 				</div>
 			</div>
+			</div>
+
+			<SongFilePreviewSidebar
+				:file="previewDialogFile"
+				:file-url="previewDialogFileUrl"
+				:song="song"
+				:library-id="libraryId"
+				:bookmarks="sidebarBookmarks"
+				:can-write="canWrite"
+				:is-audio="isSidebarPreviewAudio && playback.hasPlayback.value"
+				@close="previewDialogFile = null">
+				<template #audioPlayer>
+					<div :class="$style.audioDialogBody">
+						<PlayerPlaybackBar
+							v-bind="playbackBarProps"
+							@toggle-play="playback.togglePlay()"
+							@stop="playback.stop()"
+							@seek="playback.seek($event)"
+							@update:playback-rate="playback.setPlaybackRate($event)"
+							@update:stereo-balance="playback.setStereoBalance($event)"
+							@mark-loop-a="playback.markLoopA()"
+							@mark-loop-b="playback.markLoopB()"
+							@clear-loop="playback.clearLoop()"
+							@toggle-loop="playback.toggleLoop()"
+							@select-source="playback.selectSource($event, playback.isPlaying.value)"
+							@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+							@toggle-channel-mute="playback.toggleChannelMute($event)"
+							@toggle-channel-solo="playback.toggleChannelSolo($event)"
+							@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+							@assign-file-voice="handleAssignPlaybackFileVoice" />
+					</div>
+				</template>
+			</SongFilePreviewSidebar>
 		</div>
 
 		<DeleteSongDialog
@@ -657,38 +691,6 @@ defineExpose({
 			:library-id="libraryId ?? -1"
 			:pdf-files="songPdfFiles"
 			@merged="handleUpdated" />
-
-		<SongFilePreviewSidebar
-			:file="previewDialogFile"
-			:file-url="previewDialogFileUrl"
-			:song="song"
-			:library-id="libraryId"
-			:bookmarks="sidebarBookmarks"
-			:can-write="canWrite"
-			:is-audio="isSidebarPreviewAudio && playback.hasPlayback.value"
-			@close="previewDialogFile = null">
-			<template #audioPlayer>
-				<div :class="$style.audioDialogBody">
-					<PlayerPlaybackBar
-						v-bind="playbackBarProps"
-						@toggle-play="playback.togglePlay()"
-						@stop="playback.stop()"
-						@seek="playback.seek($event)"
-						@update:playback-rate="playback.setPlaybackRate($event)"
-						@update:stereo-balance="playback.setStereoBalance($event)"
-						@mark-loop-a="playback.markLoopA()"
-						@mark-loop-b="playback.markLoopB()"
-						@clear-loop="playback.clearLoop()"
-						@toggle-loop="playback.toggleLoop()"
-						@select-source="playback.selectSource($event, playback.isPlaying.value)"
-						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
-						@toggle-channel-mute="playback.toggleChannelMute($event)"
-						@toggle-channel-solo="playback.toggleChannelSolo($event)"
-						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-						@assign-file-voice="handleAssignPlaybackFileVoice" />
-				</div>
-			</template>
-		</SongFilePreviewSidebar>
 
 		<SetlistPerformanceViewer
 			v-if="isPerformanceMode && song"
@@ -782,7 +784,17 @@ defineExpose({
 	color: var(--color-text-maxcontrast);
 }
 
+.hubWithSidebar {
+	display: flex;
+	align-items: flex-start;
+	gap: 16px;
+	min-width: 0;
+	width: 100%;
+}
+
 .hubBody {
+	flex: 1 1 0;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
