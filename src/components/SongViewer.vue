@@ -361,6 +361,20 @@ const sidebarBookmarks = computed(() => {
 	}))
 })
 
+const playableScoreFiles = computed(() => songFiles.value.filter((f) => isScorePlayableFile(f)))
+
+function getBookmarkVoiceTargets(bm: { name: string; pageNum: number; filePages?: Record<string, number> }) {
+	return playableScoreFiles.value.map((file) => {
+		const voiceLabel = formatFileVoicesLabel(file, catalogVoices.value)
+		const resolved = resolveBookmarkForFile(bm as any, file, songFiles.value)
+		return {
+			file,
+			label: voiceLabel ? `${voiceLabel} · ${getFileName(file.path)}` : getFileName(file.path),
+			pageNum: resolved.pageNum,
+		}
+	})
+}
+
 const isSidebarPreviewAudio = computed(() => (
 	previewDialogFile.value !== null && isPlaybackFile(previewDialogFile.value)
 ))
@@ -531,16 +545,22 @@ defineExpose({
 						</button>
 					</div>
 				</div>
-				<div v-if="resolvedSongBookmarks.length > 0" :class="$style.bookmarkList">
-					<button
-						v-for="({ bookmark: bm, resolved }, idx) in resolvedSongBookmarks"
+				<div v-if="songBookmarks.length > 0" :class="$style.bookmarkList">
+					<NcActions
+						v-for="(bm, idx) in songBookmarks"
 						:key="bm.id ?? idx"
-						type="button"
-						:class="$style.bookmarkBtn"
-						@click="jumpToBookmarkInPlayer(resolved.pageNum)">
-						<span>{{ bm.name }}</span>
-						<span :class="$style.pageChip">{{ formatBookmarkPageBadge(resolved) }}</span>
-					</button>
+						:force-menu="true"
+						:menu-name="bm.name"
+						:aria-label="bm.name"
+						:data-test="`hub-bookmark-menu-${bm.id ?? idx}`">
+						<NcActionButton
+							v-for="target in getBookmarkVoiceTargets(bm)"
+							:key="target.file.id"
+							:close-after-click="true"
+							@click="startPerformanceMode(target.file, target.pageNum)">
+							{{ target.label }}
+						</NcActionButton>
+					</NcActions>
 				</div>
 				<p v-else :class="$style.mutedHint">
 					{{ t('sheetmusic', 'No bookmarks defined yet.') }}
