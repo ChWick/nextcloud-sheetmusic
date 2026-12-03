@@ -33,6 +33,8 @@ import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
+import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchSongAnnotations } from '../api/annotations'
@@ -546,21 +548,46 @@ defineExpose({
 					</div>
 				</div>
 				<div v-if="songBookmarks.length > 0" :class="$style.bookmarkList">
-					<NcActions
+					<div
 						v-for="(bm, idx) in songBookmarks"
 						:key="bm.id ?? idx"
-						:force-menu="true"
-						:menu-name="bm.name"
-						:aria-label="bm.name"
-						:data-test="`hub-bookmark-menu-${bm.id ?? idx}`">
-						<NcActionButton
-							v-for="target in getBookmarkVoiceTargets(bm)"
-							:key="target.file.id"
-							:close-after-click="true"
-							@click="startPerformanceMode(target.file, target.pageNum)">
-							{{ target.label }}
-						</NcActionButton>
-					</NcActions>
+						:class="$style.bookmarkRow"
+						:data-test="`hub-bookmark-row-${bm.id ?? idx}`">
+						<span :class="$style.bookmarkName">{{ bm.name }}</span>
+						<div :class="$style.bookmarkRowActions">
+							<NcActions
+								:force-menu="true"
+								:aria-label="t('sheetmusic', 'Play bookmark')"
+								:data-test="`hub-bookmark-play-${bm.id ?? idx}`">
+								<template #icon>
+									<PlayIcon :size="18" />
+								</template>
+								<NcActionButton
+									v-for="target in getBookmarkVoiceTargets(bm)"
+									:key="`play-${target.file.id}`"
+									:close-after-click="true"
+									@click="startPerformanceMode(target.file, target.pageNum, false)">
+									{{ target.label }}
+								</NcActionButton>
+							</NcActions>
+							<NcActions
+								v-if="libraryId && libraryId > 0"
+								:force-menu="true"
+								:aria-label="t('sheetmusic', 'Practice bookmark')"
+								:data-test="`hub-bookmark-practice-${bm.id ?? idx}`">
+								<template #icon>
+									<SchoolOutlineIcon :size="18" />
+								</template>
+								<NcActionButton
+									v-for="target in getBookmarkVoiceTargets(bm)"
+									:key="`practice-${target.file.id}`"
+									:close-after-click="true"
+									@click="startPerformanceMode(target.file, target.pageNum, true)">
+									{{ target.label }}
+								</NcActionButton>
+							</NcActions>
+						</div>
+					</div>
 				</div>
 				<p v-else :class="$style.mutedHint">
 					{{ t('sheetmusic', 'No bookmarks defined yet.') }}
@@ -1080,5 +1107,32 @@ button[type='button'].bookmarkBtn:hover {
 	color: var(--color-text-maxcontrast);
 	min-width: 44px;
 	text-align: center;
+}
+
+.bookmarkRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 8px;
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	background: var(--color-background-hover);
+}
+
+.bookmarkName {
+	font-size: 0.88rem;
+	font-weight: 500;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bookmarkRowActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
 }
 </style>
