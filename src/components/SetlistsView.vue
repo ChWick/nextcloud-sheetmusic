@@ -30,82 +30,87 @@
     test-id="setlist-not-found"
     @action="clearSetlistQuery" />
 
-  <div v-else-if="selectedSetlist" :class="$style.detailViewArea">
-    <div :class="$style.detailColumn">
-      <SetlistDetailHeader
-        :name="selectedSetlist.name"
-        :item-count="selectedSetlistItems.length"
-        :break-count="selectedSetlistBreaks.length"
-        :total-duration-formatted="combinedDurationFormatted"
-        :can-write="canWrite"
-        :offline-supported="offlineSupported"
-        :is-offline="isSelectedSetlistOffline"
-        :is-syncing-offline="isSelectedSetlistSyncingOffline"
-        :offline-progress-text="selectedSetlistOfflineProgressText"
-        :offline-synced-at="selectedSetlistOfflineSyncedAt"
-        @back="handleBackToSetlists"
-        @add-item="openAddItemDialog"
-        @play="openPerformanceMode(0)"
-        @toggle-offline="toggleSelectedSetlistOffline"
-        @sync-offline-now="syncSelectedSetlistNow">
-        <template #controls>
-          <label v-if="voices.length > 0" :class="$style.voicePill">
-            <span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
-            <select
-              :value="activeVoiceId ?? ''"
-              :class="$style.voicePillSelect"
-              :aria-label="t('sheetmusic', 'Select my voice')"
-              data-test="my-voice-selector"
-              @change="setActiveVoiceId(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
-              <option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
-              <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
-            </select>
-          </label>
-        </template>
-      </SetlistDetailHeader>
+  <template v-else-if="selectedSetlist">
+    <ViewHeader
+      :title="selectedSetlist.name"
+      :show-back="true"
+      :back-title="t('sheetmusic', 'Back to setlists')"
+      @back="handleBackToSetlists">
+      <label v-if="voices.length > 0" :class="$style.voicePill">
+        <span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
+        <select
+          :value="activeVoiceId ?? ''"
+          :class="$style.voicePillSelect"
+          :aria-label="t('sheetmusic', 'Select my voice')"
+          data-test="my-voice-selector"
+          @change="setActiveVoiceId(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
+          <option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
+          <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
+        </select>
+      </label>
+    </ViewHeader>
 
-      <SetlistFilesSection
-        v-if="canWrite || selectedSetlistFiles.length > 0"
-        :files="selectedSetlistFiles"
-        :can-write="canWrite"
-        :is-uploading="isUploadingFile"
-        :upload-error="fileUploadError"
-        @upload="handleUploadSetlistFiles"
-        @attach="handleAttachNextcloudFile"
-        @preview="openFilePreview"
-        @remove="handleRemoveSetlistFile" />
+    <div :class="$style.detailViewArea">
+      <div :class="$style.detailColumn">
+        <SetlistDetailHeader
+          :name="selectedSetlist.name"
+          :item-count="selectedSetlistItems.length"
+          :break-count="selectedSetlistBreaks.length"
+          :total-duration-formatted="combinedDurationFormatted"
+          :can-write="canWrite"
+          :offline-supported="offlineSupported"
+          :is-offline="isSelectedSetlistOffline"
+          :is-syncing-offline="isSelectedSetlistSyncingOffline"
+          :offline-progress-text="selectedSetlistOfflineProgressText"
+          :offline-synced-at="selectedSetlistOfflineSyncedAt"
+          @add-item="openAddItemDialog"
+          @play="openPerformanceMode(0)"
+          @toggle-offline="toggleSelectedSetlistOffline"
+          @sync-offline-now="syncSelectedSetlistNow" />
 
-      <SetlistItemsTable
-        :items="selectedSetlistItems"
-        :breaks="selectedSetlistBreaks"
-        :available-songs="songs"
-        :is-loading="isLoadingItems"
+        <SetlistFilesSection
+          v-if="canWrite || selectedSetlistFiles.length > 0"
+          :files="selectedSetlistFiles"
+          :can-write="canWrite"
+          :is-uploading="isUploadingFile"
+          :upload-error="fileUploadError"
+          @upload="handleUploadSetlistFiles"
+          @attach="handleAttachNextcloudFile"
+          @preview="openFilePreview"
+          @remove="handleRemoveSetlistFile" />
+
+        <SetlistItemsTable
+          :items="selectedSetlistItems"
+          :breaks="selectedSetlistBreaks"
+          :available-songs="songs"
+          :is-loading="isLoadingItems"
+          :can-write="canWrite"
+          @move="handleMoveItem"
+          @open-song="openItemSong"
+          @update-bookmark="handleUpdateItemBookmark"
+          @remove="handleRemoveItem"
+          @add-item="openAddItemDialog"
+          @add-break="handleAddBreak"
+          @update-break="handleUpdateBreak"
+          @remove-break="handleRemoveBreak" />
+      </div>
+
+      <SongFilePreviewSidebar
+        v-if="previewingFile"
+        :title="previewingFile.filename"
+        :subname="selectedSetlist.name"
+        :file-id="previewingFile.id"
+        :file-url="getSetlistFileContentUrl(selectedLibrary, selectedSetlist.id, previewingFile.id, previewingFile.updatedAt)"
+        :annotation-context="{
+          libraryId: selectedLibrary,
+          setlistId: selectedSetlist.id,
+          setlistFileId: previewingFile.id,
+          fileId: previewingFile.ocFileId,
+        }"
         :can-write="canWrite"
-        @move="handleMoveItem"
-        @open-song="openItemSong"
-        @update-bookmark="handleUpdateItemBookmark"
-        @remove="handleRemoveItem"
-        @add-item="openAddItemDialog"
-        @add-break="handleAddBreak"
-        @update-break="handleUpdateBreak"
-        @remove-break="handleRemoveBreak" />
+        @close="previewingFile = null" />
     </div>
-
-    <SongFilePreviewSidebar
-      v-if="previewingFile"
-      :title="previewingFile.filename"
-      :subname="selectedSetlist.name"
-      :file-id="previewingFile.id"
-      :file-url="getSetlistFileContentUrl(selectedLibrary, selectedSetlist.id, previewingFile.id, previewingFile.updatedAt)"
-      :annotation-context="{
-        libraryId: selectedLibrary,
-        setlistId: selectedSetlist.id,
-        setlistFileId: previewingFile.id,
-        fileId: previewingFile.ocFileId,
-      }"
-      :can-write="canWrite"
-      @close="previewingFile = null" />
-  </div>
+  </template>
 
   <NameInputDialog
     v-model:name="newSetlistName"
@@ -645,7 +650,7 @@ watch(
   display: flex;
   align-items: stretch;
   gap: 16px;
-  height: var(--body-height, calc(100vh - var(--header-height, 50px)));
+  height: calc(var(--body-height, calc(100vh - var(--header-height, 50px))) - 56px);
   min-height: 400px;
   padding: 16px;
   box-sizing: border-box;

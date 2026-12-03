@@ -133,7 +133,7 @@ describe('SetlistsView.vue', () => {
 		expect(wrapper.text()).toContain('(p. 4)')
 
 		// Back returns to list view
-		await wrapper.find('[data-test="setlist-back-btn"]').trigger('click')
+		await wrapper.find('button[title="Back to setlists"]').trigger('click')
 		await flushPromises()
 		expect(wrapper.text()).toContain('Sunday Service')
 		expect(wrapper.text()).not.toContain('First Song')
