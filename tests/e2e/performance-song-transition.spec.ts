@@ -115,6 +115,7 @@ test.describe('Performance Mode background preloading and flicker-free song tran
 		})
 
 		await page.goto('/#/library/1/setlists')
+		await page.getByRole('button', { name: 'Transition Concert' }).click()
 		await page.getByRole('button', { name: 'Play Setlist' }).click()
 
 		const dialog = page.getByRole('dialog', { name: 'Transition Concert' })
@@ -206,6 +207,7 @@ test.describe('Performance Mode background preloading and flicker-free song tran
 		await page.route('**/Mozart*', (route) => route.fulfill({ status: 200, contentType: 'application/pdf', body: song2Bytes }))
 
 		await page.goto('/#/library/1/setlists')
+		await page.getByRole('button', { name: 'Interleave Concert' }).click()
 		await page.getByRole('button', { name: 'Play Setlist' }).click()
 
 		const dialog = page.getByRole('dialog', { name: 'Interleave Concert' })
@@ -296,6 +298,7 @@ test.describe('Performance Mode background preloading and flicker-free song tran
 		await page.route('**/Beethoven*', (route) => route.fulfill({ status: 200, contentType: 'application/pdf', body: sixPageBytes }))
 
 		await page.goto('/#/library/1/setlists')
+		await page.getByRole('button', { name: 'Movements Concert' }).click()
 		await page.getByRole('button', { name: 'Play Setlist' }).click()
 
 		const dialog = page.getByRole('dialog', { name: 'Movements Concert' })

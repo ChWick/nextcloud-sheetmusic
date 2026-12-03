@@ -1,15 +1,6 @@
-import { expect, test, type Route } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { setupMockApi } from './helpers/mock-api'
-
-async function fulfillOcs(route: Route, data: unknown) {
-	await route.fulfill({
-		status: 200,
-		contentType: 'application/json',
-		body: JSON.stringify({
-			ocs: { meta: { status: 'ok', statuscode: 200 }, data },
-		}),
-	})
-}
+import { fulfillOcs } from './helpers/ocs'
 
 test.describe('Setlist timing, break markers, and stage clock', () => {
 	test('adds an intermission break with subtotal, updates total setlist duration, and displays break + stage clock in performance mode', async ({ page }) => {

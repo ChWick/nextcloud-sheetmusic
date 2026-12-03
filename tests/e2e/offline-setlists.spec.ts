@@ -1,15 +1,6 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { setupMockApi } from './helpers/mock-api'
-
-async function fulfillOcs(route: Route, data: unknown) {
-	await route.fulfill({
-		status: 200,
-		contentType: 'application/json',
-		body: JSON.stringify({
-			ocs: { meta: { status: 'ok', statuscode: 200 }, data },
-		}),
-	})
-}
+import { fulfillOcs } from './helpers/ocs'
 
 async function setupSetlistsOfflineMocks(page: Page) {
 	await setupMockApi(page)

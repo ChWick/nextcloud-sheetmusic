@@ -1,15 +1,6 @@
-import { expect, test, type Route } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { setupMockApi } from './helpers/mock-api'
-
-async function fulfillOcs(route: Route, data: unknown) {
-	await route.fulfill({
-		status: 200,
-		contentType: 'application/json',
-		body: JSON.stringify({
-			ocs: { meta: { status: 'ok', statuscode: 200 }, data },
-		}),
-	})
-}
+import { fulfillOcs } from './helpers/ocs'
 
 test.describe('Setlist separate views and inline supplemental file preview', () => {
 	test('navigates between setlist selection and detail views and previews supplemental files in the resizable sidebar', async ({ page }) => {
