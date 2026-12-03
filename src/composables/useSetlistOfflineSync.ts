@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, ref, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
 import { showError, showInfo, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import type { Setlist, Song } from '../types/song'
@@ -90,6 +90,30 @@ export function useSetlistOfflineSync(options: {
 		}
 	}
 
+	let resyncTimer: ReturnType<typeof setTimeout> | null = null
+
+	function scheduleSelectedSetlistResync(delayMs = 1000) {
+		if (!offlineSupported || !isSelectedSetlistOffline.value) return
+		const targetSetlistId = options.selectedSetlist.value?.id
+		if (!targetSetlistId) return
+		if (resyncTimer) {
+			clearTimeout(resyncTimer)
+		}
+		resyncTimer = setTimeout(() => {
+			resyncTimer = null
+			if (options.selectedSetlist.value?.id === targetSetlistId && isSelectedSetlistOffline.value) {
+				void syncSelectedSetlistNow()
+			}
+		}, delayMs)
+	}
+
+	onBeforeUnmount(() => {
+		if (resyncTimer) {
+			clearTimeout(resyncTimer)
+			resyncTimer = null
+		}
+	})
+
 	async function removeOffline(setlistId: number) {
 		await removeSetlistOffline(options.getLibraryId(), setlistId)
 		refreshOfflineMap()
@@ -143,6 +167,7 @@ export function useSetlistOfflineSync(options: {
 		selectedSetlistOfflineSyncedAt,
 		refreshOfflineMap,
 		removeOffline,
+		scheduleSelectedSetlistResync,
 		syncSelectedSetlistNow,
 		toggleSelectedSetlistOffline,
 	}

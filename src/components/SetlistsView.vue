@@ -67,7 +67,7 @@
           :available-songs="songs"
           :is-loading="isLoadingItems"
           :can-write="canWrite"
-          @move="moveItem"
+          @move="handleMoveItem"
           @open-song="openItemSong"
           @update-bookmark="handleUpdateItemBookmark"
           @remove="handleRemoveItem"
@@ -250,6 +250,7 @@ async function handleUploadSetlistFiles(files: File[]) {
     for (const file of files) {
       await uploadFile(file)
     }
+    scheduleSelectedSetlistResync()
   } catch (err: unknown) {
     fileUploadError.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not upload file')
   } finally {
@@ -262,6 +263,7 @@ async function handleAttachNextcloudFile(payload: { sourcePath: string; action: 
   fileUploadError.value = ''
   try {
     await attachFile(payload.sourcePath, payload.action)
+    scheduleSelectedSetlistResync()
   } catch (err: unknown) {
     fileUploadError.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not attach file from Nextcloud')
   } finally {
@@ -280,15 +282,22 @@ async function handleRemoveSetlistFile(fileId: number) {
     if (previewingFile.value?.id === fileId) {
       previewingFile.value = null
     }
+    scheduleSelectedSetlistResync()
   } catch (err: unknown) {
     fileUploadError.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not remove file')
   }
 }
 
-function handleUpdateItemBookmark(item: SetlistItem, bookmarkId: number | null) {
+async function handleUpdateItemBookmark(item: SetlistItem, bookmarkId: number | null) {
   if (item.id) {
-    updateItemBookmark(item.id, bookmarkId)
+    await updateItemBookmark(item.id, bookmarkId)
+    scheduleSelectedSetlistResync()
   }
+}
+
+async function handleMoveItem(index: number, direction: number) {
+  await moveItem(index, direction)
+  scheduleSelectedSetlistResync()
 }
 
 const selectedSetlistBreaks = ref<SetlistBreak[]>([])
@@ -337,6 +346,7 @@ async function handleRemoveItem(item: SetlistItem) {
   if (idx >= 0) {
     persistBreaks(remapBreaksOnRemove(selectedSetlistBreaks.value, idx, selectedSetlistItems.value.length))
   }
+  scheduleSelectedSetlistResync()
 }
 
 const setlistTiming = computed(() =>
@@ -418,6 +428,7 @@ async function handleRenameSetlist() {
   try {
     await renameSetlist(setlistToRename.value.id, name)
     closeRenameDialog()
+    scheduleSelectedSetlistResync()
   } catch (err: unknown) {
     renameError.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not rename setlist')
   } finally {
@@ -471,6 +482,7 @@ const {
   selectedSetlistOfflineProgressText,
   selectedSetlistOfflineSyncedAt,
   removeOffline,
+  scheduleSelectedSetlistResync,
   toggleSelectedSetlistOffline,
   syncSelectedSetlistNow,
 } = useSetlistOfflineSync({
@@ -501,6 +513,7 @@ async function handleAddItem(payload: { songId: number, bookmarkId: number | nul
   try {
     await addItem(payload.songId, payload.bookmarkId)
     closeAddItemDialog()
+    scheduleSelectedSetlistResync()
   } catch (err: unknown) {
     addItemError.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not add item to setlist')
   } finally {
