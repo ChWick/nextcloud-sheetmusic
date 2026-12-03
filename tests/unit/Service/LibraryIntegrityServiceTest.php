@@ -877,8 +877,8 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		unlink($fixture['path']);
 	}
 
-	public function testCheckIntegrityFlagsSongFileAtLibraryRootEvenWhenAutoPathsDisabled(): void {
-		$this->libraryMapper->setSettingsForUser('user1', 1, autoPaths: false);
+	public function testCheckIntegrityFlagsSongFileAtLibraryRootWhenAutoPathsEnabled(): void {
+		$this->libraryMapper->setSettingsForUser('user1', 1, autoPaths: true);
 		$libraryService = new LibraryService(
 			$this->libraryMapper,
 			$this->rootFolder,
@@ -917,7 +917,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		self::assertCount(1, $issues);
 		self::assertSame(IntegrityIssue::TYPE_INVALID_NAMING_RULE, $issues[0]->type);
 		self::assertTrue($issues[0]->fixable);
-		self::assertSame('Custom Song/root_file.pdf', $issues[0]->suggestedPath);
+		self::assertSame('Songs/Custom Song/root_file.pdf', $issues[0]->suggestedPath);
 		unlink($fixture['path']);
 	}
 

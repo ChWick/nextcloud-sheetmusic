@@ -88,11 +88,8 @@ describe('SongViewHeaderButtons.vue', () => {
 		})
 
 		const buttons = wrapper.findAllComponents({ name: 'NcButton' })
-		// Edit
-		expect(buttons.length).toBe(1)
-
-		await buttons[0].trigger('click')
-		expect(wrapper.emitted('edit')).toBeTruthy()
+		// Edit button moved to the Metadata card
+		expect(buttons.length).toBe(0)
 
 		const actionsMenu = wrapper.findComponent({ name: 'NcActions' })
 		expect(actionsMenu.exists()).toBe(true)

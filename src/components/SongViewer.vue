@@ -591,24 +591,27 @@ defineExpose({
 			:pdf-files="songPdfFiles"
 			@merged="handleUpdated" />
 
-		<NcAppSidebar
-			v-if="previewDialogFile && song"
-			:name="getFileName(previewDialogFile.path)"
-			:subname="song.title"
-			data-test="song-file-preview-sidebar"
-			@close="previewDialogFile = null">
-			<div :class="$style.previewSidebarBody">
-				<FilePreviewer
-					:file-id="previewDialogFile.id"
-					:file-path="previewDialogFileUrl"
-					:annotation-context="{
-						libraryId,
-						songId: song.id,
-						fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
-					}"
-					:can-write="canWrite" />
+		<Teleport to="body">
+			<div v-if="previewDialogFile && song" :class="$style.previewSidebarShell">
+				<NcAppSidebar
+					:name="getFileName(previewDialogFile.path)"
+					:subname="song.title"
+					data-test="song-file-preview-sidebar"
+					@close="previewDialogFile = null">
+					<div :class="$style.previewSidebarBody">
+						<FilePreviewer
+							:file-id="previewDialogFile.id"
+							:file-path="previewDialogFileUrl"
+							:annotation-context="{
+								libraryId,
+								songId: song.id,
+								fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
+							}"
+							:can-write="canWrite" />
+					</div>
+				</NcAppSidebar>
 			</div>
-		</NcAppSidebar>
+		</Teleport>
 
 		<SetlistPerformanceViewer
 			v-if="isPerformanceMode && song"
@@ -895,11 +898,15 @@ button[type='button'].bookmarkBtn:hover {
 	cursor: pointer;
 }
 
-.audioDialogBody {
-	padding: 8px 4px 12px;
+.previewSidebarShell {
+	position: fixed;
+	top: var(--header-height, 50px);
+	right: 0;
+	bottom: 0;
+	z-index: 1000;
 	display: flex;
-	flex-direction: column;
-	gap: 12px;
+	max-width: min(540px, 100vw);
+	box-shadow: -4px 0 20px rgba(0, 0, 0, 0.16);
 }
 
 .previewSidebarBody {

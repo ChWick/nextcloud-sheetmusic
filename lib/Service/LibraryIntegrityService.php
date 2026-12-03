@@ -291,7 +291,7 @@ class LibraryIntegrityService {
 					$isAtSongsRoot = $relativeToTarget !== null
 						&& str_starts_with(strtolower($normalizedRelForRootCheck), $songsPrefixLower)
 						&& !str_contains(substr($normalizedRelForRootCheck, strlen($songsPrefixLower)), '/');
-					$isOutsideSongSubdir = $isAtLibraryRoot || $isAtSongsRoot;
+					$isOutsideSongSubdir = $autoPaths && ($isAtLibraryRoot || $isAtSongsRoot);
 					$isCompliant = !$isOutsideSongSubdir && (!$autoPaths || !$hasNamingRule);
 					if (!$isAtLibraryRoot && $autoPaths && $hasNamingRule) {
 						$normalizedRelative = strtolower($normalizedRelForRootCheck);
