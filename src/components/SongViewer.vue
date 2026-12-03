@@ -25,6 +25,8 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
+import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
+import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
@@ -346,11 +348,32 @@ watch(
 	{ immediate: true },
 )
 
+const sidebarPreviewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
+const sidebarBookmarkPage = ref<string>('')
+
+const sidebarBookmarks = computed(() => {
+	const file = previewDialogFile.value
+	if (!file) return []
+	return songBookmarks.value.map((bm) => ({
+		bookmark: bm,
+		resolved: resolveBookmarkForFile(bm, file, songFiles.value),
+	}))
+})
+
+function handleSelectSidebarBookmark(event: Event) {
+	const val = Number((event.target as HTMLSelectElement).value)
+	if (Number.isFinite(val) && val >= 1) {
+		sidebarPreviewerRef.value?.goToPage(val)
+	}
+	sidebarBookmarkPage.value = ''
+}
+
 function handleSelectFile(fileId: string) {
 	selectFile(fileId)
 	const found = songFiles.value.find((f) => String(f.id) === String(fileId)) ?? null
 	if (found) {
 		previewDialogFile.value = found
+		sidebarBookmarkPage.value = ''
 	}
 }
 
@@ -599,15 +622,63 @@ defineExpose({
 					data-test="song-file-preview-sidebar"
 					@close="previewDialogFile = null">
 					<div :class="$style.previewSidebarBody">
-						<FilePreviewer
-							:file-id="previewDialogFile.id"
-							:file-path="previewDialogFileUrl"
-							:annotation-context="{
-								libraryId,
-								songId: song.id,
-								fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
-							}"
-							:can-write="canWrite" />
+						<div :class="$style.previewSidebarStage">
+							<FilePreviewer
+								ref="sidebarPreviewerRef"
+								:file-id="previewDialogFile.id"
+								:file-path="previewDialogFileUrl"
+								:hide-toolbar="true"
+								initial-zoom-mode="fit-page"
+								:annotation-context="{
+									libraryId,
+									songId: song.id,
+									fileId: Number(previewDialogFile.fileId ?? previewDialogFile.id),
+								}"
+								:can-write="canWrite" />
+						</div>
+						<div
+							v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1 || sidebarBookmarks.length > 0"
+							:class="$style.previewSidebarBar"
+							data-test="song-file-preview-bar">
+							<div v-if="(sidebarPreviewerRef?.totalPages ?? 1) > 1" :class="$style.previewPageNav">
+								<NcButton
+									size="small"
+									variant="tertiary"
+									:disabled="(sidebarPreviewerRef?.currentPage ?? 1) <= 1"
+									:aria-label="t('sheetmusic', 'Previous page')"
+									@click="sidebarPreviewerRef?.prevPage()">
+									<template #icon><ChevronLeftIcon :size="18" /></template>
+								</NcButton>
+								<span :class="$style.previewPageCount">
+									{{ sidebarPreviewerRef?.currentPage ?? 1 }} / {{ sidebarPreviewerRef?.totalPages ?? 1 }}
+								</span>
+								<NcButton
+									size="small"
+									variant="tertiary"
+									:disabled="(sidebarPreviewerRef?.currentPage ?? 1) >= (sidebarPreviewerRef?.totalPages ?? 1)"
+									:aria-label="t('sheetmusic', 'Next page')"
+									@click="sidebarPreviewerRef?.nextPage()">
+									<template #icon><ChevronRightIcon :size="18" /></template>
+								</NcButton>
+							</div>
+							<select
+								v-if="sidebarBookmarks.length > 0"
+								v-model="sidebarBookmarkPage"
+								:class="$style.previewBookmarkSelect"
+								:aria-label="t('sheetmusic', 'Jump to bookmark')"
+								data-test="song-file-preview-bookmarks"
+								@change="handleSelectSidebarBookmark">
+								<option value="" disabled>
+									{{ t('sheetmusic', 'Bookmarks…') }}
+								</option>
+								<option
+									v-for="({ bookmark: bm, resolved }, idx) in sidebarBookmarks"
+									:key="bm.id ?? idx"
+									:value="String(resolved.pageNum)">
+									{{ bm.name }} ({{ formatBookmarkPageBadge(resolved) }})
+								</option>
+							</select>
+						</div>
 					</div>
 				</NcAppSidebar>
 			</div>
@@ -914,7 +985,51 @@ button[type='button'].bookmarkBtn:hover {
 	min-height: 400px;
 	display: flex;
 	flex-direction: column;
-	overflow: auto;
+	gap: 8px;
 	padding: 8px;
+}
+
+.previewSidebarStage {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+}
+
+.previewSidebarBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding-top: 8px;
+	border-top: 1px solid var(--color-border);
+	flex-shrink: 0;
+}
+
+.previewPageNav {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.previewPageCount {
+	font-size: 0.82rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-maxcontrast);
+	min-width: 44px;
+	text-align: center;
+}
+
+.previewBookmarkSelect {
+	flex: 1 1 140px;
+	min-width: 0;
+	max-width: 100%;
+	height: 32px;
+	padding: 0 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius, 6px);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font-size: 0.84rem;
 }
 </style>
