@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
-import { showError } from '@nextcloud/dialogs'
+import { showError, showSuccess } from '@nextcloud/dialogs'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -39,10 +39,14 @@ import { formatFileVoicesLabel } from '../../composables/useActiveVoicePreferenc
 import type { AudioRole, FileCategory, LibraryData, Song, SongFile, Voice } from '../../types/song'
 import { describeRequestFailure } from '../../utils/api'
 import { formatBookmarkPageBadge, resolveBookmarkForFile } from '../../utils/bookmarks'
+import { fetchCachedBinaryFile } from '../../utils/file-binary'
+import { getFileVersionToken, getVersionedFileUrl } from '../../utils/file-version'
+import { convertImageBytesToPdf } from '../../utils/image-to-pdf'
 import {
 	getFileName,
 	getPdfFiles,
 	getSourceFormatLabel,
+	isImageFile,
 	inferFileCategory,
 	isMidiFile,
 	isPdfFile,
@@ -397,6 +401,31 @@ async function confirmDeleteFile() {
 	}
 }
 
+async function handleConvertImageToPdf(file: SongFile) {
+	if (props.libraryId <= 0 || isSaving.value) return
+	isSaving.value = true
+	try {
+		const url = getVersionedFileUrl(file.path, getFileVersionToken(file, props.song))
+		const bytes = await fetchCachedBinaryFile(url)
+		const pdfFile = await convertImageBytesToPdf(bytes, getFileName(file.path))
+		const res = await uploadSongFile(
+			props.libraryId,
+			props.song.id,
+			pdfFile,
+			file.voiceIds && file.voiceIds.length > 0 ? { voiceIds: file.voiceIds } : undefined,
+		)
+		const data = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
+		if (data) {
+			emit('updated', data)
+		}
+		showSuccess(t('sheetmusic', 'Converted "{name}" to PDF.', { name: getFileName(file.path) }))
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to convert image to PDF.')))
+	} finally {
+		isSaving.value = false
+	}
+}
+
 async function handleCategoryChange(file: SongFile, category: FileCategory) {
 	if (props.libraryId <= 0) return
 	isSaving.value = true
@@ -681,6 +710,16 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										@click="emit('modify-pdf', file.id)">
 										<template #icon><FileDocumentEditOutlineIcon :size="20" /></template>
 										{{ t('sheetmusic', 'Modify / Enhance PDF') }}
+									</NcActionButton>
+
+									<NcActionButton
+										v-if="canWrite && isImageFile(file.path)"
+										:close-after-click="true"
+										:disabled="isSaving"
+										:data-test="`convert-image-to-pdf-${file.id}`"
+										@click="handleConvertImageToPdf(file)">
+										<template #icon><FilePdfBoxIcon :size="20" /></template>
+										{{ t('sheetmusic', 'Convert to PDF') }}
 									</NcActionButton>
 
 									<NcActionButton
