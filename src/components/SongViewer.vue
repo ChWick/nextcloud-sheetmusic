@@ -372,6 +372,31 @@ function getBookmarkVoiceTargets(bm: { name: string; pageNum: number; filePages?
 	})
 }
 
+const playbackBarProps = computed(() => ({
+	visible: true,
+	hasPlayback: playback.hasPlayback.value,
+	isLoading: playback.isLoading.value,
+	isPlaying: playback.isPlaying.value,
+	currentTime: playback.currentTime.value,
+	duration: playback.duration.value,
+	playbackRate: playback.playbackRate.value,
+	bpm: playback.bpm.value,
+	stereoBalance: playback.stereoBalance.value,
+	loopA: playback.loopA.value,
+	loopB: playback.loopB.value,
+	loopEnabled: playback.loopEnabled.value,
+	playAlongMuteMyVoice: playback.playAlongMuteMyVoice.value,
+	activeVoiceId: activeVoiceId.value,
+	activeVoiceName: activeVoiceName.value,
+	sources: playback.availableSources.value,
+	selectedSourceKey: playback.selectedSourceKey.value,
+	engineKind: playback.activeEngineKind.value,
+	channels: playback.channels.value,
+	voices: catalogVoices.value,
+	canWrite: props.canWrite,
+	dockedInStage: false,
+}))
+
 const isSidebarPreviewAudio = computed(() => (
 	previewDialogFile.value !== null && isPlaybackFile(previewDialogFile.value)
 ))
@@ -483,28 +508,7 @@ defineExpose({
 				@closing="closeAudioPlayer">
 				<div :class="$style.audioDialogBody">
 					<PlayerPlaybackBar
-						:visible="true"
-						:has-playback="playback.hasPlayback.value"
-						:is-loading="playback.isLoading.value"
-						:is-playing="playback.isPlaying.value"
-						:current-time="playback.currentTime.value"
-						:duration="playback.duration.value"
-						:playback-rate="playback.playbackRate.value"
-						:bpm="playback.bpm.value"
-						:stereo-balance="playback.stereoBalance.value"
-						:loop-a="playback.loopA.value"
-						:loop-b="playback.loopB.value"
-						:loop-enabled="playback.loopEnabled.value"
-						:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
-						:active-voice-id="activeVoiceId"
-						:active-voice-name="activeVoiceName"
-						:sources="playback.availableSources.value"
-						:selected-source-key="playback.selectedSourceKey.value"
-						:engine-kind="playback.activeEngineKind.value"
-						:channels="playback.channels.value"
-						:voices="catalogVoices"
-						:can-write="canWrite"
-						:docked-in-stage="false"
+						v-bind="playbackBarProps"
 						@toggle-play="playback.togglePlay()"
 						@stop="playback.stop()"
 						@seek="playback.seek($event)"
@@ -667,28 +671,7 @@ defineExpose({
 			<template #audioPlayer>
 				<div :class="$style.audioDialogBody">
 					<PlayerPlaybackBar
-						:visible="true"
-						:has-playback="playback.hasPlayback.value"
-						:is-loading="playback.isLoading.value"
-						:is-playing="playback.isPlaying.value"
-						:current-time="playback.currentTime.value"
-						:duration="playback.duration.value"
-						:playback-rate="playback.playbackRate.value"
-						:bpm="playback.bpm.value"
-						:stereo-balance="playback.stereoBalance.value"
-						:loop-a="playback.loopA.value"
-						:loop-b="playback.loopB.value"
-						:loop-enabled="playback.loopEnabled.value"
-						:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
-						:active-voice-id="activeVoiceId"
-						:active-voice-name="activeVoiceName"
-						:sources="playback.availableSources.value"
-						:selected-source-key="playback.selectedSourceKey.value"
-						:engine-kind="playback.activeEngineKind.value"
-						:channels="playback.channels.value"
-						:voices="catalogVoices"
-						:can-write="canWrite"
-						:docked-in-stage="false"
+						v-bind="playbackBarProps"
 						@toggle-play="playback.togglePlay()"
 						@stop="playback.stop()"
 						@seek="playback.seek($event)"
@@ -909,31 +892,6 @@ button[type='button'].textLinkBtn {
 	gap: 4px;
 }
 
-button[type='button'].bookmarkBtn {
-	width: 100%;
-	min-height: 32px;
-	margin: 0;
-	padding: 5px 10px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	border: 1px solid var(--color-border);
-	border-radius: 6px;
-	background: var(--color-background-hover);
-	color: var(--color-main-text);
-	font-size: 0.88rem;
-	cursor: pointer;
-}
-
-button[type='button'].bookmarkBtn:hover {
-	border-color: var(--color-primary-element, #0082c9);
-}
-
-.pageChip {
-	font-size: 0.76rem;
-	color: var(--color-text-maxcontrast);
-}
-
 .notesText {
 	margin: 0;
 	white-space: pre-wrap;
@@ -964,84 +922,6 @@ button[type='button'].bookmarkBtn:hover {
 .midiMeta {
 	color: var(--color-text-maxcontrast);
 	font-size: 0.78rem;
-}
-
-.voicePill {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 0 10px;
-	min-height: 36px;
-	border: 1px solid var(--color-border);
-	border-radius: 999px;
-	background: var(--color-background-hover);
-	font-size: 0.84rem;
-}
-
-.voicePillLabel {
-	color: var(--color-text-maxcontrast);
-	font-weight: 600;
-	white-space: nowrap;
-}
-
-.voicePillSelect {
-	border: none;
-	background: transparent;
-	color: var(--color-main-text);
-	font: inherit;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.previewSidebarShell {
-	position: fixed;
-	top: var(--header-height, 50px);
-	right: 0;
-	bottom: 0;
-	z-index: 1000;
-	display: flex;
-	max-width: min(540px, 100vw);
-	box-shadow: -4px 0 20px rgba(0, 0, 0, 0.16);
-}
-
-.previewSidebarBody {
-	height: calc(100vh - 140px);
-	min-height: 400px;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 8px;
-}
-
-.previewSidebarStage {
-	flex: 1 1 auto;
-	min-height: 0;
-	overflow: auto;
-}
-
-.previewSidebarBar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	flex-wrap: wrap;
-	padding-top: 8px;
-	border-top: 1px solid var(--color-border);
-	flex-shrink: 0;
-}
-
-.previewPageNav {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-}
-
-.previewPageCount {
-	font-size: 0.82rem;
-	font-variant-numeric: tabular-nums;
-	color: var(--color-text-maxcontrast);
-	min-width: 44px;
-	text-align: center;
 }
 
 .bookmarkRow {
