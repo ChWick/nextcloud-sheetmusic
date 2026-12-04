@@ -257,8 +257,17 @@ const {
 }
 
 @media (max-width: 768px) {
-	.selectCheckbox {
-		display: none;
+	.songRow {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+		padding: 10px 12px;
+	}
+
+	.actions {
+		justify-content: flex-start;
+		padding-top: 6px;
+		border-top: 1px solid var(--color-border);
 	}
 }
 </style>
