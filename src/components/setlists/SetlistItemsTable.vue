@@ -71,25 +71,31 @@
                 </button>
 
                 <!-- Inline bookmark dropdown when song has bookmarks -->
-                <div
+                <NcActions
                   v-if="canWrite !== false && getSongBookmarks(item.songId).length > 0"
-                  :class="[$style.inlineBookmarkPicker, item.bookmarkId ? $style.hasBookmark : $style.noBookmark]">
-                  <BookmarkMusicOutline :size="14" :class="$style.bookmarkIcon" />
-                  <select
-                    :value="item.bookmarkId ?? ''"
-                    :class="$style.inlineBookmarkSelect"
-                    :title="t('sheetmusic', 'Change bookmark')"
-                    :aria-label="t('sheetmusic', 'Change bookmark for {song}', { song: item.songTitle || '' }, { escape: false })"
-                    @change="onBookmarkSelect(item, $event)">
-                    <option value="">{{ t('sheetmusic', 'Entire song') }}</option>
-                    <option
-                      v-for="bm in getSongBookmarks(item.songId)"
-                      :key="bm.id"
-                      :value="bm.id">
-                      {{ bm.name }} (p. {{ bm.pageNum }})
-                    </option>
-                  </select>
-                </div>
+                  :force-name="true"
+                  :primary="false"
+                  :default-name="formatItemBookmarkLabel(item)"
+                  :aria-label="t('sheetmusic', 'Change bookmark for {song}', { song: item.songTitle || '' }, { escape: false })"
+                  data-test="setlist-item-bookmark-picker">
+                  <template #icon>
+                    <BookmarkMusicOutline :size="16" />
+                  </template>
+                  <NcActionButton
+                    :close-after-click="true"
+                    data-test="bookmark-option-entire"
+                    @click="emit('update-bookmark', item, null)">
+                    {{ t('sheetmusic', 'Entire song') }}
+                  </NcActionButton>
+                  <NcActionButton
+                    v-for="bm in getSongBookmarks(item.songId)"
+                    :key="bm.id"
+                    :close-after-click="true"
+                    :data-test="`bookmark-option-${bm.id}`"
+                    @click="emit('update-bookmark', item, bm.id)">
+                    {{ bm.name }} (p. {{ bm.pageNum }})
+                  </NcActionButton>
+                </NcActions>
 
                 <!-- Static badge fallback if availableSongs is not loaded yet and item already had bookmark -->
                 <span
@@ -152,6 +158,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ArrowUpIcon from 'vue-material-design-icons/ArrowUp.vue'
@@ -210,13 +218,15 @@ function getSongBookmarks(songId: number): Bookmark[] {
   return bookmarksBySongId.value[songId] ?? []
 }
 
-function onBookmarkSelect(item: SetlistItem, event: Event) {
-  const target = event.target as HTMLSelectElement
-  const value = target.value
-  const bookmarkId = value ? parseInt(value, 10) : null
-  if (item.bookmarkId !== bookmarkId) {
-    emit('update-bookmark', item, bookmarkId)
+function formatItemBookmarkLabel(item: SetlistItem): string {
+  if (!item.bookmarkId) {
+    return t('sheetmusic', 'Entire song')
   }
+  const match = getSongBookmarks(item.songId).find((bm) => bm.id === item.bookmarkId)
+  if (match) {
+    return `${match.name} (p. ${match.pageNum})`
+  }
+  return item.bookmarkName || t('sheetmusic', 'Entire song')
 }
 </script>
 

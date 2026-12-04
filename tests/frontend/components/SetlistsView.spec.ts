@@ -298,16 +298,18 @@ describe('SetlistsView.vue', () => {
 		await wrapper.find('button[title="Open setlist Concert Gig"]').trigger('click')
 		await flushPromises()
 
-		const select = wrapper.find('select')
-		expect(select.exists()).toBe(true)
+		const picker = wrapper.find('[data-test="setlist-item-bookmark-picker"]')
+		expect(picker.exists()).toBe(true)
 
-		const options = select.findAll('option')
-		expect(options).toHaveLength(3) // Entire song + Allegro + Adagio
-		expect(options[0].text()).toBe('Entire song')
-		expect(options[1].text()).toBe('Allegro (p. 1)')
-		expect(options[2].text()).toBe('Adagio (p. 3)')
+		// Open NcActions menu and select Adagio (id: 11)
+		await picker.find('button').trigger('click')
+		await flushPromises()
 
-		await select.setValue('11')
+		const adagioBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+			b.textContent?.includes('Adagio (p. 3)'),
+		)
+		expect(adagioBtn).toBeDefined()
+		adagioBtn!.click()
 		await flushPromises()
 
 		expect(axios.post).toHaveBeenCalledWith(
