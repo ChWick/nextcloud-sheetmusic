@@ -34,8 +34,16 @@ describe('SongCardView.vue', () => {
 			props: { songs },
 		})
 
+		// Row click does nothing outside selection mode
 		const card = wrapper.find('div[class*="songCard"]')
 		await card.trigger('click')
+		expect(wrapper.emitted('view-song')).toBeUndefined()
+
+		// Preview button emits preview-song; Open button emits view-song
+		await wrapper.find('[data-test="song-row-preview-button"]').trigger('click')
+		expect(wrapper.emitted('preview-song')?.[0]).toEqual([songs[0]])
+
+		await wrapper.find('[data-test="song-row-open-button"]').trigger('click')
 		expect(wrapper.emitted('view-song')?.[0]).toEqual([songs[0]])
 	})
 

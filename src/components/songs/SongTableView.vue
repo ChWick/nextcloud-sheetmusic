@@ -3,6 +3,7 @@ import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityT
 import { translate as t } from '@nextcloud/l10n'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed, ref, watch } from 'vue'
@@ -30,6 +31,7 @@ const props = withDefaults(
 	defineProps<{
 		songs: Song[]
 		selectedSongIds?: number[]
+		selectionMode?: boolean
 		isFiltered?: (entityType: EntityType, id: number) => boolean
 		sortKey?: SortKey
 		sortOrder?: SortOrder
@@ -69,6 +71,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	'view-song': [song: Song]
+	'preview-song': [song: Song]
 	'play-song': [song: Song]
 	'edit-song': [song: Song]
 	'inline-update-song': [song: Song, updates: Record<string, any>]
@@ -167,7 +170,11 @@ const {
 	handleSongClick,
 } = useSongRowInteraction({
 	onToggleSelect: (songId) => emit('toggle-select-song', songId),
-	onViewSong: (song) => emit('view-song', song),
+	onViewSong: (song) => {
+		if (props.selectionMode) {
+			emit('toggle-select-song', song.id)
+		}
+	},
 })
 </script>
 
@@ -176,13 +183,16 @@ const {
 		<table :class="$style.songTable">
 			<thead>
 				<tr>
-					<th :class="$style.checkboxCell">
+					<th v-if="selectionMode" :class="$style.checkboxCell">
 						<NcCheckboxRadioSwitch
 							type="checkbox"
 							:model-value="songs.length > 0 && songs.every((s) => selectedSongIds?.includes(s.id))"
 							:title="t('sheetmusic', 'Select all songs')"
 							:aria-label="t('sheetmusic', 'Select all songs')"
 							@update:model-value="emit('select-all', songs.map((s) => s.id))" />
+					</th>
+					<th :class="$style.actionsHeader">
+						{{ t('sheetmusic', 'Actions') }}
 					</th>
 					<th
 						v-for="colDef in visibleTableColumns"
@@ -191,28 +201,62 @@ const {
 						@click="toggleSort(colDef.sortKey)">
 						{{ colDef.label() }}{{ sortIndicator(colDef.sortKey) }}
 					</th>
-					<th :class="$style.actionsHeader">
-						{{ t('sheetmusic', 'Actions') }}
-					</th>
 				</tr>
 			</thead>
 			<tbody>
 				<tr
 					v-for="song in sortedSongs"
 					:key="song.id"
-					:class="[$style.tableRow, selectedSongIds?.includes(song.id) && $style.selectedRow]"
+					:class="[$style.tableRow, selectionMode && $style.selectableRow, selectedSongIds?.includes(song.id) && $style.selectedRow]"
 					@click="handleSongClick(song, $event)"
 					@touchstart="handleTouchStart(song.id, $event)"
 					@touchmove="handleTouchMove($event)"
 					@touchend="handleTouchEnd"
 					@touchcancel="handleTouchCancel">
-					<td :class="$style.checkboxCell" @click.stop>
+					<td v-if="selectionMode" :class="$style.checkboxCell" @click.stop>
 						<NcCheckboxRadioSwitch
 							type="checkbox"
 							:model-value="Boolean(selectedSongIds?.includes(song.id))"
 							:title="t('sheetmusic', 'Select song')"
 							:aria-label="t('sheetmusic', 'Select song')"
 							@update:model-value="emit('toggle-select-song', song.id)" />
+					</td>
+					<td :class="$style.actionsCell" @click.stop>
+						<div :class="$style.actionsGroup">
+							<NcButton
+								size="small"
+								variant="tertiary"
+								:title="t('sheetmusic', 'Play song')"
+								:aria-label="t('sheetmusic', 'Play song')"
+								data-test="song-row-play-button"
+								@click.stop="emit('play-song', song)">
+								<template #icon>
+									<PlayIcon :size="18" />
+								</template>
+							</NcButton>
+							<NcButton
+								size="small"
+								variant="tertiary"
+								:title="t('sheetmusic', 'Preview song')"
+								:aria-label="t('sheetmusic', 'Preview song')"
+								data-test="song-row-preview-button"
+								@click.stop="emit('preview-song', song)">
+								<template #icon>
+									<EyeOutlineIcon :size="18" />
+								</template>
+							</NcButton>
+							<NcButton
+								size="small"
+								variant="tertiary"
+								:title="t('sheetmusic', 'Open song')"
+								:aria-label="t('sheetmusic', 'Open song')"
+								data-test="song-row-open-button"
+								@click.stop="emit('view-song', song)">
+								<template #icon>
+									<PencilIcon :size="18" />
+								</template>
+							</NcButton>
+						</div>
 					</td>
 
 					<SongInlineEditableCell
@@ -324,31 +368,6 @@ const {
 					</td>
 					<td v-if="isColVisible('dateCreated')" :class="$style.dateCell">
 						{{ formatDateTimestamp(song.dateCreated) }}
-					</td>
-					<td :class="$style.actionsCell" @click.stop>
-						<div :class="$style.actionsGroup">
-							<NcButton
-								size="small"
-								variant="tertiary"
-								:title="t('sheetmusic', 'Play song')"
-								:aria-label="t('sheetmusic', 'Play song')"
-								data-test="song-row-play-button"
-								@click.stop="emit('play-song', song)">
-								<template #icon>
-									<PlayIcon :size="18" />
-								</template>
-							</NcButton>
-							<NcButton
-								v-if="canWrite !== false"
-								size="small"
-								:title="t('sheetmusic', 'Edit song')"
-								:aria-label="t('sheetmusic', 'Edit song')"
-								@click="emit('edit-song', song)">
-								<template #icon>
-									<PencilIcon :size="18" />
-								</template>
-							</NcButton>
-						</div>
 					</td>
 				</tr>
 			</tbody>

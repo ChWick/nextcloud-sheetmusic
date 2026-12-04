@@ -3,6 +3,7 @@ import type { EntityType, FilterEntity, Song, SongColumn } from '../../types/son
 import { translate as t } from '@nextcloud/l10n'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed } from 'vue'
@@ -16,6 +17,7 @@ const props = withDefaults(
 	defineProps<{
 		songs: Song[]
 		selectedSongIds?: number[]
+		selectionMode?: boolean
 		isFiltered?: (entityType: EntityType, id: number) => boolean
 		visibleColumns?: SongColumn[]
 		canWrite?: boolean
@@ -27,6 +29,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	'view-song': [song: Song]
+	'preview-song': [song: Song]
 	'play-song': [song: Song]
 	'edit-song': [song: Song]
 	'inline-update-song': [song: Song, updates: Partial<Song>]
@@ -48,7 +51,11 @@ const {
 	handleSongClick,
 } = useSongRowInteraction({
 	onToggleSelect: (songId) => emit('toggle-select-song', songId),
-	onViewSong: (song) => emit('view-song', song),
+	onViewSong: (song) => {
+		if (props.selectionMode) {
+			emit('toggle-select-song', song.id)
+		}
+	},
 })
 </script>
 
@@ -64,7 +71,7 @@ const {
 			@touchend="handleTouchEnd"
 			@touchcancel="handleTouchCancel">
 			<div :class="$style.cardHeader">
-				<div :class="$style.selectCheckbox" @click.stop>
+				<div v-if="selectionMode" :class="$style.selectCheckbox" @click.stop>
 					<NcCheckboxRadioSwitch
 						type="checkbox"
 						:model-value="Boolean(selectedSongIds?.includes(song.id))"
@@ -158,11 +165,23 @@ const {
 					</template>
 				</NcButton>
 				<NcButton
-					v-if="canWrite !== false"
 					size="small"
-					:title="t('sheetmusic', 'Edit song')"
-					:aria-label="t('sheetmusic', 'Edit song')"
-					@click="emit('edit-song', song)">
+					variant="tertiary"
+					:title="t('sheetmusic', 'Preview song')"
+					:aria-label="t('sheetmusic', 'Preview song')"
+					data-test="song-row-preview-button"
+					@click.stop="emit('preview-song', song)">
+					<template #icon>
+						<EyeOutlineIcon :size="18" />
+					</template>
+				</NcButton>
+				<NcButton
+					size="small"
+					variant="tertiary"
+					:title="t('sheetmusic', 'Open song')"
+					:aria-label="t('sheetmusic', 'Open song')"
+					data-test="song-row-open-button"
+					@click.stop="emit('view-song', song)">
 					<template #icon>
 						<PencilIcon :size="18" />
 					</template>

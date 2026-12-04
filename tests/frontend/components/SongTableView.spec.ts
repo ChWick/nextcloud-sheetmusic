@@ -61,11 +61,13 @@ describe('SongTableView.vue', () => {
 		// Sorted by title asc: 'Air on the G String' (songs[1]) is first row
 		const row = wrapper.findAll('tbody tr')[0]
 		await row.trigger('click')
-		expect(wrapper.emitted('view-song')?.[0]).toEqual([songs[1]])
+		expect(wrapper.emitted('view-song')).toBeUndefined()
 
-		const editBtn = wrapper.findAll('button').find((btn) => btn.attributes('title') === 'Edit song' || btn.attributes('aria-label') === 'Edit song')
-		await editBtn?.trigger('click')
-		expect(wrapper.emitted('edit-song')?.[0]).toEqual([songs[1]])
+		await row.find('[data-test="song-row-preview-button"]').trigger('click')
+		expect(wrapper.emitted('preview-song')?.[0]).toEqual([songs[1]])
+
+		await row.find('[data-test="song-row-open-button"]').trigger('click')
+		expect(wrapper.emitted('view-song')?.[0]).toEqual([songs[1]])
 	})
 
 	it('sorts rows when column headers are clicked', async () => {

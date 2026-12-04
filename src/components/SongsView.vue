@@ -14,6 +14,17 @@
     @import-nextcloud="startImportNextcloud"
     @toggle-filters="toggleFilterBar">
     <div v-if="!hasSongParamInUrl && !standaloneCreate" :class="$style.headerControls">
+      <NcButton
+        :variant="isSelectionMode ? 'primary' : 'tertiary'"
+        :aria-pressed="isSelectionMode"
+        :title="isSelectionMode ? t('sheetmusic', 'Exit selection mode') : t('sheetmusic', 'Select songs')"
+        :aria-label="isSelectionMode ? t('sheetmusic', 'Exit selection mode') : t('sheetmusic', 'Select songs')"
+        data-test="toggle-selection-mode-btn"
+        @click="toggleSelectionMode">
+        <template #icon>
+          <CheckboxMarkedOutlineIcon :size="20" />
+        </template>
+      </NcButton>
       <SongListDisplayMenu
         v-model:visible-columns="visibleColumns"
         v-model:sort-key="sortKey"
@@ -97,9 +108,10 @@
       @updated="handleLibraryDataUpdate"
       @deleted="handleDeleted" />
   </div>
-  <div v-else :class="[$style.songArea, standaloneCreate && $style.createSongArea]">
+  <div v-else :class="$style.songsLayout">
+  <div :class="[$style.songArea, standaloneCreate && $style.createSongArea]">
     <SongSelectionBanner
-      v-if="!standaloneCreate && selectedCount > 0"
+      v-if="!standaloneCreate && (isSelectionMode || selectedCount > 0)"
       :selected-count="selectedCount"
       :can-write="canWrite"
       :total-in-view="sortedSongs.length"
@@ -109,7 +121,7 @@
       @compare-merge="openCompareMergeDialog"
       @edit-selected="isBatchEditorOpen = true"
       @delete-selected="isBatchDeleteDialogOpen = true"
-      @clear-selection="clearSelection" />
+      @clear-selection="exitSelectionMode" />
 
     <div v-if="!standaloneCreate && filterBarVisible" :class="$style.filterBarWrapper">
       <SmartCollectionsBar
@@ -168,6 +180,7 @@
         v-if="viewMode === 'table'"
         :songs="paginatedSongs"
         :selected-song-ids="selectedSongIds"
+        :selection-mode="isSelectionMode"
         :is-filtered="isFiltered"
         :visible-columns="visibleColumns"
         :can-write="canWrite"
@@ -175,38 +188,43 @@
         v-model:sort-key="sortKey"
         v-model:sort-order="sortOrder"
         @view-song="handleSongRowClick"
+        @preview-song="openSongPreview"
         @play-song="openSongPlay"
         @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
-        @toggle-select-song="toggleSelect"
+        @toggle-select-song="handleToggleSelect"
         @select-all="selectAll" />
       <SongCardView
         v-else-if="viewMode === 'cards'"
         :songs="paginatedSongs"
         :selected-song-ids="selectedSongIds"
+        :selection-mode="isSelectionMode"
         :is-filtered="isFiltered"
         :visible-columns="visibleColumns"
         :can-write="canWrite"
         @view-song="handleSongRowClick"
+        @preview-song="openSongPreview"
         @play-song="openSongPlay"
         @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
-        @toggle-select-song="toggleSelect" />
+        @toggle-select-song="handleToggleSelect" />
       <SongSimpleListView
         v-else
         :songs="paginatedSongs"
         :selected-song-ids="selectedSongIds"
+        :selection-mode="isSelectionMode"
         :is-filtered="isFiltered"
         :visible-columns="visibleColumns"
         :can-write="canWrite"
         @view-song="handleSongRowClick"
+        @preview-song="openSongPreview"
         @play-song="openSongPlay"
         @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
-        @toggle-select-song="toggleSelect" />
+        @toggle-select-song="handleToggleSelect" />
 
       <SongPagination
         v-if="filteredSongs.length > 0"
@@ -214,6 +232,17 @@
         v-model:page-size="pageSize"
         :total-items="filteredSongs.length" />
     </template>
+  </div>
+  <SongFilePreviewSidebar
+    v-if="previewSong"
+    :song="previewSong"
+    :file="previewFile"
+    :files="previewSongFiles"
+    :file-url="previewFileUrl"
+    :library-id="selectedLibrary"
+    :can-write="canWrite"
+    @select-file="previewFileId = $event.id"
+    @close="previewSong = null" />
   </div>
   </div>
 
@@ -315,6 +344,12 @@ import SongPagination from './songs/SongPagination.vue';
 import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
 import SmartCollectionEditorModal from './songs/SmartCollectionEditorModal.vue';
 import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue';
+import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue';
+import NcButton from '@nextcloud/vue/components/NcButton';
+import CheckboxMarkedOutlineIcon from 'vue-material-design-icons/CheckboxMarkedOutline.vue';
+import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version';
+import { isScorePlayableFile } from '../utils/file';
+import type { SongFile } from '../types/song';
 import {
   BUILT_IN_SMART_COLLECTIONS,
   extractFilterQuerySnapshot,
@@ -589,6 +624,47 @@ function handleSaveFilterPreset(name: string) {
 }
 
 const { selectedSongIds, selectedCount, toggleSelect, selectAll, clearSelection } = useSongSelection();
+const isSelectionMode = ref(false);
+function toggleSelectionMode() {
+  if (isSelectionMode.value) {
+    isSelectionMode.value = false;
+    clearSelection();
+  } else {
+    isSelectionMode.value = true;
+  }
+}
+function exitSelectionMode() {
+  isSelectionMode.value = false;
+  clearSelection();
+}
+function handleToggleSelect(songId: number) {
+  if (!isSelectionMode.value) {
+    isSelectionMode.value = true;
+  }
+  toggleSelect(songId);
+}
+
+const previewSong = ref<Song | null>(null);
+const previewFileId = ref<number | null>(null);
+const previewSongFiles = computed<SongFile[]>(() => previewSong.value?.files ?? []);
+const previewFile = computed<SongFile | null>(() => {
+  const files = previewSongFiles.value;
+  if (files.length === 0) return null;
+  if (previewFileId.value !== null) {
+    const match = files.find((f) => f.id === previewFileId.value);
+    if (match) return match;
+  }
+  return files.find((f) => isScorePlayableFile(f.path)) ?? files[0];
+});
+const previewFileUrl = computed(() => {
+  if (!previewFile.value || !previewSong.value) return '';
+  return getVersionedFileUrl(previewFile.value.path, getFileVersionToken(previewFile.value, previewSong.value.lastModified));
+});
+function openSongPreview(song: Song) {
+  previewSong.value = song;
+  previewFileId.value = null;
+}
+
 const isBatchAddToSetlistOpen = ref(false);
 const selectedSongsForSetlist = computed(() =>
   songs.value.filter((s) => selectedSongIds.value.includes(s.id)),
@@ -956,13 +1032,23 @@ async function handleDeleted(data: LibraryData | undefined, songId: number) {
 </script>
 
 <style module>
+.songsLayout {
+  display: flex;
+  align-items: stretch;
+  height: calc(var(--body-height, calc(100vh - var(--header-height, 50px))) - 56px);
+  min-height: 400px;
+  overflow: hidden;
+}
+
 .songArea {
-  margin: 16px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  min-width: 0;
-  max-width: calc(100% - 32px);
+  box-sizing: border-box;
 }
 .createSongArea {
   display: block;

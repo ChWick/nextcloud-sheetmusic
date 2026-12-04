@@ -17,6 +17,7 @@ const props = withDefaults(defineProps<{
 	file?: SongFile | null
 	fileUrl: string
 	song?: Song | null
+	files?: SongFile[]
 	libraryId?: number
 	bookmarks?: Array<{ bookmark: Bookmark; resolved: ResolvedBookmarkPage }>
 	canWrite?: boolean
@@ -28,12 +29,14 @@ const props = withDefaults(defineProps<{
 }>(), {
 	file: null,
 	song: null,
+	files: () => [],
 	bookmarks: () => [],
 })
 
-const isOpen = computed(() => Boolean((props.file && props.song) || (props.fileUrl && (props.title || props.fileId))))
-const resolvedTitle = computed(() => props.title ?? (props.file ? getFileName(props.file.path) : ''))
-const resolvedSubname = computed(() => props.subname ?? props.song?.title ?? '')
+const isOpen = computed(() => Boolean(props.song || (props.fileUrl && (props.title || props.fileId))))
+const hasFile = computed(() => Boolean(props.file || props.fileUrl))
+const resolvedTitle = computed(() => props.title ?? (props.file ? getFileName(props.file.path) : (props.song?.title ?? '')))
+const resolvedSubname = computed(() => props.subname ?? (props.file ? (props.song?.title ?? '') : ''))
 const resolvedFileId = computed(() => props.fileId ?? props.file?.id ?? 0)
 const resolvedAnnotationContext = computed(() => props.annotationContext ?? (props.file && props.song
 	? {
@@ -45,6 +48,7 @@ const resolvedAnnotationContext = computed(() => props.annotationContext ?? (pro
 
 const emit = defineEmits<{
 	close: []
+	selectFile: [file: SongFile]
 }>()
 
 const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
@@ -97,7 +101,25 @@ onUnmounted(() => {
 			data-test="song-file-preview-sidebar"
 			@close="emit('close')">
 			<div :class="$style.previewSidebarBody">
-				<slot v-if="isAudio" name="audioPlayer" />
+				<div v-if="files.length > 1" :class="$style.fileSwitcherBar" data-test="preview-file-switcher">
+					<NcActions
+						:force-name="true"
+						:primary="false"
+						:default-name="resolvedTitle || t('sheetmusic', 'Switch file')"
+						:aria-label="t('sheetmusic', 'Switch preview file')">
+						<NcActionButton
+							v-for="f in files"
+							:key="f.id"
+							:close-after-click="true"
+							@click="emit('selectFile', f)">
+							{{ getFileName(f.path) }}
+						</NcActionButton>
+					</NcActions>
+				</div>
+				<div v-if="!hasFile" :class="$style.emptyFilesNotice" data-test="preview-no-files">
+					{{ t('sheetmusic', 'No files attached to this song.') }}
+				</div>
+				<slot v-else-if="isAudio" name="audioPlayer" />
 				<template v-else>
 					<div :class="$style.previewSidebarStage">
 						<FilePreviewer
@@ -215,6 +237,38 @@ onUnmounted(() => {
 		max-width: min(540px, 100vw);
 		box-shadow: -4px 0 20px rgba(0, 0, 0, 0.16);
 	}
+}
+
+@media (max-width: 768px) {
+	.previewSidebarShell {
+		left: 0;
+		width: 100vw !important;
+		max-width: 100vw;
+		flex-basis: 100vw !important;
+	}
+
+	.resizeHandle {
+		display: none;
+	}
+}
+
+.fileSwitcherBar {
+	display: flex;
+	align-items: center;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--color-border);
+	flex-shrink: 0;
+}
+
+.emptyFilesNotice {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	padding: 24px 16px;
+	color: var(--color-text-maxcontrast);
+	font-size: 0.92rem;
 }
 
 .previewSidebarBody {
