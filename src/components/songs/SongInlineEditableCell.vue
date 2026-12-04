@@ -376,8 +376,7 @@ defineExpose({
 }
 
 .tableTitle {
-	color: var(--color-primary-element);
-	text-decoration: underline;
+	color: var(--color-main-text);
 	font-weight: 600;
 }
 
