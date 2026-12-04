@@ -25,6 +25,7 @@ const props = defineProps<{
 	canSavePreset: boolean
 	canPlayActive?: boolean
 	lastPracticedBySongId?: Map<number, number>
+	lastOpenedBySongId?: Map<number, number>
 }>()
 
 const emit = defineEmits<{
@@ -41,7 +42,9 @@ const presetName = ref('')
 
 const countsById = computed<Record<string, number>>(() => {
 	const map: Record<string, number> = {}
-	const evalCtx = props.lastPracticedBySongId ? { lastPracticedBySongId: props.lastPracticedBySongId } : undefined
+	const evalCtx = (props.lastPracticedBySongId || props.lastOpenedBySongId)
+		? { lastPracticedBySongId: props.lastPracticedBySongId, lastOpenedBySongId: props.lastOpenedBySongId }
+		: undefined
 	for (const col of props.collections) {
 		if (col.rules.length > 0) {
 			map[col.id] = filterBySmartCollection(props.songs, col, evalCtx).length

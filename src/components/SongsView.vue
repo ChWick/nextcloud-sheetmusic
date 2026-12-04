@@ -115,6 +115,7 @@
         :can-save-preset="canSaveCurrentPreset"
         :can-play-active="sortedSongs.length > 0"
         :last-practiced-by-song-id="lastPracticedBySongId"
+        :last-opened-by-song-id="lastOpenedBySongId"
         @select="applySmartCollection"
         @create="openNewSmartCollection"
         @edit="openEditSmartCollection"
@@ -249,6 +250,7 @@
     :editing="editingSmartCollection"
     :songs="songs"
     :last-practiced-by-song-id="lastPracticedBySongId"
+    :last-opened-by-song-id="lastOpenedBySongId"
     @close="isSmartEditorOpen = false"
     @save="handleSaveSmartCollection" />
 
@@ -305,7 +307,9 @@ import {
   BUILT_IN_SMART_COLLECTIONS,
   extractFilterQuerySnapshot,
   filterBySmartCollection,
+  loadLastOpenedMap,
   loadSmartCollections,
+  recordSongOpened,
   type SmartCollection,
 } from '../utils/smart-collections';
 import { getLastPracticedMap } from '../utils/practice-tracker';
@@ -455,6 +459,7 @@ const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCol
 
 const userSmartCollections = ref<SmartCollection[]>([]);
 const lastPracticedBySongId = ref<Map<number, number>>(new Map());
+const lastOpenedBySongId = ref<Map<number, number>>(new Map());
 const isSmartEditorOpen = ref(false);
 const isSmartPerformanceOpen = ref(false);
 const editingSmartCollection = ref<SmartCollection | null>(null);
@@ -472,6 +477,7 @@ const smartPerformanceItems = computed<SetlistItem[]>(() =>
 
 watch([() => props.selectedLibrary, hasSongParamInUrl], ([libId, viewingSong]) => {
   userSmartCollections.value = loadSmartCollections(libId);
+  lastOpenedBySongId.value = loadLastOpenedMap(libId);
   if (!viewingSong) {
     lastPracticedBySongId.value = getLastPracticedMap(libId);
     if (libId > 0) {
@@ -488,6 +494,16 @@ watch([() => props.selectedLibrary, hasSongParamInUrl], ([libId, viewingSong]) =
     }
   }
 }, { immediate: true });
+
+watch(
+  () => openSong.value?.id,
+  (songId) => {
+    if (songId && props.selectedLibrary > 0) {
+      lastOpenedBySongId.value = recordSongOpened(props.selectedLibrary, songId);
+    }
+  },
+  { immediate: true },
+);
 
 const allSmartCollections = computed(() => [
   ...BUILT_IN_SMART_COLLECTIONS,
@@ -638,7 +654,7 @@ const {
 const filteredSongs = computed(() => filterBySmartCollection(
   filterSongs(songs.value),
   activeSmartCollection.value,
-  { lastPracticedBySongId: lastPracticedBySongId.value },
+  { lastPracticedBySongId: lastPracticedBySongId.value, lastOpenedBySongId: lastOpenedBySongId.value },
 ));
 const sortedSongs = computed(() => sortSongs(filteredSongs.value, sortKey.value, sortOrder.value));
 

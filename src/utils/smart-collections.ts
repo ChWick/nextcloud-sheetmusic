@@ -11,6 +11,7 @@ export type SmartRuleType =
 	| 'difficulty-min'
 	| 'difficulty-max'
 	| 'recently-added'
+	| 'recently-opened'
 	| 'recently-modified'
 	| 'not-modified-days'
 	| 'missing-files'
@@ -54,6 +55,13 @@ export const BUILT_IN_SMART_COLLECTIONS: SmartCollection[] = [
 		rules: [{ type: 'recently-added', value: 30 }],
 	},
 	{
+		id: 'builtin-recently-opened',
+		name: 'Recently Opened (30d)',
+		builtIn: true,
+		matchMode: 'all',
+		rules: [{ type: 'recently-opened', value: 30 }],
+	},
+	{
 		id: 'builtin-needs-practice',
 		name: 'Not Practiced (30d)',
 		builtIn: true,
@@ -74,6 +82,7 @@ const VALID_RULE_TYPES = new Set<SmartRuleType>([
 	'difficulty-min',
 	'difficulty-max',
 	'recently-added',
+	'recently-opened',
 	'recently-modified',
 	'not-modified-days',
 	'missing-files',
@@ -115,15 +124,21 @@ function normalizeTimestampMs(raw: unknown): number | null {
 export interface SmartEvalContext {
 	nowMs?: number
 	lastPracticedBySongId?: Map<number, number>
+	lastOpenedBySongId?: Map<number, number>
 }
 
-function resolveEvalContext(ctx?: number | SmartEvalContext): { nowMs: number; lastPracticedBySongId?: Map<number, number> } {
+function resolveEvalContext(ctx?: number | SmartEvalContext): {
+	nowMs: number
+	lastPracticedBySongId?: Map<number, number>
+	lastOpenedBySongId?: Map<number, number>
+} {
 	if (typeof ctx === 'number') {
 		return { nowMs: ctx }
 	}
 	return {
 		nowMs: ctx?.nowMs ?? Date.now(),
 		lastPracticedBySongId: ctx?.lastPracticedBySongId,
+		lastOpenedBySongId: ctx?.lastOpenedBySongId,
 	}
 }
 
@@ -132,10 +147,10 @@ function resolveEvalContext(ctx?: number | SmartEvalContext): { nowMs: number; l
  *
  * @param song Song to test
  * @param rule Smart rule definition
- * @param ctx Reference timestamp in ms or evaluation context with practice history
+ * @param ctx Reference timestamp in ms or evaluation context with practice/open history
  */
 export function matchesSmartRule(song: Song, rule: SmartRule, ctx?: number | SmartEvalContext): boolean {
-	const { nowMs, lastPracticedBySongId } = resolveEvalContext(ctx)
+	const { nowMs, lastPracticedBySongId, lastOpenedBySongId } = resolveEvalContext(ctx)
 	switch (rule.type) {
 		case 'rating-min': {
 			const min = Number(rule.value ?? 4)
@@ -153,6 +168,11 @@ export function matchesSmartRule(song: Song, rule: SmartRule, ctx?: number | Sma
 			const days = Math.max(1, Number(rule.value ?? 30))
 			const createdMs = normalizeTimestampMs((song as any).dateCreated)
 			return createdMs !== null && createdMs >= nowMs - days * DAY_MS
+		}
+		case 'recently-opened': {
+			const days = Math.max(1, Number(rule.value ?? 30))
+			const openedMs = lastOpenedBySongId?.get(song.id) ?? normalizeTimestampMs((song as any).lastOpened)
+			return openedMs !== null && openedMs >= nowMs - days * DAY_MS
 		}
 		case 'recently-modified': {
 			const days = Math.max(1, Number(rule.value ?? 30))
@@ -340,4 +360,60 @@ export function saveSmartCollections(libraryId: number, collections: SmartCollec
 	} catch {
 		// Ignore storage quota errors
 	}
+}
+
+function getLastOpenedStorageKey(libraryId: number): string {
+	return `sheetmusic_last_opened_v1_${libraryId}`
+}
+
+/**
+ * Loads the map of songId -> last opened timestamp (ms) for a library.
+ *
+ * @param libraryId Active library ID
+ */
+export function loadLastOpenedMap(libraryId: number): Map<number, number> {
+	const map = new Map<number, number>()
+	if (typeof window === 'undefined' || !libraryId) return map
+	try {
+		const raw = window.localStorage.getItem(getLastOpenedStorageKey(libraryId))
+		if (!raw) return map
+		const parsed = JSON.parse(raw) as Record<string, unknown>
+		if (parsed && typeof parsed === 'object') {
+			for (const [k, v] of Object.entries(parsed)) {
+				const id = Number(k)
+				const ts = normalizeTimestampMs(v)
+				if (Number.isFinite(id) && id > 0 && ts !== null) {
+					map.set(id, ts)
+				}
+			}
+		}
+	} catch {
+		// Ignore malformed storage
+	}
+	return map
+}
+
+/**
+ * Records that a song was opened and returns the updated map for the library.
+ *
+ * @param libraryId Active library ID
+ * @param songId Opened song ID
+ * @param atMs Timestamp in ms (defaults to Date.now())
+ */
+export function recordSongOpened(libraryId: number, songId: number, atMs: number = Date.now()): Map<number, number> {
+	const map = loadLastOpenedMap(libraryId)
+	if (!libraryId || !songId) return map
+	map.set(songId, atMs)
+	if (typeof window !== 'undefined') {
+		try {
+			const obj: Record<string, number> = {}
+			for (const [id, ts] of map.entries()) {
+				obj[String(id)] = ts
+			}
+			window.localStorage.setItem(getLastOpenedStorageKey(libraryId), JSON.stringify(obj))
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
+	return map
 }

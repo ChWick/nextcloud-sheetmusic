@@ -9,8 +9,10 @@ import {
 	BUILT_IN_SMART_COLLECTIONS,
 	extractFilterQuerySnapshot,
 	filterBySmartCollection,
+	loadLastOpenedMap,
 	loadSmartCollections,
 	matchesSmartCollection,
+	recordSongOpened,
 	saveSmartCollections,
 	type SmartCollection,
 } from '../../../src/utils/smart-collections'
@@ -163,5 +165,20 @@ describe('smart-collections', () => {
 			],
 		}
 		expect(filterBySmartCollection(richSongs, genreKeyCol, NOW).map((s) => s.id)).toEqual([11])
+	})
+
+	it('evaluates Recently Opened (30d) using recorded song open timestamps', () => {
+		const recentlyOpened = BUILT_IN_SMART_COLLECTIONS.find((c) => c.id === 'builtin-recently-opened')!
+		expect(recentlyOpened).toBeDefined()
+
+		recordSongOpened(7, 1, NOW - 5 * DAY)
+		recordSongOpened(7, 2, NOW - 45 * DAY)
+		const map = loadLastOpenedMap(7)
+
+		const matched = filterBySmartCollection(sampleSongs, recentlyOpened, {
+			nowMs: NOW,
+			lastOpenedBySongId: map,
+		})
+		expect(matched.map((s) => s.id)).toEqual([1])
 	})
 })

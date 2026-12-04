@@ -24,6 +24,7 @@ const props = defineProps<{
 	editing?: SmartCollection | null
 	songs: Song[]
 	lastPracticedBySongId?: Map<number, number>
+	lastOpenedBySongId?: Map<number, number>
 }>()
 
 const emit = defineEmits<{
@@ -40,6 +41,7 @@ const ruleTypeOptions: Array<{ value: SmartRuleType; label: () => string; kind: 
 	{ value: 'difficulty-min', label: () => t('sheetmusic', 'Difficulty at least'), kind: 'number', defaultValue: 3 },
 	{ value: 'difficulty-max', label: () => t('sheetmusic', 'Difficulty at most'), kind: 'number', defaultValue: 3 },
 	{ value: 'recently-added', label: () => t('sheetmusic', 'Added in last (days)'), kind: 'number', defaultValue: 30 },
+	{ value: 'recently-opened', label: () => t('sheetmusic', 'Opened in last (days)'), kind: 'number', defaultValue: 30 },
 	{ value: 'recently-modified', label: () => t('sheetmusic', 'Modified in last (days)'), kind: 'number', defaultValue: 30 },
 	{ value: 'not-modified-days', label: () => t('sheetmusic', 'Not practiced in (days)'), kind: 'number', defaultValue: 30 },
 	{ value: 'title-contains', label: () => t('sheetmusic', 'Title contains'), kind: 'text', defaultValue: '' },
@@ -86,7 +88,9 @@ const previewCount = computed(() =>
 	filterBySmartCollection(
 		props.songs,
 		draftCollection.value,
-		props.lastPracticedBySongId ? { lastPracticedBySongId: props.lastPracticedBySongId } : undefined,
+		(props.lastPracticedBySongId || props.lastOpenedBySongId)
+			? { lastPracticedBySongId: props.lastPracticedBySongId, lastOpenedBySongId: props.lastOpenedBySongId }
+			: undefined,
 	).length,
 )
 
