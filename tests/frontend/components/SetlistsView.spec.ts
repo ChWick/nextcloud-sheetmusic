@@ -55,6 +55,17 @@ describe('SetlistsView.vue', () => {
 			props: {
 				selectedLibrary: 1,
 			},
+			global: {
+				stubs: {
+					NcActions: {
+						template: '<div><slot /></div>',
+					},
+					NcActionButton: {
+						emits: ['click'],
+						template: '<button @click="$emit(\'click\')"><slot /></button>',
+					},
+				},
+			},
 		})
 
 		await flushPromises()
@@ -114,6 +125,17 @@ describe('SetlistsView.vue', () => {
 			props: {
 				selectedLibrary: 1,
 			},
+			global: {
+				stubs: {
+					NcActions: {
+						template: '<div><slot /></div>',
+					},
+					NcActionButton: {
+						emits: ['click'],
+						template: '<button @click="$emit(\'click\')"><slot /></button>',
+					},
+				},
+			},
 		})
 
 		await flushPromises()
@@ -166,6 +188,17 @@ describe('SetlistsView.vue', () => {
 			props: {
 				selectedLibrary: 1,
 			},
+			global: {
+				stubs: {
+					NcActions: {
+						template: '<div><slot /></div>',
+					},
+					NcActionButton: {
+						emits: ['click'],
+						template: '<button @click="$emit(\'click\')"><slot /></button>',
+					},
+				},
+			},
 		})
 
 		await flushPromises()
@@ -196,6 +229,17 @@ describe('SetlistsView.vue', () => {
 		const wrapper = mount(SetlistsView, {
 			props: {
 				selectedLibrary: 1,
+			},
+			global: {
+				stubs: {
+					NcActions: {
+						template: '<div><slot /></div>',
+					},
+					NcActionButton: {
+						emits: ['click'],
+						template: '<button @click="$emit(\'click\')"><slot /></button>',
+					},
+				},
 			},
 		})
 
@@ -290,6 +334,17 @@ describe('SetlistsView.vue', () => {
 		const wrapper = mount(SetlistsView, {
 			props: {
 				selectedLibrary: 1,
+			},
+			global: {
+				stubs: {
+					NcActions: {
+						template: '<div><slot /></div>',
+					},
+					NcActionButton: {
+						emits: ['click'],
+						template: '<button @click="$emit(\'click\')"><slot /></button>',
+					},
+				},
 			},
 		})
 
