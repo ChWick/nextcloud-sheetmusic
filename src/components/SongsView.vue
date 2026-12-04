@@ -235,6 +235,7 @@
   </div>
   <SongFilePreviewSidebar
     v-if="previewSong"
+    :open="true"
     :song="previewSong"
     :file="previewFile"
     :files="previewSongFiles"

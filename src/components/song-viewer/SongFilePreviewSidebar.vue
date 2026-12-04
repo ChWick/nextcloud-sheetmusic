@@ -14,6 +14,7 @@ import { getFileName } from '../../utils/file'
 import FilePreviewer from '../FilePreviewer.vue'
 
 const props = withDefaults(defineProps<{
+	open?: boolean
 	file?: SongFile | null
 	fileUrl: string
 	song?: Song | null
@@ -27,13 +28,14 @@ const props = withDefaults(defineProps<{
 	fileId?: number
 	annotationContext?: Record<string, unknown>
 }>(), {
+	open: false,
 	file: null,
 	song: null,
 	files: () => [],
 	bookmarks: () => [],
 })
 
-const isOpen = computed(() => Boolean(props.song || (props.fileUrl && (props.title || props.fileId))))
+const isOpen = computed(() => Boolean(props.open || (props.file && props.song) || (props.fileUrl && (props.title || props.fileId))))
 const hasFile = computed(() => Boolean(props.file || props.fileUrl))
 const resolvedTitle = computed(() => props.title ?? (props.file ? getFileName(props.file.path) : (props.song?.title ?? '')))
 const resolvedSubname = computed(() => props.subname ?? (props.file ? (props.song?.title ?? '') : ''))
