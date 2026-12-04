@@ -394,6 +394,27 @@ export function loadLastOpenedMap(libraryId: number): Map<number, number> {
 }
 
 /**
+ * Persists the map of songId -> last opened timestamp (ms) into the local offline cache.
+ *
+ * @param libraryId Active library ID
+ * @param map Map of songId -> timestamp (ms)
+ */
+export function saveLastOpenedMap(libraryId: number, map: Map<number, number>): void {
+	if (typeof window === 'undefined' || !libraryId) return
+	try {
+		const obj: Record<string, number> = {}
+		for (const [id, ts] of map.entries()) {
+			if (Number.isFinite(id) && id > 0 && Number.isFinite(ts) && ts > 0) {
+				obj[String(id)] = ts
+			}
+		}
+		window.localStorage.setItem(getLastOpenedStorageKey(libraryId), JSON.stringify(obj))
+	} catch {
+		// Ignore storage quota errors
+	}
+}
+
+/**
  * Records that a song was opened and returns the updated map for the library.
  *
  * @param libraryId Active library ID
@@ -404,16 +425,6 @@ export function recordSongOpened(libraryId: number, songId: number, atMs: number
 	const map = loadLastOpenedMap(libraryId)
 	if (!libraryId || !songId) return map
 	map.set(songId, atMs)
-	if (typeof window !== 'undefined') {
-		try {
-			const obj: Record<string, number> = {}
-			for (const [id, ts] of map.entries()) {
-				obj[String(id)] = ts
-			}
-			window.localStorage.setItem(getLastOpenedStorageKey(libraryId), JSON.stringify(obj))
-		} catch {
-			// Ignore storage quota errors
-		}
-	}
+	saveLastOpenedMap(libraryId, map)
 	return map
 }

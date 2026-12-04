@@ -309,14 +309,15 @@ import {
   filterBySmartCollection,
   loadLastOpenedMap,
   loadSmartCollections,
-  recordSongOpened,
   type SmartCollection,
 } from '../utils/smart-collections';
 import { getLastPracticedMap } from '../utils/practice-tracker';
 import {
   fetchPracticeData,
+  fetchRecentlyOpened,
   fetchSmartCollections,
   persistSmartCollection,
+  persistSongOpened,
   removeSmartCollection,
 } from '../api/practiceAndSmartCollections';
 import { executeInlineSongUpdate } from './songs/song-inline-update';
@@ -491,6 +492,11 @@ watch([() => props.selectedLibrary, hasSongParamInUrl], ([libId, viewingSong]) =
           lastPracticedBySongId.value = getLastPracticedMap(libId);
         }
       });
+      void fetchRecentlyOpened(libId).then((loaded) => {
+        if (props.selectedLibrary === libId) {
+          lastOpenedBySongId.value = loaded;
+        }
+      });
     }
   }
 }, { immediate: true });
@@ -499,7 +505,12 @@ watch(
   () => openSong.value?.id,
   (songId) => {
     if (songId && props.selectedLibrary > 0) {
-      lastOpenedBySongId.value = recordSongOpened(props.selectedLibrary, songId);
+      const libId = props.selectedLibrary;
+      void persistSongOpened(libId, songId).then((updated) => {
+        if (props.selectedLibrary === libId) {
+          lastOpenedBySongId.value = updated;
+        }
+      });
     }
   },
   { immediate: true },

@@ -14,7 +14,10 @@ import {
 	type PracticeStoreData,
 } from '../utils/practice-tracker'
 import {
+	loadLastOpenedMap,
 	loadSmartCollections,
+	recordSongOpened,
+	saveLastOpenedMap,
 	saveSmartCollections,
 	validateSmartCollections,
 	type SmartCollection,
@@ -199,4 +202,72 @@ export async function removeSmartCollection(libraryId: number, clientId: string)
 	} catch {
 		// Ignore offline/transient delete errors
 	}
+}
+
+function parseRecentlyOpenedRecord(raw: unknown): Map<number, number> {
+	const map = new Map<number, number>()
+	if (!raw || typeof raw !== 'object') return map
+	for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+		const id = Number(k)
+		const ts = Number(v)
+		if (Number.isFinite(id) && id > 0 && Number.isFinite(ts) && ts > 0) {
+			map.set(id, ts)
+		}
+	}
+	return map
+}
+
+/**
+ * Fetches per-user recently opened song timestamps from Nextcloud and updates the local cache.
+ * Falls back to local cache when offline or unreachable.
+ *
+ * @param libraryId Active library ID
+ */
+export async function fetchRecentlyOpened(libraryId: number): Promise<Map<number, number>> {
+	if (!libraryId || isEffectivelyOffline()) {
+		return loadLastOpenedMap(libraryId)
+	}
+	try {
+		const data = await ocsGet<Record<string, number>>(`/api/libraries/${libraryId}/recently-opened`)
+		if (data && typeof data === 'object') {
+			const map = parseRecentlyOpenedRecord(data)
+			saveLastOpenedMap(libraryId, map)
+			return map
+		}
+	} catch {
+		// Fall back to local cache
+	}
+	return loadLastOpenedMap(libraryId)
+}
+
+/**
+ * Records a song open both in the local cache and on the Nextcloud server (per-user).
+ *
+ * @param libraryId Active library ID
+ * @param songId Opened song ID
+ * @param atMs Timestamp in ms (defaults to Date.now())
+ */
+export async function persistSongOpened(
+	libraryId: number,
+	songId: number,
+	atMs: number = Date.now(),
+): Promise<Map<number, number>> {
+	const local = recordSongOpened(libraryId, songId, atMs)
+	if (!libraryId || !songId || isEffectivelyOffline()) {
+		return local
+	}
+	try {
+		const data = await ocsPost<Record<string, number>>(`/api/libraries/${libraryId}/recently-opened`, {
+			songId,
+			openedAt: atMs,
+		})
+		if (data && typeof data === 'object') {
+			const merged = parseRecentlyOpenedRecord(data)
+			saveLastOpenedMap(libraryId, merged)
+			return merged
+		}
+	} catch {
+		// Local cache already retains the open timestamp
+	}
+	return local
 }

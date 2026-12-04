@@ -155,6 +155,75 @@ class PracticeAndSmartCollectionController extends OCSController {
 		return new DataResponse(['deleted' => true]);
 	}
 
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/recently-opened')]
+	public function getRecentlyOpened(int $libraryId): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		return new DataResponse($this->loadRecentlyOpened($user->getUID(), $libraryId));
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/libraries/{libraryId}/recently-opened')]
+	public function recordRecentlyOpened(int $libraryId): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		$songId = (int)$this->request->getParam('songId', 0);
+		if ($songId <= 0) {
+			return new DataResponse(['error' => 'songId is required'], Http::STATUS_BAD_REQUEST);
+		}
+		$openedAt = (int)$this->request->getParam('openedAt', 0);
+		if ($openedAt <= 0) {
+			$openedAt = (int)round(microtime(true) * 1000);
+		}
+
+		$map = $this->loadRecentlyOpened($user->getUID(), $libraryId);
+		$map[(string)$songId] = $openedAt;
+
+		// Prune entries older than 90 days and keep at most 500 most recent entries
+		$cutoffMs = (int)round(microtime(true) * 1000) - (90 * 24 * 60 * 60 * 1000);
+		$map = array_filter($map, static fn (int $ts): bool => $ts >= $cutoffMs);
+		arsort($map, SORT_NUMERIC);
+		if (count($map) > 500) {
+			$map = array_slice($map, 0, 500, true);
+		}
+
+		$this->config->setUserValue(
+			$user->getUID(),
+			$this->appName,
+			"recently_opened_{$libraryId}",
+			json_encode($map) ?: '{}',
+		);
+		return new DataResponse($map);
+	}
+
+	/**
+	 * @return array<string, int>
+	 */
+	private function loadRecentlyOpened(string $userId, int $libraryId): array {
+		$raw = $this->config->getUserValue($userId, $this->appName, "recently_opened_{$libraryId}", '');
+		if ($raw === '') {
+			return [];
+		}
+		$decoded = json_decode($raw, true);
+		if (!is_array($decoded)) {
+			return [];
+		}
+		$out = [];
+		foreach ($decoded as $k => $v) {
+			$id = (int)$k;
+			$ts = (int)$v;
+			if ($id > 0 && $ts > 0) {
+				$out[(string)$id] = $ts;
+			}
+		}
+		return $out;
+	}
+
 	/**
 	 * @return array{dailyGoalMinutes: int, weeklyGoalMinutes: int, reminderEnabled: bool}
 	 */

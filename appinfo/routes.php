@@ -464,5 +464,17 @@ return [
 			'verb' => 'DELETE',
 			'requirements' => ['libraryId' => '\d+'],
 		],
+		[
+			'name' => 'PracticeAndSmartCollection#getRecentlyOpened',
+			'url' => '/api/libraries/{libraryId}/recently-opened',
+			'verb' => 'GET',
+			'requirements' => ['libraryId' => '\d+'],
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#recordRecentlyOpened',
+			'url' => '/api/libraries/{libraryId}/recently-opened',
+			'verb' => 'POST',
+			'requirements' => ['libraryId' => '\d+'],
+		],
 	],
 ];
