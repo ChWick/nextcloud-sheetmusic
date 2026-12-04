@@ -44,7 +44,9 @@ describe('SongSelectionBanner.vue', () => {
 			},
 		})
 
-		expect(wrapper.text()).not.toContain('Compare / Merge')
+		const compareBtn = wrapper.find('[data-test="compare-merge-btn"]')
+		expect(compareBtn.exists()).toBe(true)
+		expect(compareBtn.attributes('disabled')).toBeDefined()
 		expect(wrapper.find('button[aria-label="Edit selected (3)"]').exists()).toBe(true)
 		expect(wrapper.find('button[aria-label="Delete selected (3)"]').exists()).toBe(true)
 	})
@@ -57,7 +59,7 @@ describe('SongSelectionBanner.vue', () => {
 			},
 		})
 
-		expect(wrapper.text()).not.toContain('Compare / Merge')
+		expect(wrapper.find('[data-test="compare-merge-btn"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Edit selected (2)"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Delete selected (2)"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Clear selection"]').exists()).toBe(true)

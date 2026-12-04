@@ -332,6 +332,13 @@ const activeVoiceName = computed(() =>
 	allVoices.value.find((v) => v.id === activeVoiceId.value)?.name ?? null,
 )
 
+const currentItem = computed<SetlistItem | null>(() => props.items[currentIndex.value] ?? null)
+
+const currentSong = computed<Song | null>(() => {
+	if (!currentItem.value) return null
+	return songsById.value.get(currentItem.value.songId) ?? null
+})
+
 const tacetOverride = ref(false)
 watch([() => currentSong.value?.id, activeVoiceId], () => {
 	tacetOverride.value = false
@@ -341,13 +348,6 @@ const isCurrentSongTacet = computed(() =>
 	&& Boolean(activeVoiceName.value)
 	&& isVoiceTacetForSong(currentSong.value, activeVoiceId.value),
 )
-
-const currentItem = computed<SetlistItem | null>(() => props.items[currentIndex.value] ?? null)
-
-const currentSong = computed<Song | null>(() => {
-	if (!currentItem.value) return null
-	return songsById.value.get(currentItem.value.songId) ?? null
-})
 
 const currentSongTitle = computed(() => {
 	return currentSong.value?.title || currentItem.value?.songTitle || t('sheetmusic', 'Unknown Song')
