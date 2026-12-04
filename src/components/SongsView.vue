@@ -296,6 +296,17 @@
     @save="handleSaveSmartCollection" />
 
   <SetlistPerformanceViewer
+    v-if="playingSong"
+    :setlist-name="playingSong.title"
+    :items="playingSongItems"
+    :songs="[playingSong]"
+    :voices="voices"
+    :library-id="selectedLibrary"
+    :can-write="canWrite"
+    @updated-library="handleLibraryDataUpdate"
+    @close="playingSong = null" />
+
+  <SetlistPerformanceViewer
     v-if="isSmartPerformanceOpen && smartPerformanceItems.length > 0"
     :setlist-name="activeSmartCollection?.name || t('sheetmusic', 'Smart Collection')"
     :items="smartPerformanceItems"
@@ -822,13 +833,32 @@ function handleSongRowClick(song: Song) {
 }
 
 /** Open a song straight into the unified ScorePlayer ("?song=12&play=1"). */
+const playingSong = ref<Song | null>(null);
+const playingSongItems = computed<SetlistItem[]>(() =>
+  playingSong.value
+    ? [{
+      id: playingSong.value.id,
+      setlistId: 0,
+      songId: playingSong.value.id,
+      position: 0,
+      songTitle: playingSong.value.title,
+      duration: playingSong.value.duration ?? null,
+    }]
+    : [],
+);
+
+/** Open a song directly in Performance Mode over the list so closing returns to the exact list state. */
 function openSongPlay(song: Song) {
   isCreatingSong.value = false;
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'songs' },
-    query: { ...queryWithoutOpenSong(), song: String(song.id), play: '1' },
-  });
+  playingSong.value = song;
+  if (props.selectedLibrary > 0) {
+    const libId = props.selectedLibrary;
+    void persistSongOpened(libId, song.id).then((updated) => {
+      if (props.selectedLibrary === libId) {
+        lastOpenedBySongId.value = updated;
+      }
+    });
+  }
 }
 
 /** Edit a song right away: the URL opens its editor instead of the song view. */
