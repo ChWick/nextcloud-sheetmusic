@@ -75,7 +75,7 @@
                   v-if="canWrite !== false && getSongBookmarks(item.songId).length > 0"
                   :force-name="true"
                   :primary="false"
-                  :default-name="formatItemBookmarkLabel(item)"
+                  :menu-name="formatItemBookmarkLabel(item)"
                   :aria-label="t('sheetmusic', 'Change bookmark for {song}', { song: item.songTitle || '' }, { escape: false })"
                   data-test="setlist-item-bookmark-picker">
                   <template #icon>
