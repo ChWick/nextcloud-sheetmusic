@@ -7,6 +7,7 @@ import { showSuccess } from '@nextcloud/dialogs'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import AnnotatableFilePreview from '../file-preview/AnnotatableFilePreview.vue'
 import DraggableFloatingDialog from '../DraggableFloatingDialog.vue'
+import ScoreTacetPage from './ScoreTacetPage.vue'
 import PlayerPlaybackBar from './PlayerPlaybackBar.vue'
 import SetlistPerformanceBottomBar from '../setlists/SetlistPerformanceBottomBar.vue'
 import SetlistPerformanceDrawer from '../setlists/SetlistPerformanceDrawer.vue'
@@ -30,6 +31,7 @@ import {
 } from '../../utils/stage-input-mapping'
 import {
 	resolveOrderedSongScoreFiles,
+	isVoiceTacetForSong,
 	resolveSongScoreFile,
 	resolveSongSupplementalFiles,
 	useActiveVoicePreference,
@@ -328,6 +330,16 @@ const allVoices = computed<Voice[]>(() => {
 
 const activeVoiceName = computed(() =>
 	allVoices.value.find((v) => v.id === activeVoiceId.value)?.name ?? null,
+)
+
+const tacetOverride = ref(false)
+watch([() => currentSong.value?.id, activeVoiceId], () => {
+	tacetOverride.value = false
+})
+const isCurrentSongTacet = computed(() =>
+	!tacetOverride.value
+	&& Boolean(activeVoiceName.value)
+	&& isVoiceTacetForSong(currentSong.value, activeVoiceId.value),
 )
 
 const currentItem = computed<SetlistItem | null>(() => props.items[currentIndex.value] ?? null)
@@ -1072,8 +1084,16 @@ onUnmounted(() => {
 				@click="onStageClick"
 				@touchstart.passive="onStageTouchStart"
 				@touchend.passive="onStageTouchEnd">
+				<ScoreTacetPage
+					v-if="isCurrentSongTacet"
+					:song-title="currentSongTitle"
+					:voice-name="activeVoiceName || ''"
+					:score-color-mode="scoreColorMode"
+					:score-sepia="scoreSepia"
+					:score-brightness="scoreBrightness"
+					@show-fallback="tacetOverride = true" />
 				<AnnotatableFilePreview
-					v-if="currentFilePath"
+					v-else-if="currentFilePath"
 					ref="previewerRef"
 					:file-path="currentFilePath"
 					:page-order="currentPageOrder"

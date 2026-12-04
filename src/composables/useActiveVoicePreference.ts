@@ -129,6 +129,27 @@ export function resolveSongScoreFile(
 }
 
 /**
+ * Returns true when an active voice is selected, the song has voice-specific score parts,
+ * has no global (all-voices) score, and none of the parts include the active voice.
+ */
+export function isVoiceTacetForSong(
+	song?: Pick<Song, 'files'> | null,
+	activeVoiceId?: number | null,
+): boolean {
+	if (!activeVoiceId || activeVoiceId <= 0) return false
+	const scoreFiles = (song?.files ?? []).filter((f) => isScorePlayableFile(f))
+	if (scoreFiles.length === 0) return false
+	const hasMatchingVoice = scoreFiles.some(
+		(f) => Array.isArray(f.voiceIds) && f.voiceIds.includes(activeVoiceId),
+	)
+	if (hasMatchingVoice) return false
+	const hasGlobalScore = scoreFiles.some(
+		(f) => !Array.isArray(f.voiceIds) || f.voiceIds.length === 0,
+	)
+	return !hasGlobalScore
+}
+
+/**
  * Return all playable visual score files of a song ordered for the active musician voice.
  */
 export function resolveOrderedSongScoreFiles(
