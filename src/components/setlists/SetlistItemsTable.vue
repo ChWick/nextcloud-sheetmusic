@@ -515,8 +515,8 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--color-success, #2d7a46);
-  background: color-mix(in srgb, var(--color-success, #2d7a46) 14%, transparent);
+  color: var(--color-primary-element-text);
+  background-color: var(--color-primary-element);
   white-space: nowrap;
 }
 

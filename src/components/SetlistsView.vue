@@ -36,6 +36,19 @@
       :show-back="true"
       :back-title="t('sheetmusic', 'Back to setlists')"
       @back="handleBackToSetlists">
+      <NcButton
+        v-if="activeVoiceId"
+        size="small"
+        :variant="onlyMyVoice ? 'primary' : 'tertiary'"
+        :aria-pressed="onlyMyVoice"
+        :title="t('sheetmusic', 'Show only songs where my voice plays')"
+        data-test="setlist-voice-filter-btn"
+        @click="onlyMyVoice = !onlyMyVoice">
+        <template #icon>
+          <FilterVariantIcon :size="18" />
+        </template>
+        {{ t('sheetmusic', 'My voice only') }}
+      </NcButton>
       <VoiceSelectorPill
         :voices="voices"
         :model-value="activeVoiceId"
@@ -71,8 +84,8 @@
           @remove="handleRemoveSetlistFile" />
 
         <SetlistItemsTable
-          :items="selectedSetlistItems"
-          :breaks="selectedSetlistBreaks"
+          :items="displayedSetlistItems"
+          :breaks="onlyMyVoice ? [] : selectedSetlistBreaks"
           :available-songs="songs"
           :voices="voices"
           :active-voice-id="activeVoiceId"
@@ -173,6 +186,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { hasQueryParam, parsePositiveIntQueryParam } from '../utils/route'
 import { translate as t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import FilterVariantIcon from 'vue-material-design-icons/FilterVariant.vue'
 import ViewHeader from './ViewHeader.vue'
 import NotFoundState from './NotFoundState.vue'
 import SetlistsSidebar from './setlists/SetlistsSidebar.vue'
@@ -188,7 +203,7 @@ import AddSetlistItemDialog from './setlists/AddSetlistItemDialog.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
 import type { Setlist, SetlistFile, SetlistItem } from '../types/song'
 import { useLibraryData } from '../composables/useLibraryData'
-import { useActiveVoicePreference } from '../composables/useActiveVoicePreference'
+import { isVoiceTacetForSong, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
 import { useSetlistOfflineSync } from '../composables/useSetlistOfflineSync'
 import { useSetlists } from '../composables/useSetlists'
 import {
@@ -244,6 +259,21 @@ const {
   attachFile,
   removeFile,
 } = useSetlists(() => props.selectedLibrary)
+
+const onlyMyVoice = ref(false)
+watch(activeVoiceId, (val) => {
+  if (!val) onlyMyVoice.value = false
+})
+const displayedSetlistItems = computed(() => {
+  if (!onlyMyVoice.value || !activeVoiceId.value) {
+    return selectedSetlistItems.value
+  }
+  const byId = new Map(songs.value.map((s) => [s.id, s]))
+  return selectedSetlistItems.value.filter((item) => {
+    const song = byId.get(item.songId)
+    return !song || !isVoiceTacetForSong(song, activeVoiceId.value)
+  })
+})
 
 const isUploadingFile = ref(false)
 const fileUploadError = ref('')
