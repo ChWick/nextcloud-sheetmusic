@@ -428,60 +428,6 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
   font-weight: 500;
 }
 
-.inlineBookmarkPicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 12px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  padding: 1px 6px;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.inlineBookmarkPicker.hasBookmark {
-  background-color: var(--color-primary-element-light, rgba(0, 130, 201, 0.12));
-  color: var(--color-primary-element, #0082c9);
-}
-
-.inlineBookmarkPicker.noBookmark {
-  background-color: var(--color-background-hover, rgba(127, 127, 127, 0.08));
-  color: var(--color-text-maxcontrast, #555);
-  border: 1px dashed var(--color-border, #ccc);
-}
-
-.inlineBookmarkPicker:hover {
-  opacity: 0.9;
-}
-
-.inlineBookmarkSelect {
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 500;
-  padding: 2px 14px 2px 2px;
-  cursor: pointer;
-  outline: none;
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='%23666'%3E%3Cpath%20d='M7%2010l5%205%205-5z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0 center;
-  background-size: 14px;
-}
-
-.inlineBookmarkSelect:focus-visible {
-  outline: 2px solid var(--color-primary-element, #0082c9);
-  border-radius: 4px;
-}
-
-.inlineBookmarkSelect option {
-  background-color: var(--color-main-background, #fff);
-  color: var(--color-main-text, #222);
-}
-
 .bookmarkIcon {
   flex-shrink: 0;
 }
