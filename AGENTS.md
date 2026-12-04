@@ -7,8 +7,11 @@
 
 ## Nextcloud UI Guardrails
 - **Never use browser-native dialogs or raw `<select>`**: Always use Nextcloud-themed components — `ConfirmDeleteDialog.vue` / `NcDialog` instead of `window.confirm`/`window.alert`, and `NcActions` + `NcActionButton` (or `NcSelect` / `ViewportPopover`) instead of unstyled `<select>` elements.
-- **Dock `NcAppSidebar` to the right edge**: When rendering `NcAppSidebar` from inside a flex-column view, wrap it in `<Teleport to="body">` with a fixed right-edge container (`position: fixed; top: var(--header-height, 50px); right: 0; bottom: 0;`) so it never falls below the main content.
+- **Use inline, resizable sidebars**: Render preview sidebars (e.g. `SongFilePreviewSidebar.vue`) inline inside a viewport-height flex row (`height: calc(var(--body-height, calc(100vh - var(--header-height, 50px))) - ...)` with `overflow: hidden`) rather than floating overlays, so main content shrinks smoothly and only a single inner scrollbar appears.
+- **Use `ViewHeader` for view & detail headers**: Always use `ViewHeader.vue` (with `:show-back="true"` for detail views) so the back button and title align cleanly next to Nextcloud's "open navigation" button.
+- **Vue 3 `NcCheckboxRadioSwitch` & stable view keys**: Bind `NcCheckboxRadioSwitch` with `:model-value` / `@update:model-value` (not `:checked`), and key detail views by stable IDs (`song.id`) rather than `lastModified` so live updates do not unmount open dialogs.
 
 ## Storage & CI Invariants
 - **No root-level song files in managed libraries**: When `autoPaths` is enabled, every song file must live inside a dedicated song subfolder (`Songs/<Song Folder>/`), never directly at the library root or `Songs/` root.
+- **Sync per-user state across devices**: Never store user-facing history/preferences (e.g. Recently Opened) in `localStorage` alone — persist per-user via Nextcloud `IConfig::getUserValue` / `setUserValue` (with `localStorage` as an offline cache) so each user's data syncs across devices without requiring a DB migration.
 - **Verify CI checks before pushing**: Run ESLint, stylelint, affected Vitest/PHPUnit tests, and `npm run build` before committing and pushing.
