@@ -305,13 +305,14 @@ describe('SetlistsView.vue', () => {
 		await picker.find('button').trigger('click')
 		await flushPromises()
 
-		const adagioBtn = wrapper.find('[data-test="bookmark-option-11"]')
-		if (adagioBtn.exists()) {
-			await adagioBtn.trigger('click')
+		const adagioItem = wrapper.find('[data-test="bookmark-option-11"]')
+		if (adagioItem.exists()) {
+			const innerBtn = adagioItem.find('button')
+			await (innerBtn.exists() ? innerBtn : adagioItem).trigger('click')
 		} else {
-			const bodyBtn = document.body.querySelector('[data-test="bookmark-option-11"]') as HTMLButtonElement | null
-			expect(bodyBtn).not.toBeNull()
-			bodyBtn!.click()
+			const bodyEl = document.body.querySelector('[data-test="bookmark-option-11"] button, [data-test="bookmark-option-11"]') as HTMLElement | null
+			expect(bodyEl).not.toBeNull()
+			bodyEl!.click()
 		}
 		await flushPromises()
 
