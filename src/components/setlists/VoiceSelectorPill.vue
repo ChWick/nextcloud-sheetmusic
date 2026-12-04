@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
+import AccountVoiceIcon from 'vue-material-design-icons/AccountVoice.vue'
 import type { Voice } from '../../types/song'
 
-defineProps<{
+const props = defineProps<{
 	voices: Voice[]
 	modelValue: number | null
 }>()
@@ -11,50 +15,38 @@ const emit = defineEmits<{
 	'update:modelValue': [voiceId: number | null]
 }>()
 
-function onChange(event: Event) {
-	const raw = (event.target as HTMLSelectElement).value
-	emit('update:modelValue', raw ? Number(raw) : null)
-}
+const activeVoiceLabel = computed(() => {
+	const match = props.voices.find((v) => v.id === props.modelValue)
+	return match
+		? `${t('sheetmusic', 'My Voice:')} ${match.name}`
+		: `${t('sheetmusic', 'My Voice:')} ${t('sheetmusic', 'All / Full Score')}`
+})
 </script>
 
 <template>
-	<label v-if="voices.length > 0" :class="$style.voicePill">
-		<span :class="$style.voicePillLabel">{{ t('sheetmusic', 'My Voice:') }}</span>
-		<select
-			:value="modelValue ?? ''"
-			:class="$style.voicePillSelect"
-			:aria-label="t('sheetmusic', 'Select my voice')"
-			data-test="my-voice-selector"
-			@change="onChange">
-			<option value="">{{ t('sheetmusic', 'All / Full Score') }}</option>
-			<option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
-		</select>
-	</label>
+	<NcActions
+		v-if="voices.length > 0"
+		:force-name="true"
+		:primary="false"
+		:menu-name="activeVoiceLabel"
+		:aria-label="t('sheetmusic', 'Select my voice')"
+		data-test="my-voice-selector">
+		<template #icon>
+			<AccountVoiceIcon :size="18" />
+		</template>
+		<NcActionButton
+			:close-after-click="true"
+			data-test="my-voice-option-all"
+			@click="emit('update:modelValue', null)">
+			{{ t('sheetmusic', 'All / Full Score') }}
+		</NcActionButton>
+		<NcActionButton
+			v-for="v in voices"
+			:key="v.id"
+			:close-after-click="true"
+			:data-test="`my-voice-option-${v.id}`"
+			@click="emit('update:modelValue', v.id)">
+			{{ v.name }}
+		</NcActionButton>
+	</NcActions>
 </template>
-
-<style module>
-.voicePill {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 2px 8px;
-	border: 1px solid var(--color-border);
-	border-radius: 999px;
-	background: var(--color-background-hover);
-	font-size: 0.82rem;
-}
-
-.voicePillLabel {
-	color: var(--color-text-maxcontrast);
-	font-weight: 600;
-}
-
-.voicePillSelect {
-	border: none;
-	background: transparent;
-	color: var(--color-main-text);
-	font-size: 0.82rem;
-	padding: 2px 4px;
-	cursor: pointer;
-}
-</style>
