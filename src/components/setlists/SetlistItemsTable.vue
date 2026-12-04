@@ -108,6 +108,41 @@
                     ({{ item.endPage && item.endPage > item.pageNum ? `pp. ${item.pageNum}–${item.endPage}` : `p. ${item.pageNum}` }})
                   </span>
                 </span>
+
+                <!-- Active "My Voice" indicator (playing vs Tacet) -->
+                <span
+                  v-if="activeVoiceId && getSongVoiceStatus(item.songId) === 'tacet'"
+                  :class="$style.tacetBadge"
+                  :title="t('sheetmusic', '{voice} is tacet in this piece', { voice: activeVoiceName }, { escape: false })"
+                  data-test="setlist-item-tacet-badge">
+                  {{ t('sheetmusic', 'Tacet') }}
+                </span>
+                <span
+                  v-else-if="activeVoiceId && getSongVoiceStatus(item.songId) === 'plays'"
+                  :class="$style.myVoiceBadge"
+                  :title="t('sheetmusic', 'Includes {voice}', { voice: activeVoiceName }, { escape: false })"
+                  data-test="setlist-item-my-voice-badge">
+                  <CheckCircleOutline :size="14" />
+                  {{ activeVoiceName }}
+                </span>
+
+                <!-- Read-only voices list dropdown -->
+                <NcActions
+                  v-if="getSongVoiceNames(item.songId).length > 0"
+                  :force-name="true"
+                  :primary="false"
+                  :menu-name="formatVoicesSummary(item.songId)"
+                  :aria-label="t('sheetmusic', 'Voices for {song}', { song: item.songTitle || '' }, { escape: false })"
+                  data-test="setlist-item-voices-menu">
+                  <template #icon>
+                    <AccountVoiceIcon :size="16" />
+                  </template>
+                  <NcActionText
+                    v-for="voiceLabel in getSongVoiceNames(item.songId)"
+                    :key="voiceLabel">
+                    {{ voiceLabel }}
+                  </NcActionText>
+                </NcActions>
               </div>
             </td>
             <td :class="$style.colDuration">
@@ -160,17 +195,22 @@ import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcActionText from '@nextcloud/vue/components/NcActionText'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import AccountVoiceIcon from 'vue-material-design-icons/AccountVoice.vue'
 import ArrowUpIcon from 'vue-material-design-icons/ArrowUp.vue'
 import ArrowDownIcon from 'vue-material-design-icons/ArrowDown.vue'
+import CheckCircleOutline from 'vue-material-design-icons/CheckCircleOutline.vue'
 import CoffeeOutlineIcon from 'vue-material-design-icons/CoffeeOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import PlaylistPlay from 'vue-material-design-icons/PlaylistPlay.vue'
 import BookmarkMusicOutline from 'vue-material-design-icons/BookmarkMusicOutline.vue'
 import SetlistBreakRow from './SetlistBreakRow.vue'
-import type { Bookmark, SetlistItem, Song } from '../../types/song'
+import type { Bookmark, SetlistItem, Song, Voice } from '../../types/song'
+import { isVoiceTacetForSong } from '../../composables/useActiveVoicePreference'
+import { isScorePlayableFile } from '../../utils/file'
 import { computeSetlistTiming, type SetlistBreak } from '../../utils/setlist-timing'
 import { formatDuration } from '../../utils/song-formatter'
 
@@ -179,12 +219,16 @@ const props = withDefaults(
     items: SetlistItem[]
     breaks?: SetlistBreak[]
     availableSongs?: Song[]
+    voices?: Voice[]
+    activeVoiceId?: number | null
     isLoading: boolean
     canWrite?: boolean
   }>(),
   {
     breaks: () => [],
     availableSongs: () => [],
+    voices: () => [],
+    activeVoiceId: null,
     canWrite: true,
   },
 )
@@ -213,6 +257,48 @@ const bookmarksBySongId = computed<Record<number, Bookmark[]>>(() => {
   }
   return map
 })
+
+const songsById = computed(() => new Map(props.availableSongs.map((s) => [s.id, s])))
+const voicesById = computed(() => new Map(props.voices.map((v) => [v.id, v.name])))
+const activeVoiceName = computed(() =>
+  props.activeVoiceId ? (voicesById.value.get(props.activeVoiceId) ?? '') : '',
+)
+
+function getSongVoiceNames(songId: number): string[] {
+  const song = songsById.value.get(songId)
+  if (!song) return []
+  const scoreFiles = (song.files ?? []).filter((f) => isScorePlayableFile(f))
+  const names = new Set<string>()
+  let hasGlobal = false
+  for (const f of scoreFiles) {
+    if (!Array.isArray(f.voiceIds) || f.voiceIds.length === 0) {
+      hasGlobal = true
+    } else {
+      for (const vid of f.voiceIds) {
+        const name = voicesById.value.get(vid)
+        if (name) names.add(name)
+      }
+    }
+  }
+  const sorted = Array.from(names).sort((a, b) => a.localeCompare(b))
+  if (hasGlobal) {
+    sorted.unshift(t('sheetmusic', 'Global (All Voices)'))
+  }
+  return sorted
+}
+
+function formatVoicesSummary(songId: number): string {
+  const names = getSongVoiceNames(songId)
+  if (names.length === 1) return names[0]
+  return t('sheetmusic', '{count} voices', { count: names.length }, { escape: false })
+}
+
+function getSongVoiceStatus(songId: number): 'plays' | 'tacet' | 'none' {
+  if (!props.activeVoiceId) return 'none'
+  const song = songsById.value.get(songId)
+  if (!song || !(song.files ?? []).some((f) => isScorePlayableFile(f))) return 'none'
+  return isVoiceTacetForSong(song, props.activeVoiceId) ? 'tacet' : 'plays'
+}
 
 function getSongBookmarks(songId: number): Bookmark[] {
   return bookmarksBySongId.value[songId] ?? []
@@ -420,5 +506,29 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+}
+.myVoiceBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-success, #2d7a46);
+  background: color-mix(in srgb, var(--color-success, #2d7a46) 14%, transparent);
+  white-space: nowrap;
+}
+
+.tacetBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-maxcontrast);
+  background: var(--color-background-dark);
+  white-space: nowrap;
 }
 </style>

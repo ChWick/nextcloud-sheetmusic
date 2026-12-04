@@ -305,11 +305,14 @@ describe('SetlistsView.vue', () => {
 		await picker.find('button').trigger('click')
 		await flushPromises()
 
-		const adagioBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
-			b.textContent?.includes('Adagio (p. 3)'),
-		)
-		expect(adagioBtn).toBeDefined()
-		adagioBtn!.click()
+		const adagioBtn = wrapper.find('[data-test="bookmark-option-11"]')
+		if (adagioBtn.exists()) {
+			await adagioBtn.trigger('click')
+		} else {
+			const bodyBtn = document.body.querySelector('[data-test="bookmark-option-11"]') as HTMLButtonElement | null
+			expect(bodyBtn).not.toBeNull()
+			bodyBtn!.click()
+		}
 		await flushPromises()
 
 		expect(axios.post).toHaveBeenCalledWith(

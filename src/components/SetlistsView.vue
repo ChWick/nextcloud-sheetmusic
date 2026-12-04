@@ -74,6 +74,8 @@
           :items="selectedSetlistItems"
           :breaks="selectedSetlistBreaks"
           :available-songs="songs"
+          :voices="voices"
+          :active-voice-id="activeVoiceId"
           :is-loading="isLoadingItems"
           :can-write="canWrite"
           @move="handleMoveItem"
