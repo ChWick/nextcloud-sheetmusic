@@ -16,9 +16,12 @@ import { describeRequestFailure } from '../../utils/api'
 const props = withDefaults(defineProps<{
 	open: boolean
 	libraryId: number
-	song: Song | null
+	song?: Song | null
+	songs?: Song[]
 	bookmark?: Bookmark | null
 }>(), {
+	song: null,
+	songs: () => [],
 	bookmark: null,
 })
 
@@ -38,12 +41,21 @@ const sortedSetlists = computed(() =>
 	[...setlists.value].sort((a, b) => a.name.localeCompare(b.name)),
 )
 
+const resolvedSongs = computed<Song[]>(() => {
+	if (props.songs && props.songs.length > 0) return props.songs
+	return props.song ? [props.song] : []
+})
+
 const dialogSubtitle = computed(() => {
-	if (!props.song) return ''
-	if (props.bookmark) {
-		return `${props.song.title} — ${props.bookmark.name}`
+	if (resolvedSongs.value.length > 1) {
+		return t('sheetmusic', '{count} selected songs', { count: resolvedSongs.value.length })
 	}
-	return props.song.title
+	const single = resolvedSongs.value[0]
+	if (!single) return ''
+	if (props.bookmark) {
+		return `${single.title} — ${props.bookmark.name}`
+	}
+	return single.title
 })
 
 async function loadSetlists() {
@@ -88,26 +100,34 @@ async function handleCreateSetlist() {
 }
 
 async function handleAdd() {
-	if (!props.song || !selectedSetlist.value || props.libraryId <= 0 || isSaving.value) return
+	if (resolvedSongs.value.length === 0 || !selectedSetlist.value || props.libraryId <= 0 || isSaving.value) return
 	isSaving.value = true
 	errorMessage.value = ''
 	try {
-		await addSetlistItem(
-			props.libraryId,
-			selectedSetlist.value.id,
-			props.song.id,
-			props.bookmark?.id ?? null,
-		)
+		const isSingle = resolvedSongs.value.length === 1
+		for (const s of resolvedSongs.value) {
+			await addSetlistItem(
+				props.libraryId,
+				selectedSetlist.value.id,
+				s.id,
+				isSingle ? (props.bookmark?.id ?? null) : null,
+			)
+		}
 		showSuccess(
-			props.bookmark
-				? t('sheetmusic', 'Added "{bookmark}" to "{setlist}".', {
-					bookmark: props.bookmark.name,
+			!isSingle
+				? t('sheetmusic', 'Added {count} songs to "{setlist}".', {
+					count: resolvedSongs.value.length,
 					setlist: selectedSetlist.value.name,
 				})
-				: t('sheetmusic', 'Added "{song}" to "{setlist}".', {
-					song: props.song.title,
-					setlist: selectedSetlist.value.name,
-				}),
+				: props.bookmark
+					? t('sheetmusic', 'Added "{bookmark}" to "{setlist}".', {
+						bookmark: props.bookmark.name,
+						setlist: selectedSetlist.value.name,
+					})
+					: t('sheetmusic', 'Added "{song}" to "{setlist}".', {
+						song: resolvedSongs.value[0].title,
+						setlist: selectedSetlist.value.name,
+					}),
 		)
 		emit('added', selectedSetlist.value)
 		emit('close')
@@ -123,7 +143,7 @@ async function handleAdd() {
 
 <template>
 	<NcDialog
-		v-if="open && song"
+		v-if="open && resolvedSongs.length > 0"
 		:name="t('sheetmusic', 'Add to setlist')"
 		size="normal"
 		data-test="add-to-setlist-dialog"

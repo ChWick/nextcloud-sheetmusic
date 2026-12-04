@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { EntityType, FilterEntity, Song, SongColumn } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
@@ -63,13 +64,14 @@ const {
 			@touchend="handleTouchEnd"
 			@touchcancel="handleTouchCancel">
 			<div :class="$style.cardHeader">
-				<input
-					type="checkbox"
-					:checked="selectedSongIds?.includes(song.id)"
-					:class="$style.selectCheckbox"
-					:title="t('sheetmusic', 'Select song')"
-					@click.stop
-					@change="emit('toggle-select-song', song.id)">
+				<div :class="$style.selectCheckbox" @click.stop>
+					<NcCheckboxRadioSwitch
+						type="checkbox"
+						:model-value="Boolean(selectedSongIds?.includes(song.id))"
+						:title="t('sheetmusic', 'Select song')"
+						:aria-label="t('sheetmusic', 'Select song')"
+						@update:model-value="emit('toggle-select-song', song.id)" />
+				</div>
 				<SongInlineEditableCell
 					v-if="isColVisible('title')"
 					field="title"

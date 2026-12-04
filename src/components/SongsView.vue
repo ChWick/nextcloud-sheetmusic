@@ -102,6 +102,10 @@
       v-if="!standaloneCreate && selectedCount > 0"
       :selected-count="selectedCount"
       :can-write="canWrite"
+      :total-in-view="sortedSongs.length"
+      :all-in-view-selected="sortedSongs.length > 0 && sortedSongs.every((s) => selectedSongIds.includes(s.id))"
+      @select-all-in-view="selectAll(sortedSongs.map((s) => s.id))"
+      @add-to-setlist="isBatchAddToSetlistOpen = true"
       @compare-merge="openCompareMergeDialog"
       @edit-selected="isBatchEditorOpen = true"
       @delete-selected="isBatchDeleteDialogOpen = true"
@@ -245,6 +249,13 @@
     :song-title="openSong.title"
     @reverted="handleLibraryDataUpdate" />
 
+  <AddToSetlistDialog
+    :open="isBatchAddToSetlistOpen"
+    :library-id="selectedLibrary"
+    :songs="selectedSongsForSetlist"
+    @added="clearSelection"
+    @close="isBatchAddToSetlistOpen = false" />
+
   <SmartCollectionEditorModal
     :open="isSmartEditorOpen"
     :editing="editingSmartCollection"
@@ -303,6 +314,7 @@ import SongSimpleListView from './songs/SongSimpleListView.vue';
 import SongPagination from './songs/SongPagination.vue';
 import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
 import SmartCollectionEditorModal from './songs/SmartCollectionEditorModal.vue';
+import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue';
 import {
   BUILT_IN_SMART_COLLECTIONS,
   extractFilterQuerySnapshot,
@@ -577,6 +589,10 @@ function handleSaveFilterPreset(name: string) {
 }
 
 const { selectedSongIds, selectedCount, toggleSelect, selectAll, clearSelection } = useSongSelection();
+const isBatchAddToSetlistOpen = ref(false);
+const selectedSongsForSetlist = computed(() =>
+  songs.value.filter((s) => selectedSongIds.value.includes(s.id)),
+);
 
 const {
   isBatchEditorOpen,

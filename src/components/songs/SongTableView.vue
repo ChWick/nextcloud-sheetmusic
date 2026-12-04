@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Key, Signature, Song, SongColumn, SourceType, Voice, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
@@ -176,11 +177,12 @@ const {
 			<thead>
 				<tr>
 					<th :class="$style.checkboxCell">
-						<input
+						<NcCheckboxRadioSwitch
 							type="checkbox"
-							:checked="songs.length > 0 && songs.every((s) => selectedSongIds?.includes(s.id))"
+							:model-value="songs.length > 0 && songs.every((s) => selectedSongIds?.includes(s.id))"
 							:title="t('sheetmusic', 'Select all songs')"
-							@change="emit('select-all', songs.map((s) => s.id))">
+							:aria-label="t('sheetmusic', 'Select all songs')"
+							@update:model-value="emit('select-all', songs.map((s) => s.id))" />
 					</th>
 					<th
 						v-for="colDef in visibleTableColumns"
@@ -204,13 +206,13 @@ const {
 					@touchmove="handleTouchMove($event)"
 					@touchend="handleTouchEnd"
 					@touchcancel="handleTouchCancel">
-					<td :class="$style.checkboxCell">
-						<input
+					<td :class="$style.checkboxCell" @click.stop>
+						<NcCheckboxRadioSwitch
 							type="checkbox"
-							:checked="selectedSongIds?.includes(song.id)"
+							:model-value="Boolean(selectedSongIds?.includes(song.id))"
 							:title="t('sheetmusic', 'Select song')"
-							@click.stop
-							@change="emit('toggle-select-song', song.id)">
+							:aria-label="t('sheetmusic', 'Select song')"
+							@update:model-value="emit('toggle-select-song', song.id)" />
 					</td>
 
 					<SongInlineEditableCell

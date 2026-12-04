@@ -1,17 +1,26 @@
 <script setup lang="ts">
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import CheckAllIcon from 'vue-material-design-icons/CheckAll.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
 
-defineProps<{
+withDefaults(defineProps<{
 	selectedCount: number
 	canWrite: boolean
-}>()
+	totalInView?: number
+	allInViewSelected?: boolean
+}>(), {
+	totalInView: 0,
+	allInViewSelected: false,
+})
 
 const emit = defineEmits<{
+	selectAllInView: []
+	addToSetlist: []
 	compareMerge: []
 	editSelected: []
 	deleteSelected: []
@@ -20,16 +29,46 @@ const emit = defineEmits<{
 </script>
 
 <template>
-	<div :class="$style.selectionBanner">
+	<div :class="$style.selectionBanner" data-test="song-selection-banner">
 		<span :class="$style.selectionCount">
 			{{ t('sheetmusic', '{count} songs selected', { count: selectedCount }, { escape: false }) }}
 		</span>
 		<NcButton
-			v-if="canWrite && selectedCount === 2"
+			v-if="totalInView > 0 && !allInViewSelected"
+			size="small"
+			variant="tertiary"
+			:title="t('sheetmusic', 'Select all {count} songs in view', { count: totalInView }, { escape: false })"
+			:aria-label="t('sheetmusic', 'Select all {count} songs in view', { count: totalInView }, { escape: false })"
+			data-test="select-all-in-view-btn"
+			@click="emit('selectAllInView')">
+			<template #icon>
+				<CheckAllIcon :size="18" />
+			</template>
+			{{ t('sheetmusic', 'Select all ({count})', { count: totalInView }, { escape: false }) }}
+		</NcButton>
+		<NcButton
+			v-if="canWrite"
 			size="small"
 			variant="secondary"
-			:title="t('sheetmusic', 'Compare & Merge selected 2 songs')"
+			:title="t('sheetmusic', 'Add selected songs to setlist')"
+			:aria-label="t('sheetmusic', 'Add selected songs to setlist')"
+			data-test="batch-add-to-setlist-btn"
+			@click="emit('addToSetlist')">
+			<template #icon>
+				<PlaylistPlusIcon :size="18" />
+			</template>
+			{{ t('sheetmusic', 'Add to setlist') }}
+		</NcButton>
+		<NcButton
+			v-if="canWrite"
+			size="small"
+			variant="secondary"
+			:disabled="selectedCount !== 2"
+			:title="selectedCount === 2
+				? t('sheetmusic', 'Compare & Merge selected 2 songs')
+				: t('sheetmusic', 'Select exactly 2 songs to compare & merge')"
 			:aria-label="t('sheetmusic', 'Compare & Merge selected 2 songs')"
+			data-test="compare-merge-btn"
 			@click="emit('compareMerge')">
 			<template #icon>
 				<MergeIcon :size="18" />
@@ -74,7 +113,8 @@ const emit = defineEmits<{
 .selectionBanner {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	flex-wrap: wrap;
+	gap: 8px;
 	padding: 10px 16px;
 	background-color: var(--color-background-hover);
 	border: 1px solid var(--color-primary-element);
