@@ -98,7 +98,6 @@ const renameExt = ref('')
 const voiceDialogFileId = ref<number | null>(null)
 const localCreatedVoices = ref<Voice[]>([])
 const openBookmarksMenuKey = ref<string | null>(null)
-const newVoiceName = ref('')
 const openMoveMenuFileId = ref<number | null>(null)
 const moveTargetSongId = ref<string>('')
 const splitNewSongTitle = ref('')
@@ -1137,31 +1136,5 @@ button[type='button'].smallActionBtn {
 	.fileActions {
 		justify-content: flex-end;
 	}
-}
-.voiceDialogBody {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 4px 2px;
-}
-
-.voiceDialogFileName {
-	margin: 0;
-	font-size: 0.9rem;
-	color: var(--color-text-maxcontrast);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.voiceCheckboxList {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	max-height: 280px;
-	overflow-y: auto;
-	padding: 4px 0;
-	border-top: 1px solid var(--color-border);
-	border-bottom: 1px solid var(--color-border);
 }
 </style>
