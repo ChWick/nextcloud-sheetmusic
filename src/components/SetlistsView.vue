@@ -665,31 +665,4 @@ watch(
   gap: 16px;
   overflow-y: auto;
 }
-
-.voicePill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-background-hover);
-  font-size: 0.82rem;
-}
-
-.voicePillLabel {
-  color: var(--color-text-maxcontrast);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.voicePillSelect {
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--color-main-text);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-}
 </style>

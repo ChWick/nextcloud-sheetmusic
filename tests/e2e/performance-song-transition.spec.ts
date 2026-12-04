@@ -1,21 +1,12 @@
-import { expect, test, type Route } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { mockSongs, setupMockApi } from './helpers/mock-api'
+import { fulfillOcs } from './helpers/ocs'
 
 async function createSinglePagePdfBytes(width = 600, height = 800): Promise<Buffer> {
 	const doc = await PDFDocument.create()
 	doc.addPage([width, height])
 	return Buffer.from(await doc.save())
-}
-
-async function fulfillOcs(route: Route, data: unknown) {
-	await route.fulfill({
-		status: 200,
-		contentType: 'application/json',
-		body: JSON.stringify({
-			ocs: { meta: { status: 'ok', statuscode: 200 }, data },
-		}),
-	})
 }
 
 test.describe('Performance Mode background preloading and flicker-free song transitions', () => {

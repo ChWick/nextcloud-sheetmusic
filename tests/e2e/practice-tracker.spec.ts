@@ -1,17 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Route } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { setupMockApi } from './helpers/mock-api'
-
-async function fulfillOcs(route: Route, data: unknown) {
-	await route.fulfill({
-		status: 200,
-		contentType: 'application/json',
-		body: JSON.stringify({
-			ocs: { meta: { status: 'ok', statuscode: 200 }, data },
-		}),
-	})
-}
+import { fulfillOcs } from './helpers/ocs'
 
 test.describe('Per-song practice timer, setlist readiness analytics, and smart collection integration (#50 + #64)', () => {
 	test('runs per-song practice timer in SongViewer, shows setlist readiness in Tools, and updates Not Practiced (30d)', async ({ page }) => {
