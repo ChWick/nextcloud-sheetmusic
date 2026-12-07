@@ -29,6 +29,7 @@ test.describe('Song PDF Modifier & Cropping E2E Flow', () => {
 		await expect(page.getByRole('button', { name: 'Split PDF' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Page Order…' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Join Pages…' })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Fit to Page…' })).toBeVisible()
 	})
 
 	test('switches to Crop mode, interacts with crop modal, applies crop, and saves', async ({ page }) => {
@@ -538,6 +539,47 @@ test.describe('Song PDF Modifier & Cropping E2E Flow', () => {
 		await expect(collapseBtn).toHaveAttribute('aria-expanded', 'true')
 		await collapseBtn.dispatchEvent('click')
 		await expect(collapseBtn).toHaveAttribute('aria-expanded', 'false')
+	})
+
+	test('places pages onto blank A4 portrait pages via Fit to Page modal and saves', async ({ page }) => {
+		await page.goto('/#/library/1/songs?song=5&modifyPdf=1')
+
+		// Open Fit to Page modal from header
+		const fitToPageBtn = page.locator('[data-test="header-place-on-page-btn"]')
+		await expect(fitToPageBtn).toBeVisible()
+		await fitToPageBtn.click()
+
+		const dialog = page.getByRole('dialog')
+		await expect(dialog).toBeVisible()
+		await expect(dialog.getByRole('heading', { name: /Place Score on Blank Page/i })).toBeVisible()
+		await expect(dialog.locator('[data-test="preview-target-sheet"]')).toBeVisible()
+		await expect(dialog.locator('[data-test="dimensions-summary"]')).toBeVisible()
+
+		// Step preview to page 2 and verify counter updates
+		await dialog.locator('[data-test="preview-next-page-btn"]').click()
+		await expect(dialog.locator('[data-test="preview-page-counter"]')).toContainText('p. 2 / 8')
+
+		// Increasing scale above 100% triggers overflow warning; clicking "Fit to Page" clears it
+		await dialog.locator('[data-test="place-scale-slider"]').fill('120')
+		await expect(dialog.locator('[data-test="exceeds-page-warning"]')).toBeVisible()
+		await dialog.locator('[data-test="scale-mode-fit-btn"]').click()
+		await expect(dialog.locator('[data-test="exceeds-page-warning"]')).toBeHidden()
+		await expect(dialog.locator('[data-test="dimensions-summary"]')).toBeVisible()
+
+		// Choose Top alignment and apply to all 8 pages
+		await dialog.locator('[data-test="valign-top-btn"]').click()
+		const confirmBtn = dialog.locator('[data-test="confirm-place-on-page-btn"]')
+		await expect(confirmBtn).toContainText('Place All 8 Pages')
+		await confirmBtn.click()
+
+		await expect(dialog).toBeHidden()
+		await expect(page.getByText(/Placed all 8 pages onto A4/i).first()).toBeVisible()
+
+		// Save updated PDF
+		const saveBtn = page.getByRole('button', { name: /Save Changes/i })
+		await expect(saveBtn).toBeEnabled()
+		await saveBtn.click()
+		await expect(page.getByText(/saved successfully/i).first()).toBeVisible()
 	})
 })
 

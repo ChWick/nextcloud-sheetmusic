@@ -1522,5 +1522,102 @@ describe('SongPdfModifier.vue (Real PDF parsing & operations)', () => {
 			vi.unstubAllGlobals()
 		}
 	})
+
+	it('places all pages onto blank A4 portrait pages via Fit to Page modal and saves real PDF', async () => {
+		const wrapper = mount(SongPdfModifier, {
+			props: {
+				song: mockSong,
+				libraryId: 1,
+			},
+		})
+
+		await flushPromises()
+
+		const fitBtn = wrapper.find('[data-test="header-place-on-page-btn"]')
+		expect(fitBtn.exists()).toBe(true)
+		await fitBtn.trigger('click')
+		await flushPromises()
+
+		const placeModal = wrapper.findComponent({ name: 'SongPdfPlaceOnPageModal' })
+		expect(placeModal.exists()).toBe(true)
+		placeModal.vm.$emit('place', {
+			scope: 'all',
+			pageNum: 1,
+			paperSize: 'a4',
+			orientation: 'portrait',
+			verticalAlign: 'top',
+			horizontalAlign: 'center',
+			margin: 0,
+			scaleMode: 'fit',
+			scalePercent: 100,
+		})
+		await flushPromises()
+		await new Promise((r) => setTimeout(r, 150))
+		await flushPromises()
+
+		const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save Changes'))
+		expect(saveBtn).toBeDefined()
+		expect(saveBtn?.attributes('disabled')).toBeUndefined()
+		await saveBtn?.trigger('click')
+		await flushPromises()
+		await new Promise((r) => setTimeout(r, 150))
+		await flushPromises()
+
+		expect(updatedFiles.length).toBe(1)
+		const savedBytes = new Uint8Array(await updatedFiles[0].file.arrayBuffer())
+		const savedDoc = await PDFDocument.load(savedBytes)
+		expect(savedDoc.getPageCount()).toBe(8)
+		for (let i = 0; i < savedDoc.getPageCount(); i++) {
+			const size = savedDoc.getPage(i).getSize()
+			expect(size.width).toBeCloseTo(595.28, 1)
+			expect(size.height).toBeCloseTo(841.89, 1)
+		}
+	})
+
+	it('places a single page onto US Letter portrait and preserves remaining pages', async () => {
+		const wrapper = mount(SongPdfModifier, {
+			props: {
+				song: mockSong,
+				libraryId: 1,
+			},
+		})
+
+		await flushPromises()
+
+		const origDoc = await PDFDocument.load(realPdfBuffer)
+		const origPage2Size = origDoc.getPage(1).getSize()
+
+		const placeModal = wrapper.findComponent({ name: 'SongPdfPlaceOnPageModal' })
+		expect(placeModal.exists()).toBe(true)
+		placeModal.vm.$emit('place', {
+			scope: 'current',
+			pageNum: 1,
+			paperSize: 'letter',
+			orientation: 'portrait',
+			verticalAlign: 'center',
+			horizontalAlign: 'center',
+			margin: 0,
+			scaleMode: 'fit',
+			scalePercent: 100,
+		})
+		await flushPromises()
+		await new Promise((r) => setTimeout(r, 150))
+		await flushPromises()
+
+		const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save Changes'))
+		expect(saveBtn).toBeDefined()
+		await saveBtn?.trigger('click')
+		await flushPromises()
+		await new Promise((r) => setTimeout(r, 150))
+		await flushPromises()
+
+		expect(updatedFiles.length).toBe(1)
+		const savedBytes = new Uint8Array(await updatedFiles[0].file.arrayBuffer())
+		const savedDoc = await PDFDocument.load(savedBytes)
+		expect(savedDoc.getPage(0).getSize().width).toBeCloseTo(612, 1)
+		expect(savedDoc.getPage(0).getSize().height).toBeCloseTo(792, 1)
+		expect(savedDoc.getPage(1).getSize().width).toBeCloseTo(origPage2Size.width, 1)
+		expect(savedDoc.getPage(1).getSize().height).toBeCloseTo(origPage2Size.height, 1)
+	})
 })
 

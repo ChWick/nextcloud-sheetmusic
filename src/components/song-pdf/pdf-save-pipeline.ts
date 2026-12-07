@@ -299,11 +299,12 @@ export function formatPdfSaveSuccessMessage(
 		modifiedDeletions: boolean
 		modifiedEnhancements: boolean
 		hasAnyJoin: boolean
+		hasAnyPlace?: boolean
 	},
 ): string {
-	const { modifiedRotations, modifiedCrops, modifiedDeletions, modifiedEnhancements, hasAnyJoin } = flags
-	const hasMultipleTypes = [modifiedRotations, modifiedCrops, modifiedDeletions, modifiedEnhancements, hasAnyJoin].filter(Boolean).length > 1
-	if (hasMultipleTypes || hasAnyJoin) {
+	const { modifiedRotations, modifiedCrops, modifiedDeletions, modifiedEnhancements, hasAnyJoin, hasAnyPlace = false } = flags
+	const hasMultipleTypes = [modifiedRotations, modifiedCrops, modifiedDeletions, modifiedEnhancements, hasAnyJoin, hasAnyPlace].filter(Boolean).length > 1
+	if (hasMultipleTypes || hasAnyJoin || hasAnyPlace) {
 		return t('sheetmusic', 'PDF changes saved successfully for "{title}".', { title: songTitle }, { escape: false })
 	}
 	if (modifiedEnhancements) {

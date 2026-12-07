@@ -29,10 +29,12 @@ import SongPageOrderModal from './SongPageOrderModal.vue'
 import SongPageOrderZoomModal from './SongPageOrderZoomModal.vue'
 import { usePdfZoomLightbox } from './usePdfZoomLightbox'
 import SongPdfJoinModal from './SongPdfJoinModal.vue'
+import SongPdfPlaceOnPageModal, { type PlaceOnPageModalResult } from './SongPdfPlaceOnPageModal.vue'
 import SongPdfMergeModal from './SongPdfMergeModal.vue'
 import SongPdfRotateModal from './SongPdfRotateModal.vue'
 import SongPdfEnhanceModal from './SongPdfEnhanceModal.vue'
 import { executeJoinTwoPages, type JoinLayout } from './pdf-join-engine'
+import { executePlaceOnPage, PAPER_SIZES } from './pdf-place-on-page-engine'
 import { inspectPdfDocumentResolutions, type PdfPageResolutionSummary, pruneUnreferencedPdfObjects } from './pdf-enhance-engine'
 import { applyPdfPageEdits, formatPdfSaveSuccessMessage } from './pdf-save-pipeline'
 import { usePdfThumbnails } from './usePdfThumbnails'
@@ -144,6 +146,10 @@ const isJoinModalOpen = ref(false)
 const joinModalPageA = ref(1)
 const joinModalPageB = ref(2)
 
+// Place on Blank Page modal state
+const isPlaceOnPageModalOpen = ref(false)
+const placeOnPageInitialPage = ref(1)
+
 // Page edits state & helpers (rotations, crops, deletions, enhancements)
 const {
 	pageRotations,
@@ -158,6 +164,7 @@ const {
 	isEnhanceModalOpen,
 	enhanceModalPage,
 	hasAnyJoin,
+	hasAnyPlace,
 	hasAnyRotation,
 	hasAnyCrop,
 	hasAnyDeletion,
@@ -166,6 +173,7 @@ const {
 	hasAnyChange,
 	resetEditsForPageCount,
 	reindexEditsAfterJoin,
+	clearEditsForPlacedPages,
 	rotatePage,
 	rotateAll,
 	resetRotations,
@@ -340,6 +348,7 @@ async function loadPdf() {
 	pageEnhancements.value = {}
 	deletedPages.value = new Set()
 	hasAnyJoin.value = false
+	hasAnyPlace.value = false
 	thumbnailCanvases.value = {}
 	selectedPages.value = []
 
@@ -434,6 +443,76 @@ function openJoinModal(pageA: number, pageB?: number) {
 	joinModalPageA.value = pageA
 	joinModalPageB.value = pageB ?? (pageA < totalPages.value ? pageA + 1 : (pageA > 1 ? pageA - 1 : 1))
 	isJoinModalOpen.value = true
+}
+
+function openPlaceOnPageModal(pageNum = 1) {
+	placeOnPageInitialPage.value = Math.max(1, Math.min(totalPages.value || 1, pageNum))
+	isPlaceOnPageModalOpen.value = true
+}
+
+async function handleExecutePlaceOnPage(options: PlaceOnPageModalResult) {
+	if (!originalPdfBytes.value) return
+	isLoading.value = true
+	errorMessage.value = ''
+
+	try {
+		const pdfDoc = await PDFDocument.load(originalPdfBytes.value)
+		const pageNums = options.scope === 'all'
+			? Array.from({ length: pdfDoc.getPageCount() }, (_, i) => i + 1)
+			: [options.pageNum]
+		const pageIndices = pageNums.map((p) => p - 1)
+
+		await executePlaceOnPage(pdfDoc, {
+			pageIndices,
+			paperSize: options.paperSize,
+			orientation: options.orientation,
+			verticalAlign: options.verticalAlign,
+			horizontalAlign: options.horizontalAlign,
+			margin: options.margin,
+			scaleMode: options.scaleMode,
+			scalePercent: options.scalePercent,
+			crops: pageCrops.value,
+			rotations: pageRotations.value,
+		})
+
+		await pruneUnreferencedPdfObjects(pdfDoc)
+		const newBytes = await pdfDoc.save()
+		originalPdfBytes.value = newBytes
+		clearEditsForPlacedPages(pageNums)
+
+		await disposeActivePdfDoc()
+		const pdf = await loadPdfJsDocument(newBytes.slice())
+		activePdfDoc.value = pdf
+		totalPages.value = pdfDoc.getPageCount()
+		void refreshPageResolutions(pdf)
+
+		thumbnailCanvases.value = {}
+		await nextTick()
+		initThumbnailObserver(pdf)
+
+		const paperLabel = PAPER_SIZES[options.paperSize]?.label ?? 'A4'
+		const msg = options.scope === 'all' && pageNums.length > 1
+			? t('sheetmusic', 'Placed all {count} pages onto {size} in "{title}".', {
+				count: pageNums.length,
+				size: paperLabel,
+				title: props.song.title,
+			}, { escape: false })
+			: t('sheetmusic', 'Placed page {page} onto {size} in "{title}".', {
+				page: options.pageNum,
+				size: paperLabel,
+				title: props.song.title,
+			}, { escape: false })
+		showSuccess(msg)
+	} catch (err: any) {
+		console.error('Failed to place pages onto blank page:', err)
+		const detail = describeRequestFailure(err, err?.message ?? String(err))
+		errorMessage.value = t('sheetmusic', 'Failed to place pages onto blank page: {error}', {
+			error: detail,
+		}, { escape: false })
+		showError(errorMessage.value)
+	} finally {
+		isLoading.value = false
+	}
 }
 
 async function handleExecuteJoin(options: {
@@ -540,7 +619,7 @@ async function saveRotationsAndCrops() {
 			throw new Error(t('sheetmusic', 'Cannot save a PDF with no pages.'))
 		}
 
-		if (!modifiedRotations && !modifiedCrops && !modifiedDeletions && !modifiedEnhancements && !hasAnyJoin.value) {
+		if (!modifiedRotations && !modifiedCrops && !modifiedDeletions && !modifiedEnhancements && !hasAnyJoin.value && !hasAnyPlace.value) {
 			showSuccess(t('sheetmusic', 'No changes to save.'))
 			isSaving.value = false
 			return
@@ -565,6 +644,7 @@ async function saveRotationsAndCrops() {
 			modifiedDeletions,
 			modifiedEnhancements,
 			hasAnyJoin: hasAnyJoin.value,
+			hasAnyPlace: hasAnyPlace.value,
 		}))
 		finishAndReturn(() => emit('saved', data, props.song.id))
 	} catch (err: any) {
@@ -643,6 +723,7 @@ const isAnyModalOpen = computed(() =>
 	|| isRotateModalOpen.value
 	|| isEnhanceModalOpen.value
 	|| isJoinModalOpen.value
+	|| isPlaceOnPageModalOpen.value
 	|| isVersionsModalOpen.value
 	|| isPageOrderModalOpen.value
 	|| isMergePdfsModalOpen.value
@@ -719,6 +800,7 @@ watch(() => targetFile.value?.path, () => {
 			:has-any-crop="hasAnyCrop"
 			:has-any-enhance="hasAnyEnhance"
 			:has-any-join="hasAnyJoin"
+			:has-any-place="hasAnyPlace"
 			:active-mode="activeMode"
 			:is-saving="isSaving"
 			:is-loading="isLoading"
@@ -733,6 +815,7 @@ watch(() => targetFile.value?.path, () => {
 			@cancel="handleCancel"
 			@open-page-order-modal="isPageOrderModalOpen = true"
 			@open-join-modal="openJoinModal(1, 2)"
+			@open-place-on-page-modal="openPlaceOnPageModal(1)"
 			@open-merge-pdfs-modal="isMergePdfsModalOpen = true"
 			@open-versions-modal="openVersionsModal"
 			@toggle-fullscreen="toggleFullscreen"
@@ -867,6 +950,16 @@ watch(() => targetFile.value?.path, () => {
 			:page-crops="pageCrops"
 			:page-rotations="pageRotations"
 			@join="handleExecuteJoin" />
+
+		<!-- Place on Blank Page Modal -->
+		<SongPdfPlaceOnPageModal
+			v-model:open="isPlaceOnPageModalOpen"
+			:pdf="activePdfDoc"
+			:total-pages="totalPages"
+			:initial-page="placeOnPageInitialPage"
+			:page-crops="pageCrops"
+			:page-rotations="pageRotations"
+			@place="handleExecutePlaceOnPage" />
 
 		<!-- Custom Angle Rotate Modal -->
 		<SongPdfRotateModal

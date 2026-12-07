@@ -19,6 +19,7 @@ import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline
 import FormatListNumbered from 'vue-material-design-icons/FormatListNumbered.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import TableMergeCells from 'vue-material-design-icons/TableMergeCells.vue'
+import FitToPageOutline from 'vue-material-design-icons/FitToPageOutline.vue'
 import History from 'vue-material-design-icons/History.vue'
 import FullscreenIcon from 'vue-material-design-icons/Fullscreen.vue'
 import FullscreenExitIcon from 'vue-material-design-icons/FullscreenExit.vue'
@@ -39,6 +40,7 @@ const props = defineProps<{
 	hasAnyCrop?: boolean
 	hasAnyEnhance?: boolean
 	hasAnyJoin?: boolean
+	hasAnyPlace?: boolean
 	splitSegmentsCount: number
 	bookmarksCount?: number
 	saveProgress?: number
@@ -63,6 +65,7 @@ const emit = defineEmits<{
 	'save': []
 	'open-page-order-modal': []
 	'open-join-modal': []
+	'open-place-on-page-modal': []
 	'open-merge-pdfs-modal': []
 	'open-versions-modal': []
 	'toggle-fullscreen': []
@@ -80,7 +83,7 @@ const saveButtonDisabled = computed(() => {
 })
 
 const hasStackedOtherEdits = computed(() => {
-	const hasDelOrJoin = Boolean(props.hasAnyDeletion || props.hasAnyJoin)
+	const hasDelOrJoin = Boolean(props.hasAnyDeletion || props.hasAnyJoin || props.hasAnyPlace)
 	if (props.activeMode === 'rotate') {
 		return hasDelOrJoin || Boolean(props.hasAnyCrop || props.hasAnyEnhance)
 	}
@@ -215,6 +218,17 @@ const modeTabItems = computed(() => [
 				@click="emit('open-join-modal')">
 				<TableMergeCells :size="18" />
 				<span :class="$style.tabLabel">{{ t('sheetmusic', 'Join Pages…') }}</span>
+			</button>
+			<button
+				type="button"
+				:class="$style.toolActionBtn"
+				:disabled="isSaving || isLoading || totalPages < 1"
+				:title="t('sheetmusic', 'Place pages onto a blank standard page (e.g. A4)')"
+				:aria-label="t('sheetmusic', 'Fit to Page…')"
+				data-test="header-place-on-page-btn"
+				@click="emit('open-place-on-page-modal')">
+				<FitToPageOutline :size="18" />
+				<span :class="$style.tabLabel">{{ t('sheetmusic', 'Fit to Page…') }}</span>
 			</button>
 			<button
 				v-if="(pdfFilesCount ?? 0) >= 2"

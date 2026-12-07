@@ -27,6 +27,7 @@ export function usePdfPageEdits(options: UsePdfPageEditsOptions) {
 	const isEnhanceModalOpen = ref(false)
 	const enhanceModalPage = ref(1)
 	const hasAnyJoin = ref(false)
+	const hasAnyPlace = ref(false)
 
 	function resetEditsForPageCount(numPages: number) {
 		pageRotations.value = new Array(numPages).fill(0)
@@ -229,8 +230,27 @@ export function usePdfPageEdits(options: UsePdfPageEditsOptions) {
 		hasAnyJoin.value = true
 	}
 
+	function clearEditsForPlacedPages(pageNums: number[]) {
+		const nextRots = [...pageRotations.value]
+		const nextRotateCrop = { ...pageRotateCropToOriginal.value }
+		const nextCrops = { ...pageCrops.value }
+
+		for (const pageNum of pageNums) {
+			if (pageNum >= 1 && pageNum <= nextRots.length) {
+				nextRots[pageNum - 1] = 0
+			}
+			delete nextRotateCrop[pageNum]
+			delete nextCrops[pageNum]
+		}
+
+		pageRotations.value = nextRots
+		pageRotateCropToOriginal.value = nextRotateCrop
+		pageCrops.value = nextCrops
+		hasAnyPlace.value = true
+	}
+
 	const hasAnyChange = computed(() => {
-		return hasAnyRotation.value || hasAnyCrop.value || hasAnyDeletion.value || hasAnyJoin.value || hasAnyEnhance.value
+		return hasAnyRotation.value || hasAnyCrop.value || hasAnyDeletion.value || hasAnyJoin.value || hasAnyPlace.value || hasAnyEnhance.value
 	})
 
 	return {
@@ -246,6 +266,7 @@ export function usePdfPageEdits(options: UsePdfPageEditsOptions) {
 		isEnhanceModalOpen,
 		enhanceModalPage,
 		hasAnyJoin,
+		hasAnyPlace,
 		hasAnyRotation,
 		hasAnyCrop,
 		hasAnyDeletion,
@@ -254,6 +275,7 @@ export function usePdfPageEdits(options: UsePdfPageEditsOptions) {
 		hasAnyChange,
 		resetEditsForPageCount,
 		reindexEditsAfterJoin,
+		clearEditsForPlacedPages,
 		rotatePage,
 		rotateAll,
 		resetRotations,
