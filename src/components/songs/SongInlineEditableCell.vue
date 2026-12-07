@@ -531,7 +531,7 @@ defineExpose({
 
 .inlineCancelBtn:hover {
 	background-color: var(--color-background-hover);
-	color: var(--color-error, #dc2626);
-	border-color: var(--color-error, #dc2626);
+	color: var(--color-error-text);
+	border-color: var(--color-border-error, var(--color-element-error));
 }
 </style>

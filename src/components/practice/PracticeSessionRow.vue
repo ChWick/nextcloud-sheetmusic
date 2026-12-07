@@ -177,6 +177,6 @@ function formatDate(ts: number): string {
 
 .deleteBtn:hover {
 	background: var(--color-background-hover);
-	color: var(--color-error, var(--color-main-text));
+	color: var(--color-error-text);
 }
 </style>

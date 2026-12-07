@@ -308,10 +308,10 @@ onMounted(() => {
 
 .error {
 	padding: 12px 16px;
-	background-color: var(--color-error-background, rgba(229, 57, 53, 0.1));
-	border: 1px solid var(--color-error);
+	background-color: var(--color-error));
+	border: 1px solid var(--color-element-error, var(--color-error-text));
 	border-radius: var(--border-radius-large, 8px);
-	color: var(--color-error);
+	color: var(--color-error-text);
 	font-weight: 500;
 }
 

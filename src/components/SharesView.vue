@@ -416,8 +416,8 @@ watch(
 .error {
 	padding: 12px 16px;
 	border-radius: var(--border-radius-large);
-	background-color: var(--color-error-background, rgba(233, 50, 45, 0.1));
-	color: var(--color-error);
+	background-color: var(--color-error));
+	color: var(--color-error-text);
 	font-size: 14px;
 }
 

@@ -619,7 +619,7 @@ async function deleteLibrary() {
 .contentError {
   margin: 16px;
   padding: 14px 16px;
-  border: 1px solid var(--color-error);
+  border: 1px solid var(--color-element-error, var(--color-error-text));
   border-left-width: 4px;
   border-radius: var(--border-radius-large, 8px);
   background-color: var(--color-background-hover);
@@ -633,7 +633,7 @@ async function deleteLibrary() {
 .songButton[aria-pressed='true'] { background: var(--color-background-hover); }
 @media (max-width: 800px) { .songArea { grid-template-columns: 1fr; } }
 .dialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
-.error { color: var(--color-error); }
+.error { color: var(--color-error-text); }
 .viewToggle { display: flex; gap: 8px; margin: 12px 0; }
 .dialogOptionRow {
   margin-top: 16px;

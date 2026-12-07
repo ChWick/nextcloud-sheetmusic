@@ -461,7 +461,7 @@ button[type='button'].iconBtn:disabled {
 }
 
 button[type='button'].deleteBtn:hover {
-	color: var(--color-error, #e53935);
+	color: var(--color-error-text);
 }
 
 .dimmed {

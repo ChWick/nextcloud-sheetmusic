@@ -157,9 +157,9 @@ const emit = defineEmits<{
 }
 
 .tabWarning.tabActive {
-	background: var(--color-warning, #e67e22);
-	border-color: var(--color-warning, #e67e22);
-	color: #fff;
+	background: var(--color-warning);
+	border-color: var(--color-element-warning, var(--color-warning-text));
+	color: var(--color-warning-text);
 }
 
 .badge {
@@ -170,13 +170,13 @@ const emit = defineEmits<{
 	font-size: 0.75rem;
 	font-weight: 700;
 	border-radius: 10px;
-	background: var(--color-warning, #e67e22);
-	color: #fff;
+	background: var(--color-warning);
+	color: var(--color-warning-text);
 }
 
 .tabActive .badge {
-	background: #fff;
-	color: var(--color-warning, #d35400);
+	background: var(--color-main-background);
+	color: var(--color-warning-text);
 }
 
 .badgeMuted {

@@ -1046,7 +1046,8 @@ watch(() => targetFile.value?.path, () => {
 
 .errorBanner {
 	background-color: var(--color-error);
-	color: var(--color-primary-text);
+	color: var(--color-error-text);
+	border-bottom: 1px solid var(--color-element-error);
 	padding: 8px 16px;
 	font-size: 13px;
 }

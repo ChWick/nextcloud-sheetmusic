@@ -256,7 +256,7 @@ const isMobileCollapsed = ref(false)
 	padding: 1px 6px;
 	border-radius: 999px;
 	background: rgba(230, 81, 0, 0.14);
-	color: var(--color-warning, #e65100);
+	color: var(--color-warning-text);
 	font-size: 0.72rem;
 	font-weight: 600;
 }

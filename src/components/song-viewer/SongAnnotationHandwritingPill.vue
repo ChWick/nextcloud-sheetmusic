@@ -205,7 +205,7 @@ button[type='button'].actionBtn.active {
 }
 
 button[type='button'].deleteBtn:hover {
-	color: var(--color-error, #e53935);
+	color: var(--color-error-text);
 }
 
 .divider {

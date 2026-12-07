@@ -158,11 +158,11 @@ const isDuplicateBetweenSongs = computed(() =>
 }
 
 .error {
-	border-left: 4px solid var(--color-error);
+	border-left: 4px solid var(--color-element-error, var(--color-error-text));
 }
 
 .warning {
-	border-left: 4px solid var(--color-warning);
+	border-left: 4px solid var(--color-element-warning, var(--color-warning-text));
 }
 
 .info {

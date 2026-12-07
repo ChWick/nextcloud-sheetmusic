@@ -93,7 +93,7 @@ function handleClose() {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	font-size: 0.85rem;
 	margin-top: 12px;
 }

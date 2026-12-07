@@ -107,27 +107,27 @@ defineProps<{
 }
 
 .stuckCardActive {
-	border-color: var(--color-warning, #e67e22);
-	background: var(--color-warning-background, rgba(230, 126, 34, 0.08));
+	border-color: var(--color-element-warning, var(--color-warning-text));
+	background: var(--color-warning);
 }
 
 .iconStuck {
-	background: rgba(230, 126, 34, 0.18);
-	color: var(--color-warning, #d35400);
+	background: var(--color-warning);
+	color: var(--color-warning-text);
 }
 
 .customCardActive {
-	border-color: var(--color-primary-element, #0082c9);
+	border-color: var(--color-primary-element);
 }
 
 .iconCustom {
-	background: rgba(0, 130, 201, 0.15);
-	color: var(--color-primary-element, #0082c9);
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-primary-element));
 }
 
 .iconNormal {
-	background: rgba(46, 204, 113, 0.15);
-	color: var(--color-success, #27ae60);
+	background: var(--color-success);
+	color: var(--color-success-text);
 }
 
 .cardMuted {

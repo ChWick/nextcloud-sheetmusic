@@ -381,8 +381,8 @@ function submit() {
 	padding: 12px 16px;
 	margin-bottom: 16px;
 	border-radius: var(--border-radius-large, 8px);
-	background: var(--color-warning-light);
-	border: 1px solid var(--color-warning);
+	background: var(--color-warning);
+	border: 1px solid var(--color-element-warning, var(--color-warning-text));
 	color: var(--color-text-maxcontrast);
 }
 

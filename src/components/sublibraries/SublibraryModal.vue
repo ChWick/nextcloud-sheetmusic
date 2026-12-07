@@ -402,7 +402,7 @@ function handleSave() {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	margin-top: 12px;
 	font-size: 0.9rem;
 }

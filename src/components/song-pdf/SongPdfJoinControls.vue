@@ -327,8 +327,9 @@ const emit = defineEmits<{
 
 .toggleBtnActive {
 	border-color: var(--color-primary-element);
+	box-shadow: inset 0 0 0 1px var(--color-primary-element);
 	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-text);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 	font-weight: 600;
 }
 
@@ -337,10 +338,10 @@ const emit = defineEmits<{
 	align-items: flex-start;
 	gap: 10px;
 	padding: 10px 14px;
-	background-color: #ecfdf5;
-	border: 1px solid #10b981;
-	border-radius: 6px;
-	color: #065f46;
+	background-color: var(--color-success);
+	border: 1px solid var(--color-element-success, var(--color-success-text));
+	border-radius: var(--border-radius, 6px);
+	color: var(--color-success-text);
 	font-size: 13px;
 }
 
@@ -349,10 +350,10 @@ const emit = defineEmits<{
 	align-items: flex-start;
 	gap: 10px;
 	padding: 10px 14px;
-	background-color: #fffbeb;
-	border: 1px solid #f59e0b;
-	border-radius: 6px;
-	color: #92400e;
+	background-color: var(--color-warning);
+	border: 1px solid var(--color-element-warning, var(--color-warning-text));
+	border-radius: var(--border-radius, 6px);
+	color: var(--color-warning-text);
 	font-size: 13px;
 }
 
@@ -438,7 +439,7 @@ const emit = defineEmits<{
 	align-items: center;
 	gap: 4px;
 	font-size: 11px;
-	color: #047857;
+	color: var(--color-text-success, var(--color-success-text));
 	font-weight: 500;
 }
 

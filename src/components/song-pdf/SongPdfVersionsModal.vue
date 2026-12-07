@@ -110,7 +110,7 @@ const emit = defineEmits<{
 	padding: 10px 14px;
 	margin-bottom: 12px;
 	background-color: var(--color-background-hover);
-	border-left: 4px solid var(--color-warning);
+	border-left: 4px solid var(--color-element-warning, var(--color-warning-text));
 	border-radius: 4px;
 }
 

@@ -531,9 +531,9 @@ function handlePageCardDrop(event: DragEvent, targetIndex: number) {
 	margin: 0;
 	padding: 8px 12px;
 	border-radius: var(--border-radius, 4px);
-	background: var(--color-error-light, rgba(233, 50, 45, 0.12));
-	border: 1px solid var(--color-error);
-	color: var(--color-error);
+	background: var(--color-error));
+	border: 1px solid var(--color-element-error, var(--color-error-text));
+	color: var(--color-error-text);
 	font-size: 0.875rem;
 }
 
@@ -816,7 +816,7 @@ function handlePageCardDrop(event: DragEvent, targetIndex: number) {
 }
 
 .cardActionDanger:hover:not(:disabled) {
-	color: var(--color-error);
+	color: var(--color-error-text);
 }
 
 .emptyNotice {

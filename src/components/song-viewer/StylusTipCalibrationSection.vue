@@ -277,7 +277,7 @@ defineExpose({ resetUiState })
 .statusMsg {
 	margin: 0;
 	font-size: 0.82rem;
-	color: var(--color-success, #2e7d32);
+	color: var(--color-text-success, var(--color-success-text));
 }
 
 .sliderGrid {

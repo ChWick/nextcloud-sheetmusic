@@ -830,7 +830,7 @@ async function handleSave() {
 }
 
 .partCompleteIcon {
-	color: var(--color-success, #46ba61);
+	color: var(--color-text-success, var(--color-success-text));
 	flex-shrink: 0;
 }
 
@@ -850,9 +850,9 @@ async function handleSave() {
 }
 
 .partComplete {
-	border-color: var(--color-success, #2e7d32);
+	border-color: var(--color-border-success, var(--color-element-success));
 	background: color-mix(in srgb, var(--color-success, #2e7d32) 14%, var(--color-main-background));
-	color: var(--color-success, #2e7d32);
+	color: var(--color-text-success, var(--color-success-text));
 }
 
 .partIncomplete {

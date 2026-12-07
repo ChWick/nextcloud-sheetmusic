@@ -304,12 +304,12 @@ function onScalarInput(field: SongScalarFieldDef, raw: string | number) {
 
 .songRight {
 	background: var(--color-background-hover);
-	border-left: 4px solid var(--color-warning);
+	border-left: 4px solid var(--color-element-warning, var(--color-warning-text));
 }
 
 .songMerged {
 	background: var(--color-main-background);
-	border-left: 4px solid var(--color-success);
+	border-left: 4px solid var(--color-element-success, var(--color-success-text));
 }
 
 .idBadge {

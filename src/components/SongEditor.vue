@@ -698,7 +698,7 @@ defineExpose({
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	margin: 8px 0;
 }
 

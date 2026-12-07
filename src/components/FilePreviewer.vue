@@ -1463,7 +1463,7 @@ button[type='button'].linkJumpBackChip:hover {
 .error {
 	margin: 16px;
 	padding: 14px 16px;
-	border: 1px solid var(--color-error);
+	border: 1px solid var(--color-element-error, var(--color-error-text));
 	border-left-width: 4px;
 	border-radius: var(--border-radius-large, 8px);
 	background-color: var(--color-background-hover);

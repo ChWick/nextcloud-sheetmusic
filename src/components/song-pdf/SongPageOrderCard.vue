@@ -430,13 +430,13 @@ const cardStyle = computed(() => ({
 }
 
 .removeBtn {
-	background-color: var(--color-main-background, #fff);
-	color: var(--color-error, #e74c3c);
+	background-color: var(--color-main-background);
+	color: var(--color-error-text);
 }
 
 .removeBtn:hover:not(:disabled) {
-	background-color: var(--color-error, #e74c3c);
-	border-color: var(--color-error, #e74c3c);
-	color: #fff;
+	background-color: var(--color-error);
+	border-color: var(--color-element-error);
+	color: var(--color-error-text);
 }
 </style>

@@ -452,9 +452,9 @@ watch(
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	padding: 16px;
-	background-color: var(--color-error-background, rgba(233, 50, 45, 0.1));
+	background-color: var(--color-error));
 	border-radius: var(--border-radius, 6px);
 }
 .dangerNote {

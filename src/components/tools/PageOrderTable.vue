@@ -373,8 +373,8 @@ function nextPage() {
 }
 
 .codeWarning {
-	background: rgba(230, 126, 34, 0.2);
-	color: var(--color-warning, #d35400);
+	background: var(--color-warning);
+	color: var(--color-warning-text);
 	font-weight: 700;
 }
 
@@ -389,13 +389,13 @@ function nextPage() {
 }
 
 .suggestedArrow {
-	color: var(--color-text-maxcontrast, #888);
+	color: var(--color-text-maxcontrast);
 }
 
 .codeSuggested {
 	font-family: monospace;
 	font-weight: 600;
-	color: var(--color-success, #27ae60);
+	color: var(--color-text-success, var(--color-success-text));
 }
 
 .badge {
@@ -409,18 +409,18 @@ function nextPage() {
 }
 
 .badgeWarning {
-	background: rgba(230, 126, 34, 0.15);
-	color: var(--color-warning, #d35400);
+	background: var(--color-warning);
+	color: var(--color-warning-text);
 }
 
 .badgeInfo {
-	background: rgba(0, 130, 201, 0.15);
-	color: var(--color-primary-element, #0082c9);
+	background: var(--color-info, var(--color-primary-element-light));
+	color: var(--color-info-text, var(--color-primary-element-light-text, var(--color-main-text)));
 }
 
 .badgeSuccess {
-	background: rgba(46, 204, 113, 0.15);
-	color: var(--color-success, #27ae60);
+	background: var(--color-success);
+	color: var(--color-success-text);
 }
 
 .colActions {

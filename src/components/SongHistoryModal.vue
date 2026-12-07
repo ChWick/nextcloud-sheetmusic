@@ -479,7 +479,7 @@ async function executeRevert() {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	padding: 16px;
 }
 

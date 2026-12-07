@@ -115,7 +115,7 @@ async function handleToggle() {
 }
 
 .noteInTune {
-	color: var(--color-success, #2e7d32);
+	color: var(--color-text-success, var(--color-success-text));
 }
 
 .freq {
@@ -132,7 +132,7 @@ async function handleToggle() {
 }
 
 .centsInTune {
-	color: var(--color-success, #2e7d32);
+	color: var(--color-text-success, var(--color-success-text));
 }
 
 .levelTrack {
@@ -152,8 +152,8 @@ async function handleToggle() {
 	margin: 0;
 	padding: 6px 8px;
 	border-radius: var(--border-radius, 6px);
-	background: var(--color-error-light, rgba(211, 47, 47, 0.12));
-	color: var(--color-error, #d32f2f);
+	background: var(--color-error));
+	color: var(--color-error-text);
 	font-size: 0.78rem;
 }
 </style>

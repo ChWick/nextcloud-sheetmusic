@@ -298,7 +298,7 @@ button[type='button'].deleteBtn {
 	border: 1px solid var(--color-border);
 	border-radius: 6px;
 	background: var(--color-main-background);
-	color: var(--color-error);
+	color: var(--color-error-text);
 	cursor: pointer;
 }
 </style>

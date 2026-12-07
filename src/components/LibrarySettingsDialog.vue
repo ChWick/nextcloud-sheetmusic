@@ -402,7 +402,7 @@ function handleDelete() {
 }
 
 .badgeWrite {
-	background-color: var(--color-success-background, #e6f4ea);
+	background-color: var(--color-success);
 	color: var(--color-success-text, #137333);
 }
 
@@ -516,7 +516,7 @@ function handleDelete() {
 
 .dangerSectionMargin {
 	margin-top: 28px;
-	color: var(--color-error);
+	color: var(--color-error-text);
 }
 
 .dangerBox {
@@ -524,9 +524,9 @@ function handleDelete() {
 	align-items: center;
 	justify-content: space-between;
 	padding: 16px;
-	border: 1px solid var(--color-error);
+	border: 1px solid var(--color-element-error, var(--color-error-text));
 	border-radius: var(--border-radius-large, 8px);
-	background-color: var(--color-error-background, rgba(233, 50, 45, 0.05));
+	background-color: var(--color-error));
 	gap: 16px;
 }
 
@@ -541,7 +541,7 @@ function handleDelete() {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	margin-top: 8px;
 }
 </style>

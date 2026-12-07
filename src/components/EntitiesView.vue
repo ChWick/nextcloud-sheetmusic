@@ -637,6 +637,6 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   margin-top: 24px;
 }
 .error {
-  color: var(--color-error);
+  color: var(--color-error-text);
 }
 </style>

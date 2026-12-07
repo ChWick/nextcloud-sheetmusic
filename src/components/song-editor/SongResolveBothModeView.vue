@@ -290,7 +290,7 @@ function onScalarInput(target: 'A' | 'B', field: SongScalarFieldDef, raw: string
 
 .songRight {
 	background: var(--color-background-hover);
-	border-left: 4px solid var(--color-warning);
+	border-left: 4px solid var(--color-element-warning, var(--color-warning-text));
 }
 
 .idBadge {

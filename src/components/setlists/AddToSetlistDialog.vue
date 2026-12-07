@@ -238,7 +238,7 @@ async function handleAdd() {
 
 .error {
 	margin: 0;
-	color: var(--color-error);
+	color: var(--color-error-text);
 	font-size: 0.85rem;
 }
 </style>

@@ -520,7 +520,7 @@ button[type='button'].tabBtnActive {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	margin: 0 0 10px;
 }
 

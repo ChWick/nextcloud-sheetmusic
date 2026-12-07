@@ -340,7 +340,7 @@ const emit = defineEmits<{
 }
 
 .deleteBtn:hover {
-	color: var(--color-error);
+	color: var(--color-error-text);
 }
 
 .opParams {

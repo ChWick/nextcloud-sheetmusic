@@ -92,7 +92,7 @@ const emit = defineEmits<{
 	gap: 8px;
 	padding: 12px;
 	background: var(--color-background-dark);
-	border-left: 4px solid var(--color-warning);
+	border-left: 4px solid var(--color-element-warning, var(--color-warning-text));
 	border-radius: var(--border-radius, 4px);
 	margin-bottom: 10px;
 }

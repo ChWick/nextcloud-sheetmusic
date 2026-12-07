@@ -167,7 +167,7 @@ async function restoreSong(song: DeletedSong) {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	padding: 16px;
 }
 

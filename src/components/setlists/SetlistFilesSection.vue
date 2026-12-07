@@ -144,7 +144,7 @@ const emit = defineEmits<{
 .error {
 	margin: 0;
 	font-size: 0.85rem;
-	color: var(--color-error);
+	color: var(--color-error-text);
 }
 
 .fileList {
@@ -211,7 +211,7 @@ const emit = defineEmits<{
 }
 
 .deleteBtn:hover {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	background-color: var(--color-background-dark);
 }
 </style>

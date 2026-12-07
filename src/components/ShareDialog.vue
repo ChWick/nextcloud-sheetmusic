@@ -555,7 +555,7 @@ onMounted(() => {
 }
 
 .error {
-	color: var(--color-error);
+	color: var(--color-error-text);
 	margin: 0;
 	font-size: 0.85rem;
 }
