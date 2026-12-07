@@ -183,65 +183,69 @@ const modeTabItems = computed(() => [
 			</div>
 		</div>
 
-		<!-- Center: Mode Switcher & PDF Tools -->
+		<!-- Center: Unified Mode Switcher & PDF Tools -->
 		<nav :class="$style.modeTabs" :aria-label="t('sheetmusic', 'PDF edit modes')">
-			<button
-				v-for="tab in modeTabItems"
-				:key="tab.id"
-				type="button"
-				:class="[$style.tabButton, activeMode === tab.id && $style.tabButtonActive]"
-				:title="tab.label"
-				:aria-label="tab.label"
-				@click="emit('update:activeMode', tab.id)">
-				<component :is="tab.icon" :size="18" />
-				<span :class="$style.tabLabel">{{ tab.label }}</span>
-				<span v-if="tab.dirty" :class="$style.tabDirtyDot" :aria-label="t('sheetmusic', 'Has unsaved changes')" />
-				<span v-if="tab.count > 0" :class="$style.tabCountBadge">{{ tab.count }}</span>
-			</button>
-			<span :class="$style.tabDivider" aria-hidden="true" />
-			<button
-				type="button"
-				:class="$style.toolActionBtn"
-				:disabled="isSaving || isLoading"
-				:title="t('sheetmusic', 'Edit page order')"
-				:aria-label="t('sheetmusic', 'Page Order…')"
-				@click="emit('open-page-order-modal')">
-				<FormatListNumbered :size="18" />
-				<span :class="$style.tabLabel">{{ t('sheetmusic', 'Page Order…') }}</span>
-			</button>
-			<button
-				type="button"
-				:class="$style.toolActionBtn"
-				:disabled="isSaving || isLoading || totalPages < 2"
-				:title="t('sheetmusic', 'Join two pages into a single page')"
-				:aria-label="t('sheetmusic', 'Join Pages…')"
-				@click="emit('open-join-modal')">
-				<TableMergeCells :size="18" />
-				<span :class="$style.tabLabel">{{ t('sheetmusic', 'Join Pages…') }}</span>
-			</button>
-			<button
-				type="button"
-				:class="$style.toolActionBtn"
-				:disabled="isSaving || isLoading || totalPages < 1"
-				:title="t('sheetmusic', 'Place pages onto a blank standard page (e.g. A4)')"
-				:aria-label="t('sheetmusic', 'Fit to Page…')"
-				data-test="header-place-on-page-btn"
-				@click="emit('open-place-on-page-modal')">
-				<FitToPageOutline :size="18" />
-				<span :class="$style.tabLabel">{{ t('sheetmusic', 'Fit to Page…') }}</span>
-			</button>
-			<button
-				v-if="(pdfFilesCount ?? 0) >= 2"
-				type="button"
-				:class="$style.toolActionBtn"
-				:disabled="isSaving || isLoading"
-				:title="t('sheetmusic', 'Merge multiple PDFs of this song into one')"
-				:aria-label="t('sheetmusic', 'Merge PDFs…')"
-				data-test="header-merge-pdfs-btn"
-				@click="emit('open-merge-pdfs-modal')">
-				<MergeIcon :size="18" />
-				<span :class="$style.tabLabel">{{ t('sheetmusic', 'Merge PDFs…') }}</span>
-			</button>
+			<div :class="$style.navGroup" role="group" :aria-label="t('sheetmusic', 'Edit modes')">
+				<button
+					v-for="tab in modeTabItems"
+					:key="tab.id"
+					type="button"
+					:class="[$style.navItemBtn, activeMode === tab.id && $style.navItemBtnActive]"
+					:title="tab.label"
+					:aria-label="tab.label"
+					:aria-pressed="activeMode === tab.id"
+					@click="emit('update:activeMode', tab.id)">
+					<component :is="tab.icon" :size="18" />
+					<span :class="$style.tabLabel">{{ tab.label }}</span>
+					<span v-if="tab.dirty" :class="$style.tabDirtyDot" :aria-label="t('sheetmusic', 'Has unsaved changes')" />
+					<span v-if="tab.count > 0" :class="$style.tabCountBadge">{{ tab.count }}</span>
+				</button>
+			</div>
+			<div :class="$style.navGroup" role="group" :aria-label="t('sheetmusic', 'PDF tools')">
+				<button
+					type="button"
+					:class="$style.navItemBtn"
+					:disabled="isSaving || isLoading"
+					:title="t('sheetmusic', 'Edit page order')"
+					:aria-label="t('sheetmusic', 'Page Order…')"
+					@click="emit('open-page-order-modal')">
+					<FormatListNumbered :size="18" />
+					<span :class="$style.tabLabel">{{ t('sheetmusic', 'Page Order…') }}</span>
+				</button>
+				<button
+					type="button"
+					:class="$style.navItemBtn"
+					:disabled="isSaving || isLoading || totalPages < 2"
+					:title="t('sheetmusic', 'Join two pages into a single page')"
+					:aria-label="t('sheetmusic', 'Join Pages…')"
+					@click="emit('open-join-modal')">
+					<TableMergeCells :size="18" />
+					<span :class="$style.tabLabel">{{ t('sheetmusic', 'Join Pages…') }}</span>
+				</button>
+				<button
+					type="button"
+					:class="$style.navItemBtn"
+					:disabled="isSaving || isLoading || totalPages < 1"
+					:title="t('sheetmusic', 'Place pages onto a blank standard page (e.g. A4)')"
+					:aria-label="t('sheetmusic', 'Fit to Page…')"
+					data-test="header-place-on-page-btn"
+					@click="emit('open-place-on-page-modal')">
+					<FitToPageOutline :size="18" />
+					<span :class="$style.tabLabel">{{ t('sheetmusic', 'Fit to Page…') }}</span>
+				</button>
+				<button
+					v-if="(pdfFilesCount ?? 0) >= 2"
+					type="button"
+					:class="$style.navItemBtn"
+					:disabled="isSaving || isLoading"
+					:title="t('sheetmusic', 'Merge multiple PDFs of this song into one')"
+					:aria-label="t('sheetmusic', 'Merge PDFs…')"
+					data-test="header-merge-pdfs-btn"
+					@click="emit('open-merge-pdfs-modal')">
+					<MergeIcon :size="18" />
+					<span :class="$style.tabLabel">{{ t('sheetmusic', 'Merge PDFs…') }}</span>
+				</button>
+			</div>
 		</nav>
 
 		<!-- Right: Save / Split & Fullscreen Buttons -->
@@ -287,10 +291,10 @@ const modeTabItems = computed(() => [
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 8px 16px 0;
+	padding: 8px 16px;
 	border-bottom: 1px solid var(--color-border);
 	background-color: var(--color-background-hover);
-	gap: 16px;
+	gap: 12px;
 	flex-shrink: 0;
 	min-width: 0;
 }
@@ -302,7 +306,6 @@ const modeTabItems = computed(() => [
 	min-width: 0;
 	flex: 1 1 0;
 	overflow: hidden;
-	padding-bottom: 8px;
 }
 
 .fileMeta {
@@ -337,95 +340,67 @@ const modeTabItems = computed(() => [
 
 .modeTabs {
 	display: flex;
-	align-items: flex-end;
-	align-self: flex-end;
+	align-items: center;
 	justify-content: center;
 	padding: 0;
-	gap: 4px;
+	gap: 8px;
 	flex-shrink: 0;
 	margin: 0 auto;
 }
 
-button.tabButton {
-	position: relative;
-	display: flex;
+.navGroup {
+	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	padding: 8px 12px;
-	box-sizing: border-box;
-	border: 1px solid transparent;
-	border-bottom: none;
-	background-color: transparent;
-	border-radius: var(--border-radius-large, 8px) var(--border-radius-large, 8px) 0 0;
-	/* stylelint-disable-next-line declaration-no-important -- override Nextcloud global button margin */
-	margin: 0 0 -1px !important;
-	cursor: pointer;
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--color-text-maxcontrast);
-	transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
-	white-space: nowrap;
-}
-
-button.tabButton:hover:not(:disabled) {
-	color: var(--color-main-text);
-	background-color: rgba(128, 128, 128, 0.08);
-}
-
-button.tabButtonActive,
-button.tabButtonActive:hover:not(:disabled) {
+	gap: 2px;
+	padding: 2px;
 	background-color: var(--color-main-background);
-	color: var(--color-main-text);
-	font-weight: 600;
-	border-color: var(--color-border);
-	border-bottom: 1px solid var(--color-main-background);
-	box-shadow: none;
-	z-index: 2;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 8px);
 }
 
-.tabLabel {
-	display: inline;
-}
-
-.tabDivider {
-	align-self: center;
-	width: 1px;
-	height: 20px;
-	background-color: var(--color-border);
-	margin: 0 4px 6px;
-	flex-shrink: 0;
-}
-
-button.toolActionBtn {
-	align-self: center;
+button.navItemBtn {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding: 5px 10px;
+	height: 32px;
+	padding: 0 10px;
 	box-sizing: border-box;
-	border: 1px solid var(--color-border-dark, var(--color-border));
-	background-color: var(--color-main-background);
+	border: 1px solid transparent;
+	background-color: transparent;
 	border-radius: var(--border-radius, 6px);
 	/* stylelint-disable-next-line declaration-no-important -- override Nextcloud global button margin */
-	margin: 0 0 6px !important;
+	margin: 0 !important;
 	cursor: pointer;
 	font-size: 13px;
 	font-weight: 500;
-	color: var(--color-main-text);
-	transition: background-color 0.15s ease-in-out;
+	color: var(--color-text-maxcontrast);
+	transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
 	white-space: nowrap;
 }
 
-button.toolActionBtn:hover:not(:disabled) {
-	background-color: var(--color-background-dark, var(--color-background-hover));
+button.navItemBtn:hover:not(:disabled) {
+	color: var(--color-main-text);
+	background-color: var(--color-background-hover);
 }
 
-button.toolActionBtn:disabled,
-button.tabButton:disabled {
-	opacity: 0.5;
+button.navItemBtnActive,
+button.navItemBtnActive:hover:not(:disabled) {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	border-color: var(--color-primary-element);
+	box-shadow: inset 0 0 0 1px var(--color-primary-element);
+	font-weight: 600;
+}
+
+button.navItemBtn:disabled {
+	opacity: 0.45;
 	cursor: not-allowed;
+}
+
+.tabLabel {
+	display: inline;
 }
 
 .tabDirtyDot {
@@ -460,7 +435,6 @@ button.tabButton:disabled {
 	flex: 1 1 0;
 	flex-shrink: 0;
 	margin-left: auto;
-	padding-bottom: 8px;
 }
 
 /* Tablet & Mobile responsive layout: 2-tier CSS Grid */
@@ -473,14 +447,13 @@ button.tabButton:disabled {
 			"tabs tabs";
 		align-items: center;
 		gap: 8px 12px;
-		padding: 8px 12px 0;
+		padding: 8px 12px;
 	}
 
 	.headerLeft {
 		grid-area: left;
 		min-width: 0;
 		overflow: hidden;
-		padding-bottom: 0;
 	}
 
 	.headerRight {
@@ -488,7 +461,6 @@ button.tabButton:disabled {
 		justify-self: end;
 		margin-left: 0;
 		flex: none;
-		padding-bottom: 0;
 	}
 
 	.modeTabs {
@@ -496,23 +468,16 @@ button.tabButton:disabled {
 		width: 100%;
 		max-width: 100%;
 		display: flex;
+		flex-wrap: wrap;
 		box-sizing: border-box;
 		margin: 0;
-		overflow: visible;
 		justify-content: flex-start;
+		gap: 6px;
 	}
 
-	.tabButton {
-		flex: 1 0 auto;
-		min-height: 38px;
-		padding: 8px 8px;
-		font-size: 12px;
-	}
-
-	button.toolActionBtn {
-		flex: 0 0 auto;
-		min-height: 32px;
-		padding: 5px 8px;
+	button.navItemBtn {
+		height: 30px;
+		padding: 0 8px;
 		font-size: 12px;
 	}
 
@@ -530,28 +495,27 @@ button.tabButton:disabled {
 		display: none;
 	}
 
-	.tabButton {
-		flex: 1 1 0;
-		min-width: 0;
-		padding: 6px 8px;
-		gap: 4px;
+	.navGroup {
+		flex: 1 1 auto;
+		justify-content: space-around;
 	}
 
-	button.toolActionBtn {
-		flex: 0 0 auto;
-		padding: 5px 8px;
+	button.navItemBtn {
+		flex: 1 1 0;
+		min-width: 0;
+		padding: 0 6px;
 		gap: 4px;
 	}
 
 	.modeTabs {
-		overflow-x: visible;
+		flex-wrap: nowrap;
 		justify-content: space-between;
 	}
 }
 
 @media (max-width: 600px) {
 	.header {
-		padding: 6px 10px 0;
+		padding: 6px 10px;
 		gap: 6px 8px;
 	}
 
@@ -578,8 +542,8 @@ button.tabButton:disabled {
 		max-width: 140px;
 	}
 
-	.tabButton {
-		padding: 6px 4px;
+	button.navItemBtn {
+		padding: 0 4px;
 		gap: 3px;
 	}
 }
