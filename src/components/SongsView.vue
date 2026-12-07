@@ -240,9 +240,11 @@
     :file="previewFile"
     :files="previewSongFiles"
     :file-url="previewFileUrl"
+    :show-open-song="true"
     :library-id="selectedLibrary"
     :can-write="canWrite"
     @select-file="previewFileId = $event.id"
+    @open-song="openSongFromPreview"
     @close="previewSong = null" />
   </div>
   </div>
@@ -675,6 +677,17 @@ const previewFileUrl = computed(() => {
 function openSongPreview(song: Song) {
   previewSong.value = song;
   previewFileId.value = null;
+}
+
+function openSongFromPreview() {
+  if (!previewSong.value) return;
+  const target = previewSong.value;
+  previewSong.value = null;
+  router.push({
+    name: 'LibraryView',
+    params: { library: props.selectedLibrary, view: 'songs' },
+    query: { ...queryWithoutOpenSong(), song: String(target.id) },
+  });
 }
 
 const isBatchAddToSetlistOpen = ref(false);

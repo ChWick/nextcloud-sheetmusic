@@ -8,9 +8,10 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
+import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import type { Bookmark, Song, SongFile } from '../../types/song'
 import { formatBookmarkPageBadge, type ResolvedBookmarkPage } from '../../utils/bookmarks'
-import { getFileName } from '../../utils/file'
+import { getFileName, isPdfFile } from '../../utils/file'
 import FilePreviewer from '../FilePreviewer.vue'
 
 const props = withDefaults(defineProps<{
@@ -26,6 +27,8 @@ const props = withDefaults(defineProps<{
 	title?: string
 	subname?: string
 	fileId?: number
+	targetPage?: number
+	showOpenSong?: boolean
 	annotationContext?: Record<string, unknown>
 }>(), {
 	open: false,
@@ -33,11 +36,14 @@ const props = withDefaults(defineProps<{
 	song: null,
 	files: () => [],
 	bookmarks: () => [],
+	showOpenSong: false,
 })
 
 const isOpen = computed(() => Boolean(props.open || (props.file && props.song) || (props.fileUrl && (props.title || props.fileId))))
 const hasFile = computed(() => Boolean(props.file || props.fileUrl))
 const resolvedTitle = computed(() => props.title ?? (props.file ? getFileName(props.file.path) : (props.song?.title ?? '')))
+const resolvedFileName = computed(() => (props.file ? getFileName(props.file.path) : (props.title || undefined)))
+const showBookmarks = computed(() => props.bookmarks.length > 0 && isPdfFile(resolvedFileName.value || props.fileUrl))
 const resolvedSubname = computed(() => props.subname ?? (props.file ? (props.song?.title ?? '') : ''))
 const resolvedFileId = computed(() => props.fileId ?? props.file?.id ?? 0)
 const resolvedAnnotationContext = computed(() => props.annotationContext ?? (props.file && props.song
@@ -51,6 +57,7 @@ const resolvedAnnotationContext = computed(() => props.annotationContext ?? (pro
 const emit = defineEmits<{
 	close: []
 	selectFile: [file: SongFile]
+	openSong: []
 }>()
 
 const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
@@ -103,11 +110,12 @@ onUnmounted(() => {
 			data-test="song-file-preview-sidebar"
 			@close="emit('close')">
 			<div :class="$style.previewSidebarBody">
-				<div v-if="files.length > 1" :class="$style.fileSwitcherBar" data-test="preview-file-switcher">
+				<div v-if="files.length > 1 || (showOpenSong && song)" :class="$style.fileSwitcherBar" data-test="preview-file-switcher">
 					<NcActions
+						v-if="files.length > 1"
 						:force-name="true"
 						:primary="false"
-						:default-name="resolvedTitle || t('sheetmusic', 'Switch file')"
+						:menu-name="resolvedTitle || t('sheetmusic', 'Switch file')"
 						:aria-label="t('sheetmusic', 'Switch preview file')">
 						<NcActionButton
 							v-for="f in files"
@@ -117,17 +125,33 @@ onUnmounted(() => {
 							{{ getFileName(f.path) }}
 						</NcActionButton>
 					</NcActions>
+					<NcButton
+						v-if="showOpenSong && song"
+						size="small"
+						variant="tertiary"
+						:class="$style.openSongBtn"
+						:title="t('sheetmusic', 'Open full song view')"
+						data-test="preview-open-song-btn"
+						@click="emit('openSong')">
+						<template #icon>
+							<OpenInNewIcon :size="16" />
+						</template>
+						{{ t('sheetmusic', 'Open song') }}
+					</NcButton>
 				</div>
 				<div v-if="!hasFile" :class="$style.emptyFilesNotice" data-test="preview-no-files">
 					{{ t('sheetmusic', 'No files attached to this song.') }}
 				</div>
-				<slot v-else-if="isAudio" name="audioPlayer" />
+				<slot v-else-if="isAudio && $slots.audioPlayer" name="audioPlayer" />
 				<template v-else>
 					<div :class="$style.previewSidebarStage">
 						<FilePreviewer
 							ref="previewerRef"
 							:file-id="resolvedFileId"
 							:file-path="fileUrl"
+							:file-name="resolvedFileName"
+							:target-page="targetPage"
+							:page-order="file?.pageOrder"
 							:hide-toolbar="true"
 							initial-page-layout="continuous"
 							initial-zoom-mode="fit-width"
@@ -135,7 +159,7 @@ onUnmounted(() => {
 							:can-write="canWrite" />
 					</div>
 					<div
-						v-if="(previewerRef?.totalPages ?? 1) > 1 || bookmarks.length > 0"
+						v-if="(previewerRef?.totalPages ?? 1) > 1 || showBookmarks"
 						:class="$style.previewSidebarBar"
 						data-test="song-file-preview-bar">
 						<div v-if="(previewerRef?.totalPages ?? 1) > 1" :class="$style.previewPageNav">
@@ -160,7 +184,7 @@ onUnmounted(() => {
 							</NcButton>
 						</div>
 						<NcActions
-							v-if="bookmarks.length > 0"
+							v-if="showBookmarks"
 							:force-menu="true"
 							:menu-name="t('sheetmusic', 'Bookmarks')"
 							:aria-label="t('sheetmusic', 'Jump to bookmark')"
@@ -188,9 +212,9 @@ onUnmounted(() => {
 	flex: 0 0 min(460px, 45vw);
 	position: sticky;
 	top: 0;
-	align-self: flex-start;
+	align-self: stretch;
 	height: calc(100dvh - var(--header-height, 50px) - 72px);
-	max-height: calc(100dvh - var(--header-height, 50px) - 72px);
+	max-height: 100%;
 	overflow: hidden;
 	display: flex;
 	border-left: 1px solid var(--color-border);
@@ -219,9 +243,23 @@ onUnmounted(() => {
 	flex-direction: column;
 }
 
+.previewSidebarShell :global(.app-sidebar-header) {
+	flex: 0 0 auto;
+}
+
+.previewSidebarShell :global(.app-sidebar-tabs) {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+.previewSidebarShell :global(.app-sidebar-tabs__content),
 .previewSidebarShell :global(.app-sidebar__content) {
 	flex: 1 1 0;
 	min-height: 0;
+	height: auto;
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
@@ -257,9 +295,14 @@ onUnmounted(() => {
 .fileSwitcherBar {
 	display: flex;
 	align-items: center;
+	gap: 8px;
 	padding-bottom: 6px;
 	border-bottom: 1px solid var(--color-border);
 	flex-shrink: 0;
+}
+
+.openSongBtn {
+	margin-left: auto;
 }
 
 .emptyFilesNotice {

@@ -9,8 +9,10 @@ import {
 	formatFileSize,
 	getFileName,
 	getSourceFormatLabel,
+	isAudioStreamFile as checkIsAudioFile,
 	isChordProOrTextFile as checkIsTextFile,
 	isImageFile as checkIsImageFile,
+	isMidiFile as checkIsMidiFile,
 	isMusicXmlOrAbcFile as checkIsMusicXmlOrAbc,
 	isPdfFile as checkIsPdfFile,
 	isSourceNotationFile as checkIsSourceFile,
@@ -20,6 +22,7 @@ import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import MusicBoxOutlineIcon from 'vue-material-design-icons/MusicBoxOutline.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import ArrowULeftTopIcon from 'vue-material-design-icons/ArrowULeftTop.vue'
+import AudioMidiPreviewPane from './file-preview/AudioMidiPreviewPane.vue'
 import ChordProTextPreviewPane from './file-preview/ChordProTextPreviewPane.vue'
 import FilePreviewerToolbar from './file-preview/FilePreviewerToolbar.vue'
 import MusicXmlAbcPreviewPane from './file-preview/MusicXmlAbcPreviewPane.vue'
@@ -180,6 +183,7 @@ const docxContainer = ref<HTMLElement>()
 const xlsxSheets = ref<XlsxSheet[]>([])
 const textContent = ref('')
 const notationBinary = shallowRef<Uint8Array | null>(null)
+const midiBinary = shallowRef<Uint8Array | null>(null)
 const isLoading = ref(false)
 const isTransitionLoading = ref(false)
 const errorMessage = ref('')
@@ -248,10 +252,12 @@ const isImageFile = computed(() => checkIsImageFile(fileExtTarget.value))
 const isDocxFile = computed(() => fileExtTarget.value.endsWith('.docx'))
 const isXlsxFile = computed(() => {
 	const path = fileExtTarget.value
-	return path.endsWith('.xlsx') || path.endsWith('.xls')
+	return path.endsWith('.xlsx') || path.endsWith('.xls') || path.endsWith('.csv') || path.endsWith('.ods')
 })
 const isTextScoreFile = computed(() => checkIsTextFile(fileExtTarget.value))
 const isNotationFile = computed(() => checkIsMusicXmlOrAbc(fileExtTarget.value))
+const isMidiFile = computed(() => checkIsMidiFile(fileExtTarget.value))
+const isAudioFile = computed(() => checkIsAudioFile(fileExtTarget.value))
 const isSourceFile = computed(() => checkIsSourceFile(fileExtTarget.value))
 const isUnsupportedFile = computed(() =>
 	!isPdfFile.value
@@ -260,6 +266,8 @@ const isUnsupportedFile = computed(() =>
 	&& !isXlsxFile.value
 	&& !isTextScoreFile.value
 	&& !isNotationFile.value
+	&& !isMidiFile.value
+	&& !isAudioFile.value
 	&& !isSourceFile.value,
 )
 
@@ -842,6 +850,7 @@ async function loadAndRenderFile() {
 		xlsxSheets.value = []
 		textContent.value = ''
 		notationBinary.value = null
+		midiBinary.value = null
 
 		await nextTick()
 		if (loadId !== currentLoadId) return
@@ -855,7 +864,7 @@ async function loadAndRenderFile() {
 		return
 	}
 
-	if (!isPdfFile.value && !isDocxFile.value && !isXlsxFile.value && !isTextScoreFile.value && !isNotationFile.value) {
+	if (!isPdfFile.value && !isDocxFile.value && !isXlsxFile.value && !isTextScoreFile.value && !isNotationFile.value && !isMidiFile.value) {
 		isLoading.value = false
 		isTransitionLoading.value = false
 		return
@@ -927,6 +936,15 @@ async function loadAndRenderFile() {
 					return
 				}
 				notationBinary.value = binaryData
+				return
+			}
+
+			if (isMidiFile.value) {
+				if (!binaryData) {
+					errorMessage.value = t('sheetmusic', 'Failed to load MIDI file.')
+					return
+				}
+				midiBinary.value = binaryData
 				return
 			}
 		}
@@ -1050,7 +1068,7 @@ onUnmounted(() => {
 	loadedPdf.value = null
 })
 
-watch(() => props.filePath, loadAndRenderFile, { immediate: true })
+watch(() => [props.filePath, props.fileName] as const, loadAndRenderFile, { immediate: true })
 
 watch(
 	() => [props.filePath, props.initialCropBoxes] as const,
@@ -1308,6 +1326,16 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 			:stage-style="scoreStageStyle"
 			@open-external="openInExternalViewer" />
 
+		<AudioMidiPreviewPane
+			v-if="!isLoading && !errorMessage && (isMidiFile || isAudioFile)"
+			:kind="isMidiFile ? 'midi' : 'audio'"
+			:file-path="filePath"
+			:file-name="fileName || getFileName(filePath)"
+			:binary-data="midiBinary"
+			:file-size-bytes="fileSizeBytes"
+			:show-external-button="showExternalButton"
+			@open-external="openInExternalViewer" />
+
 		<div
 			v-if="!isLoading && !errorMessage && isSourceFile"
 			:class="$style.sourceCardWrap"
@@ -1346,15 +1374,25 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 
 		<div v-if="!isLoading && !errorMessage && isUnsupportedFile" :class="$style.unsupported">
 			<p>{{ t('sheetmusic', 'Preview is not available for this file type.') }}</p>
-			<NcButton
-				v-if="showExternalButton"
-				variant="primary"
-				@click="openInExternalViewer">
-				<template #icon>
-					<OpenInNewIcon :size="18" />
-				</template>
-				{{ t('sheetmusic', 'Open File Externally') }}
-			</NcButton>
+			<div :class="$style.sourceActions">
+				<a
+					:href="filePath"
+					:download="fileName || getFileName(filePath)"
+					:class="$style.downloadLinkBtn"
+					data-test="unsupported-download-button">
+					<DownloadIcon :size="18" />
+					<span>{{ t('sheetmusic', 'Download') }}</span>
+				</a>
+				<NcButton
+					v-if="showExternalButton"
+					variant="primary"
+					@click="openInExternalViewer">
+					<template #icon>
+						<OpenInNewIcon :size="18" />
+					</template>
+					{{ t('sheetmusic', 'Open File Externally') }}
+				</NcButton>
+			</div>
 		</div>
 
 		<!-- Floating Jump-Back Chip after clicking a page link -->

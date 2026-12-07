@@ -115,6 +115,22 @@
         }"
         :can-write="canWrite"
         @close="previewingFile = null" />
+      <SongFilePreviewSidebar
+        v-else-if="previewSong"
+        :open="true"
+        :song="previewSong"
+        :file="previewSongFile"
+        :files="previewSongFiles"
+        :file-url="previewSongFileUrl"
+        :subname="previewSongSubname"
+        :bookmarks="previewSongBookmarks"
+        :target-page="previewSongTargetPage"
+        :show-open-song="true"
+        :library-id="selectedLibrary"
+        :can-write="canWrite"
+        @select-file="previewSongFileId = $event.id"
+        @open-song="previewSong && navigateToSong(previewSong, previewSongTargetPage)"
+        @close="closeSongPreview" />
     </div>
   </template>
 
@@ -201,7 +217,10 @@ import NameInputDialog from './NameInputDialog.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import AddSetlistItemDialog from './setlists/AddSetlistItemDialog.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
-import type { Setlist, SetlistFile, SetlistItem } from '../types/song'
+import type { Setlist, SetlistFile, SetlistItem, Song, SongFile } from '../types/song'
+import { resolveBookmarkForFile } from '../utils/bookmarks'
+import { isScorePlayableFile } from '../utils/file'
+import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { useLibraryData } from '../composables/useLibraryData'
 import { isVoiceTacetForSong, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
 import { useSetlistOfflineSync } from '../composables/useSetlistOfflineSync'
@@ -278,6 +297,75 @@ const displayedSetlistItems = computed(() => {
 const isUploadingFile = ref(false)
 const fileUploadError = ref('')
 const previewingFile = ref<SetlistFile | null>(null)
+const previewSong = ref<Song | null>(null)
+const previewSongFileId = ref<number | null>(null)
+const previewSongBookmarkId = ref<number | null>(null)
+const previewSongFallbackPage = ref<number | undefined>(undefined)
+
+const previewSongFiles = computed<SongFile[]>(() => previewSong.value?.files ?? [])
+const previewSongScoreFileCount = computed(() =>
+  previewSongFiles.value.filter((f) => isScorePlayableFile(f.path)).length,
+)
+const previewSongFile = computed<SongFile | null>(() => {
+  const files = previewSongFiles.value
+  if (files.length === 0) return null
+  if (previewSongFileId.value !== null) {
+    const match = files.find((f) => f.id === previewSongFileId.value)
+    if (match) return match
+  }
+  if (activeVoiceId.value !== null) {
+    const voiceMatch = files.find((f) =>
+      isScorePlayableFile(f.path) && (f.voiceIds?.includes(activeVoiceId.value!) ?? false),
+    )
+    if (voiceMatch) return voiceMatch
+  }
+  return files.find((f) => isScorePlayableFile(f.path)) ?? files[0]
+})
+const previewSongFileUrl = computed(() => {
+  if (!previewSongFile.value || !previewSong.value) return ''
+  return getVersionedFileUrl(
+    previewSongFile.value.path,
+    getFileVersionToken(previewSongFile.value, previewSong.value.lastModified),
+  )
+})
+const previewSongBookmarks = computed(() => {
+  const bms = previewSong.value?.bookmarks ?? []
+  const fileId = previewSongFile.value?.id ?? null
+  const scoreCount = previewSongScoreFileCount.value
+  return bms.map((bookmark) => ({
+    bookmark,
+    resolved: resolveBookmarkForFile(bookmark, fileId, scoreCount),
+  }))
+})
+const previewSongTargetPage = computed<number | undefined>(() => {
+  if (previewSongBookmarkId.value !== null) {
+    const match = previewSongBookmarks.value.find((entry) => entry.bookmark.id === previewSongBookmarkId.value)
+    if (match && match.resolved.mapped) {
+      return match.resolved.pageNum
+    }
+  }
+  if (previewSongFallbackPage.value && previewSongFallbackPage.value >= 1) {
+    return previewSongFallbackPage.value
+  }
+  return undefined
+})
+const previewSongSubname = computed(() => {
+  const title = previewSong.value?.title ?? ''
+  if (previewSongBookmarkId.value !== null) {
+    const match = previewSongBookmarks.value.find((entry) => entry.bookmark.id === previewSongBookmarkId.value)
+    if (match?.bookmark.name) {
+      return `${title} · ${match.bookmark.name}`
+    }
+  }
+  return title
+})
+
+function closeSongPreview() {
+  previewSong.value = null
+  previewSongFileId.value = null
+  previewSongBookmarkId.value = null
+  previewSongFallbackPage.value = undefined
+}
 
 async function handleUploadSetlistFiles(files: File[]) {
   isUploadingFile.value = true
@@ -308,6 +396,7 @@ async function handleAttachNextcloudFile(payload: { sourcePath: string; action: 
 }
 
 function openFilePreview(file: SetlistFile) {
+  closeSongPreview()
   previewingFile.value = file
 }
 
@@ -343,6 +432,7 @@ watch(
   ([libId, setlistId]) => {
     selectedSetlistBreaks.value = setlistId ? loadSetlistBreaks(libId, setlistId) : []
     previewingFile.value = null
+    closeSongPreview()
   },
   { immediate: true },
 )
@@ -558,7 +648,28 @@ async function handleAddItem(payload: { songId: number, bookmarkId: number | nul
   }
 }
 
+function navigateToSong(song: Song, pageNum?: number) {
+  closeSongPreview()
+  router.push({
+    name: 'LibraryView',
+    params: { library: props.selectedLibrary, view: 'songs' },
+    query: {
+      song: String(song.id),
+      page: pageNum ? String(pageNum) : undefined,
+    },
+  })
+}
+
 function openItemSong(item: SetlistItem) {
+  const song = songs.value.find((s) => s.id === item.songId)
+  if (song) {
+    previewingFile.value = null
+    previewSong.value = song
+    previewSongFileId.value = null
+    previewSongBookmarkId.value = item.bookmarkId ?? null
+    previewSongFallbackPage.value = item.pageNum ?? undefined
+    return
+  }
   router.push({
     name: 'LibraryView',
     params: { library: props.selectedLibrary, view: 'songs' },
@@ -602,6 +713,7 @@ async function handleSelectSetlist(setlist: Setlist) {
 
 function handleBackToSetlists() {
   previewingFile.value = null
+  closeSongPreview()
   selectedSetlist.value = null
   clearSetlistQuery()
 }

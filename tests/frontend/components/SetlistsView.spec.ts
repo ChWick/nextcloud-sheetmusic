@@ -379,4 +379,85 @@ describe('SetlistsView.vue', () => {
 			}),
 		)
 	})
+
+	it('opens SongFilePreviewSidebar at the item bookmark page when clicking a song in the setlist', async () => {
+		const mockSongs = [
+			{
+				id: 1,
+				title: 'Sonata No. 1',
+				files: [
+					{ id: 50, path: '/remote.php/dav/files/admin/SheetMusic/Songs/Sonata/Score.pdf' },
+				],
+				bookmarks: [
+					{ id: 10, name: 'Allegro', pageNum: 1 },
+					{ id: 11, name: 'Adagio', pageNum: 4 },
+				],
+			},
+		]
+		const mockSetlists = [
+			{ id: 10, name: 'Concert Gig', itemCount: 1 },
+		]
+		const mockSetlistDetails = {
+			id: 10,
+			name: 'Concert Gig',
+			itemCount: 1,
+			items: [
+				{
+					id: 101,
+					setlistId: 10,
+					songId: 1,
+					songTitle: 'Sonata No. 1',
+					bookmarkId: 11,
+					bookmarkName: 'Adagio',
+					pageNum: 4,
+					position: 0,
+				},
+			],
+		}
+
+		vi.mocked(axios.get).mockImplementation((url: string) => {
+			if (url.includes('/api/songs')) {
+				return Promise.resolve({ data: { ocs: { data: { songs: mockSongs } } } }) as any
+			}
+			if (url.includes('/api/libraries/1/setlists/10')) {
+				return Promise.resolve({ data: { ocs: { data: mockSetlistDetails } } }) as any
+			}
+			return Promise.resolve({ data: { ocs: { data: mockSetlists } } }) as any
+		})
+
+		const wrapper = mount(SetlistsView, {
+			props: {
+				selectedLibrary: 1,
+			},
+			global: {
+				stubs: {
+					SongFilePreviewSidebar: {
+						props: ['open', 'song', 'file', 'targetPage', 'subname', 'bookmarks', 'showOpenSong'],
+						emits: ['openSong', 'close'],
+						template: '<div data-test="stub-preview-sidebar" :data-target-page="targetPage" :data-subname="subname" :data-show-open-song="showOpenSong"><button data-test="stub-open-song-btn" @click="$emit(\'openSong\')">Open song</button></div>',
+					},
+				},
+			},
+		})
+
+		await flushPromises()
+
+		await wrapper.find('button[title="Open setlist Concert Gig"]').trigger('click')
+		await flushPromises()
+
+		const songBtn = wrapper.findAll('button').find((b) => b.text().includes('Sonata No. 1'))
+		expect(songBtn).toBeDefined()
+		await songBtn!.trigger('click')
+		await flushPromises()
+
+		const sidebar = wrapper.find('[data-test="stub-preview-sidebar"]')
+		expect(sidebar.exists()).toBe(true)
+		expect(sidebar.attributes('data-target-page')).toBe('4')
+		expect(sidebar.attributes('data-subname')).toBe('Sonata No. 1 · Adagio')
+		expect(sidebar.attributes('data-show-open-song')).toBe('true')
+
+		await sidebar.find('[data-test="stub-open-song-btn"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('[data-test="stub-preview-sidebar"]').exists()).toBe(false)
+	})
 })

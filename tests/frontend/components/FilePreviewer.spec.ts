@@ -612,4 +612,120 @@ describe('FilePreviewer.vue', () => {
 		wrapper.unmount()
 		vi.useRealTimers()
 	})
+
+	it('renders embedded MIDI player for .mid files using cached/fetched binary data', async () => {
+		const { Midi } = await import('@tonejs/midi')
+		const midi = new Midi()
+		const track = midi.addTrack()
+		track.name = 'Piano'
+		track.addNote({ midi: 60, time: 0, duration: 1 })
+		const bytes = new Uint8Array(midi.toArray())
+
+		const customCache = new MemoryFileBinaryCache()
+		customCache.set('/files/audio/Prelude.mid', bytes)
+
+		const wrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/files/audio/Prelude.mid',
+				binaryCache: customCache,
+			},
+		})
+		await flushPromises()
+
+		const pane = wrapper.find('[data-test="audio-midi-preview-pane"]')
+		expect(pane.exists()).toBe(true)
+		expect(pane.attributes('data-kind')).toBe('midi')
+		expect(wrapper.text()).toContain('Piano')
+		wrapper.unmount()
+	})
+
+	it('renders embedded audio player for .mp3 files without fetching full binary', async () => {
+		const axios = (await import('@nextcloud/axios')).default
+		vi.mocked(axios.get).mockClear()
+
+		const wrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/api/v1/libraries/1/setlists/2/files/3/content',
+				fileName: 'Rehearsal.mp3',
+			},
+		})
+		await flushPromises()
+
+		const pane = wrapper.find('[data-test="audio-midi-preview-pane"]')
+		expect(pane.exists()).toBe(true)
+		expect(pane.attributes('data-kind')).toBe('audio')
+		expect(axios.get).not.toHaveBeenCalled()
+		wrapper.unmount()
+	})
+
+	it('detects .docx files by fileName when filePath has no extension', async () => {
+		const customCache = new MemoryFileBinaryCache()
+		customCache.set('/api/v1/libraries/1/setlists/2/files/9/content', new Uint8Array([80, 75, 3, 4]))
+
+		const wrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/api/v1/libraries/1/setlists/2/files/9/content',
+				fileName: 'Program Notes.docx',
+				binaryCache: customCache,
+			},
+		})
+		await flushPromises()
+
+		expect(wrapper.text()).not.toContain('Preview is not available for this file type.')
+		wrapper.unmount()
+	})
+
+	it('renders CSV spreadsheets via XlsxPreviewPane', async () => {
+		const csvBytes = new TextEncoder().encode('Voice,Time\nAlto,18:00\nTenor,19:00')
+		const customCache = new MemoryFileBinaryCache()
+		customCache.set('/files/docs/Schedule.csv', csvBytes)
+
+		const wrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/files/docs/Schedule.csv',
+				binaryCache: customCache,
+			},
+		})
+		await vi.waitFor(() => {
+			expect(wrapper.find('table').exists()).toBe(true)
+		})
+		expect(wrapper.text()).toContain('Alto')
+		expect(wrapper.text()).toContain('19:00')
+		wrapper.unmount()
+	})
+
+	it('renders ChordPro lead sheet and source notation card and unsupported download fallback', async () => {
+		const choBytes = new TextEncoder().encode('{title: Grace}\n[G]Amazing [C]grace')
+		const customCache = new MemoryFileBinaryCache()
+		customCache.set('/files/scores/Grace.cho', choBytes)
+
+		const choWrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/files/scores/Grace.cho',
+				binaryCache: customCache,
+			},
+		})
+		await flushPromises()
+		expect(choWrapper.text()).toContain('Amazing')
+		choWrapper.unmount()
+
+		const srcWrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/files/source/Mass.mscz',
+			},
+		})
+		await flushPromises()
+		expect(srcWrapper.find('[data-test="source-notation-card"]').exists()).toBe(true)
+		expect(srcWrapper.text()).toContain('MuseScore')
+		srcWrapper.unmount()
+
+		const unknownWrapper = mount(FilePreviewer, {
+			props: {
+				filePath: '/files/other/archive.bin',
+			},
+		})
+		await flushPromises()
+		expect(unknownWrapper.find('[data-test="unsupported-download-button"]').attributes('href')).toBe('/files/other/archive.bin')
+		unknownWrapper.unmount()
+	})
 })

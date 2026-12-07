@@ -83,4 +83,75 @@ describe('SongFilePreviewSidebar', () => {
 		expect(wrapper.find('[data-test="stub-audio-player"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="song-file-preview-bookmarks"]').exists()).toBe(false)
 	})
+
+	it('forwards fileName to FilePreviewer for extensionless setlist URLs and renders MIDI via FilePreviewer when no audioPlayer slot is passed', () => {
+		const setlistDocxWrapper = mount(SongFilePreviewSidebar, {
+			props: {
+				title: 'Service Plan.docx',
+				fileId: 9,
+				fileUrl: '/api/v1/libraries/1/setlists/2/files/9/content',
+			},
+			global: {
+				stubs: {
+					Teleport: true,
+					FilePreviewer: {
+						name: 'FilePreviewer',
+						props: ['filePath', 'fileName'],
+						template: '<div data-test="stub-previewer" :data-file-path="filePath" :data-file-name="fileName" />',
+					},
+				},
+			},
+		})
+
+		const docxPreviewer = setlistDocxWrapper.get('[data-test="stub-previewer"]')
+		expect(docxPreviewer.attributes('data-file-name')).toBe('Service Plan.docx')
+
+		const midiWrapper = mount(SongFilePreviewSidebar, {
+			props: {
+				file: { id: 103, path: '/Songs/Symphony/Choir.mid', category: 'audio' as const },
+				fileUrl: '/dav/Choir.mid',
+				song: mockSong,
+				libraryId: 1,
+				bookmarks: [
+					{
+						bookmark: { id: 1, name: 'II. Andante', pageNum: 5 },
+						resolved: { pageNum: 5, endPage: 8, mapped: true },
+					},
+				],
+			},
+			global: {
+				stubs: {
+					Teleport: true,
+					FilePreviewer: {
+						name: 'FilePreviewer',
+						props: ['filePath', 'fileName'],
+						template: '<div data-test="stub-previewer" :data-file-path="filePath" :data-file-name="fileName" />',
+					},
+				},
+			},
+		})
+
+		const midiPreviewer = midiWrapper.get('[data-test="stub-previewer"]')
+		expect(midiPreviewer.attributes('data-file-name')).toBe('Choir.mid')
+		expect(midiWrapper.find('[data-test="song-file-preview-bookmarks"]').exists()).toBe(false)
+	})
+
+	it('emits openSong when showOpenSong is enabled and Open song button is clicked', async () => {
+		const wrapper = mount(SongFilePreviewSidebar, {
+			props: {
+				open: true,
+				file: mockPdfFile,
+				fileUrl: '/dav/full.pdf',
+				song: mockSong,
+				showOpenSong: true,
+			},
+			global: {
+				stubs: { Teleport: true, FilePreviewer: true },
+			},
+		})
+
+		const openBtn = wrapper.get('[data-test="preview-open-song-btn"]')
+		await openBtn.trigger('click')
+		expect(wrapper.emitted('openSong')).toHaveLength(1)
+	})
 })

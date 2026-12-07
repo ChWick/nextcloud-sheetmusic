@@ -65,7 +65,7 @@
                 <button
                   type="button"
                   :class="$style.songTitleBtn"
-                  :title="t('sheetmusic', 'Open in song viewer')"
+                  :title="t('sheetmusic', 'Preview song')"
                   @click="emit('open-song', item)">
                   {{ item.songTitle || t('sheetmusic', 'Untitled song') }}
                 </button>

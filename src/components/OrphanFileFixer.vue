@@ -258,6 +258,7 @@ onMounted(() => {
 				<div :class="$style.previewContainer">
 					<FilePreviewer
 						:file-path="previewFilePath"
+						:file-name="filename"
 						:show-external-button="true" />
 				</div>
 			</template>
