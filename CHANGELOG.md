@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-07
+
+### Added
+
+- **PDF Modifier — Fit to Page & Movable Rotate Preview**: Added a **Fit to Page…** tool to place cropped or landscape-aspect pages onto blank standard pages (A4, US Letter, US Legal, A5 in Portrait or Landscape) with alignment, margins, scaling, and live preview; made the **Rotate by Angle** preview draggable (mouse/touch) with double-click and **Center Page** re-centering for aligning staves directly against the grid.
+- **Image-to-PDF Conversion**: Added a **Convert to PDF** action for attached image files (JPG, PNG, WebP, etc.) directly in the Song Hub.
+- **Setlist Voice Workflows & Tacet Sheet**: Added per-song voice indicators, a read-only voices dropdown, a **My voice only** filter toggle, and a themed **TACET** sheet page in the player when the active voice is absent from a song.
+- **Songs List, Preview Sidebar & Offline Setlists**: Added inline resizable file preview sidebars (Songs & Setlists), overlay playback from the Songs list, Selection mode with batch **Add to setlist**, cross-device **Recently Opened (30d)** smart collection synced via Nextcloud `IConfig`, inline metadata editing in the Song Hub, and offline setlist **Sync now** + automatic re-sync after local edits.
+
+### Fixed
+
+- **Nextcloud Theme Color Tokens**: Aligned status (`--color-success-text`, `--color-warning-text`, `--color-error-text`, `--color-element-*`) and selection (`--color-primary-element-light-text`) colors across the app for crisp contrast in light and dark Nextcloud themes.
+- **Nextcloud UI & Dialog Stability**: Replaced raw `<select>` controls in Setlists with Nextcloud `NcActions` dropdowns, fixed `SongViewer` keying so live updates do not unmount open dialogs, and aligned Vue 3 `NcCheckboxRadioSwitch` bindings.
+
 ## [0.1.0] - 2026-11-26
 
 ### Added
