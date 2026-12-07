@@ -962,7 +962,7 @@ class InternalSongMapper {
 	public function findMultiComposerBookNames(int $libraryId): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->selectAlias('eb.name', 'book_name')
-			->addSelectAlias('ec.name', 'composer_name')
+			->selectAlias('ec.name', 'composer_name')
 			->from(self::TABLE_NAME, 's')
 			->innerJoin('s', InternalEntityMapper::JUNCTION_TABLE_NAME, 'seb', $qb->expr()->eq('seb.song_id', 's.id'))
 			->innerJoin('seb', InternalEntityMapper::TABLE_NAME, 'eb', $qb->expr()->andX(
