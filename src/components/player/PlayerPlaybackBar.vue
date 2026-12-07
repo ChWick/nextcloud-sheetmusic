@@ -13,6 +13,12 @@ import ViewportPopover from '../ViewportPopover.vue'
 import VoiceMixerPopover from './VoiceMixerPopover.vue'
 import type { PlaybackMixerChannel, PlaybackSourceOption } from '../../composables/useSongPlayback'
 import type { Voice } from '../../types/song'
+import {
+	formatPlaybackClock,
+	formatStereoBalanceLabel,
+	nextStereoBalance,
+	PLAYBACK_SPEED_PRESETS,
+} from '../../utils/playback-format'
 
 const props = withDefaults(defineProps<{
 	visible: boolean
@@ -72,7 +78,7 @@ const isMixerOpen = ref(false)
 const isSpeedOpen = ref(false)
 const isLoopOpen = ref(false)
 
-const SPEED_PRESETS = [0.5, 0.75, 0.85, 1.0, 1.15, 1.25, 1.5]
+const SPEED_PRESETS = PLAYBACK_SPEED_PRESETS
 
 watch([isMixerOpen, isSpeedOpen, isLoopOpen], ([mOpen, sOpen, lOpen]) => {
 	const anyOpen = mOpen || sOpen || lOpen
@@ -84,12 +90,7 @@ watch([isMixerOpen, isSpeedOpen, isLoopOpen], ([mOpen, sOpen, lOpen]) => {
 	}
 })
 
-function formatClock(sec: number): string {
-	if (!Number.isFinite(sec) || sec < 0) return '0:00'
-	const m = Math.floor(sec / 60)
-	const s = Math.floor(sec % 60)
-	return `${m}:${String(s).padStart(2, '0')}`
-}
+const formatClock = formatPlaybackClock
 
 const speedLabel = computed(() => {
 	const pct = Math.round(props.playbackRate * 100)
@@ -99,20 +100,10 @@ const speedLabel = computed(() => {
 	return `${pct}%`
 })
 
-const stereoLabel = computed(() => {
-	if (props.stereoBalance <= -0.9) return 'L'
-	if (props.stereoBalance >= 0.9) return 'R'
-	return 'L+R'
-})
+const stereoLabel = computed(() => formatStereoBalanceLabel(props.stereoBalance))
 
 function cycleStereoBalance() {
-	if (Math.abs(props.stereoBalance) < 0.1) {
-		emit('update:stereoBalance', -1)
-	} else if (props.stereoBalance < 0) {
-		emit('update:stereoBalance', 1)
-	} else {
-		emit('update:stereoBalance', 0)
-	}
+	emit('update:stereoBalance', nextStereoBalance(props.stereoBalance))
 }
 
 const canSetLoopB = computed(() => props.currentTime > (props.loopA ?? 0) + 0.1)
