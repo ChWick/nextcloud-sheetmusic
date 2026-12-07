@@ -240,12 +240,13 @@
     :file="previewFile"
     :files="previewSongFiles"
     :file-url="previewFileUrl"
+    :bookmarks="previewBookmarks"
     :show-open-song="true"
     :library-id="selectedLibrary"
     :can-write="canWrite"
-    @select-file="previewFileId = $event.id"
+    @select-file="selectPreviewFile"
     @open-song="openSongFromPreview"
-    @close="previewSong = null" />
+    @close="closeSongPreview" />
   </div>
   </div>
 
@@ -361,9 +362,7 @@ import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue';
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue';
 import NcButton from '@nextcloud/vue/components/NcButton';
 import CheckboxMarkedOutlineIcon from 'vue-material-design-icons/CheckboxMarkedOutline.vue';
-import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version';
-import { isScorePlayableFile } from '../utils/file';
-import type { SongFile } from '../types/song';
+import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar';
 import {
   BUILT_IN_SMART_COLLECTIONS,
   extractFilterQuerySnapshot,
@@ -658,31 +657,21 @@ function handleToggleSelect(songId: number) {
   toggleSelect(songId);
 }
 
-const previewSong = ref<Song | null>(null);
-const previewFileId = ref<number | null>(null);
-const previewSongFiles = computed<SongFile[]>(() => previewSong.value?.files ?? []);
-const previewFile = computed<SongFile | null>(() => {
-  const files = previewSongFiles.value;
-  if (files.length === 0) return null;
-  if (previewFileId.value !== null) {
-    const match = files.find((f) => f.id === previewFileId.value);
-    if (match) return match;
-  }
-  return files.find((f) => isScorePlayableFile(f.path)) ?? files[0];
-});
-const previewFileUrl = computed(() => {
-  if (!previewFile.value || !previewSong.value) return '';
-  return getVersionedFileUrl(previewFile.value.path, getFileVersionToken(previewFile.value, previewSong.value.lastModified));
-});
-function openSongPreview(song: Song) {
-  previewSong.value = song;
-  previewFileId.value = null;
-}
+const {
+  previewSong,
+  previewFiles: previewSongFiles,
+  previewFile,
+  previewFileUrl,
+  previewBookmarks,
+  openPreview: openSongPreview,
+  selectPreviewFile,
+  closePreview: closeSongPreview,
+} = useSongPreviewSidebar();
 
 function openSongFromPreview() {
   if (!previewSong.value) return;
   const target = previewSong.value;
-  previewSong.value = null;
+  closeSongPreview();
   router.push({
     name: 'LibraryView',
     params: { library: props.selectedLibrary, view: 'songs' },
