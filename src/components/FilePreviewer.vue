@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
-import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import { cleanupPdfJsPage, getEffectivePageRotation, loadPdfJsDocument, releaseCanvas, releaseChildCanvases, renderPdfPageToCanvas } from '../utils/pdfjs'
 import { createPdfDocCache, scheduleIdleTask } from '../utils/pdf-doc-cache'
 import {
-	formatFileSize,
 	getFileName,
-	getSourceFormatLabel,
 	isAudioStreamFile as checkIsAudioFile,
 	isChordProOrTextFile as checkIsTextFile,
 	isImageFile as checkIsImageFile,
@@ -18,13 +15,13 @@ import {
 	isSourceNotationFile as checkIsSourceFile,
 	openFileExternally,
 } from '../utils/file'
-import DownloadIcon from 'vue-material-design-icons/Download.vue'
-import MusicBoxOutlineIcon from 'vue-material-design-icons/MusicBoxOutline.vue'
-import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import ArrowULeftTopIcon from 'vue-material-design-icons/ArrowULeftTop.vue'
 import AudioMidiPreviewPane from './file-preview/AudioMidiPreviewPane.vue'
 import ChordProTextPreviewPane from './file-preview/ChordProTextPreviewPane.vue'
+import DocxPreviewPane from './file-preview/DocxPreviewPane.vue'
+import FileFallbackPreviewCard from './file-preview/FileFallbackPreviewCard.vue'
 import FilePreviewerToolbar from './file-preview/FilePreviewerToolbar.vue'
+import ImagePreviewPane from './file-preview/ImagePreviewPane.vue'
 import MusicXmlAbcPreviewPane from './file-preview/MusicXmlAbcPreviewPane.vue'
 import XlsxPreviewPane, { type XlsxSheet } from './file-preview/XlsxPreviewPane.vue'
 import { useAnnotationOverlayHost } from '../composables/useAnnotationOverlayHost'
@@ -179,7 +176,7 @@ const emit = defineEmits<{
 
 const pdfContainer = ref<HTMLElement>()
 const pdfStage = ref<HTMLElement>()
-const docxContainer = ref<HTMLElement>()
+const docxBinary = shallowRef<Uint8Array | null>(null)
 const xlsxSheets = ref<XlsxSheet[]>([])
 const textContent = ref('')
 const notationBinary = shallowRef<Uint8Array | null>(null)
@@ -822,9 +819,6 @@ function clearRenderedStages() {
 	} else if (pdfContainer.value) {
 		pdfContainer.value.replaceChildren()
 	}
-	if (docxContainer.value) {
-		docxContainer.value.replaceChildren()
-	}
 }
 
 function hasRenderedPdfStage(): boolean {
@@ -847,6 +841,7 @@ async function loadAndRenderFile() {
 		rotation.value = 0
 		fileSizeBytes.value = null
 		pageResolutions.value = []
+		docxBinary.value = null
 		xlsxSheets.value = []
 		textContent.value = ''
 		notationBinary.value = null
@@ -893,16 +888,7 @@ async function loadAndRenderFile() {
 					errorMessage.value = t('sheetmusic', 'Failed to load document.')
 					return
 				}
-				const { renderAsync } = await import('docx-preview')
-				if (loadId !== currentLoadId) return
-				isLoading.value = false
-				await nextTick()
-				if (loadId !== currentLoadId || !docxContainer.value) return
-				await renderAsync(binaryData.slice().buffer, docxContainer.value, undefined, {
-					inWrapper: true,
-					ignoreWidth: false,
-					ignoreHeight: false,
-				})
+				docxBinary.value = binaryData
 				return
 			}
 
@@ -1045,6 +1031,10 @@ async function loadAndRenderFile() {
 
 function handleImageError() {
 	errorMessage.value = t('sheetmusic', 'Missing file: The file does not exist on the file system.')
+}
+
+function handleDocxRenderError() {
+	errorMessage.value = t('sheetmusic', 'Could not load the selected file.')
 }
 
 const { syncObservedSize } = usePdfResizeObserver({
@@ -1272,20 +1262,15 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 			{{ errorMessage }}
 		</p>
 
-		<div
+		<ImagePreviewPane
 			v-if="!isLoading && !errorMessage && isImageFile"
-			:class="$style.imageViewer"
-			:style="scoreStageStyle"
-			:data-score-color-mode="scoreColorMode"
-			:data-score-brightness="scoreBrightness"
-			:data-score-sepia="scoreSepia">
-			<img
-				:src="filePath"
-				:alt="filePath"
-				:style="imageStyle"
-				:class="$style.previewImage"
-				@error="handleImageError">
-		</div>
+			:file-path="filePath"
+			:image-style="imageStyle"
+			:stage-style="scoreStageStyle"
+			:score-color-mode="scoreColorMode"
+			:score-brightness="scoreBrightness"
+			:score-sepia="scoreSepia"
+			@error="handleImageError" />
 
 		<div
 			v-show="!isLoading && !errorMessage && isPdfFile"
@@ -1301,10 +1286,10 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 				:class="[$style.pdfStage, $style[`layout-${pageLayout}`], noPadding && $style.noPadding]" />
 		</div>
 
-		<div
-			v-show="!isLoading && !errorMessage && isDocxFile"
-			ref="docxContainer"
-			:class="$style.docxContainer" />
+		<DocxPreviewPane
+			v-if="!isLoading && !errorMessage && isDocxFile"
+			:binary-data="docxBinary"
+			@render-error="handleDocxRenderError" />
 
 		<XlsxPreviewPane
 			v-if="!isLoading && !errorMessage && isXlsxFile"
@@ -1336,64 +1321,14 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 			:show-external-button="showExternalButton"
 			@open-external="openInExternalViewer" />
 
-		<div
-			v-if="!isLoading && !errorMessage && isSourceFile"
-			:class="$style.sourceCardWrap"
-			data-test="source-notation-card">
-			<div :class="$style.sourceCard">
-				<div :class="$style.sourceIconCircle">
-					<MusicBoxOutlineIcon :size="32" />
-				</div>
-				<span :class="$style.sourceFormatBadge">{{ getSourceFormatLabel(fileName || filePath) }}</span>
-				<h3 :class="$style.sourceFileName">{{ fileName || getFileName(filePath) }}</h3>
-				<p :class="$style.sourceHint">
-					{{ t('sheetmusic', 'Master notation project file stored in this song folder. Download to edit in your notation software or sync via Nextcloud.') }}
-				</p>
-				<p v-if="fileSizeBytes" :class="$style.sourceMeta">{{ formatFileSize(fileSizeBytes) }}</p>
-				<div :class="$style.sourceActions">
-					<a
-						:href="filePath"
-						:download="fileName || getFileName(filePath)"
-						:class="$style.downloadLinkBtn"
-						data-test="source-download-button">
-						<DownloadIcon :size="18" />
-						<span>{{ t('sheetmusic', 'Download Source File') }}</span>
-					</a>
-					<NcButton
-						v-if="showExternalButton"
-						type="secondary"
-						@click="openInExternalViewer">
-						<template #icon>
-							<OpenInNewIcon :size="18" />
-						</template>
-						{{ t('sheetmusic', 'Open in Nextcloud') }}
-					</NcButton>
-				</div>
-			</div>
-		</div>
-
-		<div v-if="!isLoading && !errorMessage && isUnsupportedFile" :class="$style.unsupported">
-			<p>{{ t('sheetmusic', 'Preview is not available for this file type.') }}</p>
-			<div :class="$style.sourceActions">
-				<a
-					:href="filePath"
-					:download="fileName || getFileName(filePath)"
-					:class="$style.downloadLinkBtn"
-					data-test="unsupported-download-button">
-					<DownloadIcon :size="18" />
-					<span>{{ t('sheetmusic', 'Download') }}</span>
-				</a>
-				<NcButton
-					v-if="showExternalButton"
-					variant="primary"
-					@click="openInExternalViewer">
-					<template #icon>
-						<OpenInNewIcon :size="18" />
-					</template>
-					{{ t('sheetmusic', 'Open File Externally') }}
-				</NcButton>
-			</div>
-		</div>
+		<FileFallbackPreviewCard
+			v-if="!isLoading && !errorMessage && (isSourceFile || isUnsupportedFile)"
+			:variant="isSourceFile ? 'source' : 'unsupported'"
+			:file-path="filePath"
+			:file-name="fileName || getFileName(filePath)"
+			:file-size-bytes="fileSizeBytes"
+			:show-external-button="showExternalButton"
+			@open-external="openInExternalViewer" />
 
 		<!-- Floating Jump-Back Chip after clicking a page link -->
 		<button
@@ -1508,24 +1443,6 @@ button[type='button'].linkJumpBackChip:hover {
 	color: var(--color-main-text);
 }
 
-.imageViewer {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 24px;
-	overflow: auto;
-	flex: 1;
-	min-height: 0;
-}
-
-.previewImage {
-	max-width: 100%;
-	max-height: 100%;
-	object-fit: contain;
-	filter: var(--sheetmusic-score-filter, none);
-	transition: filter 0.15s ease;
-}
-
 .pdfContainer {
 	display: flex;
 	overflow: auto;
@@ -1588,125 +1505,5 @@ button[type='button'].linkJumpBackChip:hover {
 
 .pdfStage.noPadding.layout-single {
 	justify-content: center;
-}
-
-.docxContainer {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	padding: 16px;
-	background-color: var(--color-background-dark, #f5f5f5);
-}
-
-.docxContainer :global(.docx-wrapper) {
-	background: transparent;
-	padding: 8px;
-}
-
-.docxContainer :global(.docx-wrapper > section.docx) {
-	margin-bottom: 16px;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-}
-
-.unsupported {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	padding: 48px 16px;
-	gap: 16px;
-	color: var(--color-text-maxcontrast);
-}
-
-.sourceCardWrap {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex: 1;
-	min-height: 0;
-	padding: 32px 16px;
-	background: var(--color-background-dark, #f4f5f7);
-}
-
-.sourceCard {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	text-align: center;
-	max-width: 460px;
-	padding: 28px 24px;
-	border: 1px solid var(--color-border);
-	border-radius: 14px;
-	background: var(--color-main-background, #ffffff);
-	box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
-	gap: 10px;
-}
-
-.sourceIconCircle {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 56px;
-	height: 56px;
-	border-radius: 50%;
-	background: var(--color-primary-light, rgba(0, 130, 201, 0.14));
-	color: var(--color-primary-element, #0082c9);
-}
-
-.sourceFormatBadge {
-	padding: 2px 10px;
-	border-radius: 999px;
-	background: var(--color-primary-element, #0082c9);
-	color: var(--color-primary-element-text, #ffffff);
-	font-size: 0.75rem;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-}
-
-.sourceFileName {
-	margin: 2px 0 0;
-	font-size: 1.05rem;
-	font-weight: 700;
-	overflow-wrap: anywhere;
-}
-
-.sourceHint {
-	margin: 0;
-	font-size: 0.86rem;
-	line-height: 1.45;
-	color: var(--color-text-maxcontrast);
-}
-
-.sourceMeta {
-	margin: 0;
-	font-size: 0.8rem;
-	color: var(--color-text-maxcontrast);
-}
-
-.sourceActions {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	flex-wrap: wrap;
-	margin-top: 6px;
-}
-
-.downloadLinkBtn {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 8px 16px;
-	border-radius: var(--border-radius-large, 8px);
-	background: var(--color-primary-element, #0082c9);
-	color: var(--color-primary-element-text, #ffffff) !important;
-	font-size: 0.88rem;
-	font-weight: 600;
-	text-decoration: none;
-}
-
-.downloadLinkBtn:hover {
-	filter: brightness(1.06);
 }
 </style>
