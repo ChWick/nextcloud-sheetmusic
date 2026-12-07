@@ -81,8 +81,9 @@ function createTargetPaths(
 	?int $fileIndex = null,
 	int $fileCount = 1,
 	string $preset = SongPathNamingRule::PRESET_AUTO,
+	bool $isMultiComposerBook = false,
 ): array {
-	return SongPathNamingRule::createTargetPaths($song, $ext, $fileIndex, $fileCount, $preset);
+	return SongPathNamingRule::createTargetPaths($song, $ext, $fileIndex, $fileCount, $preset, $isMultiComposerBook);
 }
 
 function createTargetPath(
@@ -91,8 +92,9 @@ function createTargetPath(
 	?int $fileIndex = null,
 	int $fileCount = 1,
 	string $preset = SongPathNamingRule::PRESET_AUTO,
+	bool $isMultiComposerBook = false,
 ): string {
-	return SongPathNamingRule::createTargetPath($song, $ext, $fileIndex, $fileCount, $preset);
+	return SongPathNamingRule::createTargetPath($song, $ext, $fileIndex, $fileCount, $preset, $isMultiComposerBook);
 }
 
 class FileManager {
@@ -217,10 +219,15 @@ class FileManager {
 		// memory and written back a single time.
 		$hashCodes = MobileSheetsHashCodesFile::forDatabase($databasePath, $this->logger);
 
+		$multiComposerBooks = $preset === SongPathNamingRule::PRESET_AUTO
+			? SongPathNamingRule::findMultiComposerBooks($songs)
+			: [];
+
 		$log = [];
 		try {
 			foreach ($songs as $song) {
-				$this->regenerateSongFiles($song, $user, $targetFolder, $databasePath, $hashCodes, $preset, $log);
+				$isMultiComposerBook = SongPathNamingRule::isMultiComposerBook($song, $multiComposerBooks);
+				$this->regenerateSongFiles($song, $user, $targetFolder, $databasePath, $hashCodes, $preset, $log, $isMultiComposerBook);
 			}
 		} finally {
 			// Save even when the run aborts, so the hash codes file keeps matching
@@ -328,16 +335,25 @@ class FileManager {
 			throw new \RuntimeException("Song with ID $songId not found");
 		}
 
-		if ($preset === null && $this->internalSongMapper !== null) {
+		$libraryId = null;
+		if ($this->internalSongMapper !== null) {
 			$internalSong = $this->internalSongMapper->findById($songId);
-			if ($internalSong !== null && $internalSong->libraryId !== null) {
-				$lib = $this->libraryMapper->findById($internalSong->libraryId);
+			$libraryId = $internalSong?->libraryId;
+			if ($preset === null && $libraryId !== null) {
+				$lib = $this->libraryMapper->findById($libraryId);
 				$preset = $lib?->namingRulePreset;
 			}
 		}
 		$preset ??= SongPathNamingRule::PRESET_AUTO;
 
-		$anyMoved = $this->regenerateSongFiles($song, $user, $targetFolder, $databasePath, $hashCodes, $preset);
+		$isMultiComposerBook = false;
+		if ($preset === SongPathNamingRule::PRESET_AUTO && $song->books !== [] && $libraryId !== null && $this->internalSongMapper !== null) {
+			$multiComposerBooks = $this->internalSongMapper->findMultiComposerBookNames($libraryId);
+			$isMultiComposerBook = SongPathNamingRule::isMultiComposerBook($song, $multiComposerBooks);
+		}
+
+		$log = null;
+		$anyMoved = $this->regenerateSongFiles($song, $user, $targetFolder, $databasePath, $hashCodes, $preset, $log, $isMultiComposerBook);
 		return $anyMoved ? null : $song;
 	}
 
@@ -362,6 +378,7 @@ class FileManager {
 		?MobileSheetsHashCodesFile $hashCodes,
 		string $preset = SongPathNamingRule::PRESET_AUTO,
 		?array &$log = null,
+		bool $isMultiComposerBook = false,
 	): bool {
 		if ($song->folderId !== null && $song->folderId > 0) {
 			return $this->pathRegenerator->regenerateSongFolder(
@@ -372,13 +389,14 @@ class FileManager {
 				$hashCodes,
 				$preset,
 				$log,
+				$isMultiComposerBook,
 			);
 		}
 
 		$anyMoved = false;
 		foreach ($song->files as $file) {
 			try {
-				$entry = $this->regenerateFilePath($song, $file, $user, $targetFolder, $databasePath, $hashCodes, $preset);
+				$entry = $this->regenerateFilePath($song, $file, $user, $targetFolder, $databasePath, $hashCodes, $preset, $isMultiComposerBook);
 				if ($entry->code === MobileSheetsFileLogEntry::CODE_PATH_MOVED) {
 					$anyMoved = true;
 				}
@@ -445,6 +463,7 @@ class FileManager {
 		string $databasePath,
 		?MobileSheetsHashCodesFile $hashCodes = null,
 		string $preset = SongPathNamingRule::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): MobileSheetsFileLogEntry {
 		return $this->pathRegenerator->regenerateFilePath(
 			$song,
@@ -454,6 +473,7 @@ class FileManager {
 			$databasePath,
 			$hashCodes,
 			$preset,
+			$isMultiComposerBook,
 		);
 	}
 

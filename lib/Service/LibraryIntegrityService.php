@@ -111,6 +111,9 @@ class LibraryIntegrityService {
 		$autoPaths = $this->libraryService->isAutoPathsEnabled($userId, $libraryId);
 		$autoPdfMetadata = $this->libraryService->isAutoPdfMetadataEnabled($userId, $libraryId);
 		$preset = $this->libraryService->getNamingRulePreset($userId, $libraryId);
+		$multiComposerBooks = ($autoPaths && $preset === SongPathNamingRule::PRESET_AUTO)
+			? SongPathNamingRule::findMultiComposerBooks($songs)
+			: [];
 		$namingRuleIssuesBySong = [];
 		$reportedMissingPaths = [];
 		/** @var array<string, array{pageCount: int|null, content: string|null, error: \Throwable|null}> */
@@ -150,12 +153,13 @@ class LibraryIntegrityService {
 				// Calculate valid target paths (naming rules)
 				$validTargetPaths = [];
 				$hasNamingRule = true;
+				$isMultiComposerBook = SongPathNamingRule::isMultiComposerBook($song, $multiComposerBooks);
 				if ($autoPaths) {
 					if ($song->folderId !== null && $song->folderId > 0) {
 						if (SongPathNamingRule::isDisabledPreset($preset)) {
 							$hasNamingRule = false;
 						} else {
-							$folderPaths = SongPathNamingRule::createSongFolderPaths($song, true, $preset);
+							$folderPaths = SongPathNamingRule::createSongFolderPaths($song, true, $preset, $isMultiComposerBook);
 							$fileBase = basename($file->path);
 							$validTargetPaths = array_values(array_map(
 								static fn (string $fp): string => rtrim($fp, '/') . '/' . $fileBase,
@@ -170,6 +174,7 @@ class LibraryIntegrityService {
 								fileIndexOf($song, $file),
 								fileCountForExtension($song, $file),
 								$preset,
+								$isMultiComposerBook,
 							);
 						} catch (NoNamingRuleException) {
 							// Song missing composer, artist, or collection - still ensure it lives inside a song subfolder under Songs/
@@ -179,7 +184,7 @@ class LibraryIntegrityService {
 								$inSongsSubdir = str_starts_with(strtolower($normalizedRel), $songsPrefix)
 									&& str_contains(substr($normalizedRel, strlen($songsPrefix)), '/');
 								if (!$inSongsSubdir) {
-									$songFolder = SongPathNamingRule::createSongFolderPath($song, true, $preset);
+									$songFolder = SongPathNamingRule::createSongFolderPath($song, true, $preset, $isMultiComposerBook);
 									$validTargetPaths = [rtrim($songFolder, '/') . '/' . basename($normalizedRel)];
 								} else {
 									$hasNamingRule = false;
@@ -306,7 +311,7 @@ class LibraryIntegrityService {
 					if (!$isCompliant) {
 						$suggestedPath = $validTargetPaths[0] ?? null;
 						if ($isOutsideSongSubdir && $suggestedPath === null) {
-							$songFolder = SongPathNamingRule::createSongFolderPath($song, $autoPaths, $preset);
+							$songFolder = SongPathNamingRule::createSongFolderPath($song, $autoPaths, $preset, $isMultiComposerBook);
 							$suggestedPath = rtrim($songFolder, '/') . '/' . basename($file->path);
 						}
 						$namingRuleIssuesBySong[$song->id][] = new IntegrityIssue(

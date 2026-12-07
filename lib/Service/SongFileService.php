@@ -914,8 +914,14 @@ class SongFileService {
 		$preset = $this->libraryService->getNamingRulePreset($user->getUID(), $targetLibraryId);
 		$msSong = $this->internalSongMapper->findSong($songId, $user);
 
+		$isMultiComposerBook = false;
+		if ($msSong !== null && $autoPaths && $preset === SongPathNamingRule::PRESET_AUTO && $msSong->books !== []) {
+			$multiComposerBooks = $this->internalSongMapper->findMultiComposerBookNames($targetLibraryId);
+			$isMultiComposerBook = SongPathNamingRule::isMultiComposerBook($msSong, $multiComposerBooks);
+		}
+
 		$relSongFolder = $msSong !== null
-			? SongPathNamingRule::createSongFolderPath($msSong, $autoPaths, $preset)
+			? SongPathNamingRule::createSongFolderPath($msSong, $autoPaths, $preset, $isMultiComposerBook)
 			: SongPathNamingRule::normalizeGeneratedPathSegment($song->title !== '' ? $song->title : 'Untitled');
 
 		$baseDesiredRel = trim(($libraryDir === '' ? '' : $libraryDir . '/') . ltrim($relSongFolder, '/'), '/');

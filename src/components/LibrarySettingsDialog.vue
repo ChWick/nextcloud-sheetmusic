@@ -222,6 +222,7 @@ function handleDelete() {
 								{{ t('sheetmusic', 'Intelligently determines the best folder structure for each individual song:') }}
 							</p>
 							<ul :class="$style.presetHelpList">
+								<li>{{ t('sheetmusic', 'Multi-composer books (hymnals, anthologies, fake books): grouped directly under the Book, prefixed by Song.no when set (e.g. Gotteslob/142 - Lobe den Herren)') }}</li>
 								<li>{{ t('sheetmusic', 'Modern band / pop songs: grouped by Artist (e.g. The Beatles/The Beatles - Abbey Road/The Beatles - Abbey Road - Come Together.pdf)') }}</li>
 								<li>{{ t('sheetmusic', 'Classical music (detected by Opus, catalog numbers, or orchestra performers): grouped by Composer (e.g. Beethoven/Beethoven - Sonatas/Beethoven - Sonatas - Moonlight Sonata.pdf)') }}</li>
 								<li>{{ t('sheetmusic', 'Songbooks without artist/composer: grouped by Book/Collection (e.g. Real Book/Real Book - Autumn Leaves.pdf)') }}</li>

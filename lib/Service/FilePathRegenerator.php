@@ -138,6 +138,7 @@ class FilePathRegenerator {
 		?MobileSheetsHashCodesFile $hashCodes = null,
 		string $preset = SongPathNamingRule::PRESET_AUTO,
 		?array &$log = null,
+		bool $isMultiComposerBook = false,
 	): bool {
 		if (SongPathNamingRule::isDisabledPreset($preset)) {
 			return false;
@@ -159,7 +160,7 @@ class FilePathRegenerator {
 		$targetBaseRelative = $this->pathResolver->relativeToUserFolder($targetFolder->getPath(), $user) ?? '';
 		$targetPrefix = $targetBaseRelative === '' ? '' : rtrim($targetBaseRelative, '/') . '/';
 
-		$validFolderPaths = SongPathNamingRule::createSongFolderPaths($song, true, $preset);
+		$validFolderPaths = SongPathNamingRule::createSongFolderPaths($song, true, $preset, $isMultiComposerBook);
 		foreach ($validFolderPaths as $validRel) {
 			$candidate = trim($targetPrefix . ltrim($validRel, '/'), '/');
 			if ($sourceRelative === $candidate) {
@@ -281,6 +282,7 @@ class FilePathRegenerator {
 		string $databasePath,
 		?MobileSheetsHashCodesFile $hashCodes = null,
 		string $preset = SongPathNamingRule::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): MobileSheetsFileLogEntry {
 		// Target paths produced by naming rules
 		try {
@@ -290,13 +292,14 @@ class FilePathRegenerator {
 				SongPathNamingRule::fileIndexOf($song, $file),
 				SongPathNamingRule::fileCountForExtension($song, $file),
 				$preset,
+				$isMultiComposerBook,
 			);
 		} catch (NoNamingRuleException $e) {
 			if (SongPathNamingRule::isDisabledPreset($preset)) {
-				$songFolder = SongPathNamingRule::createSongFolderPath($song, false, $preset);
+				$songFolder = SongPathNamingRule::createSongFolderPath($song, false, $preset, $isMultiComposerBook);
 				$validTargetPaths = [rtrim($songFolder, '/') . '/' . SongPathNamingRule::normalizeGeneratedPathSegment(basename($file->path))];
 			} else {
-				$songFolder = SongPathNamingRule::createSongFolderPath($song, true, $preset);
+				$songFolder = SongPathNamingRule::createSongFolderPath($song, true, $preset, $isMultiComposerBook);
 				$validTargetPaths = [rtrim($songFolder, '/') . '/' . SongPathNamingRule::normalizeGeneratedPathSegment(basename($file->path))];
 			}
 		}

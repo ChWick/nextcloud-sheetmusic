@@ -329,4 +329,94 @@ final class SongPathNamingRuleTest extends TestCase {
 		self::assertFalse(SongPathNamingRule::isDisabledPreset(SongPathNamingRule::PRESET_ARTIST));
 		self::assertFalse(SongPathNamingRule::isDisabledPreset(SongPathNamingRule::PRESET_COLLECTION));
 	}
+
+	public function testFindMultiComposerBooksDetectsAnthologiesAndIgnoresSingleComposerBooks(): void {
+		$hymnalBook = new MobileSheetsBook(1, 'Gotteslob');
+		$bachBook = new MobileSheetsBook(2, 'Well-Tempered Clavier');
+
+		$song1 = new MobileSheetsSong(
+			id: 101,
+			title: 'Lobe den Herren',
+			songNumber: '392',
+			composers: [new MobileSheetsComposer(1, 'Joachim Neander')],
+			books: [$hymnalBook],
+		);
+		$song2 = new MobileSheetsSong(
+			id: 102,
+			title: 'O Haupt voll Blut',
+			songNumber: '289',
+			composers: [new MobileSheetsComposer(2, 'Johann Sebastian Bach')],
+			books: [$hymnalBook],
+		);
+		$song3 = new MobileSheetsSong(
+			id: 103,
+			title: 'Prelude in C',
+			composers: [new MobileSheetsComposer(2, 'Johann Sebastian Bach')],
+			books: [$bachBook],
+		);
+		$song4 = new MobileSheetsSong(
+			id: 104,
+			title: 'Fugue in C',
+			composers: [new MobileSheetsComposer(2, 'johann sebastian bach')],
+			books: [$bachBook],
+		);
+
+		$multiBooks = SongPathNamingRule::findMultiComposerBooks([$song1, $song2, $song3, $song4]);
+
+		self::assertTrue(SongPathNamingRule::isMultiComposerBook($song1, $multiBooks));
+		self::assertTrue(SongPathNamingRule::isMultiComposerBook($song2, $multiBooks));
+		self::assertFalse(SongPathNamingRule::isMultiComposerBook($song3, $multiBooks));
+		self::assertFalse(SongPathNamingRule::isMultiComposerBook($song4, $multiBooks));
+	}
+
+	public function testMultiComposerBookPlacesSongsDirectlyUnderBookWithSongNumberPrefix(): void {
+		$hymnalBook = new MobileSheetsBook(1, 'Gotteslob');
+
+		$withNumber = new MobileSheetsSong(
+			id: 201,
+			title: 'Lobe den Herren',
+			songNumber: '392',
+			composers: [new MobileSheetsComposer(1, 'Joachim Neander')],
+			books: [$hymnalBook],
+		);
+		$withoutNumber = new MobileSheetsSong(
+			id: 202,
+			title: 'O Haupt voll Blut',
+			composers: [new MobileSheetsComposer(2, 'J. S. Bach')],
+			books: [$hymnalBook],
+		);
+		$alreadyPrefixed = new MobileSheetsSong(
+			id: 203,
+			title: '392 - Lobe den Herren',
+			songNumber: '392',
+			composers: [new MobileSheetsComposer(1, 'Joachim Neander')],
+			books: [$hymnalBook],
+		);
+
+		// Folder paths in PRESET_AUTO for multi-composer book
+		self::assertSame(
+			'Songs/Gotteslob/392 - Lobe den Herren',
+			SongPathNamingRule::createSongFolderPath($withNumber, true, SongPathNamingRule::PRESET_AUTO, true),
+		);
+		self::assertSame(
+			'Songs/Gotteslob/O Haupt voll Blut',
+			SongPathNamingRule::createSongFolderPath($withoutNumber, true, SongPathNamingRule::PRESET_AUTO, true),
+		);
+		self::assertSame(
+			'Songs/Gotteslob/392 - Lobe den Herren',
+			SongPathNamingRule::createSongFolderPath($alreadyPrefixed, true, SongPathNamingRule::PRESET_AUTO, true),
+		);
+
+		// Legacy file target paths in PRESET_AUTO for multi-composer book
+		self::assertSame(
+			'Songs/Gotteslob/392 - Lobe den Herren.pdf',
+			SongPathNamingRule::createTargetPath($withNumber, '.pdf', null, 1, SongPathNamingRule::PRESET_AUTO, true),
+		);
+
+		// Single-composer book (isMultiComposerBook = false) still uses Composer hierarchy
+		self::assertSame(
+			'Songs/Joachim Neander/Joachim Neander - Gotteslob/Joachim Neander - Gotteslob - Lobe den Herren (No. 392)',
+			SongPathNamingRule::createSongFolderPath($withNumber, true, SongPathNamingRule::PRESET_AUTO, false),
+		);
+	}
 }

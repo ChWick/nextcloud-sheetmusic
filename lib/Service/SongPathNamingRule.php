@@ -414,7 +414,69 @@ class SongPathNamingRule {
 		return false;
 	}
 
-	public static function buildSongTitlePart(MobileSheetsSong $song): string {
+	/**
+	 * Identify books (lowercase normalized titles) that contain songs from at least
+	 * two distinct composers across the provided song list.
+	 *
+	 * @param array<MobileSheetsSong> $songs
+	 * @return array<string, true>
+	 */
+	public static function findMultiComposerBooks(array $songs): array {
+		/** @var array<string, array<string, true>> $bookComposers */
+		$bookComposers = [];
+
+		foreach ($songs as $song) {
+			$bookTitles = self::extractNonEmptyEntityNames($song->books, 'title');
+			if ($bookTitles === []) {
+				continue;
+			}
+			$composerNames = self::extractNonEmptyEntityNames($song->composers);
+			if ($composerNames === []) {
+				continue;
+			}
+
+			foreach ($bookTitles as $bookTitle) {
+				$bookKey = mb_strtolower(trim($bookTitle));
+				if ($bookKey === '') {
+					continue;
+				}
+				foreach ($composerNames as $composerName) {
+					$composerKey = mb_strtolower(trim($composerName));
+					if ($composerKey !== '') {
+						$bookComposers[$bookKey][$composerKey] = true;
+					}
+				}
+			}
+		}
+
+		$multi = [];
+		foreach ($bookComposers as $bookKey => $composers) {
+			if (count($composers) >= 2) {
+				$multi[$bookKey] = true;
+			}
+		}
+
+		return $multi;
+	}
+
+	/**
+	 * Returns true when the song's primary book is in the multi-composer books set.
+	 *
+	 * @param array<string, true> $multiComposerBooks
+	 */
+	public static function isMultiComposerBook(MobileSheetsSong $song, array $multiComposerBooks): bool {
+		if ($multiComposerBooks === []) {
+			return false;
+		}
+		$bookTitles = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->books, 'title'));
+		if ($bookTitles === []) {
+			return false;
+		}
+		$primaryBookKey = mb_strtolower(trim($bookTitles[0]));
+		return isset($multiComposerBooks[$primaryBookKey]);
+	}
+
+	public static function buildSongTitlePart(MobileSheetsSong $song, bool $prefixSongNumber = false): string {
 		$songTitle = self::normalizeGeneratedPathSegment($song->title);
 
 		// 1. Key: e.g. "in G", "in C♯m"
@@ -459,12 +521,18 @@ class SongPathNamingRule {
 			$result .= ', ' . implode(', ', $catOpusParts);
 		}
 
-		// 3. Song / Hymn Number: e.g. "142" -> "(No. 142)"
+		// 3. Song / Hymn Number:
+		//    - When $prefixSongNumber is true (e.g. multi-composer book), prefix as "<No> - <Title>" so songs sort numerically.
+		//    - Otherwise append as "(No. <No>)" for disambiguation.
 		$songNumber = trim((string)($song->songNumber ?? ''));
 		if ($songNumber !== '' && !self::titleContainsComponent($result, $songNumber)) {
 			$normNumber = self::normalizeGeneratedPathSegment($songNumber);
-			$formattedNumber = preg_match('/^no\.?\s*/i', $normNumber) === 1 ? $normNumber : "No. {$normNumber}";
-			$result .= " ({$formattedNumber})";
+			if ($prefixSongNumber) {
+				$result = "{$normNumber} - {$result}";
+			} else {
+				$formattedNumber = preg_match('/^no\.?\s*/i', $normNumber) === 1 ? $normNumber : "No. {$normNumber}";
+				$result .= " ({$formattedNumber})";
+			}
 		}
 
 		// 4. Year: e.g. "1969" -> "(1969)"
@@ -494,8 +562,9 @@ class SongPathNamingRule {
 		?int $fileIndex = null,
 		int $fileCount = 1,
 		string $preset = self::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): array {
-		$paths = self::computeRawTargetPaths($song, $ext, $fileIndex, $fileCount, $preset);
+		$paths = self::computeRawTargetPaths($song, $ext, $fileIndex, $fileCount, $preset, $isMultiComposerBook);
 		return array_values(array_map(
 			static fn (string $path): string => self::SONGS_DIR . '/' . ltrim($path, '/'),
 			$paths,
@@ -511,6 +580,7 @@ class SongPathNamingRule {
 		?int $fileIndex = null,
 		int $fileCount = 1,
 		string $preset = self::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): array {
 		$filePrefix = self::fileIndexPrefix($fileIndex, $fileCount);
 		$ext = $ext === '' ? '' : self::normalizeGeneratedPathSegment($ext);
@@ -573,6 +643,12 @@ class SongPathNamingRule {
 		}
 
 		// Default: PRESET_AUTO
+		// 0. Multi-composer book (anthology / hymnal / fake book): place all songs directly under <Book>/<Song.no - Title>
+		if ($isMultiComposerBook && $book !== '') {
+			$bookSongTitlePart = self::buildSongTitlePart($song, true);
+			return [self::normalizeGeneratedPath($book . DIRECTORY_SEPARATOR . $filePrefix . $bookSongTitlePart . $ext)];
+		}
+
 		// 1. Both composer and artist are present: smart guess
 		if ($composerStr !== '' && $artistStr !== '') {
 			$preferComposer = self::hasClassicalIndicators($song);
@@ -609,8 +685,9 @@ class SongPathNamingRule {
 		?int $fileIndex = null,
 		int $fileCount = 1,
 		string $preset = self::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): string {
-		$paths = self::createTargetPaths($song, $ext, $fileIndex, $fileCount, $preset);
+		$paths = self::createTargetPaths($song, $ext, $fileIndex, $fileCount, $preset, $isMultiComposerBook);
 
 		return $paths[0];
 	}
@@ -629,6 +706,7 @@ class SongPathNamingRule {
 		MobileSheetsSong $song,
 		bool $autoPaths = true,
 		string $preset = self::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): array {
 		$distinctFolder = self::normalizeGeneratedPathSegment(self::buildSongTitlePart($song));
 
@@ -637,7 +715,7 @@ class SongPathNamingRule {
 		}
 
 		try {
-			$rawPaths = self::computeRawTargetPaths($song, '', null, 1, $preset);
+			$rawPaths = self::computeRawTargetPaths($song, '', null, 1, $preset, $isMultiComposerBook);
 			return array_values(array_map(
 				static fn (string $path): string => self::SONGS_DIR . '/' . ltrim($path, '/'),
 				$rawPaths,
@@ -651,8 +729,9 @@ class SongPathNamingRule {
 		MobileSheetsSong $song,
 		bool $autoPaths = true,
 		string $preset = self::PRESET_AUTO,
+		bool $isMultiComposerBook = false,
 	): string {
-		$paths = self::createSongFolderPaths($song, $autoPaths, $preset);
+		$paths = self::createSongFolderPaths($song, $autoPaths, $preset, $isMultiComposerBook);
 		return $paths[0];
 	}
 }
