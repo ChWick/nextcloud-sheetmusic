@@ -10,6 +10,7 @@ import ArrowLeft from 'vue-material-design-icons/ArrowLeft.vue'
 import ArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import RestoreIcon from 'vue-material-design-icons/Restore.vue'
 import Grid from 'vue-material-design-icons/Grid.vue'
+import CrosshairsGps from 'vue-material-design-icons/CrosshairsGps.vue'
 import SongPdfRotateControls from './SongPdfRotateControls.vue'
 import type { PageCrop } from './crop-types'
 
@@ -42,6 +43,81 @@ const cropToOriginalSize = ref(false)
 const applyScope = ref<'current' | 'all'>('current')
 const showGrid = ref(true)
 
+// Visual pan offset (px) so user can drag the page to align any staff/barline with the grid
+const panX = ref(0)
+const panY = ref(0)
+const isDragging = ref(false)
+let dragPointerId: number | null = null
+let dragStartClientX = 0
+let dragStartClientY = 0
+let dragOriginX = 0
+let dragOriginY = 0
+
+const hasPanOffset = computed(() => Math.abs(panX.value) > 0.5 || Math.abs(panY.value) > 0.5)
+
+function resetPan() {
+	panX.value = 0
+	panY.value = 0
+}
+
+function clampPan(val: number, maxSpan: number): number {
+	const limit = Math.max(260, maxSpan)
+	return Math.max(-limit, Math.min(limit, val))
+}
+
+function onStagePointerDown(event: PointerEvent) {
+	if (event.button !== 0 && event.pointerType === 'mouse') return
+	isDragging.value = true
+	dragPointerId = event.pointerId
+	dragStartClientX = event.clientX
+	dragStartClientY = event.clientY
+	dragOriginX = panX.value
+	dragOriginY = panY.value
+	const target = event.currentTarget as HTMLElement | null
+	if (target && typeof target.setPointerCapture === 'function') {
+		try {
+			target.setPointerCapture(event.pointerId)
+		} catch {
+			// Ignore in synthetic/test environments
+		}
+	}
+}
+
+function onStagePointerMove(event: PointerEvent) {
+	if (!isDragging.value) return
+	if (dragPointerId !== null && event.pointerId !== dragPointerId) return
+	const dx = event.clientX - dragStartClientX
+	const dy = event.clientY - dragStartClientY
+	panX.value = Math.round(clampPan(dragOriginX + dx, canvasWidth.value))
+	panY.value = Math.round(clampPan(dragOriginY + dy, canvasHeight.value))
+}
+
+function onStagePointerUp(event: PointerEvent) {
+	if (!isDragging.value) return
+	if (dragPointerId !== null && event.pointerId !== dragPointerId) return
+	isDragging.value = false
+	const target = event.currentTarget as HTMLElement | null
+	if (target && dragPointerId !== null && typeof target.releasePointerCapture === 'function') {
+		try {
+			target.releasePointerCapture(dragPointerId)
+		} catch {
+			// Ignore if capture was already released
+		}
+	}
+	dragPointerId = null
+}
+
+const pageFrameStyle = computed(() => {
+	const style: Record<string, string> = {
+		transform: `translate(${panX.value}px, ${panY.value}px)`,
+	}
+	if (canvasWidth.value && canvasHeight.value) {
+		style.width = `${canvasWidth.value}px`
+		style.height = `${canvasHeight.value}px`
+	}
+	return style
+})
+
 // Sync initial angle on open or page change
 watch(
 	() => [props.open, props.pageNum, props.initialAngle, props.initialCropToOriginalSize],
@@ -50,6 +126,7 @@ watch(
 			currentAngle.value = props.initialAngle ?? 0
 			cropToOriginalSize.value = props.initialCropToOriginalSize ?? false
 			applyScope.value = 'current'
+			resetPan()
 			nextTick(() => {
 				renderPage()
 			})
@@ -176,6 +253,18 @@ onMounted(() => {
 					<NcButton
 						size="small"
 						variant="tertiary"
+						:disabled="!hasPanOffset"
+						:title="t('sheetmusic', 'Re-center page preview')"
+						data-test="center-page-btn"
+						@click="resetPan">
+						<template #icon>
+							<CrosshairsGps :size="16" />
+						</template>
+						{{ t('sheetmusic', 'Center Page') }}
+					</NcButton>
+					<NcButton
+						size="small"
+						variant="tertiary"
 						:disabled="currentAngle === 0"
 						:title="t('sheetmusic', 'Reset angle to 0°')"
 						@click="resetAngle">
@@ -195,11 +284,19 @@ onMounted(() => {
 					<NcLoadingIcon :size="36" />
 				</div>
 
-				<!-- Fixed Viewport with Rotation & Optional Grid -->
-				<div :class="$style.previewStage">
+				<!-- Movable Viewport with Rotation & Optional Grid -->
+				<div
+					:class="[$style.previewStage, isDragging && $style.previewStageDragging]"
+					data-test="rotate-preview-stage"
+					@pointerdown="onStagePointerDown"
+					@pointermove="onStagePointerMove"
+					@pointerup="onStagePointerUp"
+					@pointercancel="onStagePointerUp"
+					@dblclick="resetPan">
 					<div
-						:class="[$style.pageFrame, cropToOriginalSize && $style.pageFrameCropped]"
-						:style="canvasWidth && canvasHeight ? { width: `${canvasWidth}px`, height: `${canvasHeight}px` } : undefined">
+						:class="[$style.pageFrame, cropToOriginalSize && $style.pageFrameCropped, isDragging && $style.pageFrameDragging]"
+						:style="pageFrameStyle"
+						data-test="rotate-page-frame">
 						<div
 							:class="$style.rotatedContent"
 							:style="{
@@ -227,6 +324,10 @@ onMounted(() => {
 							:class="$style.gridLineVertical"
 							:style="{ left: `${(i * 100) / 7}%` }" />
 					</div>
+
+					<span :class="$style.dragHint" aria-hidden="true">
+						{{ t('sheetmusic', 'Drag page to align with grid · Double-click to center') }}
+					</span>
 				</div>
 			</div>
 
@@ -352,6 +453,13 @@ onMounted(() => {
 	align-items: center;
 	width: 100%;
 	height: 100%;
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+}
+
+.previewStageDragging {
+	cursor: grabbing;
 }
 
 .pageFrame {
@@ -360,7 +468,24 @@ onMounted(() => {
 	justify-content: center;
 	align-items: center;
 	flex-shrink: 0;
-	transition: all 0.15s ease-out;
+	transition: transform 0.15s ease-out;
+}
+
+.pageFrameDragging {
+	transition: none;
+}
+
+.dragHint {
+	position: absolute;
+	bottom: 6px;
+	left: 8px;
+	padding: 2px 8px;
+	border-radius: var(--border-radius, 4px);
+	background-color: rgba(0, 0, 0, 0.55);
+	color: #ffffff;
+	font-size: 11px;
+	pointer-events: none;
+	z-index: 3;
 }
 
 .pageFrameCropped {

@@ -217,4 +217,48 @@ describe('SongPdfRotateModal.vue', () => {
 			}
 		}
 	})
+
+	it('allows dragging the page preview to align with the grid and re-centering via button or double-click', async () => {
+		const wrapper = mount(SongPdfRotateModal, {
+			props: {
+				open: true,
+				pageNum: 1,
+				totalPages: 5,
+				pdf: mockPdf,
+				initialAngle: 0,
+				allPagesCount: 5,
+			},
+		})
+
+		await flushPromises()
+
+		const stage = wrapper.find('[data-test="rotate-preview-stage"]')
+		const frame = wrapper.find('[data-test="rotate-page-frame"]')
+		const centerBtn = wrapper.find('[data-test="center-page-btn"]')
+
+		expect((frame.element as HTMLElement).style.transform).toBe('translate(0px, 0px)')
+		expect(centerBtn.attributes('disabled')).toBeDefined()
+
+		// Drag page by (+45, -30)
+		await stage.trigger('pointerdown', { button: 0, pointerId: 1, pointerType: 'mouse', clientX: 100, clientY: 100 })
+		await stage.trigger('pointermove', { pointerId: 1, clientX: 145, clientY: 70 })
+		await stage.trigger('pointerup', { pointerId: 1 })
+
+		expect((frame.element as HTMLElement).style.transform).toBe('translate(45px, -30px)')
+		expect(centerBtn.attributes('disabled')).toBeUndefined()
+
+		// Re-center via Center Page button
+		await centerBtn.trigger('click')
+		expect((frame.element as HTMLElement).style.transform).toBe('translate(0px, 0px)')
+		expect(centerBtn.attributes('disabled')).toBeDefined()
+
+		// Drag again and re-center via double-click
+		await stage.trigger('pointerdown', { button: 0, pointerId: 2, pointerType: 'mouse', clientX: 50, clientY: 50 })
+		await stage.trigger('pointermove', { pointerId: 2, clientX: 70, clientY: 90 })
+		await stage.trigger('pointerup', { pointerId: 2 })
+		expect((frame.element as HTMLElement).style.transform).toBe('translate(20px, 40px)')
+
+		await stage.trigger('dblclick')
+		expect((frame.element as HTMLElement).style.transform).toBe('translate(0px, 0px)')
+	})
 })
