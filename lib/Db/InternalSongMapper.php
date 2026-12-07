@@ -967,12 +967,12 @@ class InternalSongMapper {
 			->innerJoin('s', InternalEntityMapper::JUNCTION_TABLE_NAME, 'seb', $qb->expr()->eq('seb.song_id', 's.id'))
 			->innerJoin('seb', InternalEntityMapper::TABLE_NAME, 'eb', $qb->expr()->andX(
 				$qb->expr()->eq('eb.id', 'seb.entity_id'),
-				$qb->expr()->eq('eb.type', $qb->createNamedParameter(InternalEntity::TYPE_BOOK, IQueryBuilder::PARAM_STR)),
+				$qb->expr()->eq('eb.type', $qb->createNamedParameter('book', IQueryBuilder::PARAM_STR)),
 			))
 			->innerJoin('s', InternalEntityMapper::JUNCTION_TABLE_NAME, 'sec', $qb->expr()->eq('sec.song_id', 's.id'))
 			->innerJoin('sec', InternalEntityMapper::TABLE_NAME, 'ec', $qb->expr()->andX(
 				$qb->expr()->eq('ec.id', 'sec.entity_id'),
-				$qb->expr()->eq('ec.type', $qb->createNamedParameter(InternalEntity::TYPE_COMPOSER, IQueryBuilder::PARAM_STR)),
+				$qb->expr()->eq('ec.type', $qb->createNamedParameter('composer', IQueryBuilder::PARAM_STR)),
 			))
 			->where($qb->expr()->eq('s.library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->isNull('s.deleted_at'));
