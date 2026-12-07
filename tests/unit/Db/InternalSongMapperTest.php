@@ -306,4 +306,72 @@ final class InternalSongMapperTest extends TestCase {
 		self::assertCount(1, $libraryData->songs);
 		self::assertEquals($single, $libraryData->songs[0]);
 	}
+
+	public function testFindMultiComposerBookNames(): void {
+		$hymnal = $this->entityMapper->insert(new \OCA\SheetMusic\Db\InternalEntity(
+			id: null,
+			uuid: 'mcb-book-1',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Gotteslob',
+		));
+		$singleComposerBook = $this->entityMapper->insert(new \OCA\SheetMusic\Db\InternalEntity(
+			id: null,
+			uuid: 'mcb-book-2',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Well-Tempered Clavier',
+		));
+		$deletedSecondBook = $this->entityMapper->insert(new \OCA\SheetMusic\Db\InternalEntity(
+			id: null,
+			uuid: 'mcb-book-3',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Deleted Anthology',
+		));
+
+		$compBach = $this->entityMapper->insert(new \OCA\SheetMusic\Db\InternalEntity(
+			id: null,
+			uuid: 'mcb-comp-1',
+			libraryId: $this->libraryId,
+			type: 'composer',
+			name: 'J.S. Bach',
+		));
+		$compNeander = $this->entityMapper->insert(new \OCA\SheetMusic\Db\InternalEntity(
+			id: null,
+			uuid: 'mcb-comp-2',
+			libraryId: $this->libraryId,
+			type: 'composer',
+			name: 'Joachim Neander',
+		));
+
+		$s1 = $this->mapper->insert(new InternalSong(id: null, uuid: 'mcb-s1', libraryId: $this->libraryId, title: 'Lobe den Herren'));
+		$s2 = $this->mapper->insert(new InternalSong(id: null, uuid: 'mcb-s2', libraryId: $this->libraryId, title: 'O Haupt voll Blut'));
+		$s3 = $this->mapper->insert(new InternalSong(id: null, uuid: 'mcb-s3', libraryId: $this->libraryId, title: 'Prelude in C'));
+		$s4 = $this->mapper->insert(new InternalSong(id: null, uuid: 'mcb-s4', libraryId: $this->libraryId, title: 'Fugue in C'));
+		$s5 = $this->mapper->insert(new InternalSong(id: null, uuid: 'mcb-s5', libraryId: $this->libraryId, title: 'Active Song'));
+		$s6 = $this->mapper->insert(new InternalSong(id: null, uuid: 'mcb-s6', libraryId: $this->libraryId, title: 'Deleted Song', deletedAt: time()));
+
+		// Gotteslob has two distinct composers -> multi-composer
+		$this->entityMapper->linkSongEntity((int)$s1->id, (int)$hymnal->id);
+		$this->entityMapper->linkSongEntity((int)$s1->id, (int)$compNeander->id);
+		$this->entityMapper->linkSongEntity((int)$s2->id, (int)$hymnal->id);
+		$this->entityMapper->linkSongEntity((int)$s2->id, (int)$compBach->id);
+
+		// Well-Tempered Clavier has only Bach -> single-composer
+		$this->entityMapper->linkSongEntity((int)$s3->id, (int)$singleComposerBook->id);
+		$this->entityMapper->linkSongEntity((int)$s3->id, (int)$compBach->id);
+		$this->entityMapper->linkSongEntity((int)$s4->id, (int)$singleComposerBook->id);
+		$this->entityMapper->linkSongEntity((int)$s4->id, (int)$compBach->id);
+
+		// Deleted Anthology has a second composer only on a soft-deleted song -> single-composer
+		$this->entityMapper->linkSongEntity((int)$s5->id, (int)$deletedSecondBook->id);
+		$this->entityMapper->linkSongEntity((int)$s5->id, (int)$compBach->id);
+		$this->entityMapper->linkSongEntity((int)$s6->id, (int)$deletedSecondBook->id);
+		$this->entityMapper->linkSongEntity((int)$s6->id, (int)$compNeander->id);
+
+		$result = $this->mapper->findMultiComposerBookNames($this->libraryId);
+
+		self::assertSame(['gotteslob' => true], $result);
+	}
 }
