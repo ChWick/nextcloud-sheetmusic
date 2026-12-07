@@ -1094,11 +1094,12 @@ describe('SongPdfModifier.vue (Real PDF parsing & operations)', () => {
 		expect(savedPdf.getPageCount()).toBe(7)
 	})
 
-	it('opens join modal via card button on page 1 with pre-filled page numbers', async () => {
+	it('opens join modal via card button on page 1 with pre-filled page numbers in crop mode', async () => {
 		const wrapper = mount(SongPdfModifier, {
 			props: {
 				song: mockSong,
 				libraryId: 1,
+				initialMode: 'crop',
 			},
 		})
 

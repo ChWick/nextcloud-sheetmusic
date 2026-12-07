@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {
+	computeInitialHalfPlacements,
 	computeJoinFitInfo,
 	executeJoinTwoPages,
 	getEffectivePageDimensions,
@@ -183,6 +184,42 @@ describe('pdf-join-engine', () => {
 			const savedBytes = await doc.save()
 			const reloadedDoc = await PDFDocument.load(savedBytes)
 			expect(reloadedDoc.getPageCount()).toBe(7)
+		})
+
+		it('computes 50/50 initial placements for vertical and horizontal layouts', () => {
+			const target = { width: 595.28, height: 841.89 }
+			const dim = { width: 595.28, height: 420 }
+
+			const vert = computeInitialHalfPlacements(dim, dim, target, 'vertical')
+			expect(vert.boxA.y + vert.boxA.height).toBeLessThanOrEqual(0.5)
+			expect(vert.boxB.y).toBeGreaterThanOrEqual(0.5)
+
+			const horiz = computeInitialHalfPlacements(dim, dim, { width: 841.89, height: 595.28 }, 'horizontal')
+			expect(horiz.boxA.x + horiz.boxA.width).toBeLessThanOrEqual(0.5)
+			expect(horiz.boxB.x).toBeGreaterThanOrEqual(0.5)
+		})
+
+		it('merges two pages onto explicit A4 landscape output using custom bounding boxes', async () => {
+			const doc = await PDFDocument.load(samplePdfBytes)
+			const res = await executeJoinTwoPages(doc, {
+				pageIdx1: 0,
+				pageIdx2: 1,
+				layout: 'horizontal',
+				paperSize: 'a4',
+				orientation: 'landscape',
+				box1: { x: 0.02, y: 0.05, width: 0.45, height: 0.9 },
+				box2: { x: 0.52, y: 0.05, width: 0.45, height: 0.9 },
+			})
+
+			expect(doc.getPageCount()).toBe(7)
+			expect(res.targetWidth).toBeCloseTo(841.89, 1)
+			expect(res.targetHeight).toBeCloseTo(595.28, 1)
+
+			const savedBytes = await doc.save()
+			const reloadedDoc = await PDFDocument.load(savedBytes)
+			const page0 = reloadedDoc.getPage(0)
+			expect(page0.getWidth()).toBeCloseTo(841.89, 1)
+			expect(page0.getHeight()).toBeCloseTo(595.28, 1)
 		})
 	})
 })

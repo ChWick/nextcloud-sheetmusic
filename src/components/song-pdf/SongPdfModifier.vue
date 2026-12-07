@@ -33,8 +33,8 @@ import SongPdfPlaceOnPageModal, { type PlaceOnPageModalResult } from './SongPdfP
 import SongPdfMergeModal from './SongPdfMergeModal.vue'
 import SongPdfRotateModal from './SongPdfRotateModal.vue'
 import SongPdfEnhanceModal from './SongPdfEnhanceModal.vue'
-import { executeJoinTwoPages, type JoinLayout } from './pdf-join-engine'
-import { executePlaceOnPage, PAPER_SIZES } from './pdf-place-on-page-engine'
+import { executeJoinTwoPages, type JoinLayout, type JoinPagePlacementBox } from './pdf-join-engine'
+import { executePlaceOnPage, PAPER_SIZES, type PageOrientation, type PaperSizeId } from './pdf-place-on-page-engine'
 import { inspectPdfDocumentResolutions, type PdfPageResolutionSummary, pruneUnreferencedPdfObjects } from './pdf-enhance-engine'
 import { applyPdfPageEdits, formatPdfSaveSuccessMessage } from './pdf-save-pipeline'
 import { usePdfThumbnails } from './usePdfThumbnails'
@@ -524,6 +524,10 @@ async function handleExecuteJoin(options: {
 	gap: number
 	scaleA?: number
 	scaleB?: number
+	paperSize?: PaperSizeId
+	orientation?: PageOrientation
+	boxA?: JoinPagePlacementBox
+	boxB?: JoinPagePlacementBox
 }) {
 	if (!originalPdfBytes.value) return
 	isLoading.value = true
@@ -549,6 +553,10 @@ async function handleExecuteJoin(options: {
 			rotation2: rotB,
 			scale1: options.scaleA,
 			scale2: options.scaleB,
+			paperSize: options.paperSize,
+			orientation: options.orientation,
+			box1: options.boxA,
+			box2: options.boxB,
 		})
 
 		await pruneUnreferencedPdfObjects(pdfDoc)

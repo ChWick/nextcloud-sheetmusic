@@ -1,18 +1,44 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import TableMergeCells from 'vue-material-design-icons/TableMergeCells.vue'
 import SongPdfJoinControls from './SongPdfJoinControls.vue'
+import SongPdfJoinCanvas from './SongPdfJoinCanvas.vue'
 import type { PageCrop } from './crop-types'
 import { cleanupPdfJsPage, getEffectivePageRotation, releaseCanvas, renderPdfPageToCanvas } from '../../utils/pdfjs'
 import {
-	computeJoinFitInfo,
+	computeInitialHalfPlacements,
 	getEffectivePageDimensions,
 	type JoinLayout,
+	type JoinPagePlacementBox,
 } from './pdf-join-engine'
+import {
+	getTargetPageDimensions,
+	type PageOrientation,
+	type PaperSizeId,
+} from './pdf-place-on-page-engine'
+
+export interface JoinModalResult {
+	pageA: number
+	pageB: number
+	layout: JoinLayout
+	paperSize: PaperSizeId
+	orientation: PageOrientation
+	boxA: JoinPagePlacementBox
+	boxB: JoinPagePlacementBox
+	fitToStandardPage: boolean
+	scaleToFit: boolean
+	gap: number
+	scaleA: number
+	scaleB: number
+}
 
 const props = withDefaults(
 	defineProps<{
@@ -34,35 +60,21 @@ const props = withDefaults(
 
 const emit = defineEmits<{
 	'update:open': [value: boolean]
-	'join': [options: {
-		pageA: number
-		pageB: number
-		layout: JoinLayout
-		fitToStandardPage: boolean
-		scaleToFit: boolean
-		gap: number
-		scaleA: number
-		scaleB: number
-	}]
+	'join': [options: JoinModalResult]
 }>()
 
 const pageA = ref(props.initialPageA || 1)
 const pageB = ref(props.initialPageB || Math.min(2, props.totalPages))
+const paperSize = ref<PaperSizeId>('a4')
+const orientation = ref<PageOrientation>('portrait')
 const layout = ref<JoinLayout>('vertical')
-const fitToStandardPage = ref(true)
-const scaleToFit = ref(true)
-const gap = ref(12)
+const selectedSlot = ref<'a' | 'b'>('a')
 
-const scaleA = ref(1.0)
-const scaleB = ref(1.0)
-
-const canvasARef = ref<HTMLCanvasElement>()
-const canvasBRef = ref<HTMLCanvasElement>()
+const canvasComponentRef = ref<InstanceType<typeof SongPdfJoinCanvas>>()
 const isRenderingPreview = ref(false)
 
 const pageDimA = ref({ width: 595.28, height: 841.89 })
 const pageDimB = ref({ width: 595.28, height: 841.89 })
-const stdDim = ref({ width: 595.28, height: 841.89 })
 
 const cropA = computed(() => props.pageCrops?.[pageA.value])
 const cropB = computed(() => props.pageCrops?.[pageB.value])
@@ -76,73 +88,75 @@ const effectiveDimB = computed(() =>
 	getEffectivePageDimensions(pageDimB.value.width, pageDimB.value.height, cropB.value, rotB.value),
 )
 
-const scaledDimA = computed(() => ({
-	width: Math.round(effectiveDimA.value.width * scaleA.value),
-	height: Math.round(effectiveDimA.value.height * scaleA.value),
-}))
+const targetDim = computed(() => getTargetPageDimensions(paperSize.value, orientation.value))
 
-const scaledDimB = computed(() => ({
-	width: Math.round(effectiveDimB.value.width * scaleB.value),
-	height: Math.round(effectiveDimB.value.height * scaleB.value),
-}))
+const boxA = ref<JoinPagePlacementBox>({ x: 0.02, y: 0.02, width: 0.96, height: 0.46 })
+const boxB = ref<JoinPagePlacementBox>({ x: 0.02, y: 0.52, width: 0.96, height: 0.46 })
 
-const isSizeAligned = computed(() => {
+function resetHalfLayout() {
+	const initial = computeInitialHalfPlacements(
+		effectiveDimA.value,
+		effectiveDimB.value,
+		targetDim.value,
+		layout.value,
+	)
+	boxA.value = initial.boxA
+	boxB.value = initial.boxB
+}
+
+function swapPages() {
+	const prevA = pageA.value
+	pageA.value = pageB.value
+	pageB.value = prevA
+}
+
+function alignBoxSizes() {
+	const a = boxA.value
+	const b = boxB.value
 	if (layout.value === 'vertical') {
-		return Math.abs(scaledDimA.value.width - scaledDimB.value.width) <= 1
-	} else {
-		return Math.abs(scaledDimA.value.height - scaledDimB.value.height) <= 1
-	}
-})
-
-function alignSizesToWider() {
-	if (effectiveDimA.value.width <= 0 || effectiveDimB.value.width <= 0) return
-	if (layout.value === 'vertical') {
-		if (effectiveDimA.value.width >= effectiveDimB.value.width) {
-			scaleA.value = 1.0
-			scaleB.value = Math.round((effectiveDimA.value.width / effectiveDimB.value.width) * 100) / 100
-		} else {
-			scaleB.value = 1.0
-			scaleA.value = Math.round((effectiveDimB.value.width / effectiveDimA.value.width) * 100) / 100
+		const targetW = Math.min(0.96, Math.max(a.width, b.width))
+		const scaleBoxToWidth = (box: JoinPagePlacementBox): JoinPagePlacementBox => {
+			const aspect = box.width / Math.max(0.001, box.height)
+			let nextW = targetW
+			let nextH = nextW / aspect
+			if (nextH > 0.96) {
+				nextH = 0.96
+				nextW = nextH * aspect
+			}
+			const cx = box.x + box.width / 2
+			const cy = box.y + box.height / 2
+			return {
+				x: Math.max(0, Math.min(1 - nextW, cx - nextW / 2)),
+				y: Math.max(0, Math.min(1 - nextH, cy - nextH / 2)),
+				width: nextW,
+				height: nextH,
+			}
 		}
+		boxA.value = scaleBoxToWidth(a)
+		boxB.value = scaleBoxToWidth(b)
 	} else {
-		if (effectiveDimA.value.height >= effectiveDimB.value.height) {
-			scaleA.value = 1.0
-			scaleB.value = Math.round((effectiveDimA.value.height / effectiveDimB.value.height) * 100) / 100
-		} else {
-			scaleB.value = 1.0
-			scaleA.value = Math.round((effectiveDimB.value.height / effectiveDimA.value.height) * 100) / 100
+		const targetH = Math.min(0.96, Math.max(a.height, b.height))
+		const scaleBoxToHeight = (box: JoinPagePlacementBox): JoinPagePlacementBox => {
+			const aspect = box.width / Math.max(0.001, box.height)
+			let nextH = targetH
+			let nextW = nextH * aspect
+			if (nextW > 0.96) {
+				nextW = 0.96
+				nextH = nextW / aspect
+			}
+			const cx = box.x + box.width / 2
+			const cy = box.y + box.height / 2
+			return {
+				x: Math.max(0, Math.min(1 - nextW, cx - nextW / 2)),
+				y: Math.max(0, Math.min(1 - nextH, cy - nextH / 2)),
+				width: nextW,
+				height: nextH,
+			}
 		}
+		boxA.value = scaleBoxToHeight(a)
+		boxB.value = scaleBoxToHeight(b)
 	}
 }
-
-function matchPageA() {
-	if (layout.value === 'vertical') {
-		if (effectiveDimB.value.width <= 0) return
-		scaleB.value = Math.round(((effectiveDimA.value.width * scaleA.value) / effectiveDimB.value.width) * 100) / 100
-	} else {
-		if (effectiveDimB.value.height <= 0) return
-		scaleB.value = Math.round(((effectiveDimA.value.height * scaleA.value) / effectiveDimB.value.height) * 100) / 100
-	}
-}
-
-function matchPageB() {
-	if (layout.value === 'vertical') {
-		if (effectiveDimA.value.width <= 0) return
-		scaleA.value = Math.round(((effectiveDimB.value.width * scaleB.value) / effectiveDimA.value.width) * 100) / 100
-	} else {
-		if (effectiveDimA.value.height <= 0) return
-		scaleA.value = Math.round(((effectiveDimB.value.height * scaleB.value) / effectiveDimA.value.height) * 100) / 100
-	}
-}
-
-function resetScales() {
-	scaleA.value = 1.0
-	scaleB.value = 1.0
-}
-
-const fitInfo = computed(() =>
-	computeJoinFitInfo(effectiveDimA.value, effectiveDimB.value, stdDim.value, layout.value, gap.value, scaleA.value, scaleB.value),
-)
 
 async function renderThumbnails() {
 	if (!props.pdf || !props.open) return
@@ -155,7 +169,7 @@ async function renderThumbnails() {
 		canvas: HTMLCanvasElement,
 		crop: PageCrop | undefined,
 	): Promise<void> {
-		const renderScale = Math.min(1.0, 320 / Math.max(baseVp.width, baseVp.height))
+		const renderScale = Math.min(1.5, 420 / Math.max(1, baseVp.width, baseVp.height))
 		const renderVp = pdfPage.getViewport({ scale: renderScale, rotation: effectiveRot })
 		const hasCrop = Boolean(crop && (crop.left > 0.005 || crop.top > 0.005 || crop.width < 0.995 || crop.height < 0.995))
 
@@ -190,26 +204,25 @@ async function renderThumbnails() {
 	let pdfPageA: any = null
 	let pdfPageB: any = null
 	try {
-		// Load dimensions and render Page A
 		pdfPageA = await props.pdf.getPage(pageA.value)
 		const effectiveRotA = getEffectivePageRotation(pdfPageA, rotA.value)
 		const vpA = pdfPageA.getViewport({ scale: 1.0, rotation: effectiveRotA })
 		pageDimA.value = { width: vpA.width, height: vpA.height }
-		if (pageA.value === 1) {
-			stdDim.value = { width: vpA.width, height: vpA.height }
-		}
-		if (canvasARef.value) {
-			await renderJoinPagePreview(pdfPageA, effectiveRotA, vpA, canvasARef.value, cropA.value)
+		const canvasA = canvasComponentRef.value?.canvasARef
+		if (canvasA) {
+			await renderJoinPagePreview(pdfPageA, effectiveRotA, vpA, canvasA, cropA.value)
 		}
 
-		// Load dimensions and render Page B
 		pdfPageB = await props.pdf.getPage(pageB.value)
 		const effectiveRotB = getEffectivePageRotation(pdfPageB, rotB.value)
 		const vpB = pdfPageB.getViewport({ scale: 1.0, rotation: effectiveRotB })
 		pageDimB.value = { width: vpB.width, height: vpB.height }
-		if (canvasBRef.value) {
-			await renderJoinPagePreview(pdfPageB, effectiveRotB, vpB, canvasBRef.value, cropB.value)
+		const canvasB = canvasComponentRef.value?.canvasBRef
+		if (canvasB) {
+			await renderJoinPagePreview(pdfPageB, effectiveRotB, vpB, canvasB, cropB.value)
 		}
+
+		resetHalfLayout()
 	} catch (err) {
 		console.warn('Failed to render join preview thumbnails:', err)
 	} finally {
@@ -223,6 +236,7 @@ watch(
 	() => [props.open, pageA.value, pageB.value],
 	async ([isOpen]) => {
 		if (isOpen) {
+			resetHalfLayout()
 			await nextTick()
 			renderThumbnails()
 		}
@@ -231,10 +245,9 @@ watch(
 )
 
 watch(
-	() => [pageA.value, pageB.value],
+	() => [paperSize.value, orientation.value, layout.value],
 	() => {
-		scaleA.value = 1.0
-		scaleB.value = 1.0
+		resetHalfLayout()
 	},
 )
 
@@ -251,11 +264,15 @@ function handleJoin() {
 		pageA: pageA.value,
 		pageB: pageB.value,
 		layout: layout.value,
-		fitToStandardPage: fitToStandardPage.value,
-		scaleToFit: scaleToFit.value,
-		gap: gap.value,
-		scaleA: scaleA.value,
-		scaleB: scaleB.value,
+		paperSize: paperSize.value,
+		orientation: orientation.value,
+		boxA: { ...boxA.value },
+		boxB: { ...boxB.value },
+		fitToStandardPage: true,
+		scaleToFit: true,
+		gap: 12,
+		scaleA: 1.0,
+		scaleB: 1.0,
 	})
 	emit('update:open', false)
 }
@@ -275,59 +292,35 @@ function handleClose() {
 		@update:open="emit('update:open', $event)">
 		<div :class="$style.dialogBody">
 			<div :class="$style.contentLayout">
-				<!-- Left Column: Controls & Configuration -->
+				<!-- Left Column: Controls -->
 				<SongPdfJoinControls
 					v-model:page-a="pageA"
 					v-model:page-b="pageB"
+					v-model:paper-size="paperSize"
+					v-model:orientation="orientation"
 					v-model:layout="layout"
-					v-model:scale-a="scaleA"
-					v-model:scale-b="scaleB"
-					v-model:fit-to-standard-page="fitToStandardPage"
-					v-model:scale-to-fit="scaleToFit"
+					v-model:selected-slot="selectedSlot"
 					:total-pages="totalPages"
 					:page-crops="pageCrops"
-					:fit-info="fitInfo"
-					:is-size-aligned="isSizeAligned"
-					:scaled-dim-a="scaledDimA"
-					:scaled-dim-b="scaledDimB"
-					@align-sizes="alignSizesToWider"
-					@reset-scales="resetScales"
-					@match-page-a="matchPageA"
-					@match-page-b="matchPageB" />
+					:target-dim="targetDim"
+					:box-a="boxA"
+					:box-b="boxB"
+					@swap-pages="swapPages"
+					@align-sizes="alignBoxSizes"
+					@reset-layout="resetHalfLayout" />
 
-				<!-- Right Column: Interactive Live Preview -->
+				<!-- Right Column: Interactive Resizable & Movable Output Sheet -->
 				<div :class="$style.previewColumn">
-					<div :class="$style.previewTitle">{{ t('sheetmusic', 'Preview Joined Page:') }}</div>
-					<div :class="$style.previewCanvasContainer">
-						<div
-							:class="[
-								$style.previewSheet,
-								layout === 'horizontal' ? $style.previewSheetHorizontal : $style.previewSheetVertical
-							]">
-							<!-- Page A Slot -->
-							<div
-								:class="$style.previewSlot"
-								:style="layout === 'vertical'
-									? { width: `${Math.min(100, Math.max(20, (scaledDimA.width / Math.max(scaledDimA.width, scaledDimB.width)) * 100))}%` }
-									: { height: `${Math.min(100, Math.max(20, (scaledDimA.height / Math.max(scaledDimA.height, scaledDimB.height)) * 100))}%` }">
-								<span :class="$style.slotTag">{{ t('sheetmusic', 'p. {p}', { p: pageA }, { escape: false }) }}</span>
-								<canvas ref="canvasARef" :class="$style.previewCanvas" />
-							</div>
-
-							<!-- Divider Gap -->
-							<div :class="layout === 'horizontal' ? $style.previewDividerH : $style.previewDividerV" />
-
-							<!-- Page B Slot -->
-							<div
-								:class="$style.previewSlot"
-								:style="layout === 'vertical'
-									? { width: `${Math.min(100, Math.max(20, (scaledDimB.width / Math.max(scaledDimA.width, scaledDimB.width)) * 100))}%` }
-									: { height: `${Math.min(100, Math.max(20, (scaledDimB.height / Math.max(scaledDimA.height, scaledDimB.height)) * 100))}%` }">
-								<span :class="$style.slotTag">{{ t('sheetmusic', 'p. {p}', { p: pageB }, { escape: false }) }}</span>
-								<canvas ref="canvasBRef" :class="$style.previewCanvas" />
-							</div>
-						</div>
-					</div>
+					<div :class="$style.previewTitle">{{ t('sheetmusic', 'Output Page Layout:') }}</div>
+					<SongPdfJoinCanvas
+						ref="canvasComponentRef"
+						v-model:box-a="boxA"
+						v-model:box-b="boxB"
+						v-model:selected-slot="selectedSlot"
+						:page-a="pageA"
+						:page-b="pageB"
+						:target-dim="targetDim"
+						:layout="layout" />
 				</div>
 			</div>
 
@@ -343,6 +336,7 @@ function handleClose() {
 				<NcButton
 					variant="primary"
 					:title="t('sheetmusic', 'Join pages {a} and {b} into one page', { a: pageA, b: pageB }, { escape: false })"
+					data-test="confirm-join-pages-btn"
 					@click="handleJoin">
 					<template #icon>
 						<TableMergeCells :size="18" />
@@ -360,7 +354,7 @@ function handleClose() {
 	flex-direction: column;
 	gap: 16px;
 	padding: 8px 16px 16px;
-	width: min(820px, 92vw);
+	width: min(880px, 94vw);
 	max-width: 100%;
 	box-sizing: border-box;
 }
@@ -371,20 +365,29 @@ function handleClose() {
 	align-items: flex-start;
 }
 
-.controlsColumn {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	min-width: 260px;
-}
-
 .previewColumn {
-	flex: 1;
+	flex: 1.2;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	min-width: 240px;
+	min-width: 300px;
+}
+
+.previewTitle {
+	font-size: 13px;
+	font-weight: 600;
+	margin-bottom: 8px;
+	align-self: flex-start;
+	color: var(--color-main-text);
+}
+
+.dialogFooter {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	border-top: 1px solid var(--color-border);
+	padding-top: 12px;
+	margin-top: 4px;
 }
 
 @media (max-width: 768px) {
@@ -398,108 +401,9 @@ function handleClose() {
 		gap: 16px;
 	}
 
-	.controlsColumn,
 	.previewColumn {
 		min-width: 0;
 		width: 100%;
 	}
 }
-
-.previewTitle {
-	font-size: 13px;
-	font-weight: 600;
-	margin-bottom: 8px;
-	align-self: flex-start;
-}
-
-.previewCanvasContainer {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background-color: var(--color-background-hover);
-	border: 1px solid var(--color-border);
-	border-radius: 8px;
-	padding: 16px;
-	width: 100%;
-	min-height: 340px;
-}
-
-.previewSheet {
-	background-color: #ffffff;
-	border: 1px solid #d1d5db;
-	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-	border-radius: 4px;
-	padding: 8px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	max-width: 240px;
-	transition: all 0.2s ease;
-}
-
-.previewSheetVertical {
-	flex-direction: column;
-	gap: 8px;
-	width: 220px;
-}
-
-.previewSheetHorizontal {
-	flex-direction: row;
-	gap: 8px;
-	width: 260px;
-}
-
-.previewSlot {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	overflow: hidden;
-	background-color: #f9fafb;
-	border: 1px dashed #cbd5e1;
-	border-radius: 2px;
-	max-height: 140px;
-}
-
-.slotTag {
-	position: absolute;
-	top: 2px;
-	left: 2px;
-	background-color: rgba(0, 0, 0, 0.65);
-	color: #fff;
-	font-size: 9px;
-	font-weight: bold;
-	padding: 1px 4px;
-	border-radius: 3px;
-	z-index: 2;
-}
-
-.previewCanvas {
-	max-width: 100%;
-	max-height: 130px;
-	object-fit: contain;
-	display: block;
-}
-
-.previewDividerV {
-	width: 100%;
-	height: 1px;
-	background-color: #e2e8f0;
-}
-
-.previewDividerH {
-	width: 1px;
-	height: 100%;
-	background-color: #e2e8f0;
-}
-
-.dialogFooter {
-	display: flex;
-	justify-content: flex-end;
-	gap: 12px;
-	border-top: 1px solid var(--color-border);
-	padding-top: 12px;
-	margin-top: 8px;
-}
 </style>
-

@@ -1,141 +1,81 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import SongPdfJoinControls from '../../../src/components/song-pdf/SongPdfJoinControls.vue'
 
 describe('SongPdfJoinControls.vue', () => {
+	const stubs = {
+		NcActions: {
+			props: ['menuName'],
+			template: '<div class="nc-actions"><span class="menu-name">{{ menuName }}</span><slot /></div>',
+		},
+		NcActionButton: {
+			props: ['disabled'],
+			template: '<button type="button" :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
+		},
+	}
+
 	const defaultProps = {
 		pageA: 1,
 		pageB: 2,
 		totalPages: 4,
 		pageCrops: { 1: { left: 0.1, top: 0.1, width: 0.8, height: 0.8 } },
+		paperSize: 'a4' as const,
+		orientation: 'portrait' as const,
 		layout: 'vertical' as const,
-		fitInfo: {
-			fitsOnStandardPage: true,
-			widthPercentage: 85,
-			heightPercentage: 90,
-			combinedWidth: 500,
-			combinedHeight: 700,
-		},
-		isSizeAligned: true,
-		scaledDimA: { width: 500, height: 350 },
-		scaledDimB: { width: 500, height: 350 },
-		scaleA: 1.0,
-		scaleB: 1.0,
-		fitToStandardPage: true,
-		scaleToFit: true,
+		targetDim: { width: 595.28, height: 841.89 },
+		boxA: { x: 0.02, y: 0.02, width: 0.96, height: 0.46 },
+		boxB: { x: 0.02, y: 0.52, width: 0.96, height: 0.46 },
+		selectedSlot: 'a' as const,
 	}
 
-	it('renders page selectors and emits update:pageA and update:pageB', async () => {
+	it('renders page pickers with Cropped label and emits page changes and swap', async () => {
 		const wrapper = mount(SongPdfJoinControls, {
 			props: defaultProps,
+			global: { stubs },
 		})
 
-		const selects = wrapper.findAll('select')
-		expect(selects.length).toBe(2)
+		const pickerA = wrapper.find('[data-test="page-a-picker"]')
+		expect(pickerA.text()).toContain('Page 1 (Cropped)')
 
-		// Page 1 is cropped
-		expect(selects[0].text()).toContain('Cropped')
-
-		await selects[0].setValue('3')
+		const page3Btn = pickerA.findAll('button').find((b) => b.text().includes('Page 3'))
+		await page3Btn?.trigger('click')
 		expect(wrapper.emitted('update:pageA')?.[0]).toEqual([3])
 
-		await selects[1].setValue('4')
-		expect(wrapper.emitted('update:pageB')?.[0]).toEqual([4])
+		await wrapper.find('[data-test="swap-pages-btn"]').trigger('click')
+		expect(wrapper.emitted('swapPages')).toHaveLength(1)
 	})
 
-	it('renders layout toggle and emits update:layout', async () => {
+	it('emits output paper size and orientation updates', async () => {
 		const wrapper = mount(SongPdfJoinControls, {
 			props: defaultProps,
+			global: { stubs },
 		})
 
-		const buttons = wrapper.findAll('button')
-		// The first two buttons in layout toggle
-		const verticalBtn = buttons[0]
-		const horizontalBtn = buttons[1]
+		await wrapper.find('[data-test="join-paper-letter"]').trigger('click')
+		expect(wrapper.emitted('update:paperSize')?.[0]).toEqual(['letter'])
 
-		await horizontalBtn.trigger('click')
+		await wrapper.find('[data-test="join-orient-landscape"]').trigger('click')
+		expect(wrapper.emitted('update:orientation')?.[0]).toEqual(['landscape'])
+	})
+
+	it('emits 50/50 layout, align sizes, and reset layout actions', async () => {
+		const wrapper = mount(SongPdfJoinControls, {
+			props: defaultProps,
+			global: { stubs },
+		})
+
+		await wrapper.find('[data-test="layout-horizontal-btn"]').trigger('click')
 		expect(wrapper.emitted('update:layout')?.[0]).toEqual(['horizontal'])
 
-		await verticalBtn.trigger('click')
-		expect(wrapper.emitted('update:layout')?.[1]).toEqual(['vertical'])
-	})
-
-	it('displays success fit banner when fitting, and warning banner when exceeding', async () => {
-		const wrapperSuccess = mount(SongPdfJoinControls, {
-			props: defaultProps,
-		})
-		expect(wrapperSuccess.text()).toContain('Pages fit on a single page!')
-
-		const wrapperWarning = mount(SongPdfJoinControls, {
-			props: {
-				...defaultProps,
-				fitInfo: {
-					fitsOnStandardPage: false,
-					widthPercentage: 110,
-					heightPercentage: 120,
-					combinedWidth: 650,
-					combinedHeight: 950,
-				},
-			},
-		})
-		expect(wrapperWarning.text()).toContain('Content exceeds standard page size')
-	})
-
-	it('handles size alignment quick buttons and displays alignment status', async () => {
-		const wrapper = mount(SongPdfJoinControls, {
-			props: {
-				...defaultProps,
-				scaleA: 1.2,
-			},
-		})
-
-		expect(wrapper.find('[data-test="aligned-status"]').exists()).toBe(true)
-
-		const alignBtn = wrapper.find('[data-test="align-sizes-btn"]')
-		await alignBtn.trigger('click')
+		await wrapper.find('[data-test="align-sizes-btn"]').trigger('click')
 		expect(wrapper.emitted('alignSizes')).toHaveLength(1)
 
-		const resetBtn = wrapper.find('[data-test="reset-sizes-btn"]')
-		await resetBtn.trigger('click')
-		expect(wrapper.emitted('resetScales')).toHaveLength(1)
-	})
-
-	it('handles page scaling sliders, inputs, and match buttons', async () => {
-		const wrapper = mount(SongPdfJoinControls, {
-			props: defaultProps,
-		})
-
-		const sliderA = wrapper.find('[data-test="scale-a-slider"]')
-		await sliderA.setValue(1.25)
-		await sliderA.trigger('input')
-		expect(wrapper.emitted('update:scaleA')).toBeTruthy()
-
-		const inputB = wrapper.find('[data-test="scale-b-input"]')
-		await inputB.setValue(110)
-		await inputB.trigger('input')
-		expect(wrapper.emitted('update:scaleB')).toBeTruthy()
-
-		const matchBBtn = wrapper.find('[data-test="match-b-btn"]')
-		await matchBBtn.trigger('click')
-		expect(wrapper.emitted('matchPageB')).toHaveLength(1)
-
-		const matchABtn = wrapper.find('[data-test="match-a-btn"]')
-		await matchABtn.trigger('click')
-		expect(wrapper.emitted('matchPageA')).toHaveLength(1)
-	})
-
-	it('handles fitToStandardPage and scaleToFit checkboxes', async () => {
-		const wrapper = mount(SongPdfJoinControls, {
-			props: defaultProps,
-		})
-
-		const checkboxes = wrapper.findAll('input[type="checkbox"]')
-		expect(checkboxes.length).toBe(2)
-
-		await checkboxes[0].setValue(false)
-		expect(wrapper.emitted('update:fitToStandardPage')?.[0]).toEqual([false])
-
-		await checkboxes[1].setValue(false)
-		expect(wrapper.emitted('update:scaleToFit')?.[0]).toEqual([false])
+		await wrapper.find('[data-test="reset-layout-btn"]').trigger('click')
+		expect(wrapper.emitted('resetLayout')).toHaveLength(1)
 	})
 })

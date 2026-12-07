@@ -76,17 +76,6 @@ const rotateActions = computed(() => [
 					<component :is="act.icon" :size="16" />
 				</template>
 			</ResponsiveNcButton>
-			<ResponsiveNcButton
-				v-if="pageNum < totalPages && !isDeleted"
-				size="small"
-				variant="tertiary"
-				icon-only
-				:label="t('sheetmusic', 'Join with page {p}', { p: pageNum + 1 }, { escape: false })"
-				@click.stop="emit('open-join-modal', pageNum + 1)">
-				<template #icon>
-					<TableMergeCells :size="16" />
-				</template>
-			</ResponsiveNcButton>
 		</template>
 
 		<template v-else-if="activeMode === 'crop'">

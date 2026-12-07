@@ -1,9 +1,25 @@
 import type { PageCrop } from './crop-types'
 import { computeCropBoxForRotation, isCropEffective } from './crop-types'
 import { getVisiblePageBox } from './pdf-page-geometry'
+import { calculateRotatedBoundingBox } from './pdf-rotate-engine'
+import {
+	getTargetPageDimensions,
+	type PageOrientation,
+	type PaperSizeId,
+} from './pdf-place-on-page-engine'
 import { PDFDocument, degrees } from 'pdf-lib'
 
 export type JoinLayout = 'vertical' | 'horizontal'
+
+/**
+ * Normalized placement box on the target output page (0..1 fractions in top-left UI coordinates).
+ */
+export interface JoinPagePlacementBox {
+	x: number
+	y: number
+	width: number
+	height: number
+}
 
 export interface JoinFitInfo {
 	fitsOnStandardPage: boolean
@@ -29,6 +45,61 @@ export interface JoinPagesOptions {
 	rotation2?: number
 	scale1?: number // relative scale of pageIdx1 (default 1.0)
 	scale2?: number // relative scale of pageIdx2 (default 1.0)
+	paperSize?: PaperSizeId
+	orientation?: PageOrientation
+	box1?: JoinPagePlacementBox
+	box2?: JoinPagePlacementBox
+}
+
+/**
+ * Computes initial 50/50 placement boxes for Page A and Page B inside a target page
+ * of dimensions `targetDim`, preserving each source page's aspect ratio.
+ */
+export function computeInitialHalfPlacements(
+	dimA: { width: number; height: number },
+	dimB: { width: number; height: number },
+	targetDim: { width: number; height: number },
+	layout: JoinLayout = 'vertical',
+	paddingFraction = 0.02,
+): { boxA: JoinPagePlacementBox; boxB: JoinPagePlacementBox } {
+	const tw = Math.max(1, targetDim.width)
+	const th = Math.max(1, targetDim.height)
+	const padX = Math.max(0, Math.min(0.15, paddingFraction))
+	const padY = Math.max(0, Math.min(0.15, paddingFraction))
+
+	function fitInRegion(
+		src: { width: number; height: number },
+		rx: number,
+		ry: number,
+		rw: number,
+		rh: number,
+	): JoinPagePlacementBox {
+		const sw = Math.max(1, src.width)
+		const sh = Math.max(1, src.height)
+		const regionW = rw * tw
+		const regionH = rh * th
+		const scale = Math.min(regionW / sw, regionH / sh)
+		const wNorm = (sw * scale) / tw
+		const hNorm = (sh * scale) / th
+		return {
+			x: rx + (rw - wNorm) / 2,
+			y: ry + (rh - hNorm) / 2,
+			width: wNorm,
+			height: hNorm,
+		}
+	}
+
+	if (layout === 'vertical') {
+		const halfH = 0.5
+		const boxA = fitInRegion(dimA, padX, padY, 1 - padX * 2, halfH - padY * 1.5)
+		const boxB = fitInRegion(dimB, padX, halfH + padY * 0.5, 1 - padX * 2, halfH - padY * 1.5)
+		return { boxA, boxB }
+	}
+
+	const halfW = 0.5
+	const boxA = fitInRegion(dimA, padX, padY, halfW - padX * 1.5, 1 - padY * 2)
+	const boxB = fitInRegion(dimB, halfW + padX * 0.5, padY, halfW - padX * 1.5, 1 - padY * 2)
+	return { boxA, boxB }
 }
 
 /**
@@ -134,6 +205,10 @@ export async function executeJoinTwoPages(
 		rotation2 = 0,
 		scale1 = 1,
 		scale2 = 1,
+		paperSize,
+		orientation,
+		box1,
+		box2,
 	} = options
 
 	const pageCount = pdfDoc.getPageCount()
@@ -141,7 +216,7 @@ export async function executeJoinTwoPages(
 		throw new Error('Invalid page indices for joining pages.')
 	}
 
-	// Always treat first page in document order as pageA
+	// Always treat first page in document order as pageA for page removal/insertion index
 	const isReversed = pageIdx1 > pageIdx2
 	const idxA = isReversed ? pageIdx2 : pageIdx1
 	const idxB = isReversed ? pageIdx1 : pageIdx2
@@ -151,14 +226,25 @@ export async function executeJoinTwoPages(
 	const rotB = isReversed ? rotation1 : rotation2
 	const sA = isReversed ? scale2 : scale1
 	const sB = isReversed ? scale1 : scale2
+	const boxA = isReversed ? box2 : box1
+	const boxB = isReversed ? box1 : box2
 
 	const pA = pdfDoc.getPage(idxA)
 	const pB = pdfDoc.getPage(idxB)
 
-	// Standard reference dimension (from page A's media box)
+	// Ensure pages have content streams so pdf-lib embedPages does not fail on blank pages
+	if (!pA.node.Contents()) {
+		pA.drawRectangle({ x: 0, y: 0, width: 0, height: 0 })
+	}
+	if (!pB.node.Contents()) {
+		pB.drawRectangle({ x: 0, y: 0, width: 0, height: 0 })
+	}
+
+	// Standard reference dimension (explicit paper size if provided, otherwise page A's media box)
 	const stdBox = pA.getMediaBox()
-	const stdW = stdBox.width || 595.28
-	const stdH = stdBox.height || 841.89
+	const explicitTarget = paperSize ? getTargetPageDimensions(paperSize, orientation ?? 'portrait') : null
+	const stdW = explicitTarget?.width ?? (stdBox.width || 595.28)
+	const stdH = explicitTarget?.height ?? (stdBox.height || 841.89)
 
 	// Compute bounding boxes for embedding
 	const origBoxA = getVisiblePageBox(pA)
@@ -189,6 +275,54 @@ export async function executeJoinTwoPages(
 	}
 
 	const [embA, embB] = await pdfDoc.embedPages([pA, pB], [embedBoxA, embedBoxB])
+
+	// Interactive free-placement mode: draw each page inside its normalized bounding box on target page
+	if (boxA && boxB) {
+		const targetW = stdW
+		const targetH = stdH
+		const newPage = pdfDoc.insertPage(idxA, [targetW, targetH])
+
+		const drawInBox = (emb: typeof embA, box: JoinPagePlacementBox, netAngle: number) => {
+			const boxW = Math.max(1, box.width * targetW)
+			const boxH = Math.max(1, box.height * targetH)
+			const boxX = box.x * targetW
+			const boxPdfY = targetH - (box.y + box.height) * targetH
+
+			const unscaledRot = calculateRotatedBoundingBox(emb.width, emb.height, netAngle)
+			const fitScale = Math.min(boxW / Math.max(1, unscaledRot.bboxWidth), boxH / Math.max(1, unscaledRot.bboxHeight))
+			const scaledW = emb.width * fitScale
+			const scaledH = emb.height * fitScale
+			const scaledRot = calculateRotatedBoundingBox(scaledW, scaledH, netAngle)
+
+			// Center inside the bounding box if aspect ratios differ slightly
+			const offsetX = (boxW - scaledRot.bboxWidth) / 2
+			const offsetY = (boxH - scaledRot.bboxHeight) / 2
+
+			newPage.drawPage(emb, {
+				x: boxX + offsetX - scaledRot.minX,
+				y: boxPdfY + offsetY - scaledRot.minY,
+				width: scaledW,
+				height: scaledH,
+				rotate: degrees(scaledRot.pdfAngle),
+			})
+		}
+
+		// Draw in user-selected order so Page B renders on top of Page A when overlapping
+		if (isReversed) {
+			drawInBox(embB, boxB, netAngleB)
+			drawInBox(embA, boxA, netAngleA)
+		} else {
+			drawInBox(embA, boxA, netAngleA)
+			drawInBox(embB, boxB, netAngleB)
+		}
+
+		const removeIdx1 = idxB + 1
+		const removeIdx2 = idxA + 1
+		pdfDoc.removePage(removeIdx1)
+		pdfDoc.removePage(removeIdx2)
+
+		return { targetWidth: targetW, targetHeight: targetH }
+	}
 
 	const wA = embA.width * sA
 	const hA = embA.height * sA

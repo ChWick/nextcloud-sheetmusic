@@ -28,7 +28,7 @@ describe('SongPdfCardActions.vue', () => {
 		expect(wrapper.emitted('rotate-page')?.[1]).toEqual([90])
 	})
 
-	it('emits open-rotate-modal and open-join-modal in rotate mode', async () => {
+	it('emits open-rotate-modal and does not render join button in rotate mode', async () => {
 		const wrapper = mount(SongPdfCardActions, { props: defaultProps })
 
 		const buttons = wrapper.findAll('button')
@@ -37,8 +37,7 @@ describe('SongPdfCardActions.vue', () => {
 		expect(wrapper.emitted('open-rotate-modal')).toBeTruthy()
 
 		const joinBtn = buttons.find((b) => b.attributes('aria-label')?.includes('Join with page'))
-		await joinBtn?.trigger('click')
-		expect(wrapper.emitted('open-join-modal')?.[0]).toEqual([2])
+		expect(joinBtn).toBeUndefined()
 	})
 
 	it('emits toggle-delete-page when delete button is clicked', async () => {
@@ -62,6 +61,10 @@ describe('SongPdfCardActions.vue', () => {
 		expect(cropBtn?.exists()).toBe(true)
 		await cropBtn?.trigger('click')
 		expect(wrapper.emitted('open-crop-modal')).toBeTruthy()
+
+		const joinBtn = wrapper.findAll('button').find((b) => b.attributes('aria-label')?.includes('Join with page'))
+		await joinBtn?.trigger('click')
+		expect(wrapper.emitted('open-join-modal')?.[0]).toEqual([2])
 	})
 
 	it('renders enhance button and emits open-enhance-modal in enhance mode', async () => {
