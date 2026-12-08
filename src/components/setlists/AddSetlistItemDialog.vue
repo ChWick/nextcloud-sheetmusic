@@ -18,15 +18,11 @@
           :key="song.id"
           :class="[
             $style.songChoiceRow,
-            song.parentSongId && $style.songChoiceChild,
             selectedSong?.id === song.id && $style.songChoiceSelected,
           ]"
           @click="selectSong(song)">
           <div :class="$style.songChoiceInfo">
-            <span :class="$style.songChoiceTitle">
-              <span v-if="song.parentSongId" :class="$style.childIndicator">↳</span>
-              {{ song.title }}
-            </span>
+            <span :class="$style.songChoiceTitle">{{ song.title }}</span>
             <span v-if="formatSongChoiceMeta(song)" :class="$style.songChoiceMeta">
               {{ formatSongChoiceMeta(song) }}
             </span>
@@ -150,41 +146,17 @@ const songsById = computed(() => new Map(props.availableSongs.map((s) => [s.id, 
 
 const filteredSongs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  const matched = !q
-    ? props.availableSongs
-    : props.availableSongs.filter((s) => {
-        if (s.title.toLowerCase().includes(q)) return true
-        if (s.catalogNumber && s.catalogNumber.toLowerCase().includes(q)) return true
-        const books = getEffectiveBooks(s, songsById.value)
-        return books.some((b) => {
-          const num = b.songNumber?.trim().toLowerCase() ?? ''
-          if (!num) return false
-          return num.includes(q) || `${b.title.toLowerCase()} ${num}`.includes(q)
-        })
-      })
-
-  // Group children right after their parent when both are present
-  const matchedIds = new Set(matched.map((s) => s.id))
-  const childrenByParent = new Map<number, Song[]>()
-  const topLevel: Song[] = []
-  for (const s of matched) {
-    if (s.parentSongId && matchedIds.has(s.parentSongId)) {
-      const list = childrenByParent.get(s.parentSongId) ?? []
-      list.push(s)
-      childrenByParent.set(s.parentSongId, list)
-    } else {
-      topLevel.push(s)
-    }
-  }
-  const ordered: Song[] = []
-  for (const s of topLevel) {
-    ordered.push(s)
-    const kids = childrenByParent.get(s.id)
-    if (kids) {
-      ordered.push(...kids)
-    }
-  }
-  return ordered
+  if (!q) return props.availableSongs
+  return props.availableSongs.filter((s) => {
+    if (s.title.toLowerCase().includes(q)) return true
+    if (s.catalogNumber && s.catalogNumber.toLowerCase().includes(q)) return true
+    const books = getEffectiveBooks(s, songsById.value)
+    return books.some((b) => {
+      const num = b.songNumber?.trim().toLowerCase() ?? ''
+      if (!num) return false
+      return num.includes(q) || `${b.title.toLowerCase()} ${num}`.includes(q)
+    })
+  })
 })
 
 const selectedSongFamily = computed(() =>
@@ -262,15 +234,6 @@ function handleAdd() {
   background-color: var(--color-primary-element-light);
   color: var(--color-primary-element-light-text, var(--color-main-text));
   box-shadow: inset 0 0 0 1px var(--color-primary-element);
-}
-
-.songChoiceChild {
-  padding-left: 24px;
-}
-
-.childIndicator {
-  color: var(--color-text-maxcontrast);
-  margin-right: 4px;
 }
 
 .songChoiceMeta {

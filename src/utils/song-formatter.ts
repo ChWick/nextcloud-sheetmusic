@@ -34,24 +34,29 @@ export function getSongBookNumbers(song: Song): Record<number, string> {
 }
 
 /**
- * Returns the song's own books plus any inherited books from its parent song
+ * Returns the song's own books plus any books from songs in the same relation cluster(s)
  * (without duplicating books already assigned directly to the song).
+ *
+ * @param song Target song
+ * @param songsById Lookup map of library songs by ID
  */
 export function getEffectiveBooks(song: Song, songsById?: Map<number, Song>): Book[] {
 	const own = song.books ?? []
-	if (!song.parentSongId || !songsById) {
+	const clusters = song.clusterIds ?? []
+	if (clusters.length === 0 || !songsById) {
 		return own
 	}
-	const parent = songsById.get(song.parentSongId)
-	if (!parent || !parent.books || parent.books.length === 0) {
-		return own
-	}
-	const seen = new Set(own.map(b => b.id))
+	const clusterSet = new Set(clusters)
+	const seenBooks = new Set(own.map(b => b.id))
 	const merged = [...own]
-	for (const pb of parent.books) {
-		if (!seen.has(pb.id)) {
-			merged.push(pb)
-			seen.add(pb.id)
+	for (const candidate of songsById.values()) {
+		if (candidate.id === song.id) continue
+		if (!(candidate.clusterIds ?? []).some(cid => clusterSet.has(cid))) continue
+		for (const cb of candidate.books ?? []) {
+			if (!seenBooks.has(cb.id)) {
+				merged.push(cb)
+				seenBooks.add(cb.id)
+			}
 		}
 	}
 	return merged
@@ -88,37 +93,31 @@ export function formatEffectiveBooks(song: Song, songsById?: Map<number, Song>, 
 }
 
 /**
- * Resolves the parent/child/sibling family of a song.
+ * Resolves all songs sharing at least one relation cluster with `song`.
+ *
+ * @param song Target song
+ * @param allSongs Full library song list
  */
 export function getSongFamily(song: Song, allSongs: Song[]): {
-	parent: Song | null
-	children: Song[]
-	siblings: Song[]
+	others: Song[]
 	all: Song[]
 } {
-	const byId = new Map(allSongs.map(s => [s.id, s]))
-	const parent = song.parentSongId ? (byId.get(song.parentSongId) ?? null) : null
-	const children = allSongs
-		.filter(s => s.parentSongId === song.id)
+	const songClusters = song.clusterIds ?? []
+	if (songClusters.length === 0) {
+		return { others: [], all: [] }
+	}
+	const clusterSet = new Set(songClusters)
+	const members = allSongs
+		.filter(s => s.id === song.id || (s.clusterIds ?? []).some(cid => clusterSet.has(cid)))
 		.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
-	const siblings = parent
-		? allSongs
-			.filter(s => s.parentSongId === parent.id && s.id !== song.id)
-			.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
-		: []
 
-	const root = parent ?? song
-	const familyMembers: Song[] = [root]
-	const rootChildren = allSongs
-		.filter(s => s.parentSongId === root.id)
-		.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
-	familyMembers.push(...rootChildren)
+	if (members.length <= 1) {
+		return { others: [], all: [] }
+	}
 
 	return {
-		parent,
-		children,
-		siblings,
-		all: familyMembers.length > 1 ? familyMembers : [],
+		others: members.filter(s => s.id !== song.id),
+		all: members,
 	}
 }
 

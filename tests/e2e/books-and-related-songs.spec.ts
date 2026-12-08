@@ -30,9 +30,10 @@ function buildChurchLibraryData() {
 			],
 			composers: [],
 			collections: [],
+			sourceTypes: [{ id: 7001, type: 'Melodie', name: 'Melodie' }],
 			keys: [keys[0]],
 			files: [{ id: 1001, path: '/dav/files/admin/Noten/lobe-den-herren.pdf', category: 'score' }],
-			parentSongId: null,
+			clusterIds: ['cluster-lobe'],
 		},
 		{
 			id: 102,
@@ -40,10 +41,11 @@ function buildChurchLibraryData() {
 			books: [{ id: 12, title: 'Schübler-Choräle', songNumber: '6' }],
 			composers: [composers[0]],
 			collections: [collections[0]],
+			sourceTypes: [{ id: 7002, type: 'Choralvorspiel', name: 'Choralvorspiel' }],
 			keys: [keys[0]],
 			catalogNumber: 'BWV 650',
 			files: [{ id: 1002, path: '/dav/files/admin/Noten/bach-bwv650.pdf', category: 'score' }],
-			parentSongId: 101,
+			clusterIds: ['cluster-lobe'],
 		},
 		{
 			id: 103,
@@ -51,9 +53,10 @@ function buildChurchLibraryData() {
 			books: [],
 			composers: [composers[1]],
 			collections: [collections[0]],
+			sourceTypes: [{ id: 7003, type: 'Orgelchoral', name: 'Orgelchoral' }],
 			keys: [keys[0]],
 			files: [{ id: 1003, path: '/dav/files/admin/Noten/pachelbel-lobe.pdf', category: 'score' }],
-			parentSongId: null, // Unlinked so it appears as an automatic suggestion
+			clusterIds: [],
 		},
 		{
 			id: 104,
@@ -63,7 +66,7 @@ function buildChurchLibraryData() {
 			collections: [],
 			keys: [],
 			files: [{ id: 1004, path: '/dav/files/admin/Noten/adagio1.pdf', category: 'score' }],
-			parentSongId: null,
+			clusterIds: [],
 		},
 		{
 			id: 105,
@@ -73,7 +76,7 @@ function buildChurchLibraryData() {
 			collections: [],
 			keys: [keys[1]],
 			files: [{ id: 1005, path: '/dav/files/admin/Noten/adagio2.pdf', category: 'score' }],
-			parentSongId: null,
+			clusterIds: [],
 		},
 	]
 
@@ -142,59 +145,64 @@ test.describe('Per-book song numbers, Related Songs, Setlist version switcher & 
 		await expect(page.getByText('Deutsches Gotteslob (540)')).toBeVisible()
 	})
 
-	test('shows Parent/Child/Sibling badges, accepts magic-wand suggestion, and removes relation', async ({ page }) => {
+	test('shows cluster songs with Source Type badges, accepts magic-wand suggestion, and removes relation', async ({ page }) => {
 		const libData = buildChurchLibraryData()
 		await setupMockApi(page)
 
-		const parentCalls: Array<{ songId: number, parentSongId: number | null }> = []
-		await page.route(/\/api\/songs(\/\d+\/parent)?(\?|$)/, async (route) => {
+		const relationCalls: Array<{ action: 'link' | 'unlink', songId: number, relatedSongId: number }> = []
+		await page.route(/\/api\/songs(\/\d+\/relations(\/\d+)?)?(\?|$)/, async (route) => {
 			const req = route.request()
 			if (req.method() === 'GET' && !req.url().includes('/annotations')) {
 				return fulfillOcs(route, libData)
 			}
-			const parentMatch = req.url().match(/\/api\/songs\/(\d+)\/parent/)
-			if (req.method() === 'POST' && parentMatch) {
-				const targetId = Number(parentMatch[1])
-				const body = req.postDataJSON()
-				const nextParent = body?.parentSongId ? Number(body.parentSongId) : null
-				parentCalls.push({ songId: targetId, parentSongId: nextParent })
-				const target = libData.songs.find((s) => s.id === targetId)
-				if (target) {
-					target.parentSongId = nextParent
+			const linkMatch = req.url().match(/\/api\/songs\/(\d+)\/relations(\?|$)/)
+			if (req.method() === 'POST' && linkMatch) {
+				const songId = Number(linkMatch[1])
+				const relatedSongId = Number(req.postDataJSON()?.relatedSongId)
+				relationCalls.push({ action: 'link', songId, relatedSongId })
+				const songA = libData.songs.find((s) => s.id === songId)
+				const songB = libData.songs.find((s) => s.id === relatedSongId)
+				if (songA && songB) {
+					const cid = songA.clusterIds[0] ?? 'cluster-new'
+					if (!songA.clusterIds.includes(cid)) songA.clusterIds.push(cid)
+					if (!songB.clusterIds.includes(cid)) songB.clusterIds.push(cid)
+				}
+				return fulfillOcs(route, libData)
+			}
+			const unlinkMatch = req.url().match(/\/api\/songs\/(\d+)\/relations\/(\d+)/)
+			if (req.method() === 'DELETE' && unlinkMatch) {
+				const songId = Number(unlinkMatch[1])
+				const relatedSongId = Number(unlinkMatch[2])
+				relationCalls.push({ action: 'unlink', songId, relatedSongId })
+				const songB = libData.songs.find((s) => s.id === relatedSongId)
+				if (songB) {
+					songB.clusterIds = []
 				}
 				return fulfillOcs(route, libData)
 			}
 			return route.fallback()
 		})
 
-		// 1. Open parent song (Lobe den Herren): sees permanent Child (Bach) + automatic Suggestion (Pachelbel)
 		await page.goto('/#/library/1/songs?song=101')
-		const card = page.locator('[data-test="hub-related-songs-card"]')
-		await expect(card).toBeVisible()
-		await expect(page.locator('[data-test="hub-child-song-102"]')).toContainText('Child')
-		await expect(page.locator('[data-test="hub-child-song-102"]')).toContainText('Lobe den Herren – Choralvorspiel (Bach)')
+		await expect(page.locator('[data-test="hub-related-songs-card"]')).toBeVisible()
+		await expect(page.locator('[data-test="hub-related-song-102"]')).toContainText('Choralvorspiel')
 
-		// Suggestion for Pachelbel appears
 		await expect(page.locator('[data-test="hub-suggestion-103"]')).toBeVisible()
-		await expect(page.locator('[data-test="hub-suggestion-103"]')).toContainText('Lobe den Herren – Orgelchoral (Pachelbel)')
+		await expect(page.locator('[data-test="hub-suggestion-103"]')).toContainText('Orgelchoral')
 
-		// Accept suggestion -> becomes permanent Child
 		await page.locator('[data-test="hub-accept-suggestion-103"]').click()
-		await expect.poll(() => parentCalls.length).toBe(1)
-		expect(parentCalls[0]).toEqual({ songId: 103, parentSongId: 101 })
-		await expect(page.locator('[data-test="hub-child-song-103"]')).toContainText('Child')
+		await expect.poll(() => relationCalls.length).toBe(1)
+		expect(relationCalls[0]).toEqual({ action: 'link', songId: 101, relatedSongId: 103 })
+		await expect(page.locator('[data-test="hub-related-song-103"]')).toContainText('Orgelchoral')
 
-		// Navigate to Bach child song -> sees Parent (Lobe den Herren) and Sibling (Pachelbel)
-		await page.locator('[data-test="hub-child-song-102"] button').first().click()
-		await expect(page.locator('[data-test="hub-parent-song-link"]')).toContainText('Parent')
-		await expect(page.locator('[data-test="hub-sibling-song-103"]')).toContainText('Sibling')
+		await page.locator('[data-test="hub-related-song-102"] button').first().click()
+		await expect(page.locator('[data-test="hub-related-song-101"]')).toContainText('Melodie')
+		await expect(page.locator('[data-test="hub-related-song-103"]')).toContainText('Orgelchoral')
 
-		// Remove sibling relation
-		await page.locator('[data-test="hub-remove-sibling-103"]').click()
-		await expect.poll(() => parentCalls.length).toBe(2)
-		expect(parentCalls[1]).toEqual({ songId: 103, parentSongId: null })
+		await page.locator('[data-test="hub-remove-related-103"]').click()
+		await expect.poll(() => relationCalls.length).toBe(2)
+		expect(relationCalls[1]).toEqual({ action: 'unlink', songId: 102, relatedSongId: 103 })
 
-		// Short generic title "Adagio" must NOT suggest "Adagio in D Minor" (< 3 base words)
 		await page.goto('/#/library/1/songs?song=104')
 		await expect(page.locator('[data-test="hub-related-suggestions"]')).toHaveCount(0)
 	})

@@ -1,11 +1,8 @@
 import type { Song } from '../types/song'
 import { getEffectiveBooks, getSongFamily } from './song-formatter'
 
-export type SuggestedRelationType = 'parent' | 'child' | 'sibling'
-
 export interface RelatedSongSuggestion {
 	song: Song
-	relation: SuggestedRelationType
 	score: number
 	reason: string
 }
@@ -31,10 +28,8 @@ export function normalizeBaseTitle(title: string): string {
 		.replace(/[\u0300-\u036f]/g, '')
 		.toLowerCase()
 
-	// Strip parenthetical / bracketed annotations like "(Bach)", "(G-Dur)", "(BWV 650)"
 	s = s.replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ')
 
-	// Split off trailing arrangement / setting segments after dash/colon/slash if the left side is substantial
 	const dashSplit = s.split(/\s*[–—\-:/|]\s*/)
 	if (dashSplit.length > 1 && dashSplit[0].trim().length >= 5) {
 		const tail = dashSplit.slice(1).join(' ')
@@ -63,36 +58,9 @@ function extractSignificantWords(normalized: string): string[] {
 		.filter((w) => w.length >= 3 && !STOP_WORDS.has(w))
 }
 
-function computeArrangementSpecificity(song: Song): number {
-	let score = 0
-	if (ARRANGEMENT_KEYWORDS.test(song.title)) score += 3
-	if (/[–—\-:(]/.test(song.title)) score += 1
-	if (song.catalogNumber && song.catalogNumber.trim() !== '') score += 2
-	if (song.opus && song.opus.trim() !== '') score += 2
-	if ((song.composers?.length ?? 0) > 0) score += 1
-	if ((song.collections?.length ?? 0) > 0) score += 1
-	// Hymnbook entries are a strong signal of a canonical parent hymn
-	const bookWithNumCount = (song.books ?? []).filter((b) => Boolean(b.songNumber?.trim())).length
-	score -= bookWithNumCount * 2
-	return score
-}
-
-function wouldCreateCycle(songId: number, proposedParentId: number, songsById: Map<number, Song>): boolean {
-	if (songId === proposedParentId) return true
-	let curr = songsById.get(proposedParentId)
-	let hops = 0
-	while (curr && hops < 25) {
-		if (curr.id === songId) return true
-		if (!curr.parentSongId) break
-		curr = songsById.get(curr.parentSongId)
-		hops++
-	}
-	return false
-}
-
 /**
- * Automatically suggests likely Parent, Child, or Sibling candidates for a song
- * using shared hymnbook numbers, base title similarity, and catalog/opus matches.
+ * Automatically suggests likely related songs for a song using shared hymnbook numbers,
+ * base title similarity (>= 3 words), and catalog/opus matches.
  *
  * @param song Target song currently being viewed
  * @param allSongs Full library song list
@@ -107,21 +75,13 @@ export function suggestRelatedSongs(
 
 	const songsById = new Map(allSongs.map((s) => [s.id, s]))
 	const family = getSongFamily(song, allSongs)
-	const existingFamilyIds = new Set<number>([
+	const existingClusterIds = new Set<number>([
 		song.id,
-		...(family.parent ? [family.parent.id] : []),
-		...family.children.map((c) => c.id),
-		...family.siblings.map((s) => s.id),
+		...family.all.map((s) => s.id),
 	])
 
-	const childCountBySongId = new Map<number, number>()
-	for (const s of allSongs) {
-		if (s.parentSongId) {
-			childCountBySongId.set(s.parentSongId, (childCountBySongId.get(s.parentSongId) ?? 0) + 1)
-		}
-	}
-
 	const songBaseTitle = normalizeBaseTitle(song.title)
+	const songWordCount = countTitleWords(songBaseTitle)
 	const songWords = new Set(extractSignificantWords(songBaseTitle))
 	const songBooks = getEffectiveBooks(song, songsById)
 	const songBookKeys = new Map<string, string>()
@@ -133,13 +93,11 @@ export function suggestRelatedSongs(
 	}
 	const songCatalog = song.catalogNumber?.trim().toLowerCase() ?? ''
 	const songOpus = song.opus?.trim().toLowerCase() ?? ''
-	const songSpecificity = computeArrangementSpecificity(song)
-	const songHasChildren = (childCountBySongId.get(song.id) ?? 0) > 0
 
 	const results: RelatedSongSuggestion[] = []
 
 	for (const candidate of allSongs) {
-		if (existingFamilyIds.has(candidate.id)) continue
+		if (existingClusterIds.has(candidate.id)) continue
 
 		let score = 0
 		let reason = ''
@@ -159,7 +117,6 @@ export function suggestRelatedSongs(
 
 		// 2. Normalized base title matching (require >= 3 words to avoid generic titles like "Adagio", "Finale", "Agnus Dei")
 		const candBaseTitle = normalizeBaseTitle(candidate.title)
-		const songWordCount = countTitleWords(songBaseTitle)
 		const candWordCount = countTitleWords(candBaseTitle)
 		if (songWordCount >= 3 && candWordCount >= 3) {
 			if (songBaseTitle === candBaseTitle) {
@@ -197,42 +154,8 @@ export function suggestRelatedSongs(
 
 		if (score < 45) continue
 
-		// Determine proposed relation role
-		let relation: SuggestedRelationType
-		const candHasChildren = (childCountBySongId.get(candidate.id) ?? 0) > 0
-
-		if (song.parentSongId) {
-			// Current song already has a parent -> unparented candidates become Siblings
-			if (!candidate.parentSongId && !wouldCreateCycle(candidate.id, song.parentSongId, songsById)) {
-				relation = 'sibling'
-			} else if (!wouldCreateCycle(candidate.id, song.id, songsById)) {
-				relation = 'child'
-			} else {
-				continue
-			}
-		} else if (candHasChildren && !wouldCreateCycle(song.id, candidate.id, songsById)) {
-			relation = 'parent'
-		} else if (songHasChildren && !candidate.parentSongId && !wouldCreateCycle(candidate.id, song.id, songsById)) {
-			relation = 'child'
-		} else {
-			const candSpecificity = computeArrangementSpecificity(candidate)
-			const preferCandidateAsParent = candSpecificity < songSpecificity
-				|| (candSpecificity === songSpecificity && candidate.title.length < song.title.length)
-
-			if (preferCandidateAsParent && !wouldCreateCycle(song.id, candidate.id, songsById)) {
-				relation = 'parent'
-			} else if (!candidate.parentSongId && !wouldCreateCycle(candidate.id, song.id, songsById)) {
-				relation = 'child'
-			} else if (!wouldCreateCycle(song.id, candidate.id, songsById)) {
-				relation = 'parent'
-			} else {
-				continue
-			}
-		}
-
 		results.push({
 			song: candidate,
-			relation,
 			score,
 			reason,
 		})

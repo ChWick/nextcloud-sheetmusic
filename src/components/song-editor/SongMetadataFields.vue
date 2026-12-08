@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, Signature, Song, SourceType, Voice, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, Signature, SourceType, Voice, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
@@ -7,7 +7,6 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import { computed, type Ref } from 'vue'
-import { formatBooks } from '../../utils/song-formatter'
 import { getBookNumberKey } from './entity-utils'
 import DurationInput from './DurationInput.vue'
 import {
@@ -36,8 +35,6 @@ const props = withDefaults(defineProps<{
 	sourceTypes: SourceType[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
-	availableSongs?: Song[]
-	currentSongId?: number | null
 	createComposerTag: (name: string) => Composer | NamedTag
 	createBookTag: (title: string) => Book | BookTag
 	createCollectionTag: (name: string) => Collection | NamedTag
@@ -63,8 +60,6 @@ const props = withDefaults(defineProps<{
 	sourceTypes: () => [],
 	voices: () => [],
 	arrangers: () => [],
-	availableSongs: () => [],
-	currentSongId: null,
 })
 
 const selectedComposers = defineModel<Array<Composer | NamedTag>>('selectedComposers', { required: true })
@@ -91,58 +86,10 @@ const custom = defineModel<string>('custom', { required: true })
 const custom2 = defineModel<string>('custom2', { required: true })
 const tempo = defineModel<number>('tempo', { required: true })
 const bookNumbers = defineModel<Record<string, string>>('bookNumbers', { default: () => ({}) })
-const parentSongId = defineModel<number | null>('parentSongId', { default: null })
 
 const visibleScalarFields = computed(() =>
 	SONG_SCALAR_FIELDS.filter((field) => field.key !== 'songNumber'),
 )
-
-interface ParentSongOption {
-	id: number
-	label: string
-}
-
-const parentSongOptions = computed<ParentSongOption[]>(() => {
-	const songs = props.availableSongs ?? []
-	if (songs.length === 0) return []
-
-	// Exclude self and any descendants of currentSongId to prevent cycles
-	const excluded = new Set<number>()
-	if (props.currentSongId) {
-		excluded.add(props.currentSongId)
-		let added = true
-		while (added) {
-			added = false
-			for (const s of songs) {
-				if (s.parentSongId && excluded.has(s.parentSongId) && !excluded.has(s.id)) {
-					excluded.add(s.id)
-					added = true
-				}
-			}
-		}
-	}
-
-	return songs
-		.filter((s) => !excluded.has(s.id))
-		.map((s) => {
-			const bookStr = formatBooks(s, '')
-			return {
-				id: s.id,
-				label: bookStr ? `${s.title} (${bookStr})` : s.title,
-			}
-		})
-		.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }))
-})
-
-const selectedParentSongOption = computed<ParentSongOption | null>({
-	get() {
-		if (!parentSongId.value) return null
-		return parentSongOptions.value.find((opt) => opt.id === parentSongId.value) ?? null
-	},
-	set(opt) {
-		parentSongId.value = opt ? opt.id : null
-	},
-})
 
 function getBookNumberValue(book: Book | BookTag): string {
 	return bookNumbers.value[getBookNumberKey(book)] ?? ''
@@ -253,18 +200,6 @@ function onScalarInput(field: SongScalarFieldDef, raw: string | number) {
 
 <template>
 	<div>
-		<div v-if="parentSongOptions.length > 0" :class="$style.formGroup" data-test="parent-song-field">
-			<NcSelect
-				v-model="selectedParentSongOption"
-				:options="parentSongOptions"
-				:multiple="false"
-				:clearable="true"
-				:input-label="t('sheetmusic', 'Parent Song')"
-				label="label"
-				track-by="id"
-				:placeholder="t('sheetmusic', 'Optional: link as a related version of another song…')" />
-		</div>
-
 		<div v-for="field in entityFields" :key="field.key" :class="$style.formGroup">
 			<div v-if="field.key === 'books'" :class="$style.booksGroupBox" data-test="books-group-box">
 				<span :class="$style.booksFieldLabel">{{ field.inputLabel }}</span>

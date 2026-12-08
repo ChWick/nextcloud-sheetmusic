@@ -349,6 +349,8 @@ function getSongFamilyMembers(songId: number): Song[] {
 }
 
 function formatVersionOptionLabel(song: Song): string {
+  const badge = song.sourceTypes?.[0]?.name?.trim() || song.collections?.[0]?.name?.trim() || ''
+  const prefix = badge ? `[${badge}] ` : ''
   const details: string[] = []
   const composer = formatComposers(song, '')
   if (composer) details.push(composer)
@@ -356,7 +358,7 @@ function formatVersionOptionLabel(song: Song): string {
   if (key) details.push(key)
   if (song.catalogNumber) details.push(song.catalogNumber)
   const suffix = details.length > 0 ? ` (${details.join(' · ')})` : ''
-  return `${song.title}${suffix}`
+  return `${prefix}${song.title}${suffix}`
 }
 const activeVoiceName = computed(() =>
   props.activeVoiceId ? (voicesById.value.get(props.activeVoiceId) ?? '') : '',

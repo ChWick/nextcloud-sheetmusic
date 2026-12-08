@@ -10,61 +10,38 @@ describe('related-song-suggestions', () => {
 		expect(normalizeBaseTitle('Wachet auf, ruft uns die Stimme, BWV 645')).toBe('wachet auf ruft uns die stimme')
 	})
 
-	it('suggests child and parent relations from matching base title and book numbers', () => {
+	it('suggests related songs from matching base title and excludes songs already in the same cluster', () => {
 		const hymn: Song = {
 			id: 1,
 			title: 'Lobe den Herren',
+			clusterIds: ['c-lobe'],
 			books: [
 				{ id: 10, title: 'Schweizerisches Gotteslob', songNumber: '201' },
 				{ id: 11, title: 'Deutsches Gotteslob', songNumber: '392' },
 			],
 		}
-		const bachPrelude: Song = {
+		const linkedBach: Song = {
 			id: 2,
 			title: 'Lobe den Herren – Choralvorspiel (Bach)',
+			clusterIds: ['c-lobe'],
 			composers: [{ id: 1, name: 'Johann Sebastian Bach' }],
 			catalogNumber: 'BWV 650',
-			collections: [{ id: 20, name: 'Choralvorspiele' }],
+		}
+		const unlinkedPachelbel: Song = {
+			id: 3,
+			title: 'Lobe den Herren – Orgelchoral (Pachelbel)',
+			composers: [{ id: 3, name: 'Johann Pachelbel' }],
 		}
 		const unrelated: Song = {
-			id: 3,
+			id: 4,
 			title: 'The Entertainer',
 			composers: [{ id: 2, name: 'Scott Joplin' }],
 		}
 
-		const fromHymn = suggestRelatedSongs(hymn, [hymn, bachPrelude, unrelated])
+		const fromHymn = suggestRelatedSongs(hymn, [hymn, linkedBach, unlinkedPachelbel, unrelated])
 		expect(fromHymn).toHaveLength(1)
-		expect(fromHymn[0].song.id).toBe(2)
-		expect(fromHymn[0].relation).toBe('child')
-
-		const fromPrelude = suggestRelatedSongs(bachPrelude, [hymn, bachPrelude, unrelated])
-		expect(fromPrelude).toHaveLength(1)
-		expect(fromPrelude[0].song.id).toBe(1)
-		expect(fromPrelude[0].relation).toBe('parent')
-	})
-
-	it('suggests sibling relation when viewing a song that already has a parent', () => {
-		const parent: Song = {
-			id: 10,
-			title: "Ein' feste Burg ist unser Gott",
-			books: [{ id: 1, title: 'EG', songNumber: '362' }],
-		}
-		const bachChild: Song = {
-			id: 11,
-			title: "Ein' feste Burg ist unser Gott – Choralvorspiel (Bach)",
-			parentSongId: 10,
-			catalogNumber: 'BWV 720',
-		}
-		const unlinkedPachelbel: Song = {
-			id: 12,
-			title: "Ein' feste Burg ist unser Gott – Orgelchoral (Pachelbel)",
-			composers: [{ id: 3, name: 'Johann Pachelbel' }],
-		}
-
-		const suggestions = suggestRelatedSongs(bachChild, [parent, bachChild, unlinkedPachelbel])
-		expect(suggestions).toHaveLength(1)
-		expect(suggestions[0].song.id).toBe(12)
-		expect(suggestions[0].relation).toBe('sibling')
+		expect(fromHymn[0].song.id).toBe(3)
+		expect(fromHymn[0].reason).toBe('Matching base title')
 	})
 
 	it('matches songs sharing the same book and song number even with different titles', () => {

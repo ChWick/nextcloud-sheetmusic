@@ -100,7 +100,6 @@ const opus = ref('')
 const catalogNumber = ref('')
 const songNumber = ref('')
 const bookNumbers = ref<Record<string, string>>({})
-const parentSongId = ref<number | null>(null)
 const stars = ref<number | null>(null)
 const difficulty = ref<number | null>(null)
 const duration = ref<number | null>(null)
@@ -140,7 +139,6 @@ function hydrateFromSong(song: Song | null) {
 	catalogNumber.value = song.catalogNumber ?? ''
 	songNumber.value = song.songNumber ?? ''
 	bookNumbers.value = hydrateBookNumbers(song.books)
-	parentSongId.value = song.parentSongId ?? null
 	stars.value = song.stars || null
 	difficulty.value = song.difficulty || null
 	duration.value = song.duration || null
@@ -219,7 +217,6 @@ async function saveInspector() {
 			title: title.value.trim(),
 			...entityIds,
 			bookNumbers: resolvedBookNumbers,
-			parentSongId: parentSongId.value,
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
@@ -352,7 +349,6 @@ async function saveInspector() {
 							v-model:catalog-number="catalogNumber"
 							v-model:song-number="songNumber"
 							v-model:book-numbers="bookNumbers"
-							v-model:parent-song-id="parentSongId"
 							v-model:stars="stars"
 							v-model:difficulty="difficulty"
 							v-model:duration="duration"
@@ -372,8 +368,6 @@ async function saveInspector() {
 							:source-types="sourceTypes"
 							:voices="voices"
 							:arrangers="arrangers"
-							:available-songs="allSongs"
-							:current-song-id="song?.id ?? null"
 							:create-composer-tag="createComposerTag"
 							:create-book-tag="createBookTag"
 							:create-collection-tag="createCollectionTag"

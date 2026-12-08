@@ -142,7 +142,6 @@ const opus = ref<string>(sourceSong.value?.opus ?? '')
 const catalogNumber = ref<string>(sourceSong.value?.catalogNumber ?? '')
 const songNumber = ref<string>(sourceSong.value?.songNumber ?? '')
 const bookNumbers = ref<Record<string, string>>(hydrateBookNumbers(sourceSong.value?.books))
-const parentSongId = ref<number | null>(sourceSong.value?.parentSongId ?? null)
 const stars = ref<number | null>(sourceSong.value?.stars || null)
 const difficulty = ref<number | null>(sourceSong.value?.difficulty || null)
 const duration = ref<number | null>(sourceSong.value?.duration || null)
@@ -261,7 +260,6 @@ watch(
 		catalogNumber.value = newSong?.catalogNumber ?? ''
 		songNumber.value = newSong?.songNumber ?? ''
 		bookNumbers.value = hydrateBookNumbers(newSong?.books)
-		parentSongId.value = newSong?.parentSongId ?? null
 		stars.value = newSong?.stars || null
 		difficulty.value = newSong?.difficulty || null
 		duration.value = newSong?.duration || null
@@ -349,7 +347,6 @@ async function saveSong(closeAfter: boolean) {
 			title: title.value.trim(),
 			...entityIds,
 			bookNumbers: resolvedBookNumbers,
-			parentSongId: parentSongId.value,
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
@@ -503,7 +500,6 @@ defineExpose({
 					v-model:catalog-number="catalogNumber"
 					v-model:song-number="songNumber"
 					v-model:book-numbers="bookNumbers"
-					v-model:parent-song-id="parentSongId"
 					v-model:stars="stars"
 					v-model:difficulty="difficulty"
 					v-model:duration="duration"
@@ -523,8 +519,6 @@ defineExpose({
 					:source-types="sourceTypes"
 					:voices="voices"
 					:arrangers="arrangers"
-					:available-songs="allSongs"
-					:current-song-id="song?.id ?? null"
 					:create-composer-tag="createComposerTag"
 					:create-book-tag="createBookTag"
 					:create-collection-tag="createCollectionTag"

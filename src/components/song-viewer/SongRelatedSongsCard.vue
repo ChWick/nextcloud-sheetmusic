@@ -11,9 +11,9 @@ import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import LinkVariantOffIcon from 'vue-material-design-icons/LinkVariantOff.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
-import { ocsPost } from '../../api/ocs'
+import { ocsDelete, ocsPost } from '../../api/ocs'
 import { describeRequestFailure } from '../../utils/api'
-import { suggestRelatedSongs, type RelatedSongSuggestion, type SuggestedRelationType } from '../../utils/related-song-suggestions'
+import { suggestRelatedSongs, type RelatedSongSuggestion } from '../../utils/related-song-suggestions'
 import { formatBooks, formatComposers, formatKeys, getSongFamily } from '../../utils/song-formatter'
 
 const props = withDefaults(defineProps<{
@@ -33,7 +33,6 @@ const emit = defineEmits<{
 const isBusy = ref(false)
 const dismissedSuggestionIds = ref<Set<number>>(new Set())
 const isAddDialogOpen = ref(false)
-const addRelationType = ref<SuggestedRelationType>('child')
 const selectedAddOption = ref<{ id: number, label: string } | null>(null)
 
 watch(() => props.song.id, () => {
@@ -42,13 +41,9 @@ watch(() => props.song.id, () => {
 	selectedAddOption.value = null
 })
 
-const songFamily = computed(() => getSongFamily(props.song, props.allSongs))
-
-const relatedSongsCount = computed(() =>
-	(songFamily.value.parent ? 1 : 0)
-	+ songFamily.value.siblings.length
-	+ songFamily.value.children.length,
-)
+const songCluster = computed(() => getSongFamily(props.song, props.allSongs))
+const relatedSongs = computed(() => songCluster.value.others)
+const relatedSongsCount = computed(() => relatedSongs.value.length)
 
 const allSuggestions = computed<RelatedSongSuggestion[]>(() => {
 	if (!props.canWrite) return []
@@ -65,48 +60,14 @@ const shouldRenderCard = computed(() =>
 	|| (props.canWrite && props.allSongs.length > 1),
 )
 
-const availableRelationTypes = computed<Array<{ value: SuggestedRelationType, label: string }>>(() => {
-	const list: Array<{ value: SuggestedRelationType, label: string }> = [
-		{ value: 'parent', label: t('sheetmusic', 'Parent') },
-		{ value: 'child', label: t('sheetmusic', 'Child') },
-	]
-	if (props.song.parentSongId) {
-		list.push({ value: 'sibling', label: t('sheetmusic', 'Sibling') })
-	}
-	return list
-})
-
-function getDescendantIds(rootId: number): Set<number> {
-	const descendants = new Set<number>()
-	let added = true
-	while (added) {
-		added = false
-		for (const s of props.allSongs) {
-			if (s.parentSongId && (s.parentSongId === rootId || descendants.has(s.parentSongId)) && !descendants.has(s.id)) {
-				descendants.add(s.id)
-				added = true
-			}
-		}
-	}
-	return descendants
-}
-
 const eligibleSongsForAdd = computed<Array<{ id: number, label: string }>>(() => {
-	const familyIds = new Set<number>([
+	const excludedIds = new Set<number>([
 		props.song.id,
-		...(songFamily.value.parent ? [songFamily.value.parent.id] : []),
-		...songFamily.value.siblings.map((s) => s.id),
-		...songFamily.value.children.map((c) => c.id),
+		...relatedSongs.value.map((s) => s.id),
 	])
-	const descendants = getDescendantIds(props.song.id)
 
 	return props.allSongs
-		.filter((candidate) => {
-			if (familyIds.has(candidate.id)) return false
-			if (addRelationType.value === 'parent' && descendants.has(candidate.id)) return false
-			if (addRelationType.value === 'child' && props.song.parentSongId === candidate.id) return false
-			return true
-		})
+		.filter((candidate) => !excludedIds.has(candidate.id))
 		.map((s) => {
 			const books = formatBooks(s, '')
 			return {
@@ -130,49 +91,51 @@ function formatRelatedSongMeta(related: Song): string {
 	return parts.join(' · ')
 }
 
-function relationLabel(type: SuggestedRelationType): string {
-	if (type === 'parent') return t('sheetmusic', 'Parent')
-	if (type === 'sibling') return t('sheetmusic', 'Sibling')
-	return t('sheetmusic', 'Child')
+function getSongTypeBadge(related: Song): string {
+	const sourceType = related.sourceTypes?.[0]?.name?.trim()
+	if (sourceType) return sourceType
+	const collection = related.collections?.[0]?.name?.trim()
+	if (collection) return collection
+	const genre = related.genres?.[0]?.name?.trim()
+	if (genre) return genre
+	return ''
 }
 
-async function applyParentUpdate(targetSongId: number, parentSongId: number | null, successMsg: string) {
+async function linkSong(relatedSongId: number, relatedTitle: string) {
 	if (isBusy.value || props.libraryId <= 0) return
 	isBusy.value = true
 	try {
-		const data = (await ocsPost<LibraryData>(`/api/songs/${targetSongId}/parent`, {
+		const data = (await ocsPost<LibraryData>(`/api/songs/${props.song.id}/relations`, {
 			libraryId: props.libraryId,
-			parentSongId,
+			relatedSongId,
 		})) as LibraryData
-		showSuccess(successMsg)
+		showSuccess(t('sheetmusic', 'Linked "{title}".', { title: relatedTitle }, { escape: false }))
 		emit('updated', data)
 	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to update song relation.')))
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to link related song.')))
+	} finally {
+		isBusy.value = false
+	}
+}
+
+async function unlinkSong(related: Song) {
+	if (isBusy.value || props.libraryId <= 0) return
+	isBusy.value = true
+	try {
+		const data = (await ocsDelete<LibraryData>(`/api/songs/${props.song.id}/relations/${related.id}`, {
+			params: { libraryId: props.libraryId },
+		})) as LibraryData
+		showSuccess(t('sheetmusic', 'Removed relation to "{title}".', { title: related.title }, { escape: false }))
+		emit('updated', data)
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to remove song relation.')))
 	} finally {
 		isBusy.value = false
 	}
 }
 
 async function acceptSuggestion(suggestion: RelatedSongSuggestion) {
-	if (suggestion.relation === 'parent') {
-		await applyParentUpdate(
-			props.song.id,
-			suggestion.song.id,
-			t('sheetmusic', 'Linked "{title}" as parent song.', { title: suggestion.song.title }, { escape: false }),
-		)
-	} else if (suggestion.relation === 'sibling' && props.song.parentSongId) {
-		await applyParentUpdate(
-			suggestion.song.id,
-			props.song.parentSongId,
-			t('sheetmusic', 'Linked "{title}" as sibling song.', { title: suggestion.song.title }, { escape: false }),
-		)
-	} else {
-		await applyParentUpdate(
-			suggestion.song.id,
-			props.song.id,
-			t('sheetmusic', 'Linked "{title}" as child song.', { title: suggestion.song.title }, { escape: false }),
-		)
-	}
+	await linkSong(suggestion.song.id, suggestion.song.title)
 }
 
 function dismissSuggestion(songId: number) {
@@ -181,51 +144,14 @@ function dismissSuggestion(songId: number) {
 	dismissedSuggestionIds.value = next
 }
 
-async function removeParentRelation() {
-	await applyParentUpdate(
-		props.song.id,
-		null,
-		t('sheetmusic', 'Removed parent song relation.'),
-	)
-}
-
-async function removeLinkedSong(related: Song) {
-	await applyParentUpdate(
-		related.id,
-		null,
-		t('sheetmusic', 'Removed relation to "{title}".', { title: related.title }, { escape: false }),
-	)
-}
-
 function openAddDialog() {
-	addRelationType.value = props.song.parentSongId ? 'sibling' : 'child'
 	selectedAddOption.value = null
 	isAddDialogOpen.value = true
 }
 
 async function confirmAddRelation() {
 	if (!selectedAddOption.value) return
-	const targetId = selectedAddOption.value.id
-	const targetTitle = selectedAddOption.value.label
-	if (addRelationType.value === 'parent') {
-		await applyParentUpdate(
-			props.song.id,
-			targetId,
-			t('sheetmusic', 'Linked "{title}" as parent song.', { title: targetTitle }, { escape: false }),
-		)
-	} else if (addRelationType.value === 'sibling' && props.song.parentSongId) {
-		await applyParentUpdate(
-			targetId,
-			props.song.parentSongId,
-			t('sheetmusic', 'Linked "{title}" as sibling song.', { title: targetTitle }, { escape: false }),
-		)
-	} else {
-		await applyParentUpdate(
-			targetId,
-			props.song.id,
-			t('sheetmusic', 'Linked "{title}" as child song.', { title: targetTitle }, { escape: false }),
-		)
-	}
+	await linkSong(selectedAddOption.value.id, selectedAddOption.value.label)
 	isAddDialogOpen.value = false
 	selectedAddOption.value = null
 }
@@ -259,47 +185,22 @@ async function confirmAddRelation() {
 
 		<div v-if="relatedSongsCount > 0" :class="$style.relatedSongList">
 			<div
-				v-if="songFamily.parent"
-				:class="[$style.relatedSongRowWrap, $style.relatedSongParent]"
-				data-test="hub-parent-song-link">
-				<button
-					type="button"
-					:class="$style.relatedSongBtn"
-					@click="emit('select-song', songFamily.parent)">
-					<span :class="[$style.relatedSongBadge, $style.relatedSongBadgeParent]">{{ t('sheetmusic', 'Parent') }}</span>
-					<span :class="$style.relatedSongTitle">{{ songFamily.parent.title }}</span>
-					<span v-if="formatRelatedSongMeta(songFamily.parent)" :class="$style.relatedSongMeta">
-						{{ formatRelatedSongMeta(songFamily.parent) }}
-					</span>
-				</button>
-				<NcButton
-					v-if="canWrite"
-					size="small"
-					variant="tertiary"
-					:disabled="isBusy"
-					:title="t('sheetmusic', 'Remove relation')"
-					:aria-label="t('sheetmusic', 'Remove parent relation')"
-					data-test="hub-remove-parent-btn"
-					@click="removeParentRelation">
-					<template #icon>
-						<LinkVariantOffIcon :size="16" />
-					</template>
-				</NcButton>
-			</div>
-
-			<div
-				v-for="sibling in songFamily.siblings"
-				:key="`sibling-${sibling.id}`"
+				v-for="member in relatedSongs"
+				:key="`related-${member.id}`"
 				:class="$style.relatedSongRowWrap"
-				:data-test="`hub-sibling-song-${sibling.id}`">
+				:data-test="`hub-related-song-${member.id}`">
 				<button
 					type="button"
 					:class="$style.relatedSongBtn"
-					@click="emit('select-song', sibling)">
-					<span :class="[$style.relatedSongBadge, $style.relatedSongBadgeSibling]">{{ t('sheetmusic', 'Sibling') }}</span>
-					<span :class="$style.relatedSongTitle">{{ sibling.title }}</span>
-					<span v-if="formatRelatedSongMeta(sibling)" :class="$style.relatedSongMeta">
-						{{ formatRelatedSongMeta(sibling) }}
+					@click="emit('select-song', member)">
+					<span
+						v-if="getSongTypeBadge(member)"
+						:class="$style.relatedSongBadge">
+						{{ getSongTypeBadge(member) }}
+					</span>
+					<span :class="$style.relatedSongTitle">{{ member.title }}</span>
+					<span v-if="formatRelatedSongMeta(member)" :class="$style.relatedSongMeta">
+						{{ formatRelatedSongMeta(member) }}
 					</span>
 				</button>
 				<NcButton
@@ -308,39 +209,9 @@ async function confirmAddRelation() {
 					variant="tertiary"
 					:disabled="isBusy"
 					:title="t('sheetmusic', 'Remove relation')"
-					:aria-label="t('sheetmusic', 'Remove relation to {song}', { song: sibling.title }, { escape: false })"
-					:data-test="`hub-remove-sibling-${sibling.id}`"
-					@click="removeLinkedSong(sibling)">
-					<template #icon>
-						<LinkVariantOffIcon :size="16" />
-					</template>
-				</NcButton>
-			</div>
-
-			<div
-				v-for="child in songFamily.children"
-				:key="`child-${child.id}`"
-				:class="$style.relatedSongRowWrap"
-				:data-test="`hub-child-song-${child.id}`">
-				<button
-					type="button"
-					:class="$style.relatedSongBtn"
-					@click="emit('select-song', child)">
-					<span :class="[$style.relatedSongBadge, $style.relatedSongBadgeChild]">{{ t('sheetmusic', 'Child') }}</span>
-					<span :class="$style.relatedSongTitle">{{ child.title }}</span>
-					<span v-if="formatRelatedSongMeta(child)" :class="$style.relatedSongMeta">
-						{{ formatRelatedSongMeta(child) }}
-					</span>
-				</button>
-				<NcButton
-					v-if="canWrite"
-					size="small"
-					variant="tertiary"
-					:disabled="isBusy"
-					:title="t('sheetmusic', 'Remove relation')"
-					:aria-label="t('sheetmusic', 'Remove relation to {song}', { song: child.title }, { escape: false })"
-					:data-test="`hub-remove-child-${child.id}`"
-					@click="removeLinkedSong(child)">
+					:aria-label="t('sheetmusic', 'Remove relation to {song}', { song: member.title }, { escape: false })"
+					:data-test="`hub-remove-related-${member.id}`"
+					@click="unlinkSong(member)">
 					<template #icon>
 						<LinkVariantOffIcon :size="16" />
 					</template>
@@ -369,8 +240,10 @@ async function confirmAddRelation() {
 						:class="$style.relatedSongBtn"
 						@click="emit('select-song', suggestion.song)">
 						<AutoFixIcon :size="15" :class="$style.magicIcon" :title="t('sheetmusic', 'Automatic suggestion')" />
-						<span :class="[$style.relatedSongBadge, $style.relatedSongBadgeSuggestion]">
-							{{ relationLabel(suggestion.relation) }}
+						<span
+							v-if="getSongTypeBadge(suggestion.song)"
+							:class="[$style.relatedSongBadge, $style.relatedSongBadgeSuggestion]">
+							{{ getSongTypeBadge(suggestion.song) }}
 						</span>
 						<span :class="$style.relatedSongTitle">{{ suggestion.song.title }}</span>
 						<span :class="$style.suggestionReason">{{ suggestion.reason }}</span>
@@ -414,28 +287,13 @@ async function confirmAddRelation() {
 			data-test="add-related-song-dialog"
 			@close="isAddDialogOpen = false">
 			<div :class="$style.addDialogBody">
-				<div :class="$style.relationTypeRow">
-					<span :class="$style.fieldLabel">{{ t('sheetmusic', 'Relation:') }}</span>
-					<div :class="$style.relationTypeButtons">
-						<NcButton
-							v-for="opt in availableRelationTypes"
-							:key="opt.value"
-							size="small"
-							:variant="addRelationType === opt.value ? 'primary' : 'secondary'"
-							:data-test="`add-relation-type-${opt.value}`"
-							@click="addRelationType = opt.value; selectedAddOption = null">
-							{{ opt.label }}
-						</NcButton>
-					</div>
-				</div>
-
 				<div :class="$style.songSelectWrap">
 					<NcSelect
 						v-model="selectedAddOption"
 						:options="eligibleSongsForAdd"
 						:multiple="false"
 						:clearable="true"
-						:input-label="t('sheetmusic', 'Select song')"
+						:input-label="t('sheetmusic', 'Song')"
 						label="label"
 						track-by="id"
 						:placeholder="t('sheetmusic', 'Search by title or book number…')" />
@@ -512,10 +370,6 @@ async function confirmAddRelation() {
 	border-color: var(--color-primary-element);
 }
 
-.relatedSongParent {
-	border-color: var(--color-primary-element);
-}
-
 .suggestionRow {
 	border-style: dashed;
 	background: var(--color-main-background);
@@ -543,28 +397,10 @@ async function confirmAddRelation() {
 	border-radius: 999px;
 	font-size: 0.72rem;
 	font-weight: 600;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-dark);
 	background: var(--color-background-dark);
 	color: var(--color-main-text);
 	flex-shrink: 0;
-}
-
-.relatedSongBadgeParent {
-	background: var(--color-primary-element-light);
-	color: var(--color-primary-element-light-text, var(--color-main-text));
-	border-color: var(--color-primary-element);
-}
-
-.relatedSongBadgeChild {
-	background: var(--color-background-dark);
-	color: var(--color-main-text);
-	border-color: var(--color-border-dark);
-}
-
-.relatedSongBadgeSibling {
-	background: var(--color-background-dark);
-	color: var(--color-text-maxcontrast);
-	border-color: var(--color-border);
 }
 
 .relatedSongBadgeSuggestion {
@@ -626,23 +462,6 @@ async function confirmAddRelation() {
 	gap: 14px;
 	padding: 4px 0 12px;
 	min-height: 180px;
-}
-
-.relationTypeRow {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 8px;
-}
-
-.fieldLabel {
-	font-weight: 600;
-	font-size: 0.9rem;
-}
-
-.relationTypeButtons {
-	display: inline-flex;
-	gap: 6px;
 }
 
 .songSelectWrap {

@@ -170,40 +170,40 @@ describe('song-formatter utilities', () => {
 		expect(formatLocaleDateTime(1761687800)).toContain('2025')
 	})
 
-	it('formats books with per-book song numbers and inherits parent book numbers', () => {
-		const parent: Song = {
+	it('formats books with per-book song numbers and inherits cluster book numbers', () => {
+		const hymn: Song = {
 			id: 10,
 			title: 'Lobe den Herren',
+			clusterIds: ['cluster-lobe'],
 			books: [
 				{ id: 1, title: 'Gotteslob CH', songNumber: '201' },
 				{ id: 2, title: 'Gotteslob DE', songNumber: '540' },
 			],
 		}
-		const child: Song = {
+		const prelude: Song = {
 			id: 11,
 			title: 'Lobe den Herren - Choralvorspiel Bach',
-			parentSongId: 10,
+			clusterIds: ['cluster-lobe'],
 			books: [{ id: 3, title: 'Schuebler-Choraele', songNumber: '6' }],
 		}
-		const byId = new Map<number, Song>([[parent.id, parent], [child.id, child]])
+		const byId = new Map<number, Song>([[hymn.id, hymn], [prelude.id, prelude]])
 
 		expect(formatBookWithNumber({ id: 1, title: 'Gotteslob CH', songNumber: '201' })).toBe('Gotteslob CH (201)')
-		expect(formatBooks(parent)).toBe('Gotteslob CH (201), Gotteslob DE (540)')
+		expect(formatBooks(hymn)).toBe('Gotteslob CH (201), Gotteslob DE (540)')
 
-		const effective = getEffectiveBooks(child, byId)
+		const effective = getEffectiveBooks(prelude, byId)
 		expect(effective.map(b => b.id)).toEqual([3, 1, 2])
-		expect(getSongNumberForBook(child, 1, byId)).toBe('201')
-		expect(getSongNumberForBook(child, 2, byId)).toBe('540')
-		expect(getSongNumberForBook(child, 3, byId)).toBe('6')
+		expect(getSongNumberForBook(prelude, 1, byId)).toBe('201')
+		expect(getSongNumberForBook(prelude, 2, byId)).toBe('540')
+		expect(getSongNumberForBook(prelude, 3, byId)).toBe('6')
 
-		const familyFromParent = getSongFamily(parent, [parent, child])
-		expect(familyFromParent.parent).toBeNull()
-		expect(familyFromParent.children.map(s => s.id)).toEqual([11])
-		expect(familyFromParent.all.map(s => s.id)).toEqual([10, 11])
+		const clusterFromHymn = getSongFamily(hymn, [hymn, prelude])
+		expect(clusterFromHymn.others.map(s => s.id)).toEqual([11])
+		expect(clusterFromHymn.all.map(s => s.id)).toEqual([10, 11])
 
-		const familyFromChild = getSongFamily(child, [parent, child])
-		expect(familyFromChild.parent?.id).toBe(10)
-		expect(familyFromChild.all.map(s => s.id)).toEqual([10, 11])
+		const clusterFromPrelude = getSongFamily(prelude, [hymn, prelude])
+		expect(clusterFromPrelude.others.map(s => s.id)).toEqual([10])
+		expect(clusterFromPrelude.all.map(s => s.id)).toEqual([10, 11])
 	})
 
 	it('sorts songs by specific book number when activeBookId is provided', () => {
@@ -213,5 +213,19 @@ describe('song-formatter utilities', () => {
 		]
 		expect(sortSongs(songs, 'songNumber', 'asc', 1).map(s => s.id)).toEqual([2, 1])
 		expect(sortSongs(songs, 'songNumber', 'asc', 2).map(s => s.id)).toEqual([1, 2])
+	})
+
+	it('returns all members of shared clusters (including multi-cluster medleys)', () => {
+		const a: Song = { id: 1, title: 'A', clusterIds: ['c1'], books: [{ id: 10, title: 'GL', songNumber: '201' }] }
+		const b: Song = { id: 2, title: 'B', clusterIds: ['c1'] }
+		const medley: Song = { id: 3, title: 'C Medley', clusterIds: ['c1', 'c2'] }
+		const d: Song = { id: 4, title: 'D', clusterIds: ['c2'] }
+		const all = [a, b, medley, d]
+		const byId = new Map(all.map(s => [s.id, s]))
+
+		expect(getSongFamily(a, all).all.map(s => s.id)).toEqual([1, 2, 3])
+		expect(getSongFamily(medley, all).all.map(s => s.id)).toEqual([1, 2, 3, 4])
+		expect(getSongFamily(d, all).all.map(s => s.id)).toEqual([3, 4])
+		expect(getSongNumberForBook(medley, 10, byId)).toBe('201')
 	})
 })

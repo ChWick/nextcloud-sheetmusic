@@ -89,7 +89,7 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	songNumber?: string
 	folderId?: number | null
 	midiCommands?: MidiCommand[]
-	parentSongId?: number | null
+	clusterIds?: string[]
 }
 export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
 	songs: Song[]
