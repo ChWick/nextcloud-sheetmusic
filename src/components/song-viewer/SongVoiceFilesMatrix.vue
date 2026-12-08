@@ -281,35 +281,47 @@ async function handleUploadFiles(picked: File[], targetVoice: number | null = nu
 }
 
 async function handleAttachNextcloud(
-	payload: { path: string; name: string; action: 'copy' | 'move' },
+	payload: { files: Array<{ path: string; name: string }>; action: 'copy' | 'move' },
 	targetVoice: number | null = null,
 ) {
-	if (props.libraryId <= 0) return
+	if (props.libraryId <= 0 || payload.files.length === 0) return
 	const existingIds = new Set(files.value.map((f) => Number(f.id)))
 	isSaving.value = true
+	let latestData: LibraryData | null = null
 	try {
-		const res = await apiPost('/api/songs/{id}/file/attach', {
-			libraryId: props.libraryId,
-			sourcePath: payload.path,
-			action: payload.action,
-		}, {
-			pathParams: { id: props.song.id },
-		})
-		let latestData = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
-		if (targetVoice && latestData?.songs) {
-			const updatedSong = latestData.songs.find((s) => s.id === props.song.id)
-			const addedFile = updatedSong?.files?.find((f) => !existingIds.has(Number(f.id)))
-			if (addedFile) {
-				latestData = await updateSongFileMeta(props.libraryId, props.song.id, addedFile.id, {
-					voiceIds: [targetVoice],
-				})
+		for (const file of payload.files) {
+			const res = await apiPost('/api/songs/{id}/file/attach', {
+				libraryId: props.libraryId,
+				sourcePath: file.path,
+				action: payload.action,
+			}, {
+				pathParams: { id: props.song.id },
+			})
+			latestData = ((res as any)?.data?.ocs?.data ?? res) as LibraryData
+			if (targetVoice && latestData?.songs) {
+				const updatedSong = latestData.songs.find((s) => s.id === props.song.id)
+				const addedFile = updatedSong?.files?.find((f) => !existingIds.has(Number(f.id)))
+				if (addedFile) {
+					existingIds.add(Number(addedFile.id))
+					latestData = await updateSongFileMeta(props.libraryId, props.song.id, addedFile.id, {
+						voiceIds: [targetVoice],
+					})
+				}
+				emptyVoiceIds.value = emptyVoiceIds.value.filter((id) => id !== targetVoice)
+			} else if (latestData?.songs) {
+				const updatedSong = latestData.songs.find((s) => s.id === props.song.id)
+				for (const songFile of updatedSong?.files ?? []) {
+					existingIds.add(Number(songFile.id))
+				}
 			}
-			emptyVoiceIds.value = emptyVoiceIds.value.filter((id) => id !== targetVoice)
 		}
 		if (latestData) {
 			emit('updated', latestData)
 		}
 	} catch (err) {
+		if (latestData) {
+			emit('updated', latestData)
+		}
 		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to attach file from Nextcloud.')))
 	} finally {
 		isSaving.value = false
@@ -611,6 +623,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 						<SongFileAddActions
 							v-if="canWrite && vg.files.length > 0"
 							compact
+							multi-select
 							:disabled="isSaving"
 							:target-name="vg.name"
 							@upload="handleUploadFiles($event, vg.voiceId)"
@@ -621,6 +634,7 @@ async function handleSplitIntoNewSong(file: SongFile) {
 						<span :class="$style.emptyHint">{{ t('sheetmusic', 'No files yet.') }}</span>
 						<SongFileAddActions
 							v-if="canWrite"
+							multi-select
 							:disabled="isSaving"
 							:target-name="vg.name"
 							@upload="handleUploadFiles($event, vg.voiceId)"

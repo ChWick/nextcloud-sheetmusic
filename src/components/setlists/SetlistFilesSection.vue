@@ -14,7 +14,7 @@
 					:upload-label="isUploading ? t('sheetmusic', 'Uploading…') : t('sheetmusic', 'Upload File')"
 					:nextcloud-label="t('sheetmusic', 'Choose from Nextcloud')"
 					@upload="emit('upload', $event)"
-					@attach-nextcloud="emit('attach', { sourcePath: $event.path, action: $event.action })" />
+					@attach-nextcloud="$event.files[0] && emit('attach', { sourcePath: $event.files[0].path, action: $event.action })" />
 			</div>
 		</div>
 

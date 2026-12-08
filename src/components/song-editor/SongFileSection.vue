@@ -19,7 +19,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-	uploadFile: [file: File]
+	uploadFile: [file: File | File[]]
 	chooseNextcloudFile: []
 	mergePdfs: []
 	openExternal: [file: SongFile]
@@ -39,10 +39,12 @@ function openUploadPicker() {
 
 function handleFileUpload(event: Event) {
 	const input = event.target as HTMLInputElement
-	const file = input.files?.[0]
+	const files = Array.from(input.files ?? [])
 	input.value = ''
-	if (file) {
-		emit('uploadFile', file)
+	if (files.length === 1) {
+		emit('uploadFile', files[0])
+	} else if (files.length > 1) {
+		emit('uploadFile', files)
 	}
 }
 
@@ -57,6 +59,7 @@ defineExpose({ openUploadPicker })
 				<input
 					ref="fileInput"
 					type="file"
+					multiple
 					style="display: none;"
 					@change="handleFileUpload">
 				<button

@@ -29,6 +29,23 @@ describe('SongFileSection.vue', () => {
 		expect((input.element as HTMLInputElement).value).toBe('')
 	})
 
+	it('emits an array of files when multiple local files are selected', async () => {
+		const wrapper = mount(SongFileSection, { props })
+		const input = wrapper.get('input[type="file"]')
+		const fileA = new File(['a'], 'soprano.pdf', { type: 'application/pdf' })
+		const fileB = new File(['b'], 'alto.pdf', { type: 'application/pdf' })
+
+		expect(input.attributes('multiple')).toBeDefined()
+		Object.defineProperty(input.element, 'files', {
+			configurable: true,
+			value: [fileA, fileB],
+		})
+		await input.trigger('change')
+
+		expect(wrapper.emitted('uploadFile')).toEqual([[[fileA, fileB]]])
+		expect((input.element as HTMLInputElement).value).toBe('')
+	})
+
 	it('emits the Nextcloud picker action and disables file actions while saving', async () => {
 		const wrapper = mount(SongFileSection, { props })
 		const chooseButton = wrapper.get('button[aria-label="Choose file from Nextcloud"]')

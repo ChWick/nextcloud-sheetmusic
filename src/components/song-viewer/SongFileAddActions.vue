@@ -5,11 +5,12 @@ import { showError } from '@nextcloud/dialogs'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import FolderOutlineIcon from 'vue-material-design-icons/FolderOutline.vue'
 import UploadIcon from 'vue-material-design-icons/Upload.vue'
-import { pickSingleNextcloudNodeWithAction } from '../../utils/nextcloudFilePicker'
+import { pickNextcloudNodesWithAction } from '../../utils/nextcloudFilePicker'
 
 const props = withDefaults(defineProps<{
 	disabled?: boolean
 	compact?: boolean
+	multiSelect?: boolean
 	uploadLabel?: string
 	nextcloudLabel?: string
 	targetName?: string
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<{
 }>(), {
 	disabled: false,
 	compact: false,
+	multiSelect: false,
 	uploadLabel: '',
 	nextcloudLabel: '',
 	targetName: '',
@@ -27,7 +29,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	upload: [files: File[]]
-	'attach-nextcloud': [payload: { path: string; name: string; action: 'copy' | 'move' }]
+	'attach-nextcloud': [payload: { files: Array<{ path: string; name: string }>; action: 'copy' | 'move' }]
 }>()
 
 const uploadInputRef = ref<HTMLInputElement | null>(null)
@@ -47,8 +49,11 @@ function onFileInputChange(event: Event) {
 
 async function openNextcloudPicker() {
 	try {
-		const result = await pickSingleNextcloudNodeWithAction({
-			title: t('sheetmusic', 'Select file from Nextcloud'),
+		const result = await pickNextcloudNodesWithAction({
+			title: props.multiSelect
+				? t('sheetmusic', 'Select files from Nextcloud')
+				: t('sheetmusic', 'Select file from Nextcloud'),
+			multiSelect: props.multiSelect,
 			canPick: (n) => {
 				if (n.type !== 'file') return false
 				if (props.allowedExtensions && props.allowedExtensions.length > 0) {
@@ -60,10 +65,15 @@ async function openNextcloudPicker() {
 			copyLabel: t('sheetmusic', 'Copy'),
 			moveLabel: t('sheetmusic', 'Move'),
 		})
-		if (!result?.node?.path) return
+		const files = (result?.nodes ?? [])
+			.filter((node) => Boolean(node?.path))
+			.map((node) => ({
+				path: node.path,
+				name: node.basename || node.path,
+			}))
+		if (!result || files.length === 0) return
 		emit('attach-nextcloud', {
-			path: result.node.path,
-			name: result.node.basename || result.node.path,
+			files,
 			action: result.action,
 		})
 	} catch (err) {

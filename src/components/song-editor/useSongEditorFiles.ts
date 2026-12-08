@@ -1,7 +1,7 @@
 import type { INode } from '@nextcloud/files'
 import type { LibraryData, PendingAddition, PendingAttachment, PendingUpload, Song, SongFile } from '../../types/song'
 import { showError, showInfo } from '@nextcloud/dialogs'
-import { pickSingleNextcloudNodeWithAction } from '../../utils/nextcloudFilePicker'
+import { pickNextcloudNodesWithAction } from '../../utils/nextcloudFilePicker'
 import { translate as t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import { apiPost } from '../../api/client'
@@ -149,36 +149,49 @@ export function useSongEditorFiles(options: UseSongEditorFilesOptions) {
 		}
 	}
 
-	function notifyFileStaged() {
+	function notifyFileStaged(count = 1) {
 		const songTitle = options.getTitle()?.trim()
-		const infoMsg = songTitle
-			? t('sheetmusic', 'The file will be added to "{title}" when you save.', { title: songTitle }, { escape: false })
-			: t('sheetmusic', 'The file is added to the song when you save.')
+		const infoMsg = count > 1
+			? (songTitle
+				? t('sheetmusic', '{count} files will be added to "{title}" when you save.', { count, title: songTitle }, { escape: false })
+				: t('sheetmusic', '{count} files will be added to the song when you save.', { count }))
+			: (songTitle
+				? t('sheetmusic', 'The file will be added to "{title}" when you save.', { title: songTitle }, { escape: false })
+				: t('sheetmusic', 'The file is added to the song when you save.'))
 		options.onSuccess(infoMsg)
 		showInfo(infoMsg)
 	}
 
-	function handleFileUpload(file: File) {
+	function handleFileUpload(fileOrFiles: File | File[]) {
+		const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles]
+		if (files.length === 0) {
+			return
+		}
 		options.onError('')
-		stageUpload(file)
-		notifyFileStaged()
+		for (const file of files) {
+			stageUpload(file)
+		}
+		notifyFileStaged(files.length)
 	}
 
 	async function openNextcloudPicker() {
 		options.onError('')
 		try {
-			const result = await pickSingleNextcloudNodeWithAction({
-				title: t('sheetmusic', 'Select a file for this song'),
+			const result = await pickNextcloudNodesWithAction({
+				title: t('sheetmusic', 'Select files for this song'),
+				multiSelect: true,
 				canPick: (node) => node.type === 'file',
 				copyLabel: t('sheetmusic', 'Copy'),
 				moveLabel: t('sheetmusic', 'Move'),
 			})
-			if (result) {
-				stageAttachment(result.node.path, result.node.basename, result.action)
-				notifyFileStaged()
+			if (result && result.nodes.length > 0) {
+				for (const node of result.nodes) {
+					stageAttachment(node.path, node.basename, result.action)
+				}
+				notifyFileStaged(result.nodes.length)
 			}
 		} catch {
-			const msg = t('sheetmusic', 'Could not select a file from Nextcloud.')
+			const msg = t('sheetmusic', 'Could not select files from Nextcloud.')
 			options.onError(msg)
 			showError(msg)
 		}

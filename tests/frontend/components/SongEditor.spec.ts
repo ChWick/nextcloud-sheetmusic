@@ -166,10 +166,52 @@ describe('SongEditor.vue', () => {
 
 		await (wrapper.vm as unknown as { openNextcloudPicker: () => Promise<void> }).openNextcloudPicker()
 
+		expect(builder.setMultiSelect).toHaveBeenCalledWith(true)
 		expect(builder.setCanPick).toHaveBeenCalledOnce()
 		expect(canPickPredicate?.({ type: 'file' })).toBe(true)
 		expect(canPickPredicate?.({ type: 'folder' })).toBe(false)
 		expect(picker.pickNodes).toHaveBeenCalledOnce()
+	})
+
+	it('stages multiple Nextcloud files selected in the picker', async () => {
+		const nodeA = { type: 'file', basename: 'soprano.pdf', path: '/Scores/soprano.pdf' }
+		const nodeB = { type: 'file', basename: 'alto.pdf', path: '/Scores/alto.pdf' }
+		let buttonFactory: ((nodes: unknown[]) => Array<{ label: string; callback: () => void }>) | undefined
+		const picker = {
+			pickNodes: vi.fn(async () => {
+				const buttons = buttonFactory?.([nodeA, nodeB]) ?? []
+				buttons.find((b) => b.label === 'Move')?.callback()
+				return [nodeA, nodeB]
+			}),
+		}
+		const builder = {
+			setMultiSelect: vi.fn(() => builder),
+			setCanPick: vi.fn(() => builder),
+			setButtonFactory: vi.fn((fn: (nodes: unknown[]) => Array<{ label: string; callback: () => void }>) => {
+				buttonFactory = fn
+				return builder
+			}),
+			build: vi.fn(() => picker),
+		}
+		vi.mocked(getFilePickerBuilder).mockReturnValue(builder as never)
+
+		const wrapper = mount(SongEditor, {
+			props: {
+				libraryId: 1,
+				composers: mockComposers,
+				books: mockBooks,
+				collections: mockCollections,
+				artists: mockArtists,
+			},
+			...globalStubs,
+		})
+
+		await (wrapper.vm as unknown as { openNextcloudPicker: () => Promise<void> }).openNextcloudPicker()
+		await flushPromises()
+
+		expect(builder.setMultiSelect).toHaveBeenCalledWith(true)
+		expect(wrapper.text()).toContain('soprano.pdf')
+		expect(wrapper.text()).toContain('alto.pdf')
 	})
 
 	it('creates a new song from the accessible, colored Create icon button', async () => {
