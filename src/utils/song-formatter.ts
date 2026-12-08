@@ -64,7 +64,7 @@ export function getEffectiveBooks(song: Song, songsById?: Map<number, Song>): Bo
 
 /**
  * Returns the song's number for a specific book (or its primary book number if bookId is omitted),
- * falling back to its parent song's book numbers if songsById is provided.
+ * falling back to book numbers from songs in the same relation cluster(s) if songsById is provided.
  */
 export function getSongNumberForBook(
 	song: Song,
@@ -85,7 +85,7 @@ export function getSongNumberForBook(
 }
 
 /**
- * Returns all formatted book+number labels for a song (including inherited parent book numbers).
+ * Returns all formatted book+number labels for a song (including book numbers from related cluster songs).
  */
 export function formatEffectiveBooks(song: Song, songsById?: Map<number, Song>, fallback = '—'): string {
 	const books = getEffectiveBooks(song, songsById)
@@ -119,6 +119,21 @@ export function getSongFamily(song: Song, allSongs: Song[]): {
 		others: members.filter(s => s.id !== song.id),
 		all: members,
 	}
+}
+
+/**
+ * Returns a short classification badge for a song (Source Type → Collection → Genre).
+ *
+ * @param song Target song
+ */
+export function getSongTypeBadge(song: Song): string {
+	const sourceType = song.sourceTypes?.[0]?.name?.trim()
+	if (sourceType) return sourceType
+	const collection = song.collections?.[0]?.name?.trim()
+	if (collection) return collection
+	const genre = song.genres?.[0]?.name?.trim()
+	if (genre) return genre
+	return ''
 }
 
 export function formatCollections(song: Song, fallback = '—'): string {

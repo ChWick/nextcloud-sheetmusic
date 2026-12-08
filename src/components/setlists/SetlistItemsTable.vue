@@ -95,7 +95,7 @@
                   {{ item.songTitle || t('sheetmusic', 'Untitled song') }}
                 </button>
 
-                <!-- Inline parent/child version switcher when song has linked versions -->
+                <!-- Inline related-song version switcher when song belongs to a cluster -->
                 <NcActions
                   v-if="canWrite !== false && getSongFamilyMembers(item.songId).length > 1"
                   :force-name="true"
@@ -275,7 +275,7 @@ import { isVoiceTacetForSong } from '../../composables/useActiveVoicePreference'
 import { useListDragReorder } from '../../composables/useListDragReorder'
 import { isScorePlayableFile } from '../../utils/file'
 import { computeSetlistTiming, type SetlistBreak } from '../../utils/setlist-timing'
-import { formatComposers, formatDuration, formatKeys, getSongFamily } from '../../utils/song-formatter'
+import { formatComposers, formatDuration, formatKeys, getSongTypeBadge } from '../../utils/song-formatter'
 
 const props = withDefaults(
   defineProps<{
@@ -342,14 +342,46 @@ const bookmarksBySongId = computed<Record<number, Bookmark[]>>(() => {
 const songsById = computed(() => new Map(props.availableSongs.map((s) => [s.id, s])))
 const voicesById = computed(() => new Map(props.voices.map((v) => [v.id, v.name])))
 
+const familyMembersBySongId = computed<Map<number, Song[]>>(() => {
+  const songsByCluster = new Map<string, Song[]>()
+  for (const song of props.availableSongs) {
+    for (const cid of song.clusterIds ?? []) {
+      const bucket = songsByCluster.get(cid)
+      if (bucket) {
+        bucket.push(song)
+      } else {
+        songsByCluster.set(cid, [song])
+      }
+    }
+  }
+
+  const map = new Map<number, Song[]>()
+  for (const song of props.availableSongs) {
+    const cids = song.clusterIds ?? []
+    if (cids.length === 0) continue
+    const seen = new Map<number, Song>()
+    seen.set(song.id, song)
+    for (const cid of cids) {
+      for (const peer of songsByCluster.get(cid) ?? []) {
+        seen.set(peer.id, peer)
+      }
+    }
+    if (seen.size > 1) {
+      const sorted = Array.from(seen.values()).sort((a, b) =>
+        a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }),
+      )
+      map.set(song.id, sorted)
+    }
+  }
+  return map
+})
+
 function getSongFamilyMembers(songId: number): Song[] {
-  const song = songsById.value.get(songId)
-  if (!song) return []
-  return getSongFamily(song, props.availableSongs).all
+  return familyMembersBySongId.value.get(songId) ?? []
 }
 
 function formatVersionOptionLabel(song: Song): string {
-  const badge = song.sourceTypes?.[0]?.name?.trim() || song.collections?.[0]?.name?.trim() || ''
+  const badge = getSongTypeBadge(song)
   const prefix = badge ? `[${badge}] ` : ''
   const details: string[] = []
   const composer = formatComposers(song, '')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../../../src/types/song'
-import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatCollections, formatComposers, formatCustomGroups, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatSourceTypes, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, sortSongs } from '../../../src/utils/song-formatter'
+import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatCollections, formatComposers, formatCustomGroups, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatSourceTypes, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, getSongTypeBadge, sortSongs } from '../../../src/utils/song-formatter'
 
 describe('song-formatter utilities', () => {
 	const sampleSong: Song = {
@@ -227,5 +227,30 @@ describe('song-formatter utilities', () => {
 		expect(getSongFamily(medley, all).all.map(s => s.id)).toEqual([1, 2, 3, 4])
 		expect(getSongFamily(d, all).all.map(s => s.id)).toEqual([3, 4])
 		expect(getSongNumberForBook(medley, 10, byId)).toBe('201')
+	})
+
+	it('resolves song type badge with Source Type -> Collection -> Genre precedence', () => {
+		expect(getSongTypeBadge({
+			id: 1,
+			title: 'A',
+			sourceTypes: [{ id: 1, name: 'Orgelchoral', type: 'Orgelchoral' }],
+			collections: [{ id: 2, name: 'Advent' }],
+			genres: [{ id: 3, name: 'Sacred' }],
+		})).toBe('Orgelchoral')
+
+		expect(getSongTypeBadge({
+			id: 2,
+			title: 'B',
+			collections: [{ id: 2, name: 'Advent' }],
+			genres: [{ id: 3, name: 'Sacred' }],
+		})).toBe('Advent')
+
+		expect(getSongTypeBadge({
+			id: 3,
+			title: 'C',
+			genres: [{ id: 3, name: 'Sacred' }],
+		})).toBe('Sacred')
+
+		expect(getSongTypeBadge({ id: 4, title: 'D' })).toBe('')
 	})
 })

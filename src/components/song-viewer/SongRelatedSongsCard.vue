@@ -14,7 +14,7 @@ import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { ocsDelete, ocsPost } from '../../api/ocs'
 import { describeRequestFailure } from '../../utils/api'
 import { suggestRelatedSongs, type RelatedSongSuggestion } from '../../utils/related-song-suggestions'
-import { formatBooks, formatComposers, formatKeys, getSongFamily } from '../../utils/song-formatter'
+import { formatBooks, formatComposers, formatKeys, getSongFamily, getSongTypeBadge } from '../../utils/song-formatter'
 
 const props = withDefaults(defineProps<{
 	song: Song
@@ -89,16 +89,6 @@ function formatRelatedSongMeta(related: Song): string {
 	const books = formatBooks(related, '')
 	if (books) parts.push(books)
 	return parts.join(' · ')
-}
-
-function getSongTypeBadge(related: Song): string {
-	const sourceType = related.sourceTypes?.[0]?.name?.trim()
-	if (sourceType) return sourceType
-	const collection = related.collections?.[0]?.name?.trim()
-	if (collection) return collection
-	const genre = related.genres?.[0]?.name?.trim()
-	if (genre) return genre
-	return ''
 }
 
 async function linkSong(relatedSongId: number, relatedTitle: string) {
