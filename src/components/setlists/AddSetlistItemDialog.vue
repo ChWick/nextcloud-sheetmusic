@@ -306,13 +306,6 @@ function handleAdd() {
   gap: 6px;
 }
 
-.radioOption label {
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .bookmarkDropdown {
   margin-left: 24px;
 }

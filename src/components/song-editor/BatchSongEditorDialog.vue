@@ -333,13 +333,6 @@ const actionOptions: { value: BatchAction; label: string }[] = [
 	font-size: 0.85rem;
 }
 
-.radioLabel {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	cursor: pointer;
-}
-
 .progressContainer {
 	display: flex;
 	flex-direction: column;

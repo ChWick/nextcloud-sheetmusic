@@ -84,14 +84,6 @@ function onActionChange(value: string) {
 	margin: 16px 0;
 }
 
-.radioLabel {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	cursor: pointer;
-	font-size: 0.95rem;
-}
-
 .dialogActions {
 	display: flex;
 	justify-content: flex-end;
