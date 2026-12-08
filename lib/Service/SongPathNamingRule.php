@@ -18,6 +18,7 @@ class SongPathNamingRule {
 	public const PRESET_COMPOSER = 'composer';
 	public const PRESET_ARTIST = 'artist';
 	public const PRESET_COLLECTION = 'collection';
+	public const PRESET_ALPHABETICAL = 'alphabetical';
 	public const PRESET_DISABLED = 'disabled';
 
 	public const PRESETS = [
@@ -25,6 +26,7 @@ class SongPathNamingRule {
 		self::PRESET_COMPOSER,
 		self::PRESET_ARTIST,
 		self::PRESET_COLLECTION,
+		self::PRESET_ALPHABETICAL,
 		self::PRESET_DISABLED,
 	];
 
@@ -476,7 +478,59 @@ class SongPathNamingRule {
 		return isset($multiComposerBooks[$primaryBookKey]);
 	}
 
-	public static function buildSongTitlePart(MobileSheetsSong $song, bool $prefixSongNumber = false): string {
+	/**
+	 * Resolve the primary book title (longest title, matching existing ordering)
+	 * together with THAT specific book's song number so folder and number always match.
+	 *
+	 * @return array{book: string, songNumber: ?string}
+	 */
+	public static function resolvePrimaryBookAndNumber(MobileSheetsSong $song): array {
+		$bookTitles = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->books, 'title'));
+		if ($bookTitles === []) {
+			return ['book' => '', 'songNumber' => null];
+		}
+
+		$primaryRawTitle = $bookTitles[0];
+		$matchedNumber = null;
+		foreach ($song->books as $bookObj) {
+			if ($bookObj->title === $primaryRawTitle) {
+				$num = trim((string)($bookObj->songNumber ?? ''));
+				if ($num !== '') {
+					$matchedNumber = $num;
+				}
+				break;
+			}
+		}
+
+		if ($matchedNumber === null) {
+			$hasAnyPerBookNumber = false;
+			foreach ($song->books as $bookObj) {
+				if (trim((string)($bookObj->songNumber ?? '')) !== '') {
+					$hasAnyPerBookNumber = true;
+					break;
+				}
+			}
+			// Only fall back to legacy scalar $song->songNumber when no per-book numbers are set
+			if (!$hasAnyPerBookNumber) {
+				$legacy = trim((string)($song->songNumber ?? ''));
+				if ($legacy !== '') {
+					$matchedNumber = $legacy;
+				}
+			}
+		}
+
+		return [
+			'book' => self::normalizeGeneratedPathSegment($primaryRawTitle),
+			'songNumber' => $matchedNumber,
+		];
+	}
+
+	public static function buildSongTitlePart(
+		MobileSheetsSong $song,
+		bool $prefixSongNumber = false,
+		?string $overrideSongNumber = null,
+		bool $useOverrideSongNumber = false,
+	): string {
 		$songTitle = self::normalizeGeneratedPathSegment($song->title);
 
 		// 1. Key: e.g. "in G", "in C♯m"
@@ -524,7 +578,9 @@ class SongPathNamingRule {
 		// 3. Song / Hymn Number:
 		//    - When $prefixSongNumber is true (e.g. multi-composer book), prefix as "<No> - <Title>" so songs sort numerically.
 		//    - Otherwise append as "(No. <No>)" for disambiguation.
-		$songNumber = trim((string)($song->songNumber ?? ''));
+		$songNumber = $useOverrideSongNumber
+			? trim((string)($overrideSongNumber ?? ''))
+			: trim((string)($song->songNumber ?? ''));
 		if ($songNumber !== '' && !self::titleContainsComponent($result, $songNumber)) {
 			$normNumber = self::normalizeGeneratedPathSegment($songNumber);
 			if ($prefixSongNumber) {
@@ -572,6 +628,46 @@ class SongPathNamingRule {
 	}
 
 	/**
+	 * Determine the A–Z (or 0-9 / #) bucket folder for a song title.
+	 */
+	public static function alphabeticalBucketForTitle(string $title): string {
+		$trimmed = trim($title);
+		if ($trimmed === '') {
+			return '#';
+		}
+
+		// Strip leading punctuation/quotes
+		$trimmed = ltrim($trimmed, "\"'«»„“‚‘¡¿([{-–— ");
+		if ($trimmed === '') {
+			return '#';
+		}
+
+		$firstChar = mb_substr($trimmed, 0, 1, 'UTF-8');
+		if (class_exists(\Normalizer::class)) {
+			$decomposed = \Normalizer::normalize($firstChar, \Normalizer::FORM_D);
+			if (is_string($decomposed) && $decomposed !== '') {
+				$firstChar = mb_substr($decomposed, 0, 1, 'UTF-8');
+			}
+		}
+
+		$upper = strtoupper($firstChar);
+		if (preg_match('/^[A-Z]$/', $upper) === 1) {
+			return $upper;
+		}
+		if (preg_match('/^[0-9]$/', $upper) === 1) {
+			return '0-9';
+		}
+
+		// Fallback ASCII transliteration for characters like Ł, Ø, Æ
+		$translit = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $firstChar);
+		if (is_string($translit) && preg_match('/([A-Za-z])/', $translit, $m) === 1) {
+			return strtoupper($m[1]);
+		}
+
+		return '#';
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	private static function computeRawTargetPaths(
@@ -590,17 +686,26 @@ class SongPathNamingRule {
 		$composerStr = self::joinEntityNames($composerNames);
 		$artistStr = self::joinEntityNames($artistNames);
 
-		$bookTitles = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->books, 'title'));
+		$primaryBookInfo = self::resolvePrimaryBookAndNumber($song);
 		$collectionNames = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->collections));
 
-		$book = $bookTitles === [] ? '' : self::normalizeGeneratedPathSegment($bookTitles[0]);
+		$book = $primaryBookInfo['book'];
+		$primaryBookNumber = $primaryBookInfo['songNumber'];
+		$hasBooks = $book !== '';
 		$collection = $collectionNames === [] ? '' : self::normalizeGeneratedPathSegment($collectionNames[0]);
 		$collBook = $book !== '' ? $book : $collection;
 
-		$songTitlePart = self::buildSongTitlePart($song);
+		$songTitlePart = self::buildSongTitlePart($song, false, $primaryBookNumber, $hasBooks);
 
 		if (self::isDisabledPreset($preset)) {
 			throw new NoNamingRuleException('Naming rule is disabled for this library');
+		}
+
+		if ($preset === self::PRESET_ALPHABETICAL) {
+			$bucket = self::alphabeticalBucketForTitle($song->title);
+			// Omit per-book song numbers so paths stay stable across multiple books
+			$alphaTitlePart = self::buildSongTitlePart($song, false, null, true);
+			return [self::normalizeGeneratedPath($bucket . DIRECTORY_SEPARATOR . $filePrefix . $alphaTitlePart . $ext)];
 		}
 
 		if ($preset === self::PRESET_COLLECTION) {
@@ -645,7 +750,7 @@ class SongPathNamingRule {
 		// Default: PRESET_AUTO
 		// 0. Multi-composer book (anthology / hymnal / fake book): place all songs directly under <Book>/<Song.no - Title>
 		if ($isMultiComposerBook && $book !== '') {
-			$bookSongTitlePart = self::buildSongTitlePart($song, true);
+			$bookSongTitlePart = self::buildSongTitlePart($song, true, $primaryBookNumber, true);
 			return [self::normalizeGeneratedPath($book . DIRECTORY_SEPARATOR . $filePrefix . $bookSongTitlePart . $ext)];
 		}
 

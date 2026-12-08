@@ -419,4 +419,50 @@ final class SongPathNamingRuleTest extends TestCase {
 			SongPathNamingRule::createSongFolderPath($withNumber, true, SongPathNamingRule::PRESET_AUTO, false),
 		);
 	}
+
+	public function testMultiBookSongUsesMatchingNumberForChosenBookFolder(): void {
+		$deBook = new MobileSheetsBook(1, 'Deutsches Gotteslob', '392');
+		$chBook = new MobileSheetsBook(2, 'Schweizerisches Gotteslob', '201');
+		$song = new MobileSheetsSong(
+			id: 301,
+			title: 'Lobe den Herren',
+			songNumber: '392', // Legacy scalar reflects first book (DE), while longest book folder is CH
+			books: [$deBook, $chBook],
+		);
+
+		self::assertSame(
+			'Songs/Schweizerisches Gotteslob/201 - Lobe den Herren',
+			SongPathNamingRule::createSongFolderPath($song, true, SongPathNamingRule::PRESET_AUTO, true),
+		);
+		self::assertSame(
+			'Songs/Schweizerisches Gotteslob/Schweizerisches Gotteslob - Lobe den Herren (No. 201)',
+			SongPathNamingRule::createSongFolderPath($song, true, SongPathNamingRule::PRESET_AUTO, false),
+		);
+	}
+
+	public function testAlphabeticalPresetBucketsByFirstLetterAndStaysBookNeutral(): void {
+		$hymn = new MobileSheetsSong(
+			id: 401,
+			title: 'Lobe den Herren',
+			books: [
+				new MobileSheetsBook(1, 'Schweizerisches Gotteslob', '201'),
+				new MobileSheetsBook(2, 'Deutsches Gotteslob', '392'),
+			],
+		);
+		$umlaut = new MobileSheetsSong(id: 402, title: 'Über allen Gipfeln');
+		$numbered = new MobileSheetsSong(id: 403, title: '10,000 Reasons');
+
+		self::assertSame(
+			'Songs/L/Lobe den Herren',
+			SongPathNamingRule::createSongFolderPath($hymn, true, SongPathNamingRule::PRESET_ALPHABETICAL),
+		);
+		self::assertSame(
+			'Songs/U/Über allen Gipfeln',
+			SongPathNamingRule::createSongFolderPath($umlaut, true, SongPathNamingRule::PRESET_ALPHABETICAL),
+		);
+		self::assertSame(
+			'Songs/0-9/10,000 Reasons',
+			SongPathNamingRule::createSongFolderPath($numbered, true, SongPathNamingRule::PRESET_ALPHABETICAL),
+		);
+	}
 }

@@ -91,6 +91,11 @@ const namingPresetOptions = computed(() => [
 		description: t('sheetmusic', 'Prioritize book or collection folders.'),
 	},
 	{
+		id: 'alphabetical',
+		label: t('sheetmusic', 'Alphabetical (A–Z)'),
+		description: t('sheetmusic', 'Group by first letter of the title (e.g. Songs / L / Lobe den Herren). Paths stay stable across books and composers.'),
+	},
+	{
 		id: 'disabled',
 		label: t('sheetmusic', 'Disabled (flat / no subfolders)'),
 		description: t('sheetmusic', 'Uploads stay directly in the library root folder without automatic subfolders or renaming.'),
