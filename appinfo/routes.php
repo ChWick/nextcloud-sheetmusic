@@ -36,6 +36,12 @@ return [
 			'requirements' => ['id' => '\d+'],
 		],
 		[
+			'name' => 'Api#setSongParent',
+			'url' => '/api/songs/{id}/parent',
+			'verb' => 'POST',
+			'requirements' => ['id' => '\d+'],
+		],
+		[
 			'name' => 'Api#deleteSong',
 			'url' => '/api/songs/{id}',
 			'verb' => 'DELETE',

@@ -59,6 +59,7 @@ class MobileSheetsSong {
 		public readonly ?int $folderId = null,
 		public readonly array $voices = [],
 		public readonly array $midiCommands = [],
+		public readonly ?int $parentSongId = null,
 	) {
 	}
 }

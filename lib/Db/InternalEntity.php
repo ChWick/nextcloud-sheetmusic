@@ -82,12 +82,12 @@ class InternalEntity {
 		return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
 	}
 
-	public function toMobileSheetsEntity(?string $type = null): object {
+	public function toMobileSheetsEntity(?string $type = null, ?string $entryNumber = null): object {
 		$normType = InternalEntityMapper::normalizeType($type ?? $this->type);
 		$id = (int)$this->id;
 		return match ($normType) {
 			'composer' => new MobileSheetsComposer($id, $this->name),
-			'book' => new MobileSheetsBook($id, $this->name),
+			'book' => new MobileSheetsBook($id, $this->name, $entryNumber),
 			'collection' => new MobileSheetsCollection($id, $this->name),
 			'setlist' => new MobileSheetsSetlist($id, $this->name),
 			'artist' => new MobileSheetsArtist($id, $this->name),

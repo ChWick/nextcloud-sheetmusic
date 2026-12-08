@@ -15,6 +15,7 @@ class SongEntityLink {
 		public int $songId,
 		public int $entityId,
 		public string $type,
+		public ?string $entryNumber = null,
 	) {
 	}
 
@@ -22,16 +23,22 @@ class SongEntityLink {
 	 * @param array<string, mixed> $row
 	 */
 	public static function fromRow(array $row): self {
+		$rawNumber = $row['entry_number'] ?? $row['entryNumber'] ?? null;
+		$entryNumber = ($rawNumber !== null && trim((string)$rawNumber) !== '')
+			? trim((string)$rawNumber)
+			: null;
+
 		return new self(
 			linkId: (int)($row['link_id'] ?? $row['linkId'] ?? $row['id'] ?? 0),
 			songId: (int)($row['song_id'] ?? $row['songId'] ?? 0),
 			entityId: (int)($row['entity_id'] ?? $row['entityId'] ?? 0),
 			type: (string)($row['type'] ?? ''),
+			entryNumber: $entryNumber,
 		);
 	}
 
 	/**
-	 * @return array{link_id: int, song_id: int, entity_id: int, type: string}
+	 * @return array{link_id: int, song_id: int, entity_id: int, type: string, entry_number: ?string}
 	 */
 	public function toArray(): array {
 		return [
@@ -39,6 +46,7 @@ class SongEntityLink {
 			'song_id' => $this->songId,
 			'entity_id' => $this->entityId,
 			'type' => $this->type,
+			'entry_number' => $this->entryNumber,
 		];
 	}
 }

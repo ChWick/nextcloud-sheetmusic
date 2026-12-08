@@ -507,7 +507,45 @@ class SongController extends OCSController {
 			'instrumentIds' => (array)$this->request->getParam('instrumentIds', (array)$this->request->getParam('instrument_ids', [])),
 			'arrangerIds' => (array)$this->request->getParam('arrangerIds', (array)$this->request->getParam('arranger_ids', [])),
 			'midiCommands' => $this->extractMidiCommandsParam(),
+			'bookNumbers' => $this->extractBookNumbersParam(),
+			'parentSongId' => $this->extractParentSongIdParam(),
+			'hasParentSongId' => $this->hasParentSongIdParam(),
 		];
+	}
+
+	/**
+	 * @return array<int|string, mixed>|null
+	 */
+	private function extractBookNumbersParam(): ?array {
+		$params = $this->request->getParams();
+		if (!array_key_exists('bookNumbers', $params) && !array_key_exists('book_numbers', $params)) {
+			return null;
+		}
+		$raw = $params['bookNumbers'] ?? $params['book_numbers'] ?? null;
+		if (is_string($raw)) {
+			$trimmed = trim($raw);
+			if ($trimmed === '' || $trimmed === '{}' || $trimmed === '[]') {
+				return [];
+			}
+			$decoded = json_decode($trimmed, true);
+			return is_array($decoded) ? $decoded : [];
+		}
+		return is_array($raw) ? $raw : [];
+	}
+
+	private function hasParentSongIdParam(): bool {
+		$params = $this->request->getParams();
+		return array_key_exists('parentSongId', $params) || array_key_exists('parent_song_id', $params);
+	}
+
+	private function extractParentSongIdParam(): ?int {
+		$params = $this->request->getParams();
+		$raw = $params['parentSongId'] ?? $params['parent_song_id'] ?? null;
+		if ($raw === null || $raw === '' || !is_numeric($raw)) {
+			return null;
+		}
+		$val = (int)$raw;
+		return $val > 0 ? $val : null;
 	}
 
 	/**
@@ -528,6 +566,36 @@ class SongController extends OCSController {
 			return is_array($decoded) ? $decoded : [];
 		}
 		return is_array($raw) ? $raw : [];
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/parent', requirements: ['id' => '\d+'])]
+	public function setSongParent(
+		int $id,
+		?int $libraryId = null,
+		mixed $parentSongId = null,
+	): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$libraryId = $this->resolveLibraryId($libraryId);
+		if ($id <= 0 || $libraryId === null || $libraryId <= 0) {
+			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$rawParent = $parentSongId ?? $this->request->getParam('parentSongId', $this->request->getParam('parent_song_id'));
+		$resolvedParentId = ($rawParent !== null && $rawParent !== '' && is_numeric($rawParent) && (int)$rawParent > 0)
+			? (int)$rawParent
+			: null;
+
+		$data = $this->songService->setParentSong($user, $libraryId, $id, $resolvedParentId);
+		if ($data === null) {
+			return new DataResponse(['error' => 'Could not update parent song relation.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		return new DataResponse($data);
 	}
 
 	#[NoAdminRequired]

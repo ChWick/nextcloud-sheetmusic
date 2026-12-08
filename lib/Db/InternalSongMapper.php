@@ -245,9 +245,10 @@ class InternalSongMapper {
 					$entitiesById[(int)$libEntity->id] = $libEntity;
 				}
 			}
-			foreach ($this->entityMapper->findEntitiesForSongOrderedByLink($sid) as $entity) {
+			foreach ($this->entityMapper->findEntityLinksForSongOrderedByLink($sid) as $linkItem) {
+				$entity = $linkItem['entity'];
 				$normType = InternalEntityMapper::normalizeType($entity->type);
-				$entitiesByType[$normType][] = $entity->toMobileSheetsEntity($normType);
+				$entitiesByType[$normType][] = $entity->toMobileSheetsEntity($normType, $linkItem['entryNumber']);
 			}
 		}
 
@@ -399,6 +400,7 @@ class InternalSongMapper {
 				'deleted_at' => $qb->createNamedParameter($song->deletedAt, IQueryBuilder::PARAM_INT),
 				'folder_id' => $qb->createNamedParameter($song->folderId, IQueryBuilder::PARAM_INT),
 				'midi_commands_json' => $qb->createNamedParameter($song->midiCommandsJson, IQueryBuilder::PARAM_STR),
+				'parent_song_id' => $qb->createNamedParameter($song->parentSongId, $song->parentSongId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
 			]);
 
 		$qb->executeStatement();
@@ -437,6 +439,7 @@ class InternalSongMapper {
 			->set('deleted_at', $qb->createNamedParameter($song->deletedAt, IQueryBuilder::PARAM_INT))
 			->set('folder_id', $qb->createNamedParameter($song->folderId, IQueryBuilder::PARAM_INT))
 			->set('midi_commands_json', $qb->createNamedParameter($song->midiCommandsJson, IQueryBuilder::PARAM_STR))
+			->set('parent_song_id', $qb->createNamedParameter($song->parentSongId, $song->parentSongId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($song->id, IQueryBuilder::PARAM_INT)));
 
 		$qb->executeStatement();
@@ -457,6 +460,12 @@ class InternalSongMapper {
 			$attrQb->delete(InternalSongAttributeMapper::TABLE_NAME)
 				->where($attrQb->expr()->eq('song_id', $attrQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 			$attrQb->executeStatement();
+
+			$childQb = $this->db->getQueryBuilder();
+			$childQb->update(self::TABLE_NAME)
+				->set('parent_song_id', $childQb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+				->where($childQb->expr()->eq('parent_song_id', $childQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+			$childQb->executeStatement();
 
 			$qb->delete(self::TABLE_NAME)
 				->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
@@ -524,14 +533,34 @@ class InternalSongMapper {
 			$qbFiles->executeStatement();
 		}
 
-		// 2. Move entity links from droppedId to keepId
+		// 2. Move entity links from droppedId to keepId (preserving per-book entry_number)
 		if ($this->entityMapper !== null) {
-			$entityIds = $this->entityMapper->findEntityIdsForSong($droppedId);
-			foreach ($entityIds as $entId) {
-				$this->entityMapper->linkSongEntity($keepId, $entId);
+			$droppedLinks = $this->entityMapper->findEntityLinksForSongOrderedByLink($droppedId);
+			$keepBookNumbers = $this->entityMapper->findBookNumbersForSong($keepId);
+			foreach ($droppedLinks as $linkItem) {
+				$entId = (int)$linkItem['entity']->id;
+				$entryNum = $linkItem['entryNumber'];
+				$shouldSetNum = $entryNum !== null && !isset($keepBookNumbers[$entId]);
+				$this->entityMapper->linkSongEntity($keepId, $entId, $entryNum, updateEntryNumber: $shouldSetNum);
 				$this->entityMapper->unlinkSongEntity($droppedId, $entId, true);
 			}
 		}
+
+		// 2a. Re-point child songs of droppedId to keepId (avoiding self-reference)
+		$reparentQb = $this->db->getQueryBuilder();
+		$reparentQb->update(self::TABLE_NAME)
+			->set('parent_song_id', $reparentQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
+			->set('updated_at', $reparentQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+			->where($reparentQb->expr()->eq('parent_song_id', $reparentQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)))
+			->andWhere($reparentQb->expr()->neq('id', $reparentQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)));
+		$reparentQb->executeStatement();
+
+		$clearSelfParentQb = $this->db->getQueryBuilder();
+		$clearSelfParentQb->update(self::TABLE_NAME)
+			->set('parent_song_id', $clearSelfParentQb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($clearSelfParentQb->expr()->eq('id', $clearSelfParentQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)))
+			->andWhere($clearSelfParentQb->expr()->eq('parent_song_id', $clearSelfParentQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)));
+		$clearSelfParentQb->executeStatement();
 
 		// 2b. Move bookmarks from droppedId to keepId
 		$bmQb = $this->db->getQueryBuilder();
@@ -749,11 +778,15 @@ class InternalSongMapper {
 		$songs = $this->findAllForLibrary($libraryId);
 
 		$songEntities = [];
+		$songEntityNumbers = [];
 		if ($this->entityMapper !== null) {
 			$links = $this->entityMapper->findAllSongEntityLinksForLibrary($libraryId);
 			foreach ($links as $link) {
 				$normType = InternalEntityMapper::normalizeType($link->type);
 				$songEntities[$link->songId][$normType][] = $link->entityId;
+				if ($link->entryNumber !== null && $link->entryNumber !== '') {
+					$songEntityNumbers[$link->songId][$link->entityId] = $link->entryNumber;
+				}
 			}
 		}
 
@@ -827,7 +860,8 @@ class InternalSongMapper {
 			foreach ($songEntities[$sid] ?? [] as $type => $ids) {
 				foreach ($ids as $id) {
 					if (isset($entitiesById[$id])) {
-						$resolvedEntities[$type][] = $entitiesById[$id]->toMobileSheetsEntity($type);
+						$entryNumber = $songEntityNumbers[$sid][$id] ?? null;
+						$resolvedEntities[$type][] = $entitiesById[$id]->toMobileSheetsEntity($type, $entryNumber);
 					}
 				}
 			}
@@ -915,6 +949,17 @@ class InternalSongMapper {
 			}
 		}
 
+		$effectiveSongNumber = '';
+		foreach ($entitiesByType['book'] ?? [] as $bookObj) {
+			if ($bookObj instanceof MobileSheetsBook && $bookObj->songNumber !== null && $bookObj->songNumber !== '') {
+				$effectiveSongNumber = $bookObj->songNumber;
+				break;
+			}
+		}
+		if ($effectiveSongNumber === '' && !empty($entitiesByType['book']) && $song->songNumber !== null) {
+			$effectiveSongNumber = $song->songNumber;
+		}
+
 		return new MobileSheetsSong(
 			id: (int)$song->id,
 			title: $song->title,
@@ -945,11 +990,12 @@ class InternalSongMapper {
 			sortTitle: $song->sortTitle ?? '',
 			opus: $song->opus ?? '',
 			catalogNumber: $song->catalogNumber ?? '',
-			songNumber: $song->songNumber ?? '',
+			songNumber: $effectiveSongNumber,
 			arrangers: $entitiesByType['arranger'] ?? [],
 			folderId: $song->folderId,
 			voices: array_values($voicesById),
 			midiCommands: $song->getMidiCommands(),
+			parentSongId: $song->parentSongId,
 		);
 	}
 

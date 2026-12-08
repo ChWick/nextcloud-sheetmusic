@@ -30,6 +30,7 @@ class InternalSong {
 		public ?int $deletedAt = null,
 		public ?int $folderId = null,
 		public ?string $midiCommandsJson = null,
+		public ?int $parentSongId = null,
 	) {
 	}
 
@@ -149,6 +150,7 @@ class InternalSong {
 			deletedAt: isset($row['deleted_at']) && $row['deleted_at'] !== null ? (int)$row['deleted_at'] : null,
 			folderId: isset($row['folder_id']) && $row['folder_id'] !== null && (int)$row['folder_id'] > 0 ? (int)$row['folder_id'] : null,
 			midiCommandsJson: isset($row['midi_commands_json']) && $row['midi_commands_json'] !== null ? (string)$row['midi_commands_json'] : null,
+			parentSongId: isset($row['parent_song_id']) && $row['parent_song_id'] !== null && (int)$row['parent_song_id'] > 0 ? (int)$row['parent_song_id'] : null,
 		);
 	}
 
@@ -176,6 +178,7 @@ class InternalSong {
 			'deleted_at' => $this->deletedAt,
 			'folder_id' => $this->folderId,
 			'midi_commands_json' => $this->midiCommandsJson,
+			'parent_song_id' => $this->parentSongId,
 		];
 	}
 }

@@ -126,6 +126,9 @@ class SongService {
 		array $instrumentIds = [],
 		array $arrangerIds = [],
 		?array $midiCommands = null,
+		?array $bookNumbers = null,
+		?int $parentSongId = null,
+		bool $hasParentSongId = false,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -142,6 +145,10 @@ class SongService {
 		}
 
 		try {
+			$normalizedBookNumbers = $this->normalizeBookNumbersMap($bookNumbers);
+			$effectiveSongNumber = $this->resolvePrimaryBookNumber($bookIds, $normalizedBookNumbers, $songNumber);
+			$resolvedParentId = $this->validateParentSongId($targetLibraryId, null, $parentSongId);
+
 			$now = time();
 			$song = new InternalSong(
 				id: null,
@@ -150,8 +157,9 @@ class SongService {
 				title: $title,
 				createdAt: $now,
 				updatedAt: $now,
+				parentSongId: $resolvedParentId,
 			);
-			$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $songNumber, $midiCommands);
+			$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $effectiveSongNumber, $midiCommands);
 			$createdSong = $this->internalSongMapper->insert($song);
 			$songId = (int)$createdSong->id;
 
@@ -168,7 +176,7 @@ class SongService {
 				$sourceTypeIds,
 				$instrumentIds,
 				$arrangerIds,
-			));
+			), $normalizedBookNumbers);
 
 			if ($sublibrary !== null && $this->sublibraryService !== null) {
 				$this->sublibraryService->ensureSongMatchesSublibrary($sublibrary, $songId);
@@ -232,6 +240,9 @@ class SongService {
 		array $instrumentIds = [],
 		array $arrangerIds = [],
 		?array $midiCommands = null,
+		?array $bookNumbers = null,
+		?int $parentSongId = null,
+		bool $hasParentSongId = false,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -247,7 +258,13 @@ class SongService {
 			if ($song !== null && $song->libraryId === $targetLibraryId) {
 				$this->recordInitialHistoryIfMissing($song, $user->getUID());
 
-				$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $songNumber, $midiCommands);
+				$normalizedBookNumbers = $this->normalizeBookNumbersMap($bookNumbers);
+				$effectiveSongNumber = $this->resolvePrimaryBookNumber($bookIds, $normalizedBookNumbers, $songNumber);
+				if ($hasParentSongId || $parentSongId !== null) {
+					$song->parentSongId = $this->validateParentSongId($targetLibraryId, $songId, $parentSongId);
+				}
+
+				$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $effectiveSongNumber, $midiCommands);
 				$song->updatedAt = time();
 				$this->internalSongMapper->update($song);
 
@@ -264,7 +281,7 @@ class SongService {
 					$sourceTypeIds,
 					$instrumentIds,
 					$arrangerIds,
-				));
+				), $normalizedBookNumbers);
 
 				if ($this->internalSongBookmarkMapper !== null) {
 					$this->internalSongBookmarkMapper->setBookmarksForSong($songId, $bookmarks);
@@ -767,7 +784,92 @@ class SongService {
 			(string)($songData['songNumber'] ?? ''),
 			array_map('intval', $songData['instrumentIds'] ?? []),
 			array_map('intval', $songData['arrangerIds'] ?? []),
+			null,
+			isset($songData['bookNumbers']) && is_array($songData['bookNumbers']) ? $songData['bookNumbers'] : null,
+			isset($songData['parentSongId']) && (int)$songData['parentSongId'] > 0 ? (int)$songData['parentSongId'] : null,
+			array_key_exists('parentSongId', $songData),
 		);
+	}
+
+	/**
+	 * @param array<int|string, mixed>|null $bookNumbers
+	 * @return array<int, ?string>|null
+	 */
+	private function normalizeBookNumbersMap(?array $bookNumbers): ?array {
+		if ($bookNumbers === null) {
+			return null;
+		}
+		$clean = [];
+		foreach ($bookNumbers as $bookId => $num) {
+			$intBookId = (int)$bookId;
+			if ($intBookId <= 0) {
+				continue;
+			}
+			$str = $num !== null ? trim((string)$num) : '';
+			$clean[$intBookId] = $str !== '' ? $str : null;
+		}
+		return $clean;
+	}
+
+	/**
+	 * Resolve the primary book number (for MobileSheets sync / legacy song_number column).
+	 * If a song has no books, it has no song number.
+	 *
+	 * @param array<int|string> $bookIds
+	 * @param array<int, ?string>|null $bookNumbers
+	 */
+	private function resolvePrimaryBookNumber(array $bookIds, ?array $bookNumbers, string $fallbackSongNumber): string {
+		$intBookIds = array_values(array_filter(array_map('intval', $bookIds), static fn (int $id): bool => $id > 0));
+		if ($intBookIds === []) {
+			return '';
+		}
+		if ($bookNumbers !== null) {
+			foreach ($intBookIds as $bid) {
+				$num = $bookNumbers[$bid] ?? null;
+				if ($num !== null && $num !== '') {
+					return $num;
+				}
+			}
+			return '';
+		}
+		return trim($fallbackSongNumber);
+	}
+
+	/**
+	 * Validate parentSongId: must exist in same library, not self, and not form a cycle.
+	 */
+	private function validateParentSongId(int $libraryId, ?int $songId, ?int $parentSongId): ?int {
+		if ($parentSongId === null || $parentSongId <= 0) {
+			return null;
+		}
+		if ($songId !== null && $parentSongId === $songId) {
+			return null;
+		}
+		$parent = $this->internalSongMapper->findById($parentSongId);
+		if ($parent === null || $parent->libraryId !== $libraryId || $parent->deletedAt !== null) {
+			return null;
+		}
+		// Prevent cycles by walking up ancestor chain
+		$visited = [];
+		if ($songId !== null) {
+			$visited[$songId] = true;
+		}
+		$curr = $parent;
+		$hops = 0;
+		while ($curr !== null && $hops < 20) {
+			if ($curr->id !== null) {
+				if (isset($visited[$curr->id])) {
+					return null;
+				}
+				$visited[$curr->id] = true;
+			}
+			if ($curr->parentSongId === null) {
+				break;
+			}
+			$curr = $this->internalSongMapper->findById($curr->parentSongId);
+			$hops++;
+		}
+		return $parentSongId;
 	}
 
 	/**
@@ -775,29 +877,62 @@ class SongService {
 	 * Supports both a plain list of IDs or an update spec with action ('add', 'remove', 'replace') and ids.
 	 *
 	 * @param array<string, array<int|string>|array{action: string, ids: array<int|string>}|null> $entitiesByType
+	 * @param array<int, ?string>|null $bookNumbers
 	 */
-	private function setSongEntities(int $songId, array $entitiesByType): void {
+	private function setSongEntities(int $songId, array $entitiesByType, ?array $bookNumbers = null): void {
 		foreach ($entitiesByType as $type => $spec) {
 			if ($spec === null) {
 				continue;
 			}
 			$typeStr = (string)$type;
+			$entryNums = $typeStr === 'book' ? $bookNumbers : null;
 			if (is_array($spec) && isset($spec['action'], $spec['ids']) && is_array($spec['ids'])) {
 				$action = (string)$spec['action'];
 				$targetIds = array_map('intval', $spec['ids']);
 				if ($action === 'replace') {
-					$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, $targetIds);
+					$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, $targetIds, $entryNums);
 				} elseif ($action === 'add' || $action === 'remove') {
 					$currentIds = $this->internalEntityMapper->findEntityIdsForSong($songId, $typeStr);
 					$newIds = $action === 'add'
 						? array_values(array_unique(array_merge($currentIds, $targetIds)))
 						: array_values(array_diff($currentIds, $targetIds));
-					$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, $newIds);
+					$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, $newIds, $entryNums);
 				}
 			} else {
-				$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, array_map('intval', (array)$spec));
+				$this->internalEntityMapper->setSongEntitiesForType($songId, $typeStr, array_map('intval', (array)$spec), $entryNums);
 			}
 		}
+	}
+
+	public function setParentSong(
+		IUser $user,
+		int $libraryId,
+		int $songId,
+		?int $parentSongId,
+	): ?LibraryData {
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+
+		$song = $this->internalSongMapper->findById($songId);
+		if ($song === null || $song->libraryId !== $targetLibraryId || $song->deletedAt !== null) {
+			return null;
+		}
+
+		$validatedParentId = $this->validateParentSongId($targetLibraryId, $songId, $parentSongId);
+		if ($parentSongId !== null && $parentSongId > 0 && $validatedParentId === null) {
+			return null;
+		}
+
+		$this->recordInitialHistoryIfMissing($song, $user->getUID());
+		$song->parentSongId = $validatedParentId;
+		$song->updatedAt = time();
+		$this->internalSongMapper->update($song);
+		$this->libraryMapper->touch($targetLibraryId);
+		$this->songHistoryService?->recordSnapshot($song, InternalSongHistory::ACTION_UPDATED, $user->getUID());
+
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
 	public function setBookmarkPageForFile(

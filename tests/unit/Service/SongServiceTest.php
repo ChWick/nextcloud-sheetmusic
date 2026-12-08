@@ -137,13 +137,21 @@ final class SongServiceTest extends TestCase {
 	}
 
 	public function testCreateSongReturnsCreatedIdAndData(): void {
+		$book = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: InternalEntity::generateUuid(),
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Real Book',
+		));
 		$res = $this->service->createSong(
 			$this->user,
 			$this->libraryId,
 			'Take Five',
+			bookIds: [(int)$book->id],
 			opus: 'Op. 27 No. 2',
 			catalogNumber: 'BWV 565',
-			songNumber: '88',
+			bookNumbers: [(int)$book->id => '88'],
 		);
 
 		self::assertNotNull($res);
@@ -157,6 +165,7 @@ final class SongServiceTest extends TestCase {
 		self::assertSame('Op. 27 No. 2', $savedSong->opus);
 		self::assertSame('BWV 565', $savedSong->catalogNumber);
 		self::assertSame('88', $savedSong->songNumber);
+		self::assertSame([(int)$book->id => '88'], $this->entityMapper->findBookNumbersForSong($createdId));
 	}
 
 	public function testCreateSongWithBookmarksAndMovements(): void {
@@ -638,5 +647,140 @@ final class SongServiceTest extends TestCase {
 
 		$result = $service->batchUpdateSongs($this->user, $this->libraryId, [(int)$song->id], scalars: ['stars' => 5]);
 		self::assertNotNull($result);
+	}
+
+	public function testPerBookSongNumbersAndClearingWithoutBooks(): void {
+		$bookCH = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: InternalEntity::generateUuid(),
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Schweizerisches Gotteslob',
+		));
+		$bookDE = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: InternalEntity::generateUuid(),
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Deutsches Gotteslob',
+		));
+		$bookFR = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: InternalEntity::generateUuid(),
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Franzoesisches Gotteslob',
+		));
+
+		$res = $this->service->createSong(
+			$this->user,
+			$this->libraryId,
+			'Lobe den Herren',
+			bookIds: [(int)$bookCH->id, (int)$bookDE->id, (int)$bookFR->id],
+			bookNumbers: [
+				(int)$bookCH->id => '201',
+				(int)$bookDE->id => '540',
+				(int)$bookFR->id => '422',
+			],
+		);
+		self::assertNotNull($res);
+		$songId = (int)$res->createdSongId;
+
+		$hydrated = $this->songMapper->findSong($songId, $this->user);
+		self::assertNotNull($hydrated);
+		self::assertCount(3, $hydrated->books);
+		$byTitle = [];
+		foreach ($hydrated->books as $b) {
+			$byTitle[$b->title] = $b->songNumber;
+		}
+		self::assertSame('201', $byTitle['Schweizerisches Gotteslob']);
+		self::assertSame('540', $byTitle['Deutsches Gotteslob']);
+		self::assertSame('422', $byTitle['Franzoesisches Gotteslob']);
+
+		// Removing all books clears songNumber
+		$this->service->updateSong(
+			$this->user,
+			$songId,
+			$this->libraryId,
+			'Lobe den Herren',
+			bookIds: [],
+			bookNumbers: [],
+		);
+		$hydratedAfter = $this->songMapper->findSong($songId, $this->user);
+		self::assertNotNull($hydratedAfter);
+		self::assertSame([], $hydratedAfter->books);
+		self::assertSame('', $hydratedAfter->songNumber);
+	}
+
+	public function testParentChildSongLinkingAndCyclePrevention(): void {
+		$parentRes = $this->service->createSong($this->user, $this->libraryId, 'Lobe den Herren');
+		self::assertNotNull($parentRes);
+		$parentId = (int)$parentRes->createdSongId;
+
+		$childRes = $this->service->createSong(
+			$this->user,
+			$this->libraryId,
+			'Lobe den Herren - Choralvorspiel Bach',
+			catalogNumber: 'BWV 650',
+			parentSongId: $parentId,
+			hasParentSongId: true,
+		);
+		self::assertNotNull($childRes);
+		$childId = (int)$childRes->createdSongId;
+
+		$child = $this->songMapper->findSong($childId, $this->user);
+		self::assertNotNull($child);
+		self::assertSame($parentId, $child->parentSongId);
+
+		// Self-parenting is rejected (results in null)
+		$this->service->updateSong(
+			$this->user,
+			$parentId,
+			$this->libraryId,
+			'Lobe den Herren',
+			parentSongId: $parentId,
+			hasParentSongId: true,
+		);
+		$parentCheck = $this->songMapper->findById($parentId);
+		self::assertNotNull($parentCheck);
+		self::assertNull($parentCheck->parentSongId);
+
+		// Cycle (parent -> child -> parent) is rejected
+		$this->service->updateSong(
+			$this->user,
+			$parentId,
+			$this->libraryId,
+			'Lobe den Herren',
+			parentSongId: $childId,
+			hasParentSongId: true,
+		);
+		$parentCheck2 = $this->songMapper->findById($parentId);
+		self::assertNotNull($parentCheck2);
+		self::assertNull($parentCheck2->parentSongId);
+
+		// Clearing parentSongId works
+		$this->service->updateSong(
+			$this->user,
+			$childId,
+			$this->libraryId,
+			'Lobe den Herren - Choralvorspiel Bach',
+			parentSongId: null,
+			hasParentSongId: true,
+		);
+		$childCleared = $this->songMapper->findById($childId);
+		self::assertNotNull($childCleared);
+		self::assertNull($childCleared->parentSongId);
+
+		// Dedicated setParentSong endpoint links and unlinks cleanly while rejecting cycles
+		$linked = $this->service->setParentSong($this->user, $this->libraryId, $childId, $parentId);
+		self::assertNotNull($linked);
+		self::assertSame($parentId, $this->songMapper->findById($childId)?->parentSongId);
+
+		$cycleRejected = $this->service->setParentSong($this->user, $this->libraryId, $parentId, $childId);
+		self::assertNull($cycleRejected);
+
+		$unlinked = $this->service->setParentSong($this->user, $this->libraryId, $childId, null);
+		self::assertNotNull($unlinked);
+		self::assertNull($this->songMapper->findById($childId)?->parentSongId);
 	}
 }

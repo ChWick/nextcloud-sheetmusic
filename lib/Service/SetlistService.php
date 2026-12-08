@@ -380,6 +380,8 @@ class SetlistService {
 		bool $hasBookmarkParam = true,
 		?int $preferredFileId = null,
 		bool $hasPreferredFileParam = false,
+		?int $songId = null,
+		bool $hasSongParam = false,
 	): ?InternalSetlistItem {
 		if ($this->findUserWritableLibrary($user, $libraryId) === null) {
 			return null;
@@ -396,6 +398,22 @@ class SetlistService {
 		}
 
 		$changed = false;
+		if ($hasSongParam && $songId !== null && $songId !== $item->songId) {
+			$targetLibraryId = $this->resolveTargetLibraryId($libraryId);
+			$newSong = $this->internalSongMapper->findById($songId);
+			if ($newSong === null || $newSong->libraryId !== $targetLibraryId || $newSong->deletedAt !== null) {
+				return null;
+			}
+			$item->songId = $songId;
+			if (!$hasBookmarkParam) {
+				$item->bookmarkId = null;
+			}
+			if (!$hasPreferredFileParam) {
+				$item->preferredFileId = null;
+			}
+			$changed = true;
+		}
+
 		if ($hasBookmarkParam) {
 			if ($bookmarkId !== null) {
 				$bm = $this->internalSongBookmarkMapper->findById($bookmarkId);

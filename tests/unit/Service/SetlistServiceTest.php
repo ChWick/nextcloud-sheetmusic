@@ -210,5 +210,23 @@ final class SetlistServiceTest extends TestCase {
 		// 5. Attempt assigning bookmark from another song -> returns null (rejected)
 		$invalid = $this->setlistService->updateItem($user, (int)$lib->id, (int)$setlist->id, (int)$item->id, (int)$bmOther->id);
 		self::assertNull($invalid);
+
+		// 6. Switch item songId (e.g. parent -> child) and verify bookmark resets
+		$this->setlistService->updateItem($user, (int)$lib->id, (int)$setlist->id, (int)$item->id, (int)$bm1->id);
+		$switched = $this->setlistService->updateItem(
+			$user,
+			(int)$lib->id,
+			(int)$setlist->id,
+			(int)$item->id,
+			bookmarkId: null,
+			hasBookmarkParam: false,
+			preferredFileId: null,
+			hasPreferredFileParam: false,
+			songId: (int)$otherSong->id,
+			hasSongParam: true,
+		);
+		self::assertNotNull($switched);
+		self::assertSame((int)$otherSong->id, $switched->songId);
+		self::assertNull($switched->bookmarkId);
 	}
 }

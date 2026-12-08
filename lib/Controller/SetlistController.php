@@ -237,6 +237,7 @@ class SetlistController extends OCSController {
 		?int $libraryId = null,
 		?int $bookmarkId = null,
 		?int $preferredFileId = null,
+		?int $songId = null,
 	): DataResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
@@ -249,6 +250,11 @@ class SetlistController extends OCSController {
 		}
 
 		$params = $this->request->getParams();
+		$hasSongParam = array_key_exists('songId', $params) || $songId !== null;
+		if (array_key_exists('songId', $params)) {
+			$rawSong = $params['songId'];
+			$songId = ($rawSong !== null && $rawSong !== '' && (int)$rawSong > 0) ? (int)$rawSong : null;
+		}
 		$hasBookmarkParam = array_key_exists('bookmarkId', $params);
 		if ($hasBookmarkParam) {
 			$rawBookmark = $params['bookmarkId'];
@@ -269,6 +275,8 @@ class SetlistController extends OCSController {
 			$hasBookmarkParam,
 			$preferredFileId,
 			$hasPreferredFileParam,
+			$songId,
+			$hasSongParam,
 		);
 		if ($item === null) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);

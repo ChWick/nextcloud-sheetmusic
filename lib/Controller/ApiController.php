@@ -757,8 +757,8 @@ class ApiController extends OCSController {
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}/items/{itemId}')]
-	public function updateSetlistItem(int $id, int $itemId, ?int $libraryId = null, ?int $bookmarkId = null, ?int $preferredFileId = null): DataResponse {
-		return $this->setlistController->updateItem($id, $itemId, $libraryId, $bookmarkId, $preferredFileId);
+	public function updateSetlistItem(int $id, int $itemId, ?int $libraryId = null, ?int $bookmarkId = null, ?int $preferredFileId = null, ?int $songId = null): DataResponse {
+		return $this->setlistController->updateItem($id, $itemId, $libraryId, $bookmarkId, $preferredFileId, $songId);
 	}
 
 	#[NoAdminRequired]
@@ -796,6 +796,13 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/songs/{songId}/annotations/batch')]
 	public function batchSongAnnotations(int $songId): DataResponse {
 		return $this->songAnnotationController->batchAnnotations($songId);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/parent', requirements: ['id' => '\d+'])]
+	public function setSongParent(int $id, ?int $libraryId = null, mixed $parentSongId = null): DataResponse {
+		return $this->songController->setSongParent($id, $libraryId, $parentSongId);
 	}
 
 	#[NoAdminRequired]
