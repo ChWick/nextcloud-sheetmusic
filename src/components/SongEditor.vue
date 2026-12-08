@@ -8,7 +8,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { apiPost } from '../api/client'
 import { describeRequestFailure } from '../utils/api'
 import { getPdfFiles } from '../utils/file'
-import { createEntityTag, createNamedTag, matchSelected, prefillByName, resolveSongEntityIds } from './song-editor/entity-utils'
+import { buildResolvedBookNumbers, createEntityTag, createNamedTag, hydrateBookNumbers, matchSelected, prefillByName, resolveSongEntityIds } from './song-editor/entity-utils'
 import { useSongEditorFiles } from './song-editor/useSongEditorFiles'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { computed, ref, watch, type Ref } from 'vue'
@@ -46,6 +46,7 @@ const props = withDefaults(
 		sourceTypes?: SourceType[]
 		voices?: Voice[]
 		arrangers?: Arranger[]
+		allSongs?: Song[]
 		/** Metadata read from an imported PDF, prefilled into a new song. */
 		prefill?: SongPrefill | null
 		/** The imported PDF itself, staged as the new song's file. */
@@ -68,6 +69,7 @@ const props = withDefaults(
 		sourceTypes: () => [],
 		voices: () => [],
 		arrangers: () => [],
+		allSongs: () => [],
 		prefill: null,
 		importedFile: null,
 		importedNextcloudNode: null,
@@ -139,6 +141,8 @@ const selectedArrangers = ref<Array<Arranger | { name: string, id?: number }>>(m
 const opus = ref<string>(sourceSong.value?.opus ?? '')
 const catalogNumber = ref<string>(sourceSong.value?.catalogNumber ?? '')
 const songNumber = ref<string>(sourceSong.value?.songNumber ?? '')
+const bookNumbers = ref<Record<string, string>>(hydrateBookNumbers(sourceSong.value?.books))
+const parentSongId = ref<number | null>(sourceSong.value?.parentSongId ?? null)
 const stars = ref<number | null>(sourceSong.value?.stars || null)
 const difficulty = ref<number | null>(sourceSong.value?.difficulty || null)
 const duration = ref<number | null>(sourceSong.value?.duration || null)
@@ -256,6 +260,8 @@ watch(
 		opus.value = newSong?.opus ?? ''
 		catalogNumber.value = newSong?.catalogNumber ?? ''
 		songNumber.value = newSong?.songNumber ?? ''
+		bookNumbers.value = hydrateBookNumbers(newSong?.books)
+		parentSongId.value = newSong?.parentSongId ?? null
 		stars.value = newSong?.stars || null
 		difficulty.value = newSong?.difficulty || null
 		duration.value = newSong?.duration || null
@@ -332,13 +338,21 @@ async function saveSong(closeAfter: boolean) {
 			},
 		)
 
+		const resolvedBookNumbers = buildResolvedBookNumbers(
+			selectedBooks.value,
+			entityIds.bookIds,
+			bookNumbers.value,
+		)
+
 		const payload = {
 			libraryId: props.libraryId,
 			title: title.value.trim(),
 			...entityIds,
+			bookNumbers: resolvedBookNumbers,
+			parentSongId: parentSongId.value,
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
-			songNumber: songNumber.value.trim(),
+			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
 			stars: Number(stars.value) > 0 ? Number(stars.value) : null,
 			difficulty: Number(difficulty.value) > 0 ? Number(difficulty.value) : null,
 			duration: Number(duration.value) > 0 ? Number(duration.value) : null,
@@ -488,6 +502,8 @@ defineExpose({
 					v-model:opus="opus"
 					v-model:catalog-number="catalogNumber"
 					v-model:song-number="songNumber"
+					v-model:book-numbers="bookNumbers"
+					v-model:parent-song-id="parentSongId"
 					v-model:stars="stars"
 					v-model:difficulty="difficulty"
 					v-model:duration="duration"
@@ -507,6 +523,8 @@ defineExpose({
 					:source-types="sourceTypes"
 					:voices="voices"
 					:arrangers="arrangers"
+					:available-songs="allSongs"
+					:current-song-id="song?.id ?? null"
 					:create-composer-tag="createComposerTag"
 					:create-book-tag="createBookTag"
 					:create-collection-tag="createCollectionTag"

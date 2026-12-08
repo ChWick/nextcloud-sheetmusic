@@ -167,13 +167,20 @@ function makeEntityCol(config: {
 	getItems?: (song: Song) => FilterEntity[]
 }): EntityColumnDef {
 	const getItems = config.getItems ?? ((s: Song): FilterEntity[] => ((s as any)[config.songProp] ?? []) as FilterEntity[])
-	const getItemLabel = (item: FilterEntity): string => ('title' in item ? item.title : item.name)
+	const getRawLabel = (item: FilterEntity): string => ('title' in item ? item.title : item.name)
+	const getItemLabel = (item: FilterEntity): string => {
+		if ('title' in item) {
+			const num = (item as { songNumber?: string | null }).songNumber?.trim()
+			return num ? `${item.title} (${num})` : item.title
+		}
+		return item.name
+	}
 	return {
 		...config,
 		editorInputLabel: config.editorInputLabel ?? config.pluralLabel,
 		getItems,
 		getItemLabel,
-		formatEditValue: (song: Song) => getItems(song).map(getItemLabel).filter(Boolean).join(', '),
+		formatEditValue: (song: Song) => getItems(song).map(getRawLabel).filter(Boolean).join(', '),
 		parseEditValue: (raw: string) => parseEntityTokens(raw, config.nameKey),
 	}
 }
@@ -433,8 +440,21 @@ export const SONG_SCALAR_FIELDS: SongScalarFieldDef[] = [
 		cardLabel: () => t('sheetmusic', 'Song No.:'),
 		inputLabel: () => t('sheetmusic', 'Song Number'),
 		placeholder: () => t('sheetmusic', 'Song No. (e.g. 88 or 104/5)…'),
-		formatDisplay: (song?: Song) => song?.songNumber || '-',
-		formatViewerValue: (song: Song) => song.songNumber || '',
+		formatDisplay: (song?: Song) => {
+			if (!song) return '-'
+			const nums = (song.books ?? [])
+				.map(b => b.songNumber?.trim())
+				.filter((n): n is string => Boolean(n))
+			if (nums.length > 0) return nums.join(', ')
+			return song.songNumber || '-'
+		},
+		formatViewerValue: (song: Song) => {
+			const nums = (song.books ?? [])
+				.map(b => b.songNumber?.trim())
+				.filter((n): n is string => Boolean(n))
+			if (nums.length > 0) return nums.join(', ')
+			return song.songNumber || ''
+		},
 	},
 	{
 		key: 'stars',

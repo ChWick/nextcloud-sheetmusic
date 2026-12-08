@@ -21,18 +21,43 @@
     <table :class="$style.itemsTable">
       <thead>
         <tr>
+          <th v-if="canDragReorder" :class="$style.colDrag" :aria-label="t('sheetmusic', 'Drag to reorder')" />
           <th :class="$style.colPos">#</th>
           <th v-if="canWrite !== false" :class="$style.colOrder">{{ t('sheetmusic', 'Order') }}</th>
           <th :class="$style.colTitle">{{ t('sheetmusic', 'Song / Bookmark') }}</th>
           <th :class="$style.colDuration">{{ t('sheetmusic', 'Duration') }}</th>
-          <th v-if="canWrite !== false" :class="$style.colActions">{{ t('sheetmusic', 'Actions') }}</th>
+          <th :class="$style.colActions">{{ t('sheetmusic', 'Actions') }}</th>
         </tr>
       </thead>
       <tbody>
         <template
           v-for="(item, index) in items"
           :key="item.id ?? index">
-          <tr :class="$style.itemRow">
+          <tr
+            :class="[
+              $style.itemRow,
+              canDragReorder && $style.itemRowDraggable,
+              dragIndex === index && $style.itemRowDragging,
+              dropTargetIndex === index && dropPlacement === 'before' && $style.itemRowDropBefore,
+              dropTargetIndex === index && dropPlacement === 'after' && $style.itemRowDropAfter,
+            ]"
+            :draggable="canDragReorder"
+            data-test="setlist-item-row"
+            :data-index="index"
+            @dragstart="onDragStart(index, $event)"
+            @dragover="onDragOver(index, $event)"
+            @dragleave="onDragLeave(index, $event)"
+            @drop="onDrop(index, $event)"
+            @dragend="onDragEnd">
+            <td v-if="canDragReorder" :class="$style.colDrag">
+              <span
+                :class="$style.dragHandle"
+                :title="t('sheetmusic', 'Drag to reorder')"
+                data-test="setlist-item-drag-handle"
+                aria-hidden="true">
+                <DragVerticalIcon :size="18" />
+              </span>
+            </td>
             <td :class="$style.colPos">
               <span :class="$style.posBadge">{{ index + 1 }}</span>
             </td>
@@ -69,6 +94,28 @@
                   @click="emit('open-song', item)">
                   {{ item.songTitle || t('sheetmusic', 'Untitled song') }}
                 </button>
+
+                <!-- Inline parent/child version switcher when song has linked versions -->
+                <NcActions
+                  v-if="canWrite !== false && getSongFamilyMembers(item.songId).length > 1"
+                  :force-name="true"
+                  :primary="false"
+                  :menu-name="t('sheetmusic', 'Versions ({count})', { count: getSongFamilyMembers(item.songId).length }, { escape: false })"
+                  :aria-label="t('sheetmusic', 'Switch version for {song}', { song: item.songTitle || '' }, { escape: false })"
+                  data-test="setlist-item-version-picker">
+                  <template #icon>
+                    <SwapHorizontalIcon :size="16" />
+                  </template>
+                  <NcActionButton
+                    v-for="ver in getSongFamilyMembers(item.songId)"
+                    :key="ver.id"
+                    :close-after-click="true"
+                    :disabled="ver.id === item.songId"
+                    :data-test="`version-option-${ver.id}`"
+                    @click="emit('update-song', item, ver.id)">
+                    {{ formatVersionOptionLabel(ver) }}
+                  </NcActionButton>
+                </NcActions>
 
                 <!-- Inline bookmark dropdown when song has bookmarks -->
                 <NcActions
@@ -148,10 +195,10 @@
             <td :class="$style.colDuration">
               {{ item.duration ? formatDuration(item.duration) : '—' }}
             </td>
-            <td v-if="canWrite !== false" :class="$style.colActions">
+            <td :class="$style.colActions">
               <div :class="$style.rowActionBtns">
                 <NcButton
-                  v-if="index < items.length - 1 && !breakAfterMap.has(index)"
+                  v-if="canWrite !== false && index < items.length - 1 && !breakAfterMap.has(index)"
                   variant="tertiary"
                   size="small"
                   :title="t('sheetmusic', 'Insert intermission / break after this song')"
@@ -163,6 +210,18 @@
                   </template>
                 </NcButton>
                 <NcButton
+                  variant="tertiary"
+                  size="small"
+                  :title="t('sheetmusic', 'Play from this song')"
+                  :aria-label="t('sheetmusic', 'Play from this song')"
+                  data-test="setlist-item-play-btn"
+                  @click="emit('play-from', item, index)">
+                  <template #icon>
+                    <PlayIcon :size="16" />
+                  </template>
+                </NcButton>
+                <NcButton
+                  v-if="canWrite !== false"
                   variant="error"
                   size="small"
                   :title="t('sheetmusic', 'Remove from setlist')"
@@ -180,7 +239,7 @@
             :break-item="breakAfterMap.get(index)!"
             :segment-number="(segmentByEndIndex.get(index)?.index ?? 0) + 1"
             :segment-duration-seconds="segmentByEndIndex.get(index)?.durationSeconds ?? 0"
-            :col-span="canWrite !== false ? 5 : 3"
+            :col-span="(canWrite !== false ? 5 : 4) + (canDragReorder ? 1 : 0)"
             :can-write="canWrite"
             @update="emit('update-break', $event)"
             @remove="emit('remove-break', $event)" />
@@ -201,18 +260,22 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import AccountVoiceIcon from 'vue-material-design-icons/AccountVoice.vue'
 import ArrowUpIcon from 'vue-material-design-icons/ArrowUp.vue'
 import ArrowDownIcon from 'vue-material-design-icons/ArrowDown.vue'
+import DragVerticalIcon from 'vue-material-design-icons/DragVertical.vue'
 import CheckCircleOutline from 'vue-material-design-icons/CheckCircleOutline.vue'
 import CoffeeOutlineIcon from 'vue-material-design-icons/CoffeeOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import PlaylistPlay from 'vue-material-design-icons/PlaylistPlay.vue'
 import BookmarkMusicOutline from 'vue-material-design-icons/BookmarkMusicOutline.vue'
+import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import SetlistBreakRow from './SetlistBreakRow.vue'
 import type { Bookmark, SetlistItem, Song, Voice } from '../../types/song'
 import { isVoiceTacetForSong } from '../../composables/useActiveVoicePreference'
+import { useListDragReorder } from '../../composables/useListDragReorder'
 import { isScorePlayableFile } from '../../utils/file'
 import { computeSetlistTiming, type SetlistBreak } from '../../utils/setlist-timing'
-import { formatDuration } from '../../utils/song-formatter'
+import { formatComposers, formatDuration, formatKeys, getSongFamily } from '../../utils/song-formatter'
 
 const props = withDefaults(
   defineProps<{
@@ -236,13 +299,31 @@ const props = withDefaults(
 const emit = defineEmits<{
   'move': [fromIndex: number, toIndex: number]
   'open-song': [item: SetlistItem]
+  'play-from': [item: SetlistItem, index: number]
   'update-bookmark': [item: SetlistItem, bookmarkId: number | null]
+  'update-song': [item: SetlistItem, songId: number]
   'remove': [item: SetlistItem]
   'add-item': []
   'add-break': [afterIndex: number]
   'update-break': [updated: SetlistBreak]
   'remove-break': [afterIndex: number]
 }>()
+
+const canDragReorder = computed(() => props.canWrite !== false && props.items.length > 1)
+
+const {
+  dragIndex,
+  dropTargetIndex,
+  dropPlacement,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+} = useListDragReorder({
+  isEnabled: () => canDragReorder.value,
+  onReorder: (fromIndex, toIndex) => emit('move', fromIndex, toIndex),
+})
 
 const breakAfterMap = computed(() => new Map(props.breaks.map((b) => [b.afterIndex, b])))
 const timing = computed(() => computeSetlistTiming(props.items, props.breaks))
@@ -260,6 +341,23 @@ const bookmarksBySongId = computed<Record<number, Bookmark[]>>(() => {
 
 const songsById = computed(() => new Map(props.availableSongs.map((s) => [s.id, s])))
 const voicesById = computed(() => new Map(props.voices.map((v) => [v.id, v.name])))
+
+function getSongFamilyMembers(songId: number): Song[] {
+  const song = songsById.value.get(songId)
+  if (!song) return []
+  return getSongFamily(song, props.availableSongs).all
+}
+
+function formatVersionOptionLabel(song: Song): string {
+  const details: string[] = []
+  const composer = formatComposers(song, '')
+  if (composer) details.push(composer)
+  const key = formatKeys(song, '')
+  if (key) details.push(key)
+  if (song.catalogNumber) details.push(song.catalogNumber)
+  const suffix = details.length > 0 ? ` (${details.join(' · ')})` : ''
+  return `${song.title}${suffix}`
+}
 const activeVoiceName = computed(() =>
   props.activeVoiceId ? (voicesById.value.get(props.activeVoiceId) ?? '') : '',
 )
@@ -359,7 +457,24 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
 
 .itemRow {
   border-bottom: 1px solid var(--color-border);
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.itemRowDraggable {
+  cursor: grab;
+}
+
+.itemRowDragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.itemRowDropBefore td {
+  box-shadow: inset 0 2px 0 var(--color-primary-element);
+}
+
+.itemRowDropAfter td {
+  box-shadow: inset 0 -2px 0 var(--color-primary-element);
 }
 
 .itemRow:hover {
@@ -369,6 +484,12 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
 .itemsTable td {
   padding: 10px 12px;
   vertical-align: middle;
+}
+
+.colDrag {
+  width: 32px;
+  padding-inline: 4px !important;
+  text-align: center;
 }
 
 .colPos {
@@ -387,7 +508,23 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
 
 .reorderButtons {
   display: flex;
+  align-items: center;
   gap: 2px;
+}
+
+.dragHandle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-maxcontrast);
+  cursor: grab;
+  padding: 2px;
+  border-radius: var(--border-radius, 4px);
+}
+
+.dragHandle:hover {
+  color: var(--color-main-text);
+  background: var(--color-background-dark);
 }
 
 .colTitle {
@@ -443,7 +580,7 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
 }
 
 .colActions {
-  width: 96px;
+  width: 128px;
   text-align: end;
 }
 

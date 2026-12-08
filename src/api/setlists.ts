@@ -44,7 +44,7 @@ export async function updateSetlistItem(
 	libraryId: number,
 	setlistId: number,
 	itemId: number,
-	data: { bookmarkId?: number | null },
+	data: { bookmarkId?: number | null; preferredFileId?: number | null; songId?: number },
 ): Promise<SetlistItem> {
 	return (await ocsPost<SetlistItem>(`/api/setlists/${setlistId}/items/${itemId}`, {
 		libraryId,

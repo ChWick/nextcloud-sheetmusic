@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, Signature, SourceType, Voice, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, Signature, Song, SourceType, Voice, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
 import { computed, type Ref } from 'vue'
+import { formatBooks } from '../../utils/song-formatter'
+import { getBookNumberKey } from './entity-utils'
 import DurationInput from './DurationInput.vue'
 import {
 	ENTITY_COLUMNS,
@@ -31,6 +36,8 @@ const props = withDefaults(defineProps<{
 	sourceTypes: SourceType[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
+	availableSongs?: Song[]
+	currentSongId?: number | null
 	createComposerTag: (name: string) => Composer | NamedTag
 	createBookTag: (title: string) => Book | BookTag
 	createCollectionTag: (name: string) => Collection | NamedTag
@@ -56,6 +63,8 @@ const props = withDefaults(defineProps<{
 	sourceTypes: () => [],
 	voices: () => [],
 	arrangers: () => [],
+	availableSongs: () => [],
+	currentSongId: null,
 })
 
 const selectedComposers = defineModel<Array<Composer | NamedTag>>('selectedComposers', { required: true })
@@ -81,6 +90,102 @@ const keywords = defineModel<string>('keywords', { required: true })
 const custom = defineModel<string>('custom', { required: true })
 const custom2 = defineModel<string>('custom2', { required: true })
 const tempo = defineModel<number>('tempo', { required: true })
+const bookNumbers = defineModel<Record<string, string>>('bookNumbers', { default: () => ({}) })
+const parentSongId = defineModel<number | null>('parentSongId', { default: null })
+
+const visibleScalarFields = computed(() =>
+	SONG_SCALAR_FIELDS.filter((field) => field.key !== 'songNumber'),
+)
+
+interface ParentSongOption {
+	id: number
+	label: string
+}
+
+const parentSongOptions = computed<ParentSongOption[]>(() => {
+	const songs = props.availableSongs ?? []
+	if (songs.length === 0) return []
+
+	// Exclude self and any descendants of currentSongId to prevent cycles
+	const excluded = new Set<number>()
+	if (props.currentSongId) {
+		excluded.add(props.currentSongId)
+		let added = true
+		while (added) {
+			added = false
+			for (const s of songs) {
+				if (s.parentSongId && excluded.has(s.parentSongId) && !excluded.has(s.id)) {
+					excluded.add(s.id)
+					added = true
+				}
+			}
+		}
+	}
+
+	return songs
+		.filter((s) => !excluded.has(s.id))
+		.map((s) => {
+			const bookStr = formatBooks(s, '')
+			return {
+				id: s.id,
+				label: bookStr ? `${s.title} (${bookStr})` : s.title,
+			}
+		})
+		.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }))
+})
+
+const selectedParentSongOption = computed<ParentSongOption | null>({
+	get() {
+		if (!parentSongId.value) return null
+		return parentSongOptions.value.find((opt) => opt.id === parentSongId.value) ?? null
+	},
+	set(opt) {
+		parentSongId.value = opt ? opt.id : null
+	},
+})
+
+function getBookNumberValue(book: Book | BookTag): string {
+	return bookNumbers.value[getBookNumberKey(book)] ?? ''
+}
+
+function setBookNumberValue(book: Book | BookTag, value: string | number) {
+	const key = getBookNumberKey(book)
+	bookNumbers.value = {
+		...bookNumbers.value,
+		[key]: String(value ?? ''),
+	}
+}
+
+const unselectedBookOptions = computed<Book[]>(() => {
+	const selectedKeys = new Set(selectedBooks.value.map((b) => getBookNumberKey(b)))
+	const selectedTitles = new Set(selectedBooks.value.map((b) => b.title.trim().toLocaleLowerCase()))
+	return (props.books ?? []).filter((b) =>
+		!selectedKeys.has(getBookNumberKey(b))
+		&& !selectedTitles.has(b.title.trim().toLocaleLowerCase()),
+	)
+})
+
+function onAddBook(book: Book | BookTag | null) {
+	if (!book || !book.title?.trim()) return
+	const normTitle = book.title.trim().toLocaleLowerCase()
+	const alreadyAdded = selectedBooks.value.some((b) =>
+		(b.id && book.id && b.id === book.id)
+		|| b.title.trim().toLocaleLowerCase() === normTitle,
+	)
+	if (!alreadyAdded) {
+		selectedBooks.value = [...selectedBooks.value, book]
+	}
+}
+
+function removeBook(book: Book | BookTag) {
+	const targetKey = getBookNumberKey(book)
+	selectedBooks.value = selectedBooks.value.filter((b) => getBookNumberKey(b) !== targetKey)
+	if (targetKey in bookNumbers.value) {
+		const next = { ...bookNumbers.value }
+		delete next[targetKey]
+		bookNumbers.value = next
+	}
+}
 
 const entityModels: Record<SongEntityProp, Ref<any[]>> = {
 	composers: selectedComposers,
@@ -148,8 +253,75 @@ function onScalarInput(field: SongScalarFieldDef, raw: string | number) {
 
 <template>
 	<div>
-		<div v-for="field in entityFields" :key="field.key" :class="$style.formGroup">
+		<div v-if="parentSongOptions.length > 0" :class="$style.formGroup" data-test="parent-song-field">
 			<NcSelect
+				v-model="selectedParentSongOption"
+				:options="parentSongOptions"
+				:multiple="false"
+				:clearable="true"
+				:input-label="t('sheetmusic', 'Parent Song')"
+				label="label"
+				track-by="id"
+				:placeholder="t('sheetmusic', 'Optional: link as a related version of another song…')" />
+		</div>
+
+		<div v-for="field in entityFields" :key="field.key" :class="$style.formGroup">
+			<div v-if="field.key === 'books'" :class="$style.booksGroupBox" data-test="books-group-box">
+				<span :class="$style.booksFieldLabel">{{ field.inputLabel }}</span>
+				<div
+					v-if="selectedBooks.length > 0"
+					:class="$style.bookRowsTable"
+					data-test="book-numbers-list">
+					<div
+						v-for="book in selectedBooks"
+						:key="getBookNumberKey(book)"
+						:class="$style.bookRow"
+						:data-test="`book-row-${book.id ?? book.title}`">
+						<span :class="$style.bookRowTitle" :title="book.title">
+							<BookOpenPageVariantOutlineIcon :size="16" :class="$style.bookRowIcon" />
+							<span :class="$style.bookRowName">{{ book.title }}</span>
+						</span>
+						<div :class="$style.bookRowNumberField">
+							<NcTextField
+								:id="`book-number-${getBookNumberKey(book)}`"
+								:value="getBookNumberValue(book)"
+								:model-value="getBookNumberValue(book)"
+								:label="t('sheetmusic', 'No.')"
+								:placeholder="t('sheetmusic', 'No. (e.g. 201)')"
+								:data-test="`book-number-input-${book.id ?? book.title}`"
+								@update:value="setBookNumberValue(book, $event)"
+								@update:model-value="setBookNumberValue(book, $event)" />
+						</div>
+						<NcButton
+							size="small"
+							variant="tertiary"
+							:title="t('sheetmusic', 'Remove {book}', { book: book.title }, { escape: false })"
+							:aria-label="t('sheetmusic', 'Remove {book}', { book: book.title }, { escape: false })"
+							:data-test="`remove-book-${book.id ?? book.title}`"
+							@click="removeBook(book)">
+							<template #icon>
+								<CloseIcon :size="16" />
+							</template>
+						</NcButton>
+					</div>
+				</div>
+				<div :class="$style.addBookSelectWrap">
+					<NcSelect
+						:model-value="null"
+						:options="unselectedBookOptions"
+						:multiple="false"
+						:taggable="true"
+						:create-option="createBookTag"
+						:clearable="false"
+						:input-label="t('sheetmusic', 'Add book')"
+						label="title"
+						track-by="title"
+						:placeholder="selectedBooks.length > 0 ? t('sheetmusic', 'Add another book…') : field.placeholder"
+						@update:model-value="onAddBook" />
+				</div>
+			</div>
+			<NcSelect
+				v-else
 				v-model="field.model.value"
 				:options="field.options"
 				:multiple="true"
@@ -163,7 +335,7 @@ function onScalarInput(field: SongScalarFieldDef, raw: string | number) {
 		</div>
 
 		<div :class="$style.attributesGrid">
-			<div v-for="field in SONG_SCALAR_FIELDS" :key="field.key" :class="$style.formGroup">
+			<div v-for="field in visibleScalarFields" :key="field.key" :class="$style.formGroup">
 				<DurationInput
 					v-if="field.key === 'duration'"
 					:id="field.editorInputId"
@@ -212,5 +384,77 @@ function onScalarInput(field: SongScalarFieldDef, raw: string | number) {
 
 .formGroup:focus-within {
 	z-index: 10;
+}
+
+.booksGroupBox {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 8px);
+	background-color: var(--color-background-dark);
+}
+
+.booksFieldLabel {
+	font-size: 0.85rem;
+	font-weight: 600;
+	color: var(--color-main-text);
+}
+
+.addBookSelectWrap {
+	min-width: 0;
+}
+
+.bookRowsTable {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large, 8px);
+	background-color: var(--color-main-background);
+	overflow: hidden;
+}
+
+.bookRow {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px 6px 12px;
+	transition: background-color 0.15s ease;
+}
+
+.bookRow + .bookRow {
+	border-top: 1px solid var(--color-border);
+}
+
+.bookRow:hover {
+	background-color: var(--color-background-hover);
+}
+
+.bookRowTitle {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 0.9rem;
+	font-weight: 500;
+	color: var(--color-main-text);
+}
+
+.bookRowIcon {
+	color: var(--color-text-maxcontrast);
+	flex-shrink: 0;
+}
+
+.bookRowName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bookRowNumberField {
+	flex: 0 0 140px;
+	min-width: 110px;
 }
 </style>

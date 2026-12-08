@@ -3,6 +3,7 @@ import type { Sublibrary } from '../types/library'
 import { translate as t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { getEffectiveBooks } from '../utils/song-formatter'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
 import { normalizeSearchString } from '../utils/string'
 import { firstQueryValue } from '../utils/route'
@@ -260,16 +261,31 @@ export function useSongFilters(options: () => FilterOptions) {
 		const titleQuery = normalizeSearchString(titleFilterOf())
 		const requireNoFiles = withoutFilesFilterOf()
 		const activeSubs = selectedSublibraries.value
+		const songsById = new Map(songs.map(s => [s.id, s]))
 		const activeFilters = ENTITY_COLUMNS
 			.map((col) => ({
+				entityType: col.entityType,
 				getItems: col.getItems,
 				ids: new Set(idsOf(col.entityType)),
 			}))
 			.filter(f => f.ids.size > 0)
 
 		return songs.filter(song => {
-			if (titleQuery && !normalizeSearchString(song.title).includes(titleQuery)) {
-				return false
+			if (titleQuery) {
+				const matchesTitle = normalizeSearchString(song.title).includes(titleQuery)
+				const effectiveBooks = getEffectiveBooks(song, songsById)
+				const matchesBookRef = effectiveBooks.some(b => {
+					const num = b.songNumber?.trim() ?? ''
+					if (!num) return false
+					return normalizeSearchString(num).includes(titleQuery)
+						|| normalizeSearchString(`${b.title} ${num}`).includes(titleQuery)
+				})
+				const matchesCatalog = song.catalogNumber
+					? normalizeSearchString(song.catalogNumber).includes(titleQuery)
+					: false
+				if (!matchesTitle && !matchesBookRef && !matchesCatalog) {
+					return false
+				}
 			}
 			if (requireNoFiles && song.files && song.files.length > 0) {
 				return false
@@ -280,8 +296,11 @@ export function useSongFilters(options: () => FilterOptions) {
 					return false
 				}
 			}
-			for (const { getItems, ids } of activeFilters) {
-				if (!matchesCategory(getItems(song), ids)) {
+			for (const { entityType, getItems, ids } of activeFilters) {
+				const items = entityType === 'books'
+					? getEffectiveBooks(song, songsById)
+					: getItems(song)
+				if (!matchesCategory(items, ids)) {
 					return false
 				}
 			}

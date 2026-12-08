@@ -70,7 +70,7 @@ describe('SongMetadataFields.vue', () => {
 
 		expect(wrapper.findAll('button[data-label]').map(button => button.text())).toEqual([
 			'Composers',
-			'Books / Albums',
+			'Add book',
 			'Collections',
 			'Artists',
 			'Genres',
@@ -84,7 +84,6 @@ describe('SongMetadataFields.vue', () => {
 		for (const fieldId of [
 			'song-opus-input',
 			'song-catalog-number-input',
-			'song-song-number-input',
 			'song-rating-input',
 			'song-difficulty-input',
 			'song-duration-input',
@@ -95,6 +94,7 @@ describe('SongMetadataFields.vue', () => {
 		]) {
 			expect(wrapper.find(`#${fieldId}`).exists()).toBe(true)
 		}
+		expect(wrapper.find('#song-song-number-input').exists()).toBe(false)
 
 		expect((wrapper.find('#song-rating-input').element as HTMLInputElement).value).toBe('')
 		expect((wrapper.find('#song-difficulty-input').element as HTMLInputElement).value).toBe('')

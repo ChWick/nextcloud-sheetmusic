@@ -230,8 +230,8 @@ describe('SongEditor.vue', () => {
 				stubs: {
 					...globalStubs.global.stubs,
 					NcSelect: {
-						template: '<button class="create-matching-tag" @click="$emit(\'update:modelValue\', [createOption(\'  \' + options[0][label].toLowerCase() + \'  \')])">{{ label }}</button>',
-						props: ['modelValue', 'options', 'label', 'createOption'],
+						template: '<button class="create-matching-tag" @click="options.length && createOption && $emit(\'update:modelValue\', multiple ? [createOption(\'  \' + options[0][label].toLowerCase() + \'  \')] : createOption(\'  \' + options[0][label].toLowerCase() + \'  \'))">{{ label }}</button>',
+						props: ['modelValue', 'options', 'label', 'createOption', 'multiple'],
 					},
 				},
 			},
@@ -527,6 +527,8 @@ describe('SongEditor.vue', () => {
 				sourceTypeIds: [],
 				instrumentIds: [],
 				arrangerIds: [],
+				bookNumbers: {},
+				parentSongId: null,
 				opus: '',
 				catalogNumber: '',
 				songNumber: '',
@@ -690,6 +692,8 @@ describe('SongEditor.vue', () => {
 				sourceTypeIds: [],
 				instrumentIds: [],
 				arrangerIds: [],
+				bookNumbers: {},
+				parentSongId: null,
 				opus: '',
 				catalogNumber: '',
 				songNumber: '',

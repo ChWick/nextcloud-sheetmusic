@@ -57,6 +57,7 @@ import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import SongBookmarksDialog from './song-viewer/SongBookmarksDialog.vue'
+import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
 import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
 import { extractEntityLists } from './songs/song-view-columns'
@@ -111,6 +112,7 @@ const emit = defineEmits<{
 	saved: [data: LibraryData, songId?: number]
 	updated: [data: LibraryData]
 	deleted: [data: LibraryData | undefined, songId: number]
+	'select-song': [song: Song]
 }>()
 
 ensurePdfJsWorker()
@@ -500,6 +502,7 @@ defineExpose({
 				<SongEditor
 					v-if="isEditing"
 					:song="song"
+					:all-songs="allSongs"
 					:library-id="libraryId"
 					:metadata-only="true"
 					v-bind="entityListsProps"
@@ -507,9 +510,18 @@ defineExpose({
 					@updated="handleUpdated"
 					@cancel="isEditing = false" />
 				<div v-else :class="$style.heroMetaBlock">
-					<SongViewerMetadata :song="song" />
+					<SongViewerMetadata :song="song" :all-songs="allSongs" />
 				</div>
 			</div>
+
+			<!-- Related Songs Card -->
+			<SongRelatedSongsCard
+				:song="song"
+				:all-songs="allSongs"
+				:library-id="libraryId"
+				:can-write="canWrite"
+				@select-song="emit('select-song', $event)"
+				@updated="handleUpdated" />
 
 			<NcDialog
 				v-if="isAudioPlayerOpen && playback.hasPlayback.value"

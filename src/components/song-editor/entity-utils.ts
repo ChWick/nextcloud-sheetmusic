@@ -152,3 +152,35 @@ export async function resolveSongEntityIds(
 
 	return idsByField
 }
+
+export function getBookNumberKey(book: { id?: number; title?: string }): string {
+	return typeof book.id === 'number' && book.id > 0 ? String(book.id) : `title:${(book.title ?? '').trim()}`
+}
+
+export function hydrateBookNumbers(books?: Array<{ id: number; title?: string; songNumber?: string | null }>): Record<string, string> {
+	const map: Record<string, string> = {}
+	for (const book of books ?? []) {
+		if (book.songNumber && book.songNumber.trim() !== '') {
+			map[getBookNumberKey(book)] = book.songNumber.trim()
+		}
+	}
+	return map
+}
+
+export function buildResolvedBookNumbers(
+	selectedBooks: ReadonlyArray<{ id?: number; title?: string }>,
+	resolvedBookIds: readonly number[],
+	bookNumbers: Record<string, string>,
+): Record<number, string> {
+	const result: Record<number, string> = {}
+	for (let i = 0; i < selectedBooks.length; i++) {
+		const bookId = resolvedBookIds[i]
+		if (!bookId || bookId <= 0) continue
+		const raw = bookNumbers[getBookNumberKey(selectedBooks[i])] ?? ''
+		const trimmed = raw.trim()
+		if (trimmed !== '') {
+			result[bookId] = trimmed
+		}
+	}
+	return result
+}

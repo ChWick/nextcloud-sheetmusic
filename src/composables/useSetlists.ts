@@ -144,6 +144,21 @@ export function useSetlists(getLibraryId: () => number) {
     }
   }
 
+  async function updateItemSong(itemId: number, songId: number): Promise<void> {
+    const libraryId = getLibraryId()
+    if (!selectedSetlist.value) return
+    try {
+      const updated = await apiUpdateSetlistItem(libraryId, selectedSetlist.value.id, itemId, { songId })
+      const index = selectedSetlistItems.value.findIndex(it => it.id === itemId)
+      if (index !== -1 && updated) {
+        selectedSetlistItems.value.splice(index, 1, updated)
+      }
+    } catch (err: unknown) {
+      errorMessage.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not switch song version')
+      await loadCurrentSetlistItems()
+    }
+  }
+
   async function removeItem(item: SetlistItem): Promise<void> {
     const libraryId = getLibraryId()
     if (!selectedSetlist.value || !item.id) return
@@ -224,6 +239,7 @@ export function useSetlists(getLibraryId: () => number) {
     deleteSetlist,
     addItem,
     updateItemBookmark,
+    updateItemSong,
     removeItem,
     moveItem,
     uploadFile,

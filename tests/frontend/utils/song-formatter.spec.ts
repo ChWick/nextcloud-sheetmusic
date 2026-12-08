@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../../../src/types/song'
-import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatCollections, formatComposers, formatCustomGroups, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatSourceTypes, formatYears, sortSongs } from '../../../src/utils/song-formatter'
+import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatCollections, formatComposers, formatCustomGroups, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatSourceTypes, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, sortSongs } from '../../../src/utils/song-formatter'
 
 describe('song-formatter utilities', () => {
 	const sampleSong: Song = {
@@ -168,5 +168,50 @@ describe('song-formatter utilities', () => {
 		expect(formatLocaleDateTime(0)).toBe('')
 		expect(formatLocaleDateTime(null)).toBe('')
 		expect(formatLocaleDateTime(1761687800)).toContain('2025')
+	})
+
+	it('formats books with per-book song numbers and inherits parent book numbers', () => {
+		const parent: Song = {
+			id: 10,
+			title: 'Lobe den Herren',
+			books: [
+				{ id: 1, title: 'Gotteslob CH', songNumber: '201' },
+				{ id: 2, title: 'Gotteslob DE', songNumber: '540' },
+			],
+		}
+		const child: Song = {
+			id: 11,
+			title: 'Lobe den Herren - Choralvorspiel Bach',
+			parentSongId: 10,
+			books: [{ id: 3, title: 'Schuebler-Choraele', songNumber: '6' }],
+		}
+		const byId = new Map<number, Song>([[parent.id, parent], [child.id, child]])
+
+		expect(formatBookWithNumber({ id: 1, title: 'Gotteslob CH', songNumber: '201' })).toBe('Gotteslob CH (201)')
+		expect(formatBooks(parent)).toBe('Gotteslob CH (201), Gotteslob DE (540)')
+
+		const effective = getEffectiveBooks(child, byId)
+		expect(effective.map(b => b.id)).toEqual([3, 1, 2])
+		expect(getSongNumberForBook(child, 1, byId)).toBe('201')
+		expect(getSongNumberForBook(child, 2, byId)).toBe('540')
+		expect(getSongNumberForBook(child, 3, byId)).toBe('6')
+
+		const familyFromParent = getSongFamily(parent, [parent, child])
+		expect(familyFromParent.parent).toBeNull()
+		expect(familyFromParent.children.map(s => s.id)).toEqual([11])
+		expect(familyFromParent.all.map(s => s.id)).toEqual([10, 11])
+
+		const familyFromChild = getSongFamily(child, [parent, child])
+		expect(familyFromChild.parent?.id).toBe(10)
+		expect(familyFromChild.all.map(s => s.id)).toEqual([10, 11])
+	})
+
+	it('sorts songs by specific book number when activeBookId is provided', () => {
+		const songs: Song[] = [
+			{ id: 1, title: 'Song A', books: [{ id: 1, title: 'CH', songNumber: '201' }, { id: 2, title: 'DE', songNumber: '12' }] },
+			{ id: 2, title: 'Song B', books: [{ id: 1, title: 'CH', songNumber: '9' }, { id: 2, title: 'DE', songNumber: '540' }] },
+		]
+		expect(sortSongs(songs, 'songNumber', 'asc', 1).map(s => s.id)).toEqual([2, 1])
+		expect(sortSongs(songs, 'songNumber', 'asc', 2).map(s => s.id)).toEqual([1, 2])
 	})
 })

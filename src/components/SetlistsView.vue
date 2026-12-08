@@ -93,7 +93,9 @@
           :can-write="canWrite"
           @move="handleMoveItem"
           @open-song="openItemSong"
+          @play-from="handlePlayFromItem"
           @update-bookmark="handleUpdateItemBookmark"
+          @update-song="handleUpdateItemSong"
           @remove="handleRemoveItem"
           @add-item="openAddItemDialog"
           @add-break="handleAddBreak"
@@ -270,6 +272,7 @@ const {
   deleteSetlist,
   addItem,
   updateItemBookmark,
+  updateItemSong,
   removeItem,
   moveItem,
   uploadFile,
@@ -364,6 +367,13 @@ async function handleUpdateItemBookmark(item: SetlistItem, bookmarkId: number | 
   }
 }
 
+async function handleUpdateItemSong(item: SetlistItem, songId: number) {
+  if (item.id) {
+    await updateItemSong(item.id, songId)
+    scheduleSelectedSetlistResync()
+  }
+}
+
 async function handleMoveItem(index: number, direction: number) {
   await moveItem(index, direction)
   scheduleSelectedSetlistResync()
@@ -436,6 +446,13 @@ function openPerformanceMode(startIndex = 0) {
   if (selectedSetlistItems.value.length === 0) return
   performanceStartIndex.value = startIndex
   isPerformanceMode.value = true
+}
+
+function handlePlayFromItem(item: SetlistItem, fallbackIndex: number) {
+  const fullIndex = item.id !== undefined
+    ? selectedSetlistItems.value.findIndex((it) => it.id === item.id)
+    : selectedSetlistItems.value.indexOf(item)
+  openPerformanceMode(fullIndex >= 0 ? fullIndex : fallbackIndex)
 }
 
 // Create Dialog

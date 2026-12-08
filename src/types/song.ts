@@ -2,7 +2,9 @@ import type { components } from './api.generated'
 import type { NormalizedCropBox } from '../utils/pdfCrop'
 
 export type Composer = components['schemas']['Composer']
-export type Book = components['schemas']['Book']
+export type Book = components['schemas']['Book'] & {
+	songNumber?: string | null
+}
 export type Collection = components['schemas']['Collection']
 export type Artist = components['schemas']['Artist']
 export type Genre = { id: number; name: string }
@@ -87,6 +89,7 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	songNumber?: string
 	folderId?: number | null
 	midiCommands?: MidiCommand[]
+	parentSongId?: number | null
 }
 export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
 	songs: Song[]

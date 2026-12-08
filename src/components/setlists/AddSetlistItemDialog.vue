@@ -8,7 +8,7 @@
       <p>{{ t('sheetmusic', 'Select a song from your library:') }}</p>
       <NcTextField
         v-model="searchQuery"
-        :placeholder="t('sheetmusic', 'Filter songs…')"
+        :placeholder="t('sheetmusic', 'Filter by title, book number (e.g. 201), or catalog…')"
         :label="t('sheetmusic', 'Filter songs')"
         :class="$style.songSearchInput" />
 
@@ -16,10 +16,20 @@
         <div
           v-for="song in filteredSongs"
           :key="song.id"
-          :class="[$style.songChoiceRow, selectedSong?.id === song.id && $style.songChoiceSelected]"
+          :class="[
+            $style.songChoiceRow,
+            song.parentSongId && $style.songChoiceChild,
+            selectedSong?.id === song.id && $style.songChoiceSelected,
+          ]"
           @click="selectSong(song)">
           <div :class="$style.songChoiceInfo">
-            <span :class="$style.songChoiceTitle">{{ song.title }}</span>
+            <span :class="$style.songChoiceTitle">
+              <span v-if="song.parentSongId" :class="$style.childIndicator">↳</span>
+              {{ song.title }}
+            </span>
+            <span v-if="formatSongChoiceMeta(song)" :class="$style.songChoiceMeta">
+              {{ formatSongChoiceMeta(song) }}
+            </span>
             <span v-if="song.bookmarks && song.bookmarks.length > 0" :class="$style.songChoiceBookmarkCount">
               {{ t('sheetmusic', '{count} bookmarks', { count: song.bookmarks.length }, { escape: false }) }}
             </span>
@@ -27,6 +37,22 @@
         </div>
         <div v-if="filteredSongs.length === 0" :class="$style.noSongsMatch">
           {{ t('sheetmusic', 'No songs match your search.') }}
+        </div>
+      </div>
+
+      <!-- Quick switch between parent and child versions of the selected song -->
+      <div v-if="selectedSongFamily.length > 1" :class="$style.versionPickerArea" data-test="add-setlist-version-picker">
+        <h4>{{ t('sheetmusic', 'Version / Setting:') }}</h4>
+        <div :class="$style.versionButtons">
+          <NcButton
+            v-for="ver in selectedSongFamily"
+            :key="ver.id"
+            size="small"
+            :variant="selectedSong?.id === ver.id ? 'primary' : 'secondary'"
+            :data-test="`add-setlist-version-${ver.id}`"
+            @click="selectSong(ver)">
+            {{ ver.title }}
+          </NcButton>
         </div>
       </div>
 
@@ -92,6 +118,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { Song } from '../../types/song'
+import { formatEffectiveBooks, formatKeys, getEffectiveBooks, getSongFamily } from '../../utils/song-formatter'
 
 const props = defineProps<{
   open: boolean
@@ -119,11 +146,60 @@ watch(() => props.open, (isOpen) => {
   }
 })
 
+const songsById = computed(() => new Map(props.availableSongs.map((s) => [s.id, s])))
+
 const filteredSongs = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return props.availableSongs
-  return props.availableSongs.filter(s => s.title.toLowerCase().includes(q))
+  const matched = !q
+    ? props.availableSongs
+    : props.availableSongs.filter((s) => {
+        if (s.title.toLowerCase().includes(q)) return true
+        if (s.catalogNumber && s.catalogNumber.toLowerCase().includes(q)) return true
+        const books = getEffectiveBooks(s, songsById.value)
+        return books.some((b) => {
+          const num = b.songNumber?.trim().toLowerCase() ?? ''
+          if (!num) return false
+          return num.includes(q) || `${b.title.toLowerCase()} ${num}`.includes(q)
+        })
+      })
+
+  // Group children right after their parent when both are present
+  const matchedIds = new Set(matched.map((s) => s.id))
+  const childrenByParent = new Map<number, Song[]>()
+  const topLevel: Song[] = []
+  for (const s of matched) {
+    if (s.parentSongId && matchedIds.has(s.parentSongId)) {
+      const list = childrenByParent.get(s.parentSongId) ?? []
+      list.push(s)
+      childrenByParent.set(s.parentSongId, list)
+    } else {
+      topLevel.push(s)
+    }
+  }
+  const ordered: Song[] = []
+  for (const s of topLevel) {
+    ordered.push(s)
+    const kids = childrenByParent.get(s.id)
+    if (kids) {
+      ordered.push(...kids)
+    }
+  }
+  return ordered
 })
+
+const selectedSongFamily = computed(() =>
+  selectedSong.value ? getSongFamily(selectedSong.value, props.availableSongs).all : [],
+)
+
+function formatSongChoiceMeta(song: Song): string {
+  const parts: string[] = []
+  const booksStr = formatEffectiveBooks(song, songsById.value, '')
+  if (booksStr) parts.push(booksStr)
+  const keyStr = formatKeys(song, '')
+  if (keyStr) parts.push(keyStr)
+  if (song.catalogNumber) parts.push(song.catalogNumber)
+  return parts.join(' · ')
+}
 
 const canSubmit = computed(() => {
   if (!selectedSong.value) return false
@@ -183,7 +259,43 @@ function handleAdd() {
 }
 
 .songChoiceSelected {
-  background-color: var(--color-primary-element-light, rgba(0, 130, 201, 0.15));
+  background-color: var(--color-primary-element-light);
+  color: var(--color-primary-element-light-text, var(--color-main-text));
+  box-shadow: inset 0 0 0 1px var(--color-primary-element);
+}
+
+.songChoiceChild {
+  padding-left: 24px;
+}
+
+.childIndicator {
+  color: var(--color-text-maxcontrast);
+  margin-right: 4px;
+}
+
+.songChoiceMeta {
+  font-size: 0.78rem;
+  color: var(--color-text-maxcontrast);
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+.versionPickerArea {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.versionPickerArea h4 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.versionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .songChoiceInfo {

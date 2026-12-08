@@ -27,7 +27,7 @@ import type {
 import { describeRequestFailure } from '../../utils/api'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
 import SongVoiceFilesMatrix from '../song-viewer/SongVoiceFilesMatrix.vue'
-import { createEntityTag, createNamedTag, matchSelected, resolveSongEntityIds } from './entity-utils'
+import { buildResolvedBookNumbers, createEntityTag, createNamedTag, hydrateBookNumbers, matchSelected, resolveSongEntityIds } from './entity-utils'
 import SongMetadataFields from './SongMetadataFields.vue'
 import SongMidiCommandsEditor from './SongMidiCommandsEditor.vue'
 import SongNotesBookmarksEditor, { type EditableBookmark, type EditableNote } from './SongNotesBookmarksEditor.vue'
@@ -51,6 +51,7 @@ const props = withDefaults(defineProps<{
 	sourceTypes?: SourceType[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
+	allSongs?: Song[]
 	canWrite?: boolean
 	initialTab?: InspectorTab
 }>(), {
@@ -67,6 +68,7 @@ const props = withDefaults(defineProps<{
 	sourceTypes: () => [],
 	voices: () => [],
 	arrangers: () => [],
+	allSongs: () => [],
 	canWrite: true,
 	initialTab: 'info',
 })
@@ -97,6 +99,8 @@ const selectedArrangers = ref<any[]>([])
 const opus = ref('')
 const catalogNumber = ref('')
 const songNumber = ref('')
+const bookNumbers = ref<Record<string, string>>({})
+const parentSongId = ref<number | null>(null)
 const stars = ref<number | null>(null)
 const difficulty = ref<number | null>(null)
 const duration = ref<number | null>(null)
@@ -135,6 +139,8 @@ function hydrateFromSong(song: Song | null) {
 	opus.value = song.opus ?? ''
 	catalogNumber.value = song.catalogNumber ?? ''
 	songNumber.value = song.songNumber ?? ''
+	bookNumbers.value = hydrateBookNumbers(song.books)
+	parentSongId.value = song.parentSongId ?? null
 	stars.value = song.stars || null
 	difficulty.value = song.difficulty || null
 	duration.value = song.duration || null
@@ -202,13 +208,21 @@ async function saveInspector() {
 			},
 		)
 
+		const resolvedBookNumbers = buildResolvedBookNumbers(
+			selectedBooks.value,
+			entityIds.bookIds,
+			bookNumbers.value,
+		)
+
 		const payload = {
 			libraryId: props.libraryId,
 			title: title.value.trim(),
 			...entityIds,
+			bookNumbers: resolvedBookNumbers,
+			parentSongId: parentSongId.value,
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
-			songNumber: songNumber.value.trim(),
+			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
 			stars: Number(stars.value) > 0 ? Number(stars.value) : null,
 			difficulty: Number(difficulty.value) > 0 ? Number(difficulty.value) : null,
 			duration: Number(duration.value) > 0 ? Number(duration.value) : null,
@@ -337,6 +351,8 @@ async function saveInspector() {
 							v-model:opus="opus"
 							v-model:catalog-number="catalogNumber"
 							v-model:song-number="songNumber"
+							v-model:book-numbers="bookNumbers"
+							v-model:parent-song-id="parentSongId"
 							v-model:stars="stars"
 							v-model:difficulty="difficulty"
 							v-model:duration="duration"
@@ -356,6 +372,8 @@ async function saveInspector() {
 							:source-types="sourceTypes"
 							:voices="voices"
 							:arrangers="arrangers"
+							:available-songs="allSongs"
+							:current-song-id="song?.id ?? null"
 							:create-composer-tag="createComposerTag"
 							:create-book-tag="createBookTag"
 							:create-collection-tag="createCollectionTag"

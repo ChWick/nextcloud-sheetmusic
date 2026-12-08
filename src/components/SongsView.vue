@@ -73,6 +73,7 @@
     <SongEditor v-else-if="isEditInUrl"
                 ref="songEditorRef"
                 :song="openSong"
+                :all-songs="songs"
                 :library-id="selectedLibrary"
                 v-bind="entityListsProps"
                 @saved="handleSaved"
@@ -103,6 +104,7 @@
       v-bind="entityListsProps"
       :voices="voices"
       @back="goBackToSongs"
+      @select-song="openSongView"
       @modify-pdf="openModifyPdf"
       @saved="handleSaved"
       @updated="handleLibraryDataUpdate"
@@ -160,6 +162,7 @@
     <SongEditor v-if="isCreatingSong"
                 ref="createSongEditorRef"
                 :song="null"
+                :all-songs="songs"
                 :library-id="selectedLibrary"
                 :hide-actions="standaloneCreate"
                 v-bind="entityListsProps"
@@ -773,7 +776,10 @@ const filteredSongs = computed(() => filterBySmartCollection(
   activeSmartCollection.value,
   { lastPracticedBySongId: lastPracticedBySongId.value, lastOpenedBySongId: lastOpenedBySongId.value },
 ));
-const sortedSongs = computed(() => sortSongs(filteredSongs.value, sortKey.value, sortOrder.value));
+const activeBookIdForSort = computed(() =>
+  selectedBooks.value.length === 1 ? selectedBooks.value[0].id : null,
+);
+const sortedSongs = computed(() => sortSongs(filteredSongs.value, sortKey.value, sortOrder.value, activeBookIdForSort.value));
 
 const currentPage = ref(1);
 
