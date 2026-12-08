@@ -289,14 +289,14 @@
   <AddToSetlistDialog
     :open="isBatchAddToSetlistOpen"
     :library-id="selectedLibrary"
-    :songs="selectedSongsForSetlist"
+    :songs="selectedSongs"
     @added="clearSelection"
     @close="isBatchAddToSetlistOpen = false" />
 
   <BatchClusterSongsDialog
     v-model:open="isBatchClusterDialogOpen"
     :library-id="selectedLibrary"
-    :selected-songs="selectedSongsForSetlist"
+    :selected-songs="selectedSongs"
     :all-songs="songs"
     @clustered="handleBatchClustered" />
 
@@ -692,7 +692,7 @@ function openSongFromPreview() {
 }
 
 const isBatchAddToSetlistOpen = ref(false);
-const selectedSongsForSetlist = computed(() =>
+const selectedSongs = computed(() =>
   songs.value.filter((s) => selectedSongIds.value.includes(s.id)),
 );
 

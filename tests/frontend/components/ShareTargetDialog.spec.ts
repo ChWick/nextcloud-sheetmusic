@@ -29,6 +29,12 @@ vi.mock('@nextcloud/vue', () => ({
 		emits: ['click'],
 		template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
 	},
+	NcCheckboxRadioSwitch: {
+		name: 'NcCheckboxRadioSwitch',
+		props: ['modelValue', 'value', 'type', 'name'],
+		emits: ['update:modelValue'],
+		template: '<label><input :type="type || \'radio\'" :name="name" :value="value" :checked="modelValue === value" @change="$emit(\'update:modelValue\', value)" /><slot /></label>',
+	},
 	NcTextField: {
 		name: 'NcTextField',
 		props: ['modelValue', 'label', 'placeholder', 'disabled', 'required'],

@@ -26,24 +26,35 @@
 			<div v-else-if="step === 1" :class="$style.fieldGroup">
 				<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Select library') }}</span>
 				<div :class="$style.optionCards" role="radiogroup" :aria-label="t('sheetmusic', 'Select library')">
-					<label v-for="lib in writableLibraries"
-					       :key="lib.id"
-					       :class="[$style.optionCard, targetLibraryId === lib.id && $style.optionCardActive]">
-						<input v-model.number="targetLibraryId" type="radio" :value="lib.id">
-						<span :class="$style.optionText">{{ lib.path }}</span>
-					</label>
+					<div v-for="lib in writableLibraries"
+					     :key="lib.id"
+					     :class="[$style.optionCard, targetLibraryId === lib.id && $style.optionCardActive]"
+					     @click="targetLibraryId = lib.id">
+						<NcCheckboxRadioSwitch :model-value="String(targetLibraryId ?? '')"
+						                       type="radio"
+						                       name="share-target-library"
+						                       :value="String(lib.id)"
+						                       @update:model-value="targetLibraryId = Number($event)">
+							<span :class="$style.optionText">{{ lib.path }}</span>
+						</NcCheckboxRadioSwitch>
+					</div>
 				</div>
 			</div>
 
 			<div v-else-if="step === 2" :class="$style.fieldGroup">
 				<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Where do you want to add this file?') }}</span>
 				<div :class="$style.optionCards" role="radiogroup" :aria-label="t('sheetmusic', 'Destination')">
-					<label v-for="opt in destinationOptions"
-					       :key="opt.value"
-					       :class="[$style.optionCard, mode === opt.value && $style.optionCardActive]">
-						<input v-model="mode" type="radio" :value="opt.value">
-						<span :class="$style.optionText">{{ opt.label }}</span>
-					</label>
+					<div v-for="opt in destinationOptions"
+					     :key="opt.value"
+					     :class="[$style.optionCard, mode === opt.value && $style.optionCardActive]"
+					     @click="mode = opt.value">
+						<NcCheckboxRadioSwitch v-model="mode"
+						                       type="radio"
+						                       name="share-target-mode"
+						                       :value="opt.value">
+							<span :class="$style.optionText">{{ opt.label }}</span>
+						</NcCheckboxRadioSwitch>
+					</div>
 				</div>
 			</div>
 
@@ -117,7 +128,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NcButton, NcDialog, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcCheckboxRadioSwitch, NcDialog, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import {
 	useShareTargetImport,

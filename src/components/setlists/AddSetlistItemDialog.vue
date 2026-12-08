@@ -56,23 +56,23 @@
       <div v-if="selectedSong" :class="$style.targetOptionArea">
         <h4>{{ t('sheetmusic', 'Include:') }}</h4>
         <div :class="$style.radioOption">
-          <label>
-            <input
-              v-model="targetType"
-              type="radio"
-              value="entire_song" />
+          <NcCheckboxRadioSwitch
+            v-model="targetType"
+            type="radio"
+            name="setlist-item-target-type"
+            value="entire_song">
             <strong>{{ t('sheetmusic', 'Entire Song') }}</strong> ({{ selectedSong.title }})
-          </label>
+          </NcCheckboxRadioSwitch>
         </div>
 
         <div v-if="selectedSong.bookmarks && selectedSong.bookmarks.length > 0" :class="$style.radioOption">
-          <label>
-            <input
-              v-model="targetType"
-              type="radio"
-              value="bookmark" />
+          <NcCheckboxRadioSwitch
+            v-model="targetType"
+            type="radio"
+            name="setlist-item-target-type"
+            value="bookmark">
             <strong>{{ t('sheetmusic', 'Specific Bookmark / Movement') }}</strong>
-          </label>
+          </NcCheckboxRadioSwitch>
           <div v-if="targetType === 'bookmark'" :class="$style.bookmarkDropdown">
             <select v-model="selectedBookmarkId" :class="$style.selectBookmark">
               <option :value="null" disabled>
@@ -111,6 +111,7 @@
 import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { Song } from '../../types/song'

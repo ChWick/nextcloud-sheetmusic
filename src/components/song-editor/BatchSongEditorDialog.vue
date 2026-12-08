@@ -207,16 +207,17 @@ const actionOptions: { value: BatchAction; label: string }[] = [
 				</div>
 				<div v-if="state[cat.key].enabled" :class="$style.fieldBody">
 					<div :class="$style.actionSelector">
-						<label v-for="opt in actionOptions" :key="opt.value" :class="$style.radioLabel">
-							<input
-								v-model="state[cat.key].action"
-								:disabled="isApplying"
-								type="radio"
-								:name="cat.radioName"
-								:value="opt.value"
-								@change="handleActionChange(cat.key, opt.value)">
+						<NcCheckboxRadioSwitch
+							v-for="opt in actionOptions"
+							:key="opt.value"
+							v-model="state[cat.key].action"
+							:disabled="isApplying"
+							type="radio"
+							:name="cat.radioName"
+							:value="opt.value"
+							@update:model-value="handleActionChange(cat.key, opt.value)">
 							{{ opt.label }}
-						</label>
+						</NcCheckboxRadioSwitch>
 					</div>
 					<NcSelect
 						v-model="state[cat.key].selected"

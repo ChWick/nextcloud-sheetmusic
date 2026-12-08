@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 
 withDefaults(defineProps<{
@@ -30,9 +31,8 @@ const emit = defineEmits<{
 	cancel: []
 }>()
 
-function onActionChange(event: Event) {
-	const target = event.target as HTMLInputElement
-	emit('update:action', target.value as 'copy' | 'move')
+function onActionChange(value: string) {
+	emit('update:action', value as 'copy' | 'move')
 }
 </script>
 
@@ -45,24 +45,22 @@ function onActionChange(event: Event) {
 			{{ prompt || t('sheetmusic', 'Attach {file} to this song?', { file: filename }, { escape: false }) }}
 		</p>
 		<div :class="$style.radioGroup">
-			<label :class="$style.radioLabel">
-				<input
-					type="radio"
-					name="attachMode"
-					value="copy"
-					:checked="action === 'copy'"
-					@change="onActionChange">
+			<NcCheckboxRadioSwitch
+				:model-value="action"
+				type="radio"
+				name="attachMode"
+				value="copy"
+				@update:model-value="onActionChange">
 				{{ copyLabel || t('sheetmusic', 'Copy file to library folder (default)') }}
-			</label>
-			<label :class="$style.radioLabel">
-				<input
-					type="radio"
-					name="attachMode"
-					value="move"
-					:checked="action === 'move'"
-					@change="onActionChange">
+			</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch
+				:model-value="action"
+				type="radio"
+				name="attachMode"
+				value="move"
+				@update:model-value="onActionChange">
 				{{ moveLabel || t('sheetmusic', 'Move file to library folder') }}
-			</label>
+			</NcCheckboxRadioSwitch>
 		</div>
 		<p v-if="hint !== null">{{ hint || t('sheetmusic', 'The file is added to the song when you save it.') }}</p>
 		<div :class="$style.dialogActions">
