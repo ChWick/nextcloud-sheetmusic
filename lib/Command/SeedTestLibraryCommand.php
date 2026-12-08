@@ -276,7 +276,7 @@ class SeedTestLibraryCommand extends Command {
 	/**
 	 * Seeds public-domain church music chorals & organ chorale preludes (Mutopia Project)
 	 * demonstrating per-book hymn numbers (multiple Gotteslob / Gesangbuch editions),
-	 * parent -> child song links, per-setting collections (Choralvorspiele), and a Sunday Mass setlist.
+	 * related song clusters, per-setting collections (Choralvorspiele), and a Sunday Mass setlist.
 	 *
 	 * @return array{0: int, 1: int, 2: string}
 	 */
@@ -313,7 +313,7 @@ class SeedTestLibraryCommand extends Command {
 				'books' => ['GL_CH' => '201', 'GL_DE' => '392', 'EG' => '316'],
 				'collections' => [],
 				'sourceType' => 'Melodie',
-				'parentKey' => null,
+				'clusterWith' => null,
 			],
 			[
 				'key' => 'lobe_bach',
@@ -328,8 +328,7 @@ class SeedTestLibraryCommand extends Command {
 				'books' => ['SCHUEBLER' => '6'],
 				'collections' => [$vorspieleCollectionId],
 				'sourceType' => 'Choralvorspiel',
-				'parentKey' => 'lobe_parent',
-				'relationLabel' => 'Choralvorspiel',
+				'clusterWith' => 'lobe_parent',
 			],
 			[
 				'key' => 'burg_parent',
@@ -344,7 +343,7 @@ class SeedTestLibraryCommand extends Command {
 				'books' => ['EG' => '362', 'GL_DE' => '251', 'RG_CH' => '538'],
 				'collections' => [],
 				'sourceType' => 'Melodie',
-				'parentKey' => null,
+				'clusterWith' => null,
 			],
 			[
 				'key' => 'burg_bach',
@@ -359,8 +358,7 @@ class SeedTestLibraryCommand extends Command {
 				'books' => [],
 				'collections' => [$vorspieleCollectionId],
 				'sourceType' => 'Choralvorspiel',
-				'parentKey' => 'burg_parent',
-				'relationLabel' => 'Choralvorspiel',
+				'clusterWith' => 'burg_parent',
 			],
 			[
 				'key' => 'burg_pachelbel',
@@ -375,8 +373,7 @@ class SeedTestLibraryCommand extends Command {
 				'books' => [],
 				'collections' => [$vorspieleCollectionId],
 				'sourceType' => 'Orgelchoral',
-				'parentKey' => 'burg_parent',
-				'relationLabel' => 'Orgelchoral',
+				'clusterWith' => 'burg_parent',
 			],
 			[
 				'key' => 'wachet_auf',
@@ -390,7 +387,7 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'Eb Major',
 				'books' => ['SCHUEBLER' => '1', 'GL_DE' => '554', 'EG' => '147'],
 				'collections' => [$vorspieleCollectionId],
-				'parentKey' => null,
+				'clusterWith' => null,
 			],
 			[
 				'key' => 'nun_danket',
@@ -404,7 +401,7 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'G Major',
 				'books' => ['GL_DE' => '405', 'EG' => '321'],
 				'collections' => [$vorspieleCollectionId],
-				'parentKey' => null,
+				'clusterWith' => null,
 			],
 		];
 
@@ -441,7 +438,7 @@ class SeedTestLibraryCommand extends Command {
 				continue;
 			}
 
-			$clusterAnchorKey = $spec['parentKey'] ?? null;
+			$clusterAnchorKey = $spec['clusterWith'] ?? null;
 			$primaryNumber = '';
 			foreach ($spec['books'] as $num) {
 				$primaryNumber = $num;

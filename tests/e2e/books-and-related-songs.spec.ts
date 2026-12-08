@@ -207,7 +207,7 @@ test.describe('Per-book song numbers, Related Songs, Setlist version switcher & 
 		await expect(page.locator('[data-test="hub-related-suggestions"]')).toHaveCount(0)
 	})
 
-	test('searches by book number when adding to setlist and switches parent/child version inline', async ({ page }) => {
+	test('searches by book number when adding to setlist and switches related song version inline', async ({ page }) => {
 		const libData = buildChurchLibraryData()
 		await setupMockApi(page)
 

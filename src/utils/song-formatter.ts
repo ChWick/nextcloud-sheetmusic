@@ -65,6 +65,10 @@ export function getEffectiveBooks(song: Song, songsById?: Map<number, Song>): Bo
 /**
  * Returns the song's number for a specific book (or its primary book number if bookId is omitted),
  * falling back to book numbers from songs in the same relation cluster(s) if songsById is provided.
+ *
+ * @param song Target song
+ * @param bookId Optional book ID to look up
+ * @param songsById Optional lookup map of library songs by ID
  */
 export function getSongNumberForBook(
 	song: Song,
@@ -86,6 +90,10 @@ export function getSongNumberForBook(
 
 /**
  * Returns all formatted book+number labels for a song (including book numbers from related cluster songs).
+ *
+ * @param song Target song
+ * @param songsById Optional lookup map of library songs by ID
+ * @param fallback Fallback string when no books are present
  */
 export function formatEffectiveBooks(song: Song, songsById?: Map<number, Song>, fallback = '—'): string {
 	const books = getEffectiveBooks(song, songsById)
