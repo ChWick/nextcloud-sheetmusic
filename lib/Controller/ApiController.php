@@ -347,6 +347,17 @@ class ApiController extends OCSController {
 
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/songs-batch-cluster')]
+	public function batchClusterSongs(
+		?int $libraryId = null,
+		array $songIds = [],
+		?string $clusterId = null,
+	): DataResponse {
+		return $this->songController->batchClusterSongs($libraryId, $songIds, $clusterId);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'POST', url: '/api/songs-batch-delete')]
 	public function batchDeleteSongs(
 		?int $libraryId = null,

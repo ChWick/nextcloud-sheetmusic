@@ -747,4 +747,38 @@ final class SongServiceTest extends TestCase {
 		self::assertNotNull($this->service->linkRelatedSongs($this->user, $this->libraryId, $songB, $songD, 'cluster-2'));
 		self::assertSame(['cluster-1', 'cluster-2'], $this->songMapper->findSong($songB, $this->user)?->clusterIds);
 	}
+
+	public function testBatchClusterSongsCreatesNewAndAddsToExistingCluster(): void {
+		$songA = (int)$this->service->createSong($this->user, $this->libraryId, 'Song A')?->createdSongId;
+		$songB = (int)$this->service->createSong($this->user, $this->libraryId, 'Song B')?->createdSongId;
+		$songC = (int)$this->service->createSong($this->user, $this->libraryId, 'Song C')?->createdSongId;
+
+		// Creating a new cluster requires at least 2 distinct songs
+		self::assertNull($this->service->batchClusterSongs($this->user, $this->libraryId, [$songA]));
+
+		// Create a new cluster with A and B
+		$res1 = $this->service->batchClusterSongs($this->user, $this->libraryId, [$songA, $songB]);
+		self::assertNotNull($res1);
+		$clustersA = $this->songMapper->findSong($songA, $this->user)?->clusterIds ?? [];
+		$clustersB = $this->songMapper->findSong($songB, $this->user)?->clusterIds ?? [];
+		self::assertCount(1, $clustersA);
+		self::assertSame($clustersA, $clustersB);
+		$firstClusterId = $clustersA[0];
+
+		// Add B and C to that existing cluster -> A, B, C all share $firstClusterId without duplicating B
+		$res2 = $this->service->batchClusterSongs($this->user, $this->libraryId, [$songB, $songC], $firstClusterId);
+		self::assertNotNull($res2);
+		self::assertSame([$firstClusterId], $this->songMapper->findSong($songA, $this->user)?->clusterIds);
+		self::assertSame([$firstClusterId], $this->songMapper->findSong($songB, $this->user)?->clusterIds);
+		self::assertSame([$firstClusterId], $this->songMapper->findSong($songC, $this->user)?->clusterIds);
+
+		// Creating a brand-new cluster from A and C adds a second distinct cluster to both
+		$res3 = $this->service->batchClusterSongs($this->user, $this->libraryId, [$songA, $songC], null);
+		self::assertNotNull($res3);
+		$clustersAAfter = $this->songMapper->findSong($songA, $this->user)?->clusterIds ?? [];
+		$clustersCAfter = $this->songMapper->findSong($songC, $this->user)?->clusterIds ?? [];
+		self::assertCount(2, $clustersAAfter);
+		self::assertSame($clustersAAfter, $clustersCAfter);
+		self::assertSame([$firstClusterId], $this->songMapper->findSong($songB, $this->user)?->clusterIds);
+	}
 }

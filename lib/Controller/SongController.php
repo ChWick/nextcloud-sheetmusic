@@ -582,6 +582,44 @@ class SongController extends OCSController {
 	}
 
 	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/songs-batch-cluster')]
+	public function batchClusterSongs(
+		?int $libraryId = null,
+		array $songIds = [],
+		?string $clusterId = null,
+	): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$libraryId = $this->resolveLibraryId($libraryId);
+		if ($songIds === []) {
+			$paramSongIds = $this->request->getParam('songIds', []);
+			$songIds = is_array($paramSongIds) ? $paramSongIds : [];
+		}
+		$rawCluster = $clusterId ?? $this->request->getParam('clusterId');
+		$resolvedCluster = is_string($rawCluster) && trim($rawCluster) !== '' ? trim($rawCluster) : null;
+
+		$validIds = array_values(array_unique(array_filter(
+			array_map(static fn ($id): int => (int)$id, $songIds),
+			static fn (int $id): bool => $id > 0,
+		)));
+		$minRequired = $resolvedCluster === null ? 2 : 1;
+
+		if ($libraryId === null || $libraryId <= 0 || count($validIds) < $minRequired) {
+			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$data = $this->songService->batchClusterSongs($user, $libraryId, $validIds, $resolvedCluster);
+		if ($data === null) {
+			return new DataResponse(['error' => 'Could not cluster selected songs.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		return new DataResponse($data);
+	}
+
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/songs/{id}/relations/{relatedSongId}', requirements: ['id' => '\d+', 'relatedSongId' => '\d+'])]
 	public function unlinkRelatedSong(
 		int $id,

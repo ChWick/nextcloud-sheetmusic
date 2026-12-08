@@ -36,6 +36,11 @@ return [
 			'requirements' => ['id' => '\d+'],
 		],
 		[
+			'name' => 'Api#batchClusterSongs',
+			'url' => '/api/songs-batch-cluster',
+			'verb' => 'POST',
+		],
+		[
 			'name' => 'Api#linkRelatedSong',
 			'url' => '/api/songs/{id}/relations',
 			'verb' => 'POST',

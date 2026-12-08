@@ -887,6 +887,45 @@ class SongService {
 		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
+	/**
+	 * Add multiple songs into a new cluster (when $clusterId is null) or an existing cluster.
+	 *
+	 * @param list<int> $songIds
+	 */
+	public function batchClusterSongs(
+		IUser $user,
+		int $libraryId,
+		array $songIds,
+		?string $clusterId = null,
+	): ?LibraryData {
+		$resolvedCluster = ($clusterId !== null && trim($clusterId) !== '') ? trim($clusterId) : null;
+		$uniqueIds = array_values(array_unique(array_filter(
+			array_map(static fn ($id): int => (int)$id, $songIds),
+			static fn (int $id): bool => $id > 0,
+		)));
+		$minRequired = $resolvedCluster === null ? 2 : 1;
+		if (count($uniqueIds) < $minRequired) {
+			return null;
+		}
+
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+
+		foreach ($uniqueIds as $songId) {
+			$song = $this->internalSongMapper->findById($songId);
+			if ($song === null || $song->libraryId !== $targetLibraryId || $song->deletedAt !== null) {
+				return null;
+			}
+		}
+
+		$this->internalSongMapper->addSongsToCluster($targetLibraryId, $uniqueIds, $resolvedCluster);
+		$this->libraryMapper->touch($targetLibraryId);
+
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+	}
+
 	public function unlinkRelatedSongs(
 		IUser $user,
 		int $libraryId,

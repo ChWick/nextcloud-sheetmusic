@@ -95,6 +95,31 @@ class InternalSongClusterMapper {
 		return $clusterId;
 	}
 
+	/**
+	 * Add multiple songs to a cluster.
+	 * If $clusterId is null/empty, creates a brand-new UUID cluster containing all $songIds.
+	 * Otherwise adds every song in $songIds to the specified existing $clusterId.
+	 *
+	 * @param list<int> $songIds
+	 */
+	public function addSongsToCluster(int $libraryId, array $songIds, ?string $clusterId = null): string {
+		$resolvedClusterId = ($clusterId !== null && trim($clusterId) !== '')
+			? trim($clusterId)
+			: InternalEntity::generateUuid();
+
+		$seen = [];
+		foreach ($songIds as $songId) {
+			$sid = (int)$songId;
+			if ($sid <= 0 || isset($seen[$sid])) {
+				continue;
+			}
+			$seen[$sid] = true;
+			$this->addSongToCluster($libraryId, $resolvedClusterId, $sid);
+		}
+
+		return $resolvedClusterId;
+	}
+
 	public function addSongToCluster(int $libraryId, string $clusterId, int $songId): void {
 		$qbCheck = $this->db->getQueryBuilder();
 		$qbCheck->select('id')

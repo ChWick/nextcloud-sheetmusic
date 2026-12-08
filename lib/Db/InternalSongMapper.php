@@ -447,6 +447,13 @@ class InternalSongMapper {
 		return $song;
 	}
 
+	/**
+	 * @param list<int> $songIds
+	 */
+	public function addSongsToCluster(int $libraryId, array $songIds, ?string $clusterId = null): string {
+		return (new InternalSongClusterMapper($this->db))->addSongsToCluster($libraryId, $songIds, $clusterId);
+	}
+
 	public function linkSongsInCluster(int $libraryId, int $songId, int $relatedSongId, ?string $clusterId = null): string {
 		return (new InternalSongClusterMapper($this->db))->linkSongs($libraryId, $songId, $relatedSongId, $clusterId);
 	}
