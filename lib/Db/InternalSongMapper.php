@@ -270,7 +270,9 @@ class InternalSongMapper {
 			? $this->bookmarkMapper->findForSong($sid)
 			: [];
 
-		return $this->buildMobileSheetsSong($internalSong, $songFiles, $entitiesByType, $songBookmarks, $entitiesById);
+		$clusterIds = (new InternalSongClusterMapper($this->db))->findClusterIdsForSong($sid);
+
+		return $this->buildMobileSheetsSong($internalSong, $songFiles, $entitiesByType, $songBookmarks, $entitiesById, $clusterIds);
 	}
 
 	public function findByUuid(string $uuid): ?InternalSong {
@@ -400,7 +402,6 @@ class InternalSongMapper {
 				'deleted_at' => $qb->createNamedParameter($song->deletedAt, IQueryBuilder::PARAM_INT),
 				'folder_id' => $qb->createNamedParameter($song->folderId, IQueryBuilder::PARAM_INT),
 				'midi_commands_json' => $qb->createNamedParameter($song->midiCommandsJson, IQueryBuilder::PARAM_STR),
-				'parent_song_id' => $qb->createNamedParameter($song->parentSongId, $song->parentSongId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
 			]);
 
 		$qb->executeStatement();
@@ -439,12 +440,19 @@ class InternalSongMapper {
 			->set('deleted_at', $qb->createNamedParameter($song->deletedAt, IQueryBuilder::PARAM_INT))
 			->set('folder_id', $qb->createNamedParameter($song->folderId, IQueryBuilder::PARAM_INT))
 			->set('midi_commands_json', $qb->createNamedParameter($song->midiCommandsJson, IQueryBuilder::PARAM_STR))
-			->set('parent_song_id', $qb->createNamedParameter($song->parentSongId, $song->parentSongId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($song->id, IQueryBuilder::PARAM_INT)));
 
 		$qb->executeStatement();
 
 		return $song;
+	}
+
+	public function linkSongsInCluster(int $libraryId, int $songId, int $relatedSongId, ?string $clusterId = null): string {
+		return (new InternalSongClusterMapper($this->db))->linkSongs($libraryId, $songId, $relatedSongId, $clusterId);
+	}
+
+	public function unlinkSongsInCluster(int $songId, int $relatedSongId, ?string $clusterId = null): void {
+		(new InternalSongClusterMapper($this->db))->unlinkSongs($songId, $relatedSongId, $clusterId);
 	}
 
 	public function delete(int $id, bool $hardDelete = false): bool {
@@ -461,11 +469,7 @@ class InternalSongMapper {
 				->where($attrQb->expr()->eq('song_id', $attrQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 			$attrQb->executeStatement();
 
-			$childQb = $this->db->getQueryBuilder();
-			$childQb->update(self::TABLE_NAME)
-				->set('parent_song_id', $childQb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-				->where($childQb->expr()->eq('parent_song_id', $childQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
-			$childQb->executeStatement();
+			(new InternalSongClusterMapper($this->db))->removeSongFromAllClusters($id);
 
 			$qb->delete(self::TABLE_NAME)
 				->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
@@ -546,21 +550,8 @@ class InternalSongMapper {
 			}
 		}
 
-		// 2a. Re-point child songs of droppedId to keepId (avoiding self-reference)
-		$reparentQb = $this->db->getQueryBuilder();
-		$reparentQb->update(self::TABLE_NAME)
-			->set('parent_song_id', $reparentQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
-			->set('updated_at', $reparentQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-			->where($reparentQb->expr()->eq('parent_song_id', $reparentQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)))
-			->andWhere($reparentQb->expr()->neq('id', $reparentQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)));
-		$reparentQb->executeStatement();
-
-		$clearSelfParentQb = $this->db->getQueryBuilder();
-		$clearSelfParentQb->update(self::TABLE_NAME)
-			->set('parent_song_id', $clearSelfParentQb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-			->where($clearSelfParentQb->expr()->eq('id', $clearSelfParentQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)))
-			->andWhere($clearSelfParentQb->expr()->eq('parent_song_id', $clearSelfParentQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)));
-		$clearSelfParentQb->executeStatement();
+		// 2a. Merge cluster memberships from droppedId into keepId
+		(new InternalSongClusterMapper($this->db))->mergeSongs($libraryId, $keepId, $droppedId);
 
 		// 2b. Move bookmarks from droppedId to keepId
 		$bmQb = $this->db->getQueryBuilder();
@@ -853,6 +844,8 @@ class InternalSongMapper {
 			$songFiles[$file->songId][] = $this->buildMobileSheetsFile($file, $path);
 		}
 
+		$songClustersBySongId = (new InternalSongClusterMapper($this->db))->findAllClusterIdsForLibrary($libraryId);
+
 		$resultSongs = [];
 		foreach ($songs as $song) {
 			$sid = (int)$song->id;
@@ -872,6 +865,7 @@ class InternalSongMapper {
 				$resolvedEntities,
 				$songBookmarks[$sid] ?? [],
 				$entitiesById,
+				$songClustersBySongId[$sid] ?? [],
 			);
 		}
 
@@ -924,6 +918,7 @@ class InternalSongMapper {
 	 * @param array<string, list<object>> $entitiesByType
 	 * @param list<InternalSongBookmark> $bookmarks
 	 * @param array<int, InternalEntity> $entitiesById
+	 * @param list<string> $clusterIds
 	 */
 	private function buildMobileSheetsSong(
 		InternalSong $song,
@@ -931,6 +926,7 @@ class InternalSongMapper {
 		array $entitiesByType,
 		array $bookmarks,
 		array $entitiesById = [],
+		array $clusterIds = [],
 	): MobileSheetsSong {
 		$voicesById = [];
 		foreach (array_merge($entitiesByType['voice'] ?? [], $entitiesByType['instrument'] ?? []) as $entObj) {
@@ -995,7 +991,7 @@ class InternalSongMapper {
 			folderId: $song->folderId,
 			voices: array_values($voicesById),
 			midiCommands: $song->getMidiCommands(),
-			parentSongId: $song->parentSongId,
+			clusterIds: $clusterIds,
 		);
 	}
 

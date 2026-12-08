@@ -312,6 +312,7 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'G Major',
 				'books' => ['GL_CH' => '201', 'GL_DE' => '392', 'EG' => '316'],
 				'collections' => [],
+				'sourceType' => 'Melodie',
 				'parentKey' => null,
 			],
 			[
@@ -326,7 +327,9 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'G Major',
 				'books' => ['SCHUEBLER' => '6'],
 				'collections' => [$vorspieleCollectionId],
+				'sourceType' => 'Choralvorspiel',
 				'parentKey' => 'lobe_parent',
+				'relationLabel' => 'Choralvorspiel',
 			],
 			[
 				'key' => 'burg_parent',
@@ -340,6 +343,7 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'D Major',
 				'books' => ['EG' => '362', 'GL_DE' => '251', 'RG_CH' => '538'],
 				'collections' => [],
+				'sourceType' => 'Melodie',
 				'parentKey' => null,
 			],
 			[
@@ -354,7 +358,9 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'D Major',
 				'books' => [],
 				'collections' => [$vorspieleCollectionId],
+				'sourceType' => 'Choralvorspiel',
 				'parentKey' => 'burg_parent',
+				'relationLabel' => 'Choralvorspiel',
 			],
 			[
 				'key' => 'burg_pachelbel',
@@ -368,7 +374,9 @@ class SeedTestLibraryCommand extends Command {
 				'musicalKey' => 'D Major',
 				'books' => [],
 				'collections' => [$vorspieleCollectionId],
+				'sourceType' => 'Orgelchoral',
 				'parentKey' => 'burg_parent',
+				'relationLabel' => 'Orgelchoral',
 			],
 			[
 				'key' => 'wachet_auf',
@@ -433,7 +441,7 @@ class SeedTestLibraryCommand extends Command {
 				continue;
 			}
 
-			$parentSongId = $spec['parentKey'] !== null ? ($songIdsByKey[$spec['parentKey']] ?? null) : null;
+			$clusterAnchorKey = $spec['parentKey'] ?? null;
 			$primaryNumber = '';
 			foreach ($spec['books'] as $num) {
 				$primaryNumber = $num;
@@ -459,7 +467,6 @@ class SeedTestLibraryCommand extends Command {
 					createdAt: $now,
 					updatedAt: $now,
 					folderId: $songFolder->getId(),
-					parentSongId: $parentSongId,
 				));
 			} else {
 				$song->title = $spec['title'];
@@ -468,13 +475,16 @@ class SeedTestLibraryCommand extends Command {
 				$song->catalogNumber = $spec['catalogNumber'] !== '' ? $spec['catalogNumber'] : null;
 				$song->songNumber = $primaryNumber !== '' ? $primaryNumber : null;
 				$song->folderId = $songFolder->getId();
-				$song->parentSongId = $parentSongId;
 				$song->updatedAt = $now;
 				$song = $this->songMapper->update($song);
 			}
 
 			$songId = (int)$song->id;
 			$songIdsByKey[$spec['key']] = $songId;
+
+			if ($clusterAnchorKey !== null && isset($songIdsByKey[$clusterAnchorKey])) {
+				$this->songMapper->linkSongsInCluster($libraryId, $songIdsByKey[$clusterAnchorKey], $songId);
+			}
 
 			$existingFiles = $this->songFileMapper->findAllForSong($songId);
 			if (count($existingFiles) === 0) {
@@ -502,6 +512,10 @@ class SeedTestLibraryCommand extends Command {
 			}
 			if ($spec['collections'] !== []) {
 				$this->entityMapper->setSongEntitiesForType($songId, 'collection', $spec['collections']);
+			}
+			if (!empty($spec['sourceType'])) {
+				$stId = $this->findOrCreateEntity($libraryId, 'sourcetype', (string)$spec['sourceType'], $now);
+				$this->entityMapper->setSongEntitiesForType($songId, 'sourcetype', [$stId]);
 			}
 			if ($spec['books'] !== []) {
 				$linkedBookIds = [];

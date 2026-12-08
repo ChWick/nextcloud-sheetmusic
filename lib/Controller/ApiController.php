@@ -800,9 +800,16 @@ class ApiController extends OCSController {
 
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
-	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/parent', requirements: ['id' => '\d+'])]
-	public function setSongParent(int $id, ?int $libraryId = null, mixed $parentSongId = null): DataResponse {
-		return $this->songController->setSongParent($id, $libraryId, $parentSongId);
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/relations', requirements: ['id' => '\d+'])]
+	public function linkRelatedSong(int $id, ?int $libraryId = null, ?int $relatedSongId = null, ?string $clusterId = null): DataResponse {
+		return $this->songController->linkRelatedSong($id, $libraryId, $relatedSongId, $clusterId);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'DELETE', url: '/api/songs/{id}/relations/{relatedSongId}', requirements: ['id' => '\d+', 'relatedSongId' => '\d+'])]
+	public function unlinkRelatedSong(int $id, int $relatedSongId, ?int $libraryId = null, ?string $clusterId = null): DataResponse {
+		return $this->songController->unlinkRelatedSong($id, $relatedSongId, $libraryId, $clusterId);
 	}
 
 	#[NoAdminRequired]

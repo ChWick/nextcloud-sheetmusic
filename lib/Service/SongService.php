@@ -127,8 +127,6 @@ class SongService {
 		array $arrangerIds = [],
 		?array $midiCommands = null,
 		?array $bookNumbers = null,
-		?int $parentSongId = null,
-		bool $hasParentSongId = false,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -147,7 +145,6 @@ class SongService {
 		try {
 			$normalizedBookNumbers = $this->normalizeBookNumbersMap($bookNumbers);
 			$effectiveSongNumber = $this->resolvePrimaryBookNumber($bookIds, $normalizedBookNumbers, $songNumber);
-			$resolvedParentId = $this->validateParentSongId($targetLibraryId, null, $parentSongId);
 
 			$now = time();
 			$song = new InternalSong(
@@ -157,7 +154,6 @@ class SongService {
 				title: $title,
 				createdAt: $now,
 				updatedAt: $now,
-				parentSongId: $resolvedParentId,
 			);
 			$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $effectiveSongNumber, $midiCommands);
 			$createdSong = $this->internalSongMapper->insert($song);
@@ -241,8 +237,6 @@ class SongService {
 		array $arrangerIds = [],
 		?array $midiCommands = null,
 		?array $bookNumbers = null,
-		?int $parentSongId = null,
-		bool $hasParentSongId = false,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -260,9 +254,6 @@ class SongService {
 
 				$normalizedBookNumbers = $this->normalizeBookNumbersMap($bookNumbers);
 				$effectiveSongNumber = $this->resolvePrimaryBookNumber($bookIds, $normalizedBookNumbers, $songNumber);
-				if ($hasParentSongId || $parentSongId !== null) {
-					$song->parentSongId = $this->validateParentSongId($targetLibraryId, $songId, $parentSongId);
-				}
 
 				$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $effectiveSongNumber, $midiCommands);
 				$song->updatedAt = time();
@@ -786,8 +777,6 @@ class SongService {
 			array_map('intval', $songData['arrangerIds'] ?? []),
 			null,
 			isset($songData['bookNumbers']) && is_array($songData['bookNumbers']) ? $songData['bookNumbers'] : null,
-			isset($songData['parentSongId']) && (int)$songData['parentSongId'] > 0 ? (int)$songData['parentSongId'] : null,
-			array_key_exists('parentSongId', $songData),
 		);
 	}
 
@@ -836,43 +825,6 @@ class SongService {
 	}
 
 	/**
-	 * Validate parentSongId: must exist in same library, not self, and not form a cycle.
-	 */
-	private function validateParentSongId(int $libraryId, ?int $songId, ?int $parentSongId): ?int {
-		if ($parentSongId === null || $parentSongId <= 0) {
-			return null;
-		}
-		if ($songId !== null && $parentSongId === $songId) {
-			return null;
-		}
-		$parent = $this->internalSongMapper->findById($parentSongId);
-		if ($parent === null || $parent->libraryId !== $libraryId || $parent->deletedAt !== null) {
-			return null;
-		}
-		// Prevent cycles by walking up ancestor chain
-		$visited = [];
-		if ($songId !== null) {
-			$visited[$songId] = true;
-		}
-		$curr = $parent;
-		$hops = 0;
-		while ($curr !== null && $hops < 20) {
-			if ($curr->id !== null) {
-				if (isset($visited[$curr->id])) {
-					return null;
-				}
-				$visited[$curr->id] = true;
-			}
-			if ($curr->parentSongId === null) {
-				break;
-			}
-			$curr = $this->internalSongMapper->findById($curr->parentSongId);
-			$hops++;
-		}
-		return $parentSongId;
-	}
-
-	/**
 	 * Associate a song with multiple entity types. Skips null entries.
 	 * Supports both a plain list of IDs or an update spec with action ('add', 'remove', 'replace') and ids.
 	 *
@@ -904,33 +856,60 @@ class SongService {
 		}
 	}
 
-	public function setParentSong(
+	public function linkRelatedSongs(
 		IUser $user,
 		int $libraryId,
 		int $songId,
-		?int $parentSongId,
+		int $relatedSongId,
+		?string $clusterId = null,
 	): ?LibraryData {
+		if ($songId <= 0 || $relatedSongId <= 0 || $songId === $relatedSongId) {
+			return null;
+		}
+
 		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
 		if ($targetLibraryId === null) {
 			return null;
 		}
 
-		$song = $this->internalSongMapper->findById($songId);
-		if ($song === null || $song->libraryId !== $targetLibraryId || $song->deletedAt !== null) {
+		$songA = $this->internalSongMapper->findById($songId);
+		$songB = $this->internalSongMapper->findById($relatedSongId);
+		if ($songA === null || $songB === null
+			|| $songA->libraryId !== $targetLibraryId || $songB->libraryId !== $targetLibraryId
+			|| $songA->deletedAt !== null || $songB->deletedAt !== null
+		) {
 			return null;
 		}
 
-		$validatedParentId = $this->validateParentSongId($targetLibraryId, $songId, $parentSongId);
-		if ($parentSongId !== null && $parentSongId > 0 && $validatedParentId === null) {
-			return null;
-		}
-
-		$this->recordInitialHistoryIfMissing($song, $user->getUID());
-		$song->parentSongId = $validatedParentId;
-		$song->updatedAt = time();
-		$this->internalSongMapper->update($song);
+		$this->internalSongMapper->linkSongsInCluster($targetLibraryId, $songId, $relatedSongId, $clusterId);
 		$this->libraryMapper->touch($targetLibraryId);
-		$this->songHistoryService?->recordSnapshot($song, InternalSongHistory::ACTION_UPDATED, $user->getUID());
+
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+	}
+
+	public function unlinkRelatedSongs(
+		IUser $user,
+		int $libraryId,
+		int $songId,
+		int $relatedSongId,
+		?string $clusterId = null,
+	): ?LibraryData {
+		if ($songId <= 0 || $relatedSongId <= 0) {
+			return null;
+		}
+
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+
+		$songA = $this->internalSongMapper->findById($songId);
+		if ($songA === null || $songA->libraryId !== $targetLibraryId || $songA->deletedAt !== null) {
+			return null;
+		}
+
+		$this->internalSongMapper->unlinkSongsInCluster($songId, $relatedSongId, $clusterId);
+		$this->libraryMapper->touch($targetLibraryId);
 
 		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}

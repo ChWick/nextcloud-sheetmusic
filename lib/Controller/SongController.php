@@ -508,8 +508,6 @@ class SongController extends OCSController {
 			'arrangerIds' => (array)$this->request->getParam('arrangerIds', (array)$this->request->getParam('arranger_ids', [])),
 			'midiCommands' => $this->extractMidiCommandsParam(),
 			'bookNumbers' => $this->extractBookNumbersParam(),
-			'parentSongId' => $this->extractParentSongIdParam(),
-			'hasParentSongId' => $this->hasParentSongIdParam(),
 		];
 	}
 
@@ -533,21 +531,6 @@ class SongController extends OCSController {
 		return is_array($raw) ? $raw : [];
 	}
 
-	private function hasParentSongIdParam(): bool {
-		$params = $this->request->getParams();
-		return array_key_exists('parentSongId', $params) || array_key_exists('parent_song_id', $params);
-	}
-
-	private function extractParentSongIdParam(): ?int {
-		$params = $this->request->getParams();
-		$raw = $params['parentSongId'] ?? $params['parent_song_id'] ?? null;
-		if ($raw === null || $raw === '' || !is_numeric($raw)) {
-			return null;
-		}
-		$val = (int)$raw;
-		return $val > 0 ? $val : null;
-	}
-
 	/**
 	 * @return array<mixed>|null
 	 */
@@ -569,11 +552,12 @@ class SongController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/parent', requirements: ['id' => '\d+'])]
-	public function setSongParent(
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/relations', requirements: ['id' => '\d+'])]
+	public function linkRelatedSong(
 		int $id,
 		?int $libraryId = null,
-		mixed $parentSongId = null,
+		?int $relatedSongId = null,
+		?string $clusterId = null,
 	): DataResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
@@ -581,18 +565,46 @@ class SongController extends OCSController {
 		}
 
 		$libraryId = $this->resolveLibraryId($libraryId);
-		if ($id <= 0 || $libraryId === null || $libraryId <= 0) {
+		$relatedSongId = $relatedSongId ?? (int)$this->request->getParam('relatedSongId', 0);
+		$rawCluster = $clusterId ?? $this->request->getParam('clusterId');
+		$resolvedCluster = is_string($rawCluster) && trim($rawCluster) !== '' ? trim($rawCluster) : null;
+
+		if ($id <= 0 || $libraryId === null || $libraryId <= 0 || $relatedSongId <= 0 || $id === $relatedSongId) {
 			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
 		}
 
-		$rawParent = $parentSongId ?? $this->request->getParam('parentSongId', $this->request->getParam('parent_song_id'));
-		$resolvedParentId = ($rawParent !== null && $rawParent !== '' && is_numeric($rawParent) && (int)$rawParent > 0)
-			? (int)$rawParent
-			: null;
-
-		$data = $this->songService->setParentSong($user, $libraryId, $id, $resolvedParentId);
+		$data = $this->songService->linkRelatedSongs($user, $libraryId, $id, $relatedSongId, $resolvedCluster);
 		if ($data === null) {
-			return new DataResponse(['error' => 'Could not update parent song relation.'], Http::STATUS_BAD_REQUEST);
+			return new DataResponse(['error' => 'Could not link related songs.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		return new DataResponse($data);
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'DELETE', url: '/api/songs/{id}/relations/{relatedSongId}', requirements: ['id' => '\d+', 'relatedSongId' => '\d+'])]
+	public function unlinkRelatedSong(
+		int $id,
+		int $relatedSongId,
+		?int $libraryId = null,
+		?string $clusterId = null,
+	): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$libraryId = $this->resolveLibraryId($libraryId);
+		$rawCluster = $clusterId ?? $this->request->getParam('clusterId');
+		$resolvedCluster = is_string($rawCluster) && trim($rawCluster) !== '' ? trim($rawCluster) : null;
+
+		if ($id <= 0 || $relatedSongId <= 0 || $libraryId === null || $libraryId <= 0) {
+			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$data = $this->songService->unlinkRelatedSongs($user, $libraryId, $id, $relatedSongId, $resolvedCluster);
+		if ($data === null) {
+			return new DataResponse(['error' => 'Could not unlink related song.'], Http::STATUS_BAD_REQUEST);
 		}
 
 		return new DataResponse($data);

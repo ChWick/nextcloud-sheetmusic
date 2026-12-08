@@ -712,75 +712,39 @@ final class SongServiceTest extends TestCase {
 		self::assertSame('', $hydratedAfter->songNumber);
 	}
 
-	public function testParentChildSongLinkingAndCyclePrevention(): void {
-		$parentRes = $this->service->createSong($this->user, $this->libraryId, 'Lobe den Herren');
-		self::assertNotNull($parentRes);
-		$parentId = (int)$parentRes->createdSongId;
+	public function testSongClusterLinkingUnlinkingAndMultiClusterMembership(): void {
+		$songA = (int)$this->service->createSong($this->user, $this->libraryId, 'Lobe den Herren')?->createdSongId;
+		$songB = (int)$this->service->createSong($this->user, $this->libraryId, 'Lobe den Herren - Choralvorspiel Bach')?->createdSongId;
+		$songC = (int)$this->service->createSong($this->user, $this->libraryId, 'Lobe den Herren - Orgelchoral Pachelbel')?->createdSongId;
+		$songD = (int)$this->service->createSong($this->user, $this->libraryId, 'Stille Nacht')?->createdSongId;
 
-		$childRes = $this->service->createSong(
-			$this->user,
-			$this->libraryId,
-			'Lobe den Herren - Choralvorspiel Bach',
-			catalogNumber: 'BWV 650',
-			parentSongId: $parentId,
-			hasParentSongId: true,
-		);
-		self::assertNotNull($childRes);
-		$childId = (int)$childRes->createdSongId;
+		// Link A <-> B, then A <-> C -> all three share the same cluster
+		self::assertNotNull($this->service->linkRelatedSongs($this->user, $this->libraryId, $songA, $songB));
+		self::assertNotNull($this->service->linkRelatedSongs($this->user, $this->libraryId, $songA, $songC));
 
-		$child = $this->songMapper->findSong($childId, $this->user);
-		self::assertNotNull($child);
-		self::assertSame($parentId, $child->parentSongId);
+		$hydratedA = $this->songMapper->findSong($songA, $this->user);
+		$hydratedB = $this->songMapper->findSong($songB, $this->user);
+		$hydratedC = $this->songMapper->findSong($songC, $this->user);
+		self::assertCount(1, $hydratedA?->clusterIds ?? []);
+		self::assertSame($hydratedA?->clusterIds, $hydratedB?->clusterIds);
+		self::assertSame($hydratedA?->clusterIds, $hydratedC?->clusterIds);
 
-		// Self-parenting is rejected (results in null)
-		$this->service->updateSong(
-			$this->user,
-			$parentId,
-			$this->libraryId,
-			'Lobe den Herren',
-			parentSongId: $parentId,
-			hasParentSongId: true,
-		);
-		$parentCheck = $this->songMapper->findById($parentId);
-		self::assertNotNull($parentCheck);
-		self::assertNull($parentCheck->parentSongId);
+		// Removing B keeps A and C linked in the same cluster
+		self::assertNotNull($this->service->unlinkRelatedSongs($this->user, $this->libraryId, $songA, $songB));
+		self::assertSame([], $this->songMapper->findSong($songB, $this->user)?->clusterIds);
+		self::assertSame($hydratedA?->clusterIds, $this->songMapper->findSong($songA, $this->user)?->clusterIds);
+		self::assertSame($hydratedA?->clusterIds, $this->songMapper->findSong($songC, $this->user)?->clusterIds);
 
-		// Cycle (parent -> child -> parent) is rejected
-		$this->service->updateSong(
-			$this->user,
-			$parentId,
-			$this->libraryId,
-			'Lobe den Herren',
-			parentSongId: $childId,
-			hasParentSongId: true,
-		);
-		$parentCheck2 = $this->songMapper->findById($parentId);
-		self::assertNotNull($parentCheck2);
-		self::assertNull($parentCheck2->parentSongId);
+		// Removing C leaves only A -> singleton cluster is auto-cleaned
+		self::assertNotNull($this->service->unlinkRelatedSongs($this->user, $this->libraryId, $songA, $songC));
+		self::assertSame([], $this->songMapper->findSong($songA, $this->user)?->clusterIds);
 
-		// Clearing parentSongId works
-		$this->service->updateSong(
-			$this->user,
-			$childId,
-			$this->libraryId,
-			'Lobe den Herren - Choralvorspiel Bach',
-			parentSongId: null,
-			hasParentSongId: true,
-		);
-		$childCleared = $this->songMapper->findById($childId);
-		self::assertNotNull($childCleared);
-		self::assertNull($childCleared->parentSongId);
+		// Self-linking is rejected
+		self::assertNull($this->service->linkRelatedSongs($this->user, $this->libraryId, $songA, $songA));
 
-		// Dedicated setParentSong endpoint links and unlinks cleanly while rejecting cycles
-		$linked = $this->service->setParentSong($this->user, $this->libraryId, $childId, $parentId);
-		self::assertNotNull($linked);
-		self::assertSame($parentId, $this->songMapper->findById($childId)?->parentSongId);
-
-		$cycleRejected = $this->service->setParentSong($this->user, $this->libraryId, $parentId, $childId);
-		self::assertNull($cycleRejected);
-
-		$unlinked = $this->service->setParentSong($this->user, $this->libraryId, $childId, null);
-		self::assertNotNull($unlinked);
-		self::assertNull($this->songMapper->findById($childId)?->parentSongId);
+		// Song can belong to multiple clusters (e.g. a medley)
+		self::assertNotNull($this->service->linkRelatedSongs($this->user, $this->libraryId, $songA, $songB, 'cluster-1'));
+		self::assertNotNull($this->service->linkRelatedSongs($this->user, $this->libraryId, $songB, $songD, 'cluster-2'));
+		self::assertSame(['cluster-1', 'cluster-2'], $this->songMapper->findSong($songB, $this->user)?->clusterIds);
 	}
 }
