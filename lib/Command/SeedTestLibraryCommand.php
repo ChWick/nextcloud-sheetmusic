@@ -259,9 +259,287 @@ class SeedTestLibraryCommand extends Command {
 			$force,
 		);
 
-		$totalSongs = count($songIds) + $quartetSongCount;
-		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs and setlists '{$setlistName}' (ID: {$setlistId}) and '{$quartetSetlistName}' (ID: {$quartetSetlistId}).</info>");
+		[$choralSongCount, $massSetlistId, $massSetlistName] = $this->seedChurchMusicChorals(
+			$user,
+			$libraryFolder,
+			$libraryId,
+			$fixturesDir,
+			$now,
+			$force,
+		);
+
+		$totalSongs = count($songIds) + $quartetSongCount + $choralSongCount;
+		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs and setlists '{$setlistName}' (ID: {$setlistId}), '{$quartetSetlistName}' (ID: {$quartetSetlistId}), and '{$massSetlistName}' (ID: {$massSetlistId}).</info>");
 		return Command::SUCCESS;
+	}
+
+	/**
+	 * Seeds public-domain church music chorals & organ chorale preludes (Mutopia Project)
+	 * demonstrating per-book hymn numbers (multiple Gotteslob / Gesangbuch editions),
+	 * parent -> child song links, per-setting collections (Choralvorspiele), and a Sunday Mass setlist.
+	 *
+	 * @return array{0: int, 1: int, 2: string}
+	 */
+	private function seedChurchMusicChorals(
+		\OCP\IUser $user,
+		Folder $libraryFolder,
+		int $libraryId,
+		string $fixturesDir,
+		int $now,
+		bool $force,
+	): array {
+		$choralGenreId = $this->findOrCreateEntity($libraryId, 'genre', 'Choral', $now);
+		$vorspieleCollectionId = $this->findOrCreateEntity($libraryId, 'collection', 'Choralvorspiele', $now);
+
+		$bookIds = [
+			'GL_CH' => $this->findOrCreateEntity($libraryId, 'book', 'Schweizerisches Gotteslob', $now),
+			'GL_DE' => $this->findOrCreateEntity($libraryId, 'book', 'Deutsches Gotteslob', $now),
+			'EG' => $this->findOrCreateEntity($libraryId, 'book', 'Evangelisches Gesangbuch', $now),
+			'RG_CH' => $this->findOrCreateEntity($libraryId, 'book', 'Schweizerisches Gesangbuch', $now),
+			'SCHUEBLER' => $this->findOrCreateEntity($libraryId, 'book', 'Schübler-Choräle', $now),
+		];
+
+		$choralSpecs = [
+			[
+				'key' => 'lobe_parent',
+				'title' => 'Lobe den Herren',
+				'folderName' => 'Lobe den Herren',
+				'filename' => 'lobe-den-herren-hymntune.pdf',
+				'pages' => 1,
+				'duration' => 180,
+				'composer' => null,
+				'catalogNumber' => '',
+				'musicalKey' => 'G Major',
+				'books' => ['GL_CH' => '201', 'GL_DE' => '392', 'EG' => '316'],
+				'collections' => [],
+				'parentKey' => null,
+			],
+			[
+				'key' => 'lobe_bach',
+				'title' => 'Lobe den Herren – Choralvorspiel (Bach)',
+				'folderName' => 'Bach - BWV 650 - Lobe den Herren',
+				'filename' => 'bach-bwv650-lobe-den-herren.pdf',
+				'pages' => 5,
+				'duration' => 210,
+				'composer' => 'Johann Sebastian Bach',
+				'catalogNumber' => 'BWV 650',
+				'musicalKey' => 'G Major',
+				'books' => ['SCHUEBLER' => '6'],
+				'collections' => [$vorspieleCollectionId],
+				'parentKey' => 'lobe_parent',
+			],
+			[
+				'key' => 'burg_parent',
+				'title' => "Ein' feste Burg ist unser Gott",
+				'folderName' => 'Ein feste Burg ist unser Gott',
+				'filename' => 'luther-ein-feste-burg.pdf',
+				'pages' => 1,
+				'duration' => 190,
+				'composer' => 'Martin Luther',
+				'catalogNumber' => '',
+				'musicalKey' => 'D Major',
+				'books' => ['EG' => '362', 'GL_DE' => '251', 'RG_CH' => '538'],
+				'collections' => [],
+				'parentKey' => null,
+			],
+			[
+				'key' => 'burg_bach',
+				'title' => "Ein' feste Burg ist unser Gott – Choralvorspiel (Bach)",
+				'folderName' => 'Bach - BWV 720 - Ein feste Burg',
+				'filename' => 'bach-bwv720-ein-feste-burg.pdf',
+				'pages' => 4,
+				'duration' => 225,
+				'composer' => 'Johann Sebastian Bach',
+				'catalogNumber' => 'BWV 720',
+				'musicalKey' => 'D Major',
+				'books' => [],
+				'collections' => [$vorspieleCollectionId],
+				'parentKey' => 'burg_parent',
+			],
+			[
+				'key' => 'burg_pachelbel',
+				'title' => "Ein' feste Burg ist unser Gott – Orgelchoral (Pachelbel)",
+				'folderName' => 'Pachelbel - Ein feste Burg',
+				'filename' => 'pachelbel-ein-feste-burg.pdf',
+				'pages' => 4,
+				'duration' => 165,
+				'composer' => 'Johann Pachelbel',
+				'catalogNumber' => '',
+				'musicalKey' => 'D Major',
+				'books' => [],
+				'collections' => [$vorspieleCollectionId],
+				'parentKey' => 'burg_parent',
+			],
+			[
+				'key' => 'wachet_auf',
+				'title' => 'Wachet auf, ruft uns die Stimme',
+				'folderName' => 'Bach - BWV 645 - Wachet auf',
+				'filename' => 'bach-bwv645-wachet-auf.pdf',
+				'pages' => 4,
+				'duration' => 240,
+				'composer' => 'Johann Sebastian Bach',
+				'catalogNumber' => 'BWV 645',
+				'musicalKey' => 'Eb Major',
+				'books' => ['SCHUEBLER' => '1', 'GL_DE' => '554', 'EG' => '147'],
+				'collections' => [$vorspieleCollectionId],
+				'parentKey' => null,
+			],
+			[
+				'key' => 'nun_danket',
+				'title' => 'Nun danket alle Gott',
+				'folderName' => 'Bach - BWV 657 - Nun danket alle Gott',
+				'filename' => 'bach-bwv657-nun-danket.pdf',
+				'pages' => 4,
+				'duration' => 260,
+				'composer' => 'Johann Sebastian Bach',
+				'catalogNumber' => 'BWV 657',
+				'musicalKey' => 'G Major',
+				'books' => ['GL_DE' => '405', 'EG' => '321'],
+				'collections' => [$vorspieleCollectionId],
+				'parentKey' => null,
+			],
+		];
+
+		$choralsRoot = $libraryFolder->nodeExists('Chorals')
+			? $libraryFolder->get('Chorals')
+			: $libraryFolder->newFolder('Chorals');
+		if (!$choralsRoot instanceof Folder) {
+			$choralsRoot = $libraryFolder;
+		}
+
+		$songIdsByKey = [];
+		foreach ($choralSpecs as $spec) {
+			$songFolder = $choralsRoot->nodeExists($spec['folderName'])
+				? $choralsRoot->get($spec['folderName'])
+				: $choralsRoot->newFolder($spec['folderName']);
+			if (!$songFolder instanceof Folder) {
+				continue;
+			}
+
+			$fixturePath = $fixturesDir . '/chorals/' . $spec['filename'];
+			$pdfBytes = is_file($fixturePath)
+				? (string)file_get_contents($fixturePath)
+				: $this->buildMultiPagePdf($spec['title'], $spec['pages']);
+
+			if ($songFolder->nodeExists($spec['filename'])) {
+				$fileNode = $songFolder->get($spec['filename']);
+				if ($fileNode instanceof \OCP\Files\File && ($force || $fileNode->getSize() === 0)) {
+					$fileNode->putContent($pdfBytes);
+				}
+			} else {
+				$fileNode = $songFolder->newFile($spec['filename'], $pdfBytes);
+			}
+			if (!$fileNode instanceof \OCP\Files\File) {
+				continue;
+			}
+
+			$parentSongId = $spec['parentKey'] !== null ? ($songIdsByKey[$spec['parentKey']] ?? null) : null;
+			$primaryNumber = '';
+			foreach ($spec['books'] as $num) {
+				$primaryNumber = $num;
+				break;
+			}
+
+			$song = $this->songMapper->findByTitle($libraryId, $spec['title']);
+			if ($song === null) {
+				$autoLinked = $this->songFileMapper->findByFileId($fileNode->getId());
+				if (count($autoLinked) > 0) {
+					$song = $this->songMapper->findById($autoLinked[0]->songId);
+				}
+			}
+			if ($song === null) {
+				$song = $this->songMapper->insert(new InternalSong(
+					uuid: InternalEntity::generateUuid(),
+					libraryId: $libraryId,
+					title: $spec['title'],
+					sortTitle: $spec['title'],
+					duration: $spec['duration'],
+					catalogNumber: $spec['catalogNumber'] !== '' ? $spec['catalogNumber'] : null,
+					songNumber: $primaryNumber !== '' ? $primaryNumber : null,
+					createdAt: $now,
+					updatedAt: $now,
+					folderId: $songFolder->getId(),
+					parentSongId: $parentSongId,
+				));
+			} else {
+				$song->title = $spec['title'];
+				$song->sortTitle = $spec['title'];
+				$song->duration = $spec['duration'];
+				$song->catalogNumber = $spec['catalogNumber'] !== '' ? $spec['catalogNumber'] : null;
+				$song->songNumber = $primaryNumber !== '' ? $primaryNumber : null;
+				$song->folderId = $songFolder->getId();
+				$song->parentSongId = $parentSongId;
+				$song->updatedAt = $now;
+				$song = $this->songMapper->update($song);
+			}
+
+			$songId = (int)$song->id;
+			$songIdsByKey[$spec['key']] = $songId;
+
+			$existingFiles = $this->songFileMapper->findAllForSong($songId);
+			if (count($existingFiles) === 0) {
+				$this->songFileMapper->insert(new InternalSongFile(
+					uuid: InternalEntity::generateUuid(),
+					songId: $songId,
+					fileId: $fileNode->getId(),
+					pageOrder: '1-' . $spec['pages'],
+					pageCount: $spec['pages'],
+					fileSize: strlen($pdfBytes),
+					type: InternalSongFile::FILE_TYPE_PDF,
+					createdAt: $now,
+					updatedAt: $now,
+				));
+			}
+
+			$this->entityMapper->setSongEntitiesForType($songId, 'genre', [$choralGenreId]);
+			if ($spec['composer'] !== null) {
+				$composerId = $this->findOrCreateEntity($libraryId, 'composer', $spec['composer'], $now);
+				$this->entityMapper->setSongEntitiesForType($songId, 'composer', [$composerId]);
+			}
+			if ($spec['musicalKey'] !== '') {
+				$keyId = $this->findOrCreateEntity($libraryId, 'key', $spec['musicalKey'], $now);
+				$this->entityMapper->setSongEntitiesForType($songId, 'key', [$keyId]);
+			}
+			if ($spec['collections'] !== []) {
+				$this->entityMapper->setSongEntitiesForType($songId, 'collection', $spec['collections']);
+			}
+			if ($spec['books'] !== []) {
+				$linkedBookIds = [];
+				$entryNumbers = [];
+				foreach ($spec['books'] as $bookKey => $num) {
+					$bid = $bookIds[$bookKey];
+					$linkedBookIds[] = $bid;
+					$entryNumbers[$bid] = $num;
+				}
+				$this->entityMapper->setSongEntitiesForType($songId, 'book', $linkedBookIds, $entryNumbers);
+			}
+		}
+
+		$massSetlistName = 'Sunday Mass Test Setlist';
+		$existingSetlists = $this->setlistService->getSetlists($user, $libraryId) ?? [];
+		$massSetlistId = 0;
+		foreach ($existingSetlists as $sl) {
+			if (($sl['name'] ?? '') === $massSetlistName) {
+				$massSetlistId = (int)$sl['id'];
+				break;
+			}
+		}
+		if ($massSetlistId === 0) {
+			$created = $this->setlistService->createSetlist($user, $libraryId, $massSetlistName);
+			$massSetlistId = (int)$created->id;
+		}
+
+		$fullMassSetlist = $this->setlistService->getSetlist($user, $libraryId, $massSetlistId);
+		$existingItems = $fullMassSetlist['items'] ?? [];
+		$existingSongIds = array_map(static fn (mixed $item): int => (int)(is_array($item) ? $item['songId'] : $item->songId), $existingItems);
+		foreach (['burg_bach', 'burg_parent', 'lobe_bach', 'lobe_parent', 'nun_danket'] as $orderKey) {
+			$sid = $songIdsByKey[$orderKey] ?? 0;
+			if ($sid > 0 && !in_array($sid, $existingSongIds, true)) {
+				$this->setlistService->addItem($user, $libraryId, $massSetlistId, $sid);
+			}
+		}
+
+		return [count($songIdsByKey), $massSetlistId, $massSetlistName];
 	}
 
 	private function findOrCreateEntity(int $libraryId, string $type, string $name, int $now): int {
