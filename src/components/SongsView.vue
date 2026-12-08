@@ -120,6 +120,7 @@
       :all-in-view-selected="sortedSongs.length > 0 && sortedSongs.every((s) => selectedSongIds.includes(s.id))"
       @select-all-in-view="selectAll(sortedSongs.map((s) => s.id))"
       @add-to-setlist="isBatchAddToSetlistOpen = true"
+      @cluster-selected="isBatchClusterDialogOpen = true"
       @compare-merge="openCompareMergeDialog"
       @edit-selected="isBatchEditorOpen = true"
       @delete-selected="isBatchDeleteDialogOpen = true"
@@ -292,6 +293,13 @@
     @added="clearSelection"
     @close="isBatchAddToSetlistOpen = false" />
 
+  <BatchClusterSongsDialog
+    v-model:open="isBatchClusterDialogOpen"
+    :library-id="selectedLibrary"
+    :selected-songs="selectedSongsForSetlist"
+    :all-songs="songs"
+    @clustered="handleBatchClustered" />
+
   <SmartCollectionEditorModal
     :open="isSmartEditorOpen"
     :editing="editingSmartCollection"
@@ -340,6 +348,7 @@ import ViewHeader from '../components/ViewHeader.vue';
 import NotFoundState from '../components/NotFoundState.vue';
 import SongViewHeaderButtons from './songs/SongViewHeaderButtons.vue';
 import SongSelectionBanner from './songs/SongSelectionBanner.vue';
+import BatchClusterSongsDialog from './songs/BatchClusterSongsDialog.vue';
 import BatchSongEditorDialog from '../components/song-editor/BatchSongEditorDialog.vue';
 import BatchDeleteSongsDialog from '../components/BatchDeleteSongsDialog.vue';
 import SongMergeDialog from '../components/song-editor/SongMergeDialog.vue';
@@ -702,6 +711,7 @@ const {
 });
 
 const isBatchDeleteDialogOpen = ref(false);
+const isBatchClusterDialogOpen = ref(false);
 
 const currentLibraryData = computed<LibraryData>(() => ({
   ...entityListsProps.value,
@@ -735,6 +745,11 @@ async function handleInlineUpdateSong(song: Song, updates: Record<string, any>) 
     currentLibraryData.value,
     handleLibraryDataUpdate,
   );
+}
+
+function handleBatchClustered(data: LibraryData) {
+  handleLibraryDataUpdate(data);
+  clearSelection();
 }
 
 function handleBatchDeleted(data: LibraryData | undefined, payload: number[] | number) {

@@ -4,6 +4,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import CheckAllIcon from 'vue-material-design-icons/CheckAll.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import LinkVariantPlusIcon from 'vue-material-design-icons/LinkVariantPlus.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
@@ -21,6 +22,7 @@ withDefaults(defineProps<{
 const emit = defineEmits<{
 	selectAllInView: []
 	addToSetlist: []
+	clusterSelected: []
 	compareMerge: []
 	editSelected: []
 	deleteSelected: []
@@ -58,6 +60,22 @@ const emit = defineEmits<{
 				<PlaylistPlusIcon :size="18" />
 			</template>
 			{{ t('sheetmusic', 'Add to setlist') }}
+		</NcButton>
+		<NcButton
+			v-if="canWrite"
+			size="small"
+			variant="secondary"
+			:disabled="selectedCount < 2"
+			:title="selectedCount >= 2
+				? t('sheetmusic', 'Link selected songs into a new or existing cluster')
+				: t('sheetmusic', 'Select at least 2 songs to link into a cluster')"
+			:aria-label="t('sheetmusic', 'Link selected songs into a cluster')"
+			data-test="batch-cluster-songs-btn"
+			@click="emit('clusterSelected')">
+			<template #icon>
+				<LinkVariantPlusIcon :size="18" />
+			</template>
+			{{ t('sheetmusic', 'Cluster') }}
 		</NcButton>
 		<NcButton
 			v-if="canWrite"
