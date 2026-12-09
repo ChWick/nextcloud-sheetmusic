@@ -30,7 +30,8 @@
         v-model:sort-key="sortKey"
         v-model:sort-order="sortOrder"
         v-model:view-mode="viewMode"
-        v-model:song-click-mode="songClickMode" />
+        v-model:song-click-mode="songClickMode"
+        v-model:group-related-songs="groupRelatedSongs" />
     </div>
     <SongViewHeaderButtons
       v-else
@@ -183,6 +184,8 @@
       <SongTableView
         v-if="viewMode === 'table'"
         :songs="paginatedSongs"
+        :group-visuals="songGroupVisuals"
+        :group-related-songs="groupRelatedSongs"
         :selected-song-ids="selectedSongIds"
         :selection-mode="isSelectionMode"
         :is-filtered="isFiltered"
@@ -202,6 +205,7 @@
       <SongCardView
         v-else-if="viewMode === 'cards'"
         :songs="paginatedSongs"
+        :group-visuals="songGroupVisuals"
         :selected-song-ids="selectedSongIds"
         :selection-mode="isSelectionMode"
         :is-filtered="isFiltered"
@@ -217,6 +221,7 @@
       <SongSimpleListView
         v-else
         :songs="paginatedSongs"
+        :group-visuals="songGroupVisuals"
         :selected-song-ids="selectedSongIds"
         :selection-mode="isSelectionMode"
         :is-filtered="isFiltered"
@@ -356,6 +361,7 @@ import SongHistoryModal from '../components/SongHistoryModal.vue';
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue';
 import type { Song, LibraryData, SetlistItem } from '../types/song';
 import { sortSongs } from '../utils/song-formatter';
+import { buildSongGroupVisuals, groupSongsByCluster } from '../utils/song-group-visuals';
 import { useSongFilters } from '../composables/useSongFilters';
 import { useSongSelection } from '../composables/useSongSelection';
 import { useLibraryData } from '../composables/useLibraryData';
@@ -426,6 +432,7 @@ const {
   visibleColumns,
   pageSize,
   songClickMode,
+  groupRelatedSongs,
 } = useSongListPreferences();
 
 const {
@@ -794,7 +801,11 @@ const filteredSongs = computed(() => filterBySmartCollection(
 const activeBookIdForSort = computed(() =>
   selectedBooks.value.length === 1 ? selectedBooks.value[0].id : null,
 );
-const sortedSongs = computed(() => sortSongs(filteredSongs.value, sortKey.value, sortOrder.value, activeBookIdForSort.value));
+const songGroupVisuals = computed(() => buildSongGroupVisuals(songs.value));
+const sortedSongs = computed(() => {
+  const base = sortSongs(filteredSongs.value, sortKey.value, sortOrder.value, activeBookIdForSort.value);
+  return groupRelatedSongs.value ? groupSongsByCluster(base) : base;
+});
 
 const currentPage = ref(1);
 

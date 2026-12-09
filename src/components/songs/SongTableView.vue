@@ -8,9 +8,11 @@ import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed, ref, watch } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars, sortSongs, type SortKey, type SortOrder } from '../../utils/song-formatter'
+import { groupSongsByCluster, type SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
 import { createEntityTag } from '../song-editor/entity-utils'
 import SongEntityChips from './SongEntityChips.vue'
+import SongGroupBadges from './SongGroupBadges.vue'
 import SongInlineEditableCell from './SongInlineEditableCell.vue'
 import {
 	DIFFICULTY_SELECT_OPTIONS,
@@ -30,6 +32,8 @@ export type { InlineEditableField } from './song-view-columns'
 const props = withDefaults(
 	defineProps<{
 		songs: Song[]
+		groupVisuals?: Map<number, SongGroupBadge[]>
+		groupRelatedSongs?: boolean
 		selectedSongIds?: number[]
 		selectionMode?: boolean
 		isFiltered?: (entityType: EntityType, id: number) => boolean
@@ -51,6 +55,7 @@ const props = withDefaults(
 		canWrite?: boolean
 	}>(),
 	{
+		groupRelatedSongs: false,
 		sortKey: 'title',
 		sortOrder: 'asc',
 		composers: () => [],
@@ -107,7 +112,16 @@ function sortIndicator(key: SortKey): string {
 	return localSortOrder.value === 'asc' ? ' ▲' : ' ▼'
 }
 
-const sortedSongs = computed(() => sortSongs(props.songs, localSortKey.value, localSortOrder.value))
+const sortedSongs = computed(() => {
+	const base = sortSongs(props.songs, localSortKey.value, localSortOrder.value)
+	return props.groupRelatedSongs ? groupSongsByCluster(base) : base
+})
+
+function getRowGroupStyle(songId: number): Record<string, string> | undefined {
+	const primary = props.groupVisuals?.get(songId)?.[0]
+	if (!primary) return undefined
+	return { boxShadow: `inset 4px 0 0 ${primary.accentColor}` }
+}
 const visibleTableColumns = computed(() => TABLE_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleIdentifierColumns = computed(() => IDENTIFIER_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
@@ -208,6 +222,7 @@ const {
 					v-for="song in sortedSongs"
 					:key="song.id"
 					:class="[$style.tableRow, selectionMode && $style.selectableRow, selectedSongIds?.includes(song.id) && $style.selectedRow]"
+					:style="getRowGroupStyle(song.id)"
 					@click="handleSongClick(song, $event)"
 					@touchstart="handleTouchStart(song.id, $event)"
 					@touchmove="handleTouchMove($event)"
@@ -271,7 +286,12 @@ const {
 						:aria-label="t('sheetmusic', 'Song title')"
 						:edit-title="t('sheetmusic', 'Edit title inline')"
 						:can-write="canWrite"
-						@save="handleInlineSave(song, 'title', $event)" />
+						@save="handleInlineSave(song, 'title', $event)">
+						<span :class="$style.titleWithGroups">
+							<span :class="$style.titleText">{{ song.title }}</span>
+							<SongGroupBadges :badges="groupVisuals?.get(song.id)" />
+						</span>
+					</SongInlineEditableCell>
 
 					<SongInlineEditableCell
 						v-for="entCol in visibleEntityColumns"
@@ -502,6 +522,18 @@ const {
 
 .selectedRow {
 	background-color: var(--color-background-hover);
+}
+
+.titleWithGroups {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.titleText {
+	font-weight: 600;
+	color: var(--color-main-text);
 }
 
 @media (max-width: 768px) {

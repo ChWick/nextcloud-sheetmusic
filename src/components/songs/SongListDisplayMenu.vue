@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import ViewportPopover from '../ViewportPopover.vue'
 import SortAscendingIcon from 'vue-material-design-icons/SortAscending.vue'
 import SortDescendingIcon from 'vue-material-design-icons/SortDescending.vue'
@@ -20,8 +21,10 @@ const props = withDefaults(defineProps<{
 	sortOrder: SortOrder
 	visibleColumns: SongColumn[]
 	songClickMode?: SongClickMode
+	groupRelatedSongs?: boolean
 }>(), {
 	songClickMode: 'hub',
+	groupRelatedSongs: false,
 })
 
 const emit = defineEmits<{
@@ -30,6 +33,7 @@ const emit = defineEmits<{
 	'update:sortOrder': [order: SortOrder]
 	'update:visibleColumns': [columns: SongColumn[]]
 	'update:songClickMode': [mode: SongClickMode]
+	'update:groupRelatedSongs': [enabled: boolean]
 }>()
 
 const isOpen = ref(false)
@@ -125,6 +129,17 @@ function toggleColumn(key: SongColumn) {
 						{{ t('sheetmusic', 'ScorePlayer') }}
 					</NcButton>
 				</div>
+			</div>
+
+			<div :class="$style.section">
+				<div :class="$style.sectionLabel">{{ t('sheetmusic', 'Groups') }}</div>
+				<NcCheckboxRadioSwitch
+					:model-value="groupRelatedSongs"
+					type="switch"
+					data-test="song-group-related-toggle"
+					@update:model-value="emit('update:groupRelatedSongs', Boolean($event))">
+					{{ t('sheetmusic', 'Keep grouped songs together') }}
+				</NcCheckboxRadioSwitch>
 			</div>
 
 			<div :class="$style.section">

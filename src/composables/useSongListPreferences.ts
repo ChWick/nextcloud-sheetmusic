@@ -56,6 +56,9 @@ export function useSongListPreferences() {
 	const songClickMode = ref<SongClickMode>(
 		localStorage.getItem('sheetmusic_song_click_mode') === 'player' ? 'player' : 'hub',
 	)
+	const groupRelatedSongs = ref<boolean>(
+		localStorage.getItem('sheetmusic_song_group_related') === '1',
+	)
 
 	watch(viewMode, (newMode) => {
 		localStorage.setItem('sheetmusic_song_view_mode', newMode)
@@ -89,6 +92,14 @@ export function useSongListPreferences() {
 		}
 	})
 
+	watch(groupRelatedSongs, (enabled) => {
+		try {
+			localStorage.setItem('sheetmusic_song_group_related', enabled ? '1' : '0')
+		} catch {
+			// ignore storage errors
+		}
+	})
+
 	return {
 		viewMode,
 		sortKey,
@@ -96,5 +107,6 @@ export function useSongListPreferences() {
 		visibleColumns,
 		pageSize,
 		songClickMode,
+		groupRelatedSongs,
 	}
 }

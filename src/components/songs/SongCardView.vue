@@ -8,14 +8,17 @@ import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars } from '../../utils/song-formatter'
+import type { SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
 import SongEntityChips from './SongEntityChips.vue'
+import SongGroupBadges from './SongGroupBadges.vue'
 import SongInlineEditableCell from './SongInlineEditableCell.vue'
 import { ENTITY_COLUMNS, isColumnVisible } from './song-view-columns'
 
 const props = withDefaults(
 	defineProps<{
 		songs: Song[]
+		groupVisuals?: Map<number, SongGroupBadge[]>
 		selectedSongIds?: number[]
 		selectionMode?: boolean
 		isFiltered?: (entityType: EntityType, id: number) => boolean
@@ -43,6 +46,12 @@ function isColVisible(col: SongColumn): boolean {
 
 const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVisible(c.col)))
 
+function getCardGroupStyle(songId: number): Record<string, string> | undefined {
+	const primary = props.groupVisuals?.get(songId)?.[0]
+	if (!primary) return undefined
+	return { borderInlineStart: `4px solid ${primary.accentColor}` }
+}
+
 const {
 	handleTouchStart,
 	handleTouchMove,
@@ -65,6 +74,7 @@ const {
 			v-for="song in songs"
 			:key="song.id"
 			:class="[$style.songCard, selectedSongIds?.includes(song.id) && $style.selectedCard]"
+			:style="getCardGroupStyle(song.id)"
 			@click="handleSongClick(song, $event)"
 			@touchstart="handleTouchStart(song.id, $event)"
 			@touchmove="handleTouchMove($event)"
@@ -89,7 +99,12 @@ const {
 					:aria-label="t('sheetmusic', 'Song title')"
 					:edit-title="t('sheetmusic', 'Edit title inline')"
 					:can-write="canWrite"
-					@save="emit('inline-update-song', song, { title: String($event) })" />
+					@save="emit('inline-update-song', song, { title: String($event) })">
+					<span :class="$style.titleWithGroups">
+						<span>{{ song.title }}</span>
+						<SongGroupBadges :badges="groupVisuals?.get(song.id)" />
+					</span>
+				</SongInlineEditableCell>
 			</div>
 
 			<div :class="$style.cardBody">
@@ -276,6 +291,15 @@ const {
 	margin-top: 8px;
 	padding-top: 8px;
 	border-top: 1px solid var(--color-border);
+}
+
+.titleWithGroups {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-weight: 600;
+	color: var(--color-main-text);
 }
 
 @media (max-width: 768px) {
