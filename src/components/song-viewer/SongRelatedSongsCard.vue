@@ -19,8 +19,10 @@ const props = withDefaults(defineProps<{
 	song: Song
 	allSongs: Song[]
 	libraryId: number
+	activeSongId?: number | null
 	canWrite?: boolean
 }>(), {
+	activeSongId: null,
 	canWrite: true,
 })
 
@@ -160,7 +162,7 @@ async function confirmAddRelation() {
 			<div
 				v-for="member in relatedSongs"
 				:key="`related-${member.id}`"
-				:class="$style.relatedSongRowWrap"
+				:class="[$style.relatedSongRowWrap, activeSongId === member.id && $style.relatedSongRowActive]"
 				:data-test="`hub-related-song-${member.id}`">
 				<button
 					type="button"
@@ -328,6 +330,11 @@ async function confirmAddRelation() {
 
 .relatedSongRowWrap:hover {
 	border-color: var(--color-primary-element);
+}
+
+.relatedSongRowActive {
+	border-color: var(--color-primary-element);
+	background: var(--color-primary-element-light);
 }
 
 .suggestionRow {

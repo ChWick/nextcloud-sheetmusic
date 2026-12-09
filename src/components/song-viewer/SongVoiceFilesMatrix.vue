@@ -954,12 +954,19 @@ async function handleSplitIntoNewSong(file: SongFile) {
 	gap: 10px;
 	padding: 7px 10px;
 	border: 1px solid var(--color-border);
-	border-radius: 8px;
-	background: var(--color-main-background);
+	border-radius: 6px;
+	background: var(--color-background-hover);
+	cursor: pointer;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.fileRow:hover {
+	border-color: var(--color-primary-element);
 }
 
 .fileRowSelected {
 	border-color: var(--color-primary-element, #0082c9);
+	background: var(--color-primary-element-light);
 }
 
 .fileMain {

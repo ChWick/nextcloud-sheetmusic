@@ -562,6 +562,7 @@ defineExpose({
 				:song="song"
 				:all-songs="allSongs"
 				:library-id="libraryId"
+				:active-song-id="activeRelatedSong?.id ?? null"
 				:can-write="canWrite"
 				@select-song="openRelatedSongPreview"
 				@updated="handleUpdated" />
@@ -676,7 +677,7 @@ defineExpose({
 				:library-id="libraryId"
 				:voices="catalogVoices"
 				:active-voice-id="activeVoiceId"
-				:selected-file-id="selectedFile?.id ?? null"
+				:selected-file-id="previewDialogFile?.id ?? null"
 				:playing-file-id="playback.selectedSourceKey.value"
 				:is-playback-playing="playback.isPlaying.value"
 				:can-write="canWrite"
