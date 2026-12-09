@@ -18,25 +18,13 @@ vi.mock('@nextcloud/dialogs', () => ({
 	showError: showErrorMock,
 }))
 
-const stubs = {
-	NcDialog: {
-		props: ['name', 'size'],
-		emits: ['close'],
-		template: '<div class="nc-dialog"><slot /><div class="actions"><slot name="actions" /></div></div>',
-	},
-	NcButton: {
-		props: ['disabled', 'variant'],
-		emits: ['click'],
-		template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
-	},
-	NcCheckboxRadioSwitch: {
-		props: ['modelValue', 'value', 'type', 'name'],
-		emits: ['update:modelValue'],
-		template: '<label><input :type="type || \'radio\'" :name="name" :value="value" :checked="modelValue === value" @change="$emit(\'update:modelValue\', value)" /><slot /></label>',
+const mountOpts = {
+	global: {
+		stubs: { teleport: true },
 	},
 }
 
-describe('BatchClusterSongsDialog', () => {
+describe('BatchClusterSongsDialog (with real @nextcloud/vue controls)', () => {
 	beforeEach(() => {
 		ocsPostMock.mockReset()
 		showSuccessMock.mockReset()
@@ -44,7 +32,7 @@ describe('BatchClusterSongsDialog', () => {
 		ocsPostMock.mockResolvedValue({ songs: [] })
 	})
 
-	it('creates a new cluster when selected songs have no existing clusters', async () => {
+	it('creates a new group when selected songs have no existing groups', async () => {
 		const s1: Song = { id: 1, title: 'Song A', clusterIds: [] }
 		const s2: Song = { id: 2, title: 'Song B', clusterIds: [] }
 
@@ -55,7 +43,7 @@ describe('BatchClusterSongsDialog', () => {
 				selectedSongs: [s1, s2],
 				allSongs: [s1, s2],
 			},
-			global: { stubs },
+			...mountOpts,
 		})
 
 		await wrapper.setProps({ open: true })
@@ -76,14 +64,13 @@ describe('BatchClusterSongsDialog', () => {
 		expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
 	})
 
-	it('shows the union of clusters across selected songs and adds remaining songs to chosen cluster', async () => {
+	it('shows the union of groups across selected songs and adds remaining songs to chosen group', async () => {
 		const s1: Song = { id: 1, title: 'Lobe den Herren', clusterIds: ['c1'] }
 		const s2: Song = { id: 2, title: 'Lobe den Herren – Bach', clusterIds: ['c1'] }
 		const s3: Song = { id: 3, title: 'Ein feste Burg', clusterIds: ['c2'] }
 		const s4: Song = { id: 4, title: 'Ein feste Burg – Bach', clusterIds: ['c2'] }
 		const s5: Song = { id: 5, title: 'Standalone Choral', clusterIds: [] }
 
-		// Select s1 (in c1), s3 (in c2), and s5 (no cluster)
 		const wrapper = mount(BatchClusterSongsDialog, {
 			props: {
 				open: false,
@@ -91,7 +78,7 @@ describe('BatchClusterSongsDialog', () => {
 				selectedSongs: [s1, s3, s5],
 				allSongs: [s1, s2, s3, s4, s5],
 			},
-			global: { stubs },
+			...mountOpts,
 		})
 
 		await wrapper.setProps({ open: true })
@@ -105,8 +92,7 @@ describe('BatchClusterSongsDialog', () => {
 		expect(optC2.text()).toContain('Ein feste Burg')
 		expect(optC2.text()).toContain('Ein feste Burg – Bach')
 
-		// Select c2 explicitly
-		await optC2.find('input[type="radio"]').setValue(true)
+		await optC2.trigger('click')
 		const confirmBtn = wrapper.find('[data-test="confirm-batch-cluster-btn"]')
 		expect(confirmBtn.text()).toContain('Add to group')
 
@@ -120,7 +106,7 @@ describe('BatchClusterSongsDialog', () => {
 		})
 	})
 
-	it('disables confirm for an existing cluster that already contains all selected songs', async () => {
+	it('disables confirm for an existing group that already contains all selected songs', async () => {
 		const s1: Song = { id: 1, title: 'Song A', clusterIds: ['c1'] }
 		const s2: Song = { id: 2, title: 'Song B', clusterIds: ['c1'] }
 
@@ -131,17 +117,15 @@ describe('BatchClusterSongsDialog', () => {
 				selectedSongs: [s1, s2],
 				allSongs: [s1, s2],
 			},
-			global: { stubs },
+			...mountOpts,
 		})
 
 		await wrapper.setProps({ open: true })
 
-		// Defaults to new cluster since c1 has 0 new songs to add
 		const confirmBtn = wrapper.find('[data-test="confirm-batch-cluster-btn"]')
 		expect(confirmBtn.attributes('disabled')).toBeUndefined()
 
-		// Switching to c1 disables confirm because all selected songs are already in c1
-		await wrapper.find('[data-test="cluster-option-c1"] input[type="radio"]').setValue(true)
+		await wrapper.find('[data-test="cluster-option-c1"]').trigger('click')
 		expect(confirmBtn.attributes('disabled')).toBeDefined()
 	})
 })

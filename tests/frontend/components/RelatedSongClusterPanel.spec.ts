@@ -23,20 +23,7 @@ vi.mock('@nextcloud/dialogs', () => ({
 	showError: showErrorMock,
 }))
 
-const stubs = {
-	NcButton: {
-		props: ['disabled', 'variant'],
-		emits: ['click'],
-		template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
-	},
-	NcSelect: {
-		props: ['modelValue', 'options', 'inputLabel'],
-		emits: ['update:modelValue'],
-		template: '<div class="nc-select-stub" />',
-	},
-}
-
-describe('RelatedSongClusterPanel', () => {
+describe('RelatedSongClusterPanel (with real @nextcloud/vue controls)', () => {
 	beforeEach(() => {
 		ocsDeleteMock.mockReset()
 		executeInlineSongUpdateMock.mockReset()
@@ -48,7 +35,7 @@ describe('RelatedSongClusterPanel', () => {
 		})
 	})
 
-	it('lists cluster members and unlinks the related song from the shared cluster', async () => {
+	it('lists group members and unlinks the related song from the shared group', async () => {
 		const currentSong: Song = {
 			id: 10,
 			title: 'Lobe den Herren',
@@ -76,7 +63,6 @@ describe('RelatedSongClusterPanel', () => {
 				libraryId: 3,
 				canWrite: true,
 			},
-			global: { stubs },
 		})
 
 		expect(wrapper.find('[data-test="cluster-panel-group-c-lobe"]').text()).toContain('Lobe den Herren – Pachelbel')
@@ -109,12 +95,13 @@ describe('RelatedSongClusterPanel', () => {
 				libraryData: { songs: [currentSong, relatedSong] },
 				canWrite: true,
 			},
-			global: { stubs },
 		})
 
 		expect(wrapper.find('[data-test="cluster-panel-save-source-type-btn"]').exists()).toBe(false)
 
-		wrapper.findComponent(stubs.NcSelect).vm.$emit('update:modelValue', [{ name: 'Orgelchoral' }])
+		const select = wrapper.findComponent({ name: 'NcSelect' })
+		expect(select.exists()).toBe(true)
+		select.vm.$emit('update:modelValue', [{ name: 'Orgelchoral' }])
 		await flushPromises()
 
 		const saveBtn = wrapper.find('[data-test="cluster-panel-save-source-type-btn"]')

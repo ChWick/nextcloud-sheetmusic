@@ -984,5 +984,26 @@ final class SongFileServiceTest extends TestCase {
 		self::assertEmpty($this->songFileMapper->findAllForSong((int)$song->id));
 		self::assertCount(1, $this->songFileMapper->findAllForSong($splitData->createdSongId));
 		self::assertTrue($this->libraryFolder->nodeExists('Songs/Lacrimosa/Soprano Alto Backing.mp3'));
+
+		// Move the file from the split song into another existing song's folder
+		$destSong = $this->songMapper->insert(new InternalSong(
+			id: null,
+			uuid: 'dest-song-uuid',
+			libraryId: $this->libraryId,
+			title: 'Dies Irae',
+		));
+		$moveData = $this->service->reassignSongFile(
+			$this->user,
+			$this->libraryId,
+			$splitData->createdSongId,
+			(int)$sf->id,
+			targetSongId: (int)$destSong->id,
+			newSongTitle: null,
+		);
+		self::assertNotNull($moveData);
+		self::assertNull($moveData->createdSongId);
+		self::assertEmpty($this->songFileMapper->findAllForSong($splitData->createdSongId));
+		self::assertCount(1, $this->songFileMapper->findAllForSong((int)$destSong->id));
+		self::assertTrue($this->libraryFolder->nodeExists('Songs/Dies Irae/Soprano Alto Backing.mp3'));
 	}
 }

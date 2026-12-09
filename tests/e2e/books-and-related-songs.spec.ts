@@ -270,4 +270,125 @@ test.describe('Per-book song numbers, Related Songs, Setlist version switcher & 
 		await expect(page.getByText('Lobe den Herren').first()).toBeVisible()
 		await expect(page.getByText('Adagio')).toHaveCount(0)
 	})
+
+	test('groups multiple selected songs into an existing group and highlights groups in Songs view', async ({ page }) => {
+		const libData = buildChurchLibraryData()
+		await setupMockApi(page)
+
+		let lastBatchPayload: { libraryId?: number, songIds?: number[], clusterId?: string | null } | null = null
+
+		await page.route('**/api/songs*', async (route) => {
+			if (route.request().method() === 'GET' && !route.request().url().includes('/annotations')) {
+				return fulfillOcs(route, libData)
+			}
+			return route.fallback()
+		})
+		await page.route('**/api/songs-batch-cluster', async (route) => {
+			const body = route.request().postDataJSON() as { libraryId?: number, songIds?: number[], clusterId?: string | null }
+			lastBatchPayload = body
+			const cid = body.clusterId ?? 'cluster-batch-new'
+			for (const sid of body.songIds ?? []) {
+				const s = libData.songs.find((item) => item.id === sid)
+				if (s && !s.clusterIds.includes(cid)) {
+					s.clusterIds.push(cid)
+				}
+			}
+			return fulfillOcs(route, libData)
+		})
+
+		await page.goto('/#/library/1/songs')
+		await expect(page.getByText('Lobe den Herren').first()).toBeVisible()
+
+		// Grouped songs already show group badge "2"
+		await expect(page.locator('[data-test="song-group-badge-cluster-lobe"]')).toHaveCount(2)
+
+		// Enable "Keep grouped songs together" in View options
+		await page.locator('[data-test="song-list-display-trigger"]').click()
+		await page.locator('[data-test="song-group-related-toggle"]').click()
+		await page.locator('[data-test="song-list-display-trigger"]').click()
+
+		// Enter selection mode and select song 101 (in cluster-lobe) + song 103 (ungrouped)
+		await page.locator('[data-test="toggle-selection-mode-btn"]').click()
+		const rows = page.locator('tbody tr')
+		await rows.filter({ hasText: 'Lobe den Herren' }).first().locator('input[type="checkbox"]').click()
+		await rows.filter({ hasText: 'Orgelchoral (Pachelbel)' }).first().locator('input[type="checkbox"]').click()
+
+		// Open Group dialog -> existing cluster-lobe is shown and preselected
+		await page.locator('[data-test="batch-cluster-songs-btn"]').click()
+		await expect(page.locator('[data-test="batch-cluster-songs-dialog"]')).toBeVisible()
+		await expect(page.locator('[data-test="cluster-option-cluster-lobe"]')).toBeVisible()
+		await page.locator('[data-test="confirm-batch-cluster-btn"]').click()
+
+		await expect.poll(() => lastBatchPayload).not.toBeNull()
+		expect(lastBatchPayload?.clusterId).toBe('cluster-lobe')
+		expect(lastBatchPayload?.songIds?.sort()).toEqual([101, 103])
+		await expect(page.locator('[data-test="song-group-badge-cluster-lobe"]')).toHaveCount(3)
+	})
+
+	test('moves a PDF from a song into a new song via the file context menu and links it to the group', async ({ page }) => {
+		const libData = buildChurchLibraryData()
+		// Add a second PDF file to song 101 so we can split it out
+		libData.songs[0].files = [
+			{ id: 1001, path: '/Songs/Lobe/melodie.pdf', type: 1 },
+			{ id: 1002, path: '/Songs/Lobe/vorspiel-extra.pdf', type: 1 },
+		] as any
+		await setupMockApi(page)
+
+		let reassignBody: any = null
+		let linkedRelatedId: number | null = null
+
+		await page.route('**/api/songs*', async (route) => {
+			if (route.request().method() === 'GET' && !route.request().url().includes('/annotations')) {
+				return fulfillOcs(route, libData)
+			}
+			return route.fallback()
+		})
+		await page.route('**/api/songs/101/file/1002/reassign', async (route) => {
+			reassignBody = route.request().postDataJSON()
+			libData.songs[0].files = (libData.songs[0].files as any[]).filter((f) => f.id !== 1002)
+			libData.songs.push({
+				id: 105,
+				title: reassignBody.newSongTitle,
+				composers: [],
+				books: [],
+				collections: [],
+				genres: [],
+				sourceTypes: [],
+				keys: [],
+				clusterIds: [],
+				files: [{ id: 1002, path: '/Songs/Extra/vorspiel-extra.pdf', type: 1 }],
+				bookmarks: [],
+			} as any)
+			return fulfillOcs(route, { ...libData, createdSongId: 105 })
+		})
+		await page.route('**/api/songs/101/relations', async (route) => {
+			const body = route.request().postDataJSON() as { relatedSongId?: number }
+			linkedRelatedId = Number(body?.relatedSongId ?? 0)
+			const created = libData.songs.find((s) => s.id === linkedRelatedId)
+			if (created && !created.clusterIds.includes('cluster-lobe')) {
+				created.clusterIds.push('cluster-lobe')
+			}
+			return fulfillOcs(route, libData)
+		})
+
+		await page.goto('/#/library/1/songs?song=101')
+		await expect(page.getByText('vorspiel-extra.pdf')).toBeVisible()
+
+		// Open ... menu on vorspiel-extra.pdf -> Move to another song…
+		await page.locator('[data-test="file-actions-menu-1002"] button').first().click()
+		await page.locator('[data-test="move-file-btn-1002"]').click()
+
+		const dialog = page.locator('[data-test="song-move-file-dialog"]')
+		await expect(dialog).toBeVisible()
+
+		// Choose Split into a new song, customize title, keep "Add new song to this song's group" checked
+		await dialog.locator('[data-test="move-file-mode-new"]').click()
+		await dialog.locator('[data-test="move-file-new-title-input"]').fill('Lobe den Herren – Extra')
+		await dialog.locator('[data-test="confirm-move-file-btn"]').click()
+
+		await expect.poll(() => reassignBody).not.toBeNull()
+		expect(reassignBody.newSongTitle).toBe('Lobe den Herren – Extra')
+		await expect.poll(() => linkedRelatedId).toBe(105)
+		await expect(page.locator('[data-test="hub-related-song-105"]')).toBeVisible()
+	})
 })

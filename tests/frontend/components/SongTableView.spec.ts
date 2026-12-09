@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import SongTableView from '../../../src/components/songs/SongTableView.vue'
 import type { Song } from '../../../src/types/song'
+import { buildSongGroupVisuals } from '../../../src/utils/song-group-visuals'
 
 vi.mock('@nextcloud/l10n', () => ({
 	translate: (_app: string, text: string) => text,
@@ -301,5 +302,36 @@ describe('SongTableView.vue', () => {
 			songs[1],
 			{ duration: 3795 },
 		])
+	})
+
+	it('renders group accent bars, group badges, and keeps grouped songs adjacent when enabled', () => {
+		const groupedSongs: Song[] = [
+			{ id: 1, title: 'Alpha', clusterIds: ['g1'] },
+			{ id: 2, title: 'Bravo' },
+			{ id: 3, title: 'Charlie', clusterIds: ['g1'] },
+		]
+		const groupVisuals = buildSongGroupVisuals(groupedSongs)
+
+		const wrapper = mount(SongTableView, {
+			props: {
+				songs: groupedSongs,
+				groupVisuals,
+				groupRelatedSongs: true,
+			},
+		})
+
+		const rows = wrapper.findAll('tbody tr')
+		expect(rows).toHaveLength(3)
+		// Alpha and Charlie should be pulled adjacent before Bravo
+		expect(rows[0].text()).toContain('Alpha')
+		expect(rows[1].text()).toContain('Charlie')
+		expect(rows[2].text()).toContain('Bravo')
+
+		// Grouped rows render color accent bar & group pill; standalone row does not
+		expect(rows[0].attributes('style')).toContain('inset 4px 0 0')
+		expect(rows[0].find('[data-test="song-group-badge-g1"]').text()).toBe('2')
+		expect(rows[1].find('[data-test="song-group-badge-g1"]').text()).toBe('2')
+		expect(rows[2].attributes('style')).toBeUndefined()
+		expect(rows[2].find('[data-test="song-group-badges"]').exists()).toBe(false)
 	})
 })
