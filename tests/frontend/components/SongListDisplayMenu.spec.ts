@@ -36,8 +36,12 @@ describe('SongListDisplayMenu.vue', () => {
 		await sortDirBtn.trigger('click')
 		expect(wrapper.emitted('update:sortOrder')?.[0]).toEqual(['desc'])
 
-		const checkboxes = wrapper.findAll('input[type="checkbox"]')
-		await checkboxes[0].trigger('change')
+		const groupToggle = wrapper.find('[data-test="song-group-related-toggle"]')
+		await groupToggle.setValue(true)
+		expect(wrapper.emitted('update:groupRelatedSongs')?.[0]).toEqual([true])
+
+		const columnCheckbox = wrapper.findAll('input[type="checkbox"]').at(-1)!
+		await columnCheckbox.trigger('change')
 		expect(wrapper.emitted('update:visibleColumns')).toBeTruthy()
 	})
 })
