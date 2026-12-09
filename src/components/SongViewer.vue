@@ -40,6 +40,7 @@ import { updateSongFileMeta } from '../api/songFiles'
 import { formatFileVoicesLabel, resolveSongScoreFile, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
 import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
 import { useSongPlayback } from '../composables/useSongPlayback'
+import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar'
 import { useWebMidi } from '../composables/useWebMidi'
 import type { SheetAnnotation } from '../types/annotation'
 import { getFileName, getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
@@ -142,6 +143,33 @@ function closeAudioPlayer() {
 }
 
 const { activeVoiceId } = useActiveVoicePreference(() => props.libraryId)
+const relatedPreview = useSongPreviewSidebar({ activeVoiceId: () => activeVoiceId.value })
+
+function openRelatedSongPreview(related: Song) {
+	previewDialogFile.value = null
+	relatedPreview.openPreview(related)
+}
+
+function openCurrentFilePreview(file: SongFile) {
+	relatedPreview.closePreview()
+	previewDialogFile.value = file
+}
+
+function closeSidebarPreview() {
+	relatedPreview.closePreview()
+	previewDialogFile.value = null
+}
+
+function openSongFromRelatedPreview() {
+	const target = relatedPreview.previewSong.value
+	if (!target) return
+	relatedPreview.closePreview()
+	emit('select-song', target)
+}
+
+watch(() => props.song?.id, () => {
+	closeSidebarPreview()
+})
 
 const catalogVoices = computed<Voice[]>(() => props.voices ?? [])
 
@@ -409,6 +437,7 @@ function handleSelectFile(fileId: string) {
 	selectFile(fileId)
 	const found = songFiles.value.find((f) => String(f.id) === String(fileId)) ?? null
 	if (found) {
+		relatedPreview.closePreview()
 		previewDialogFile.value = found
 		if (isPlaybackFile(found)) {
 			void playback.selectSource(String(found.id), false)
@@ -520,7 +549,7 @@ defineExpose({
 				:all-songs="allSongs"
 				:library-id="libraryId"
 				:can-write="canWrite"
-				@select-song="emit('select-song', $event)"
+				@select-song="openRelatedSongPreview"
 				@updated="handleUpdated" />
 
 			<NcDialog
@@ -641,7 +670,7 @@ defineExpose({
 				@play-score="(file, pageNum) => startPerformanceMode(file, pageNum)"
 				@practice-score="(file) => startPerformanceMode(file, 1, true)"
 				@play-audio="handlePlayAudioFile"
-				@preview-file="previewDialogFile = $event"
+				@preview-file="openCurrentFilePreview"
 				@modify-pdf="openPdfModifier(undefined, $event)"
 				@edit-bookmarks="openBookmarksEditor($event)"
 				@merge-pdfs="isMergePdfsModalOpen = true"
@@ -671,14 +700,21 @@ defineExpose({
 			</div>
 
 			<SongFilePreviewSidebar
-				:file="previewDialogFile"
-				:file-url="previewDialogFileUrl"
-				:song="song"
+				:open="Boolean(relatedPreview.previewSong.value)"
+				:file="relatedPreview.previewSong.value ? relatedPreview.previewFile.value : previewDialogFile"
+				:file-url="relatedPreview.previewSong.value ? relatedPreview.previewFileUrl.value : previewDialogFileUrl"
+				:song="relatedPreview.previewSong.value ?? song"
+				:files="relatedPreview.previewSong.value ? relatedPreview.previewFiles.value : []"
 				:library-id="libraryId"
-				:bookmarks="sidebarBookmarks"
+				:bookmarks="relatedPreview.previewSong.value ? relatedPreview.previewBookmarks.value : sidebarBookmarks"
+				:target-page="relatedPreview.previewSong.value ? relatedPreview.previewTargetPage.value : undefined"
+				:subname="relatedPreview.previewSong.value ? relatedPreview.previewSubname.value : undefined"
+				:show-open-song="Boolean(relatedPreview.previewSong.value)"
 				:can-write="canWrite"
-				:is-audio="isSidebarPreviewAudio && playback.hasPlayback.value"
-				@close="previewDialogFile = null">
+				:is-audio="!relatedPreview.previewSong.value && isSidebarPreviewAudio && playback.hasPlayback.value"
+				@select-file="relatedPreview.selectPreviewFile"
+				@open-song="openSongFromRelatedPreview"
+				@close="closeSidebarPreview">
 				<template #audioPlayer>
 					<div :class="$style.audioDialogBody">
 						<PlayerPlaybackBar

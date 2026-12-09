@@ -398,4 +398,45 @@ describe('SongViewer.vue (SongView Hub)', () => {
 		await nextTick()
 		expect(wrapper.findComponent({ name: 'SongBookmarksDialog' }).props('open')).toBe(true)
 	})
+
+	it('opens SongFilePreviewSidebar when clicking a related song and navigates on Open song', async () => {
+		const mainSong: Song = {
+			id: 42,
+			title: 'Lobe den Herren',
+			clusterIds: ['c-lobe'],
+			files: [{ id: 100, path: '/dav/files/admin/Noten/lobe.pdf', category: 'score', voiceIds: [] }],
+		}
+		const relatedSong: Song = {
+			id: 43,
+			title: 'Lobe den Herren – Choralvorspiel (Bach)',
+			clusterIds: ['c-lobe'],
+			files: [{ id: 201, path: '/dav/files/admin/Noten/bwv650.pdf', category: 'score', voiceIds: [] }],
+		}
+
+		const wrapper = mount(SongViewer, {
+			props: {
+				song: mainSong,
+				allSongs: [mainSong, relatedSong],
+				libraryId: 1,
+			},
+			...globalStubs,
+		})
+		await settle()
+
+		await wrapper.find('[data-test="hub-related-song-43"] button').trigger('click')
+		await nextTick()
+
+		const sidebar = wrapper.findComponent({ name: 'SongFilePreviewSidebar' })
+		expect(sidebar.exists()).toBe(true)
+		expect(sidebar.props('open')).toBe(true)
+		expect(sidebar.props('showOpenSong')).toBe(true)
+		expect(sidebar.props('song')?.id).toBe(43)
+		expect(sidebar.props('file')?.id).toBe(201)
+
+		sidebar.vm.$emit('open-song')
+		await nextTick()
+
+		expect(wrapper.emitted('select-song')?.[0]).toEqual([relatedSong])
+		expect(sidebar.props('open')).toBe(false)
+	})
 })

@@ -196,6 +196,8 @@ test.describe('Per-book song numbers, Related Songs, Setlist version switcher & 
 		await expect(page.locator('[data-test="hub-related-song-103"]')).toContainText('Orgelchoral')
 
 		await page.locator('[data-test="hub-related-song-102"] button').first().click()
+		await expect(page.locator('[data-test="song-file-preview-sidebar"]')).toBeVisible()
+		await page.locator('[data-test="preview-open-song-btn"]').click()
 		await expect(page.locator('[data-test="hub-related-song-101"]')).toContainText('Melodie')
 		await expect(page.locator('[data-test="hub-related-song-103"]')).toContainText('Orgelchoral')
 
