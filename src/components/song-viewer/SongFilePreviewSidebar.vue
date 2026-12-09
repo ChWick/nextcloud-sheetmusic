@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
+import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<{
 	fileId?: number
 	targetPage?: number
 	showOpenSong?: boolean
+	showTabs?: boolean
 	annotationContext?: Record<string, unknown>
 }>(), {
 	open: false,
@@ -37,6 +39,7 @@ const props = withDefaults(defineProps<{
 	files: () => [],
 	bookmarks: () => [],
 	showOpenSong: false,
+	showTabs: false,
 })
 
 const isOpen = computed(() => Boolean(props.open || (props.file && props.song) || (props.fileUrl && (props.title || props.fileId))))
@@ -61,8 +64,13 @@ const emit = defineEmits<{
 }>()
 
 const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
+const activeTab = ref('preview')
 const sidebarWidth = ref<number | null>(null)
 let cleanupResize: (() => void) | null = null
+
+watch(() => [props.song?.id, props.showTabs], () => {
+	activeTab.value = 'preview'
+})
 
 function startResize(event: PointerEvent) {
 	if (event.button !== 0 && event.pointerType === 'mouse') return
@@ -105,11 +113,17 @@ onUnmounted(() => {
 			data-test="song-file-preview-resize"
 			@pointerdown="startResize" />
 		<NcAppSidebar
+			v-model:active="activeTab"
 			:name="resolvedTitle"
 			:subname="resolvedSubname"
 			data-test="song-file-preview-sidebar"
 			@close="emit('close')">
-			<div :class="$style.previewSidebarBody">
+			<component
+				:is="showTabs ? NcAppSidebarTab : 'div'"
+				v-bind="showTabs
+					? { id: 'preview', name: t('sheetmusic', 'Preview'), order: 1, icon: 'icon-view' }
+					: { class: $style.previewDirectWrap }">
+				<div :class="$style.previewSidebarBody">
 				<div v-if="files.length > 1 || (showOpenSong && song)" :class="$style.fileSwitcherBar" data-test="preview-file-switcher">
 					<NcActions
 						v-if="files.length > 1"
@@ -202,7 +216,9 @@ onUnmounted(() => {
 						</NcActions>
 					</div>
 				</template>
-			</div>
+				</div>
+			</component>
+			<slot v-if="showTabs" name="tabs" />
 		</NcAppSidebar>
 	</div>
 </template>
@@ -263,6 +279,21 @@ onUnmounted(() => {
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
+}
+
+.previewDirectWrap {
+	flex: 1 1 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.previewSidebarShell :global(.app-sidebar__tab--active) {
+	flex: 1 1 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
 }
 
 @media (max-width: 900px) {

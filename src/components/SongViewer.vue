@@ -21,6 +21,7 @@ import type {
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
+import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
@@ -29,6 +30,7 @@ import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
+import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
@@ -58,6 +60,7 @@ import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import SongBookmarksDialog from './song-viewer/SongBookmarksDialog.vue'
+import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
 import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
@@ -145,6 +148,17 @@ function closeAudioPlayer() {
 const { activeVoiceId } = useActiveVoicePreference(() => props.libraryId)
 const relatedPreview = useSongPreviewSidebar({ activeVoiceId: () => activeVoiceId.value })
 
+const activeRelatedSong = computed<Song | null>(() => {
+	const target = relatedPreview.previewSong.value
+	if (!target) return null
+	return props.allSongs.find((s) => s.id === target.id) ?? target
+})
+
+const quickEditLibraryData = computed<Partial<LibraryData>>(() => ({
+	...entityListsProps.value,
+	songs: props.allSongs,
+}))
+
 function openRelatedSongPreview(related: Song) {
 	previewDialogFile.value = null
 	relatedPreview.openPreview(related)
@@ -161,7 +175,7 @@ function closeSidebarPreview() {
 }
 
 function openSongFromRelatedPreview() {
-	const target = relatedPreview.previewSong.value
+	const target = activeRelatedSong.value
 	if (!target) return
 	relatedPreview.closePreview()
 	emit('select-song', target)
@@ -700,21 +714,43 @@ defineExpose({
 			</div>
 
 			<SongFilePreviewSidebar
-				:open="Boolean(relatedPreview.previewSong.value)"
-				:file="relatedPreview.previewSong.value ? relatedPreview.previewFile.value : previewDialogFile"
-				:file-url="relatedPreview.previewSong.value ? relatedPreview.previewFileUrl.value : previewDialogFileUrl"
-				:song="relatedPreview.previewSong.value ?? song"
-				:files="relatedPreview.previewSong.value ? relatedPreview.previewFiles.value : []"
+				:open="Boolean(activeRelatedSong)"
+				:file="activeRelatedSong ? relatedPreview.previewFile.value : previewDialogFile"
+				:file-url="activeRelatedSong ? relatedPreview.previewFileUrl.value : previewDialogFileUrl"
+				:song="activeRelatedSong ?? song"
+				:files="activeRelatedSong ? relatedPreview.previewFiles.value : []"
 				:library-id="libraryId"
-				:bookmarks="relatedPreview.previewSong.value ? relatedPreview.previewBookmarks.value : sidebarBookmarks"
-				:target-page="relatedPreview.previewSong.value ? relatedPreview.previewTargetPage.value : undefined"
-				:subname="relatedPreview.previewSong.value ? relatedPreview.previewSubname.value : undefined"
-				:show-open-song="Boolean(relatedPreview.previewSong.value)"
+				:bookmarks="activeRelatedSong ? relatedPreview.previewBookmarks.value : sidebarBookmarks"
+				:target-page="activeRelatedSong ? relatedPreview.previewTargetPage.value : undefined"
+				:subname="activeRelatedSong ? relatedPreview.previewSubname.value : undefined"
+				:show-open-song="Boolean(activeRelatedSong)"
+				:show-tabs="Boolean(activeRelatedSong)"
 				:can-write="canWrite"
-				:is-audio="!relatedPreview.previewSong.value && isSidebarPreviewAudio && playback.hasPlayback.value"
+				:is-audio="!activeRelatedSong && isSidebarPreviewAudio && playback.hasPlayback.value"
 				@select-file="relatedPreview.selectPreviewFile"
 				@open-song="openSongFromRelatedPreview"
 				@close="closeSidebarPreview">
+				<template v-if="activeRelatedSong && song" #tabs>
+					<NcAppSidebarTab
+						id="cluster"
+						:name="t('sheetmusic', 'Cluster')"
+						:order="2">
+						<template #icon>
+							<LinkVariantIcon :size="20" />
+						</template>
+						<RelatedSongClusterPanel
+							:current-song="song"
+							:related-song="activeRelatedSong"
+							:all-songs="allSongs"
+							:library-id="libraryId ?? -1"
+							:library-data="quickEditLibraryData"
+							:source-types="sourceTypes"
+							:can-write="canWrite"
+							@updated="handleUpdated"
+							@unlinked="closeSidebarPreview"
+							@open-song="openSongFromRelatedPreview" />
+					</NcAppSidebarTab>
+				</template>
 				<template #audioPlayer>
 					<div :class="$style.audioDialogBody">
 						<PlayerPlaybackBar

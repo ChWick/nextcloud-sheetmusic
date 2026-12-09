@@ -9,9 +9,8 @@ import { computed, ref, watch } from 'vue'
 import AutoFixIcon from 'vue-material-design-icons/AutoFix.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
-import LinkVariantOffIcon from 'vue-material-design-icons/LinkVariantOff.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
-import { ocsDelete, ocsPost } from '../../api/ocs'
+import { ocsPost } from '../../api/ocs'
 import { describeRequestFailure } from '../../utils/api'
 import { suggestRelatedSongs, type RelatedSongSuggestion } from '../../utils/related-song-suggestions'
 import { formatBooks, formatComposers, formatKeys, getSongFamily, getSongTypeBadge } from '../../utils/song-formatter'
@@ -108,22 +107,6 @@ async function linkSong(relatedSongId: number, relatedTitle: string) {
 	}
 }
 
-async function unlinkSong(related: Song) {
-	if (isBusy.value || props.libraryId <= 0) return
-	isBusy.value = true
-	try {
-		const data = (await ocsDelete<LibraryData>(`/api/songs/${props.song.id}/relations/${related.id}`, {
-			params: { libraryId: props.libraryId },
-		})) as LibraryData
-		showSuccess(t('sheetmusic', 'Removed relation to "{title}".', { title: related.title }, { escape: false }))
-		emit('updated', data)
-	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to remove song relation.')))
-	} finally {
-		isBusy.value = false
-	}
-}
-
 async function acceptSuggestion(suggestion: RelatedSongSuggestion) {
 	await linkSong(suggestion.song.id, suggestion.song.title)
 }
@@ -193,19 +176,6 @@ async function confirmAddRelation() {
 						{{ formatRelatedSongMeta(member) }}
 					</span>
 				</button>
-				<NcButton
-					v-if="canWrite"
-					size="small"
-					variant="tertiary"
-					:disabled="isBusy"
-					:title="t('sheetmusic', 'Remove relation')"
-					:aria-label="t('sheetmusic', 'Remove relation to {song}', { song: member.title }, { escape: false })"
-					:data-test="`hub-remove-related-${member.id}`"
-					@click="unlinkSong(member)">
-					<template #icon>
-						<LinkVariantOffIcon :size="16" />
-					</template>
-				</NcButton>
 			</div>
 		</div>
 

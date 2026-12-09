@@ -2,13 +2,15 @@ import { translate as t } from '@nextcloud/l10n'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { apiPost } from '../../api/client'
 import { describeRequestFailure } from '../../utils/api'
+import { getSongBookNumbers } from '../../utils/song-formatter'
 import { resolveSongEntityIds } from '../song-editor/entity-utils'
 import { ENTITY_COLUMNS } from './song-view-columns'
 import type { LibraryData, Song } from '../../types/song'
 
 export type InlineSongUpdates = Partial<Omit<Song, 'composers' | 'books' | 'collections' | 'artists' | 'genres' | 'keys' | 'customGroups' | 'years' | 'signatures' | 'sourceTypes' | 'instruments' | 'arrangers'>> & {
 	composers?: Array<{ id?: number, name?: string }>
-	books?: Array<{ id?: number, title?: string }>
+	books?: Array<{ id?: number, title?: string, songNumber?: string | null }>
+	bookNumbers?: Record<number, string>
 	collections?: Array<{ id?: number, name?: string }>
 	artists?: Array<{ id?: number, name?: string }>
 	genres?: Array<{ id?: number, name?: string }>
@@ -52,10 +54,15 @@ export async function executeInlineSongUpdate(
 			},
 		)
 
+		const resolvedBookNumbers = updates.bookNumbers !== undefined
+			? updates.bookNumbers
+			: getSongBookNumbers(song)
+
 		const payload = {
 			libraryId,
 			title: nextTitle,
 			...entityIds,
+			bookNumbers: resolvedBookNumbers,
 			opus: (updates.opus !== undefined ? updates.opus : song.opus ?? '').trim(),
 			catalogNumber: (updates.catalogNumber !== undefined ? updates.catalogNumber : song.catalogNumber ?? '').trim(),
 			songNumber: (updates.songNumber !== undefined ? updates.songNumber : song.songNumber ?? '').trim(),
