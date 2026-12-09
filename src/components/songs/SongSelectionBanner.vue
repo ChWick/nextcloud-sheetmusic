@@ -67,15 +67,15 @@ const emit = defineEmits<{
 			variant="secondary"
 			:disabled="selectedCount < 2"
 			:title="selectedCount >= 2
-				? t('sheetmusic', 'Link selected songs into a new or existing cluster')
-				: t('sheetmusic', 'Select at least 2 songs to link into a cluster')"
-			:aria-label="t('sheetmusic', 'Link selected songs into a cluster')"
+				? t('sheetmusic', 'Group selected songs as related')
+				: t('sheetmusic', 'Select at least 2 songs to group as related')"
+			:aria-label="t('sheetmusic', 'Group selected songs as related')"
 			data-test="batch-cluster-songs-btn"
 			@click="emit('clusterSelected')">
 			<template #icon>
 				<LinkVariantPlusIcon :size="18" />
 			</template>
-			{{ t('sheetmusic', 'Cluster') }}
+			{{ t('sheetmusic', 'Group') }}
 		</NcButton>
 		<NcButton
 			v-if="canWrite"

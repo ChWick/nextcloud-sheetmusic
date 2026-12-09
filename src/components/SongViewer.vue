@@ -733,7 +733,7 @@ defineExpose({
 				<template v-if="activeRelatedSong && song" #tabs>
 					<NcAppSidebarTab
 						id="cluster"
-						:name="t('sheetmusic', 'Cluster')"
+						:name="t('sheetmusic', 'Group')"
 						:order="2">
 						<template #icon>
 							<LinkVariantIcon :size="20" />

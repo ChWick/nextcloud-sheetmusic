@@ -62,7 +62,7 @@ describe('BatchClusterSongsDialog', () => {
 
 		expect(wrapper.find('[data-test="cluster-option-new"]').exists()).toBe(true)
 		const confirmBtn = wrapper.find('[data-test="confirm-batch-cluster-btn"]')
-		expect(confirmBtn.text()).toContain('Create cluster')
+		expect(confirmBtn.text()).toContain('Create group')
 
 		await confirmBtn.trigger('click')
 		await flushPromises()
@@ -108,7 +108,7 @@ describe('BatchClusterSongsDialog', () => {
 		// Select c2 explicitly
 		await optC2.find('input[type="radio"]').setValue(true)
 		const confirmBtn = wrapper.find('[data-test="confirm-batch-cluster-btn"]')
-		expect(confirmBtn.text()).toContain('Add to cluster')
+		expect(confirmBtn.text()).toContain('Add to group')
 
 		await confirmBtn.trigger('click')
 		await flushPromises()

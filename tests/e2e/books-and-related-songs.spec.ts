@@ -203,7 +203,7 @@ test.describe('Per-book song numbers, Related Songs, Setlist version switcher & 
 
 		await page.locator('[data-test="hub-related-song-103"] button').first().click()
 		await expect(page.locator('[data-test="song-file-preview-sidebar"]')).toBeVisible()
-		await page.getByRole('tab', { name: 'Cluster' }).click()
+		await page.getByRole('tab', { name: 'Group' }).click()
 		await page.locator('[data-test="cluster-panel-unlink-btn"]').click()
 		await expect.poll(() => relationCalls.length).toBe(2)
 		expect(relationCalls[1]).toEqual({ action: 'unlink', songId: 102, relatedSongId: 103 })

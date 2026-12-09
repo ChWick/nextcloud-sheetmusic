@@ -116,13 +116,13 @@ async function confirmCluster() {
 		})) as LibraryData
 		showSuccess(
 			isNew
-				? t('sheetmusic', 'Grouped {count} songs into a new cluster.', { count: props.selectedSongs.length }, { escape: false })
-				: t('sheetmusic', 'Added selected songs to the existing cluster.'),
+				? t('sheetmusic', 'Grouped {count} songs into a new group.', { count: props.selectedSongs.length }, { escape: false })
+				: t('sheetmusic', 'Added selected songs to the existing group.'),
 		)
 		emit('clustered', data)
 		emit('update:open', false)
 	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to link selected songs into a cluster.')))
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to group selected songs.')))
 	} finally {
 		isSubmitting.value = false
 	}
@@ -132,13 +132,13 @@ async function confirmCluster() {
 <template>
 	<NcDialog
 		v-if="open"
-		:name="t('sheetmusic', 'Link {count} songs into a cluster', { count: selectedSongs.length }, { escape: false })"
+		:name="t('sheetmusic', 'Group {count} related songs', { count: selectedSongs.length }, { escape: false })"
 		size="normal"
 		data-test="batch-cluster-songs-dialog"
 		@close="closeDialog">
 		<div :class="$style.dialogBody">
 			<p :class="$style.intro">
-				{{ t('sheetmusic', 'Choose whether to form a new related-songs cluster or add the selected songs to an existing cluster.') }}
+				{{ t('sheetmusic', 'Choose whether to create a new related-songs group or add the selected songs to an existing group.') }}
 			</p>
 
 			<div :class="$style.optionList" role="radiogroup">
@@ -154,10 +154,10 @@ async function confirmCluster() {
 						:class="$style.radioSwitch">
 						<div :class="$style.optionContent">
 							<span :class="$style.optionTitle">
-								{{ t('sheetmusic', 'Create a new cluster') }}
+								{{ t('sheetmusic', 'Create a new group') }}
 							</span>
 							<span :class="$style.optionMeta">
-								{{ t('sheetmusic', 'Group all {count} selected songs into a new related-songs cluster.', { count: selectedSongs.length }, { escape: false }) }}
+								{{ t('sheetmusic', 'Group all {count} selected songs as related.', { count: selectedSongs.length }, { escape: false }) }}
 							</span>
 						</div>
 					</NcCheckboxRadioSwitch>
@@ -165,7 +165,7 @@ async function confirmCluster() {
 
 				<template v-if="existingClusters.length > 0">
 					<div :class="$style.sectionLabel">
-						{{ t('sheetmusic', 'Add to an existing cluster') }}
+						{{ t('sheetmusic', 'Add to an existing group') }}
 					</div>
 					<div
 						v-for="cluster in existingClusters"
@@ -191,13 +191,13 @@ async function confirmCluster() {
 									</span>
 								</span>
 								<span :class="$style.optionMeta">
-									{{ t('sheetmusic', '{count} songs in cluster', { count: cluster.members.length }, { escape: false }) }}
+									{{ t('sheetmusic', '{count} songs in group', { count: cluster.members.length }, { escape: false }) }}
 									·
 									<template v-if="cluster.newCount > 0">
 										{{ t('sheetmusic', 'adds {count} selected song(s)', { count: cluster.newCount }, { escape: false }) }}
 									</template>
 									<template v-else>
-										{{ t('sheetmusic', 'all selected songs are already in this cluster') }}
+										{{ t('sheetmusic', 'all selected songs are already in this group') }}
 									</template>
 								</span>
 							</div>
@@ -217,8 +217,8 @@ async function confirmCluster() {
 				data-test="confirm-batch-cluster-btn"
 				@click="confirmCluster">
 				{{ selectedTarget === NEW_CLUSTER_VALUE
-					? t('sheetmusic', 'Create cluster')
-					: t('sheetmusic', 'Add to cluster') }}
+					? t('sheetmusic', 'Create group')
+					: t('sheetmusic', 'Add to group') }}
 			</NcButton>
 		</template>
 	</NcDialog>

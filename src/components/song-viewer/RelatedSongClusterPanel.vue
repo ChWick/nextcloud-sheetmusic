@@ -124,11 +124,11 @@ async function unlinkFromCluster(clusterId?: string) {
 			`/api/songs/${props.currentSong.id}/relations/${props.relatedSong.id}`,
 			{ params },
 		)) as LibraryData
-		showSuccess(t('sheetmusic', 'Removed "{title}" from cluster.', { title: props.relatedSong.title }, { escape: false }))
+		showSuccess(t('sheetmusic', 'Removed "{title}" from group.', { title: props.relatedSong.title }, { escape: false }))
 		emit('updated', data)
 		emit('unlinked')
 	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to remove song from cluster.')))
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to remove song from group.')))
 	} finally {
 		isBusy.value = false
 	}
@@ -168,7 +168,7 @@ async function unlinkFromCluster(clusterId?: string) {
 					<template #icon>
 						<LinkVariantOffIcon :size="16" />
 					</template>
-					{{ t('sheetmusic', 'Unlink from cluster') }}
+					{{ t('sheetmusic', 'Remove from group') }}
 				</NcButton>
 			</div>
 		</div>
@@ -209,15 +209,15 @@ async function unlinkFromCluster(clusterId?: string) {
 				<div :class="$style.clusterGroupHeader">
 					<span :class="$style.clusterGroupTitle">
 						{{ clusters.length > 1
-							? t('sheetmusic', 'Cluster {num} ({count} songs)', { num: idx + 1, count: group.members.length }, { escape: false })
-							: t('sheetmusic', 'Cluster members ({count})', { count: group.members.length }, { escape: false }) }}
+							? t('sheetmusic', 'Group {num} ({count} songs)', { num: idx + 1, count: group.members.length }, { escape: false })
+							: t('sheetmusic', 'Group members ({count})', { count: group.members.length }, { escape: false }) }}
 					</span>
 					<NcButton
 						v-if="canWrite && clusters.length > 1"
 						size="small"
 						variant="tertiary"
 						:disabled="isBusy"
-						:title="t('sheetmusic', 'Remove song from this cluster')"
+						:title="t('sheetmusic', 'Remove song from this group')"
 						:data-test="`cluster-panel-unlink-${group.clusterId}`"
 						@click="unlinkFromCluster(group.clusterId)">
 						<template #icon>
@@ -250,7 +250,7 @@ async function unlinkFromCluster(clusterId?: string) {
 		</div>
 
 		<p v-else :class="$style.mutedHint">
-			{{ t('sheetmusic', 'This song is not currently linked to any cluster.') }}
+			{{ t('sheetmusic', 'This song is not currently linked to any group.') }}
 		</p>
 	</div>
 </template>
