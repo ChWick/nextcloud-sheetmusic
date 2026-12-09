@@ -154,7 +154,7 @@ const activeRelatedSong = computed<Song | null>(() => {
 	return props.allSongs.find((s) => s.id === target.id) ?? target
 })
 
-const quickEditLibraryData = computed<Partial<LibraryData>>(() => ({
+const clusterLibraryData = computed<Partial<LibraryData>>(() => ({
 	...entityListsProps.value,
 	songs: props.allSongs,
 }))
@@ -743,7 +743,7 @@ defineExpose({
 							:related-song="activeRelatedSong"
 							:all-songs="allSongs"
 							:library-id="libraryId ?? -1"
-							:library-data="quickEditLibraryData"
+							:library-data="clusterLibraryData"
 							:source-types="sourceTypes"
 							:can-write="canWrite"
 							@updated="handleUpdated"
