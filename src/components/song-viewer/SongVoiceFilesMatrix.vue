@@ -8,6 +8,7 @@ import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import SongAssignVoicesDialog from './SongAssignVoicesDialog.vue'
+import SongMoveFileDialog from './SongMoveFileDialog.vue'
 import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBoldBoxOutline.vue'
 import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
@@ -35,7 +36,7 @@ import ConfirmDeleteDialog from '../ConfirmDeleteDialog.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import SongFileAddActions from './SongFileAddActions.vue'
 import { apiPost } from '../../api/client'
-import { reassignSongFile, updateSongFileMeta, uploadSongFile } from '../../api/songFiles'
+import { updateSongFileMeta, uploadSongFile } from '../../api/songFiles'
 import { formatFileVoicesLabel } from '../../composables/useActiveVoicePreference'
 import type { AudioRole, FileCategory, LibraryData, Song, SongFile, Voice } from '../../types/song'
 import { describeRequestFailure } from '../../utils/api'
@@ -96,11 +97,9 @@ const renameDraft = ref('')
 const renameExt = ref('')
 
 const voiceDialogFileId = ref<number | null>(null)
+const moveDialogFileId = ref<number | null>(null)
 const localCreatedVoices = ref<Voice[]>([])
 const openBookmarksMenuKey = ref<string | null>(null)
-const openMoveMenuFileId = ref<number | null>(null)
-const moveTargetSongId = ref<string>('')
-const splitNewSongTitle = ref('')
 const emptyVoiceIds = ref<number[]>([])
 const isAddVoiceMenuOpen = ref(false)
 const addVoiceName = ref('')
@@ -115,10 +114,8 @@ function openVoiceDialog(fileId: number) {
 	voiceDialogFileId.value = Number(fileId)
 }
 
-function openMovePopover(fileId: number) {
-	setTimeout(() => {
-		openMoveMenuFileId.value = Number(fileId)
-	}, 0)
+function openMoveDialog(fileId: number) {
+	moveDialogFileId.value = Number(fileId)
 }
 
 const files = computed(() => props.song.files ?? [])
@@ -250,7 +247,10 @@ async function createAndAddVoiceToSong() {
 	}
 }
 
-const otherSongs = computed(() => props.allSongs.filter((s) => s.id !== props.song.id))
+const moveDialogFile = computed<SongFile | null>(() => {
+	if (moveDialogFileId.value === null) return null
+	return files.value.find((f) => Number(f.id) === Number(moveDialogFileId.value)) ?? null
+})
 
 async function handleUploadFiles(picked: File[], targetVoice: number | null = null) {
 	if (picked.length === 0 || props.libraryId <= 0) return
@@ -525,42 +525,6 @@ async function commitRename(file: SongFile) {
 		isSaving.value = false
 	}
 }
-
-async function handleMoveToExistingSong(file: SongFile) {
-	const targetId = Number.parseInt(moveTargetSongId.value, 10)
-	if (!targetId || props.libraryId <= 0) return
-	isSaving.value = true
-	try {
-		const data = await reassignSongFile(props.libraryId, props.song.id, file.id, {
-			targetSongId: targetId,
-		})
-		openMoveMenuFileId.value = null
-		moveTargetSongId.value = ''
-		emit('updated', data)
-	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to move file to song.')))
-	} finally {
-		isSaving.value = false
-	}
-}
-
-async function handleSplitIntoNewSong(file: SongFile) {
-	const title = splitNewSongTitle.value.trim() || getFileName(file.path).replace(/\.[^.]+$/, '')
-	if (!title || props.libraryId <= 0) return
-	isSaving.value = true
-	try {
-		const data = await reassignSongFile(props.libraryId, props.song.id, file.id, {
-			newSongTitle: title,
-		})
-		openMoveMenuFileId.value = null
-		splitNewSongTitle.value = ''
-		emit('updated', data)
-	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to split file into new song.')))
-	} finally {
-		isSaving.value = false
-	}
-}
 </script>
 
 <template>
@@ -765,6 +729,15 @@ async function handleSplitIntoNewSong(file: SongFile) {
 										{{ t('sheetmusic', 'Rename short filename') }}
 									</NcActionButton>
 
+									<NcActionButton
+										v-if="canWrite"
+										:close-after-click="true"
+										:data-test="`move-file-btn-${file.id}`"
+										@click="openMoveDialog(file.id)">
+										<template #icon><ArrowRightBoldBoxOutlineIcon :size="20" /></template>
+										{{ t('sheetmusic', 'Move to another song…') }}
+									</NcActionButton>
+
 									<NcActionSeparator v-if="canWrite" />
 
 									<NcActionButton
@@ -822,6 +795,14 @@ async function handleSplitIntoNewSong(file: SongFile) {
 			@clear-voices="clearVoicesOnFile"
 			@toggle-voice="toggleVoiceOnFile"
 			@create-and-assign-voice="handleCreateAndAssignVoice" />
+
+		<SongMoveFileDialog
+			:file="moveDialogFile"
+			:current-song="song"
+			:all-songs="allSongs"
+			:library-id="libraryId"
+			@close="moveDialogFileId = null"
+			@moved="emit('updated', $event)" />
 
 		<ConfirmDeleteDialog
 			:open="pendingDeleteFile !== null"
