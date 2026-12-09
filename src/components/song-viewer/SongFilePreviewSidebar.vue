@@ -226,11 +226,10 @@ onUnmounted(() => {
 <style module>
 .previewSidebarShell {
 	flex: 0 0 min(460px, 45vw);
-	position: sticky;
-	top: 0;
 	align-self: stretch;
-	height: calc(100dvh - var(--header-height, 50px) - 72px);
+	height: 100%;
 	max-height: 100%;
+	min-height: 0;
 	overflow: hidden;
 	display: flex;
 	border-left: 1px solid var(--color-border);

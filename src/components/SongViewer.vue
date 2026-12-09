@@ -853,7 +853,7 @@ defineExpose({
 	height: 100%;
 	min-width: 0;
 	min-height: 0;
-	overflow-y: auto;
+	overflow: hidden;
 }
 
 .header {
@@ -899,15 +899,20 @@ defineExpose({
 
 .hubWithSidebar {
 	display: flex;
-	align-items: flex-start;
+	flex: 1 1 0;
+	align-items: stretch;
 	gap: 16px;
 	min-width: 0;
+	min-height: 0;
 	width: 100%;
+	overflow: hidden;
 }
 
 .hubBody {
 	flex: 1 1 0;
 	min-width: 0;
+	min-height: 0;
+	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;

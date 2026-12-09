@@ -1,5 +1,5 @@
 <template>
-  <div :class="isViewingSong && $style.viewerShell">
+  <div :class="(isViewingSong || (!hasSongParamInUrl && !standaloneCreate)) && $style.viewerShell">
   <ViewHeader
     :title="headerTitle"
     :show-back="hasSongParamInUrl || standaloneCreate"
@@ -1087,16 +1087,17 @@ async function handleDeleted(data: LibraryData | undefined, songId: number) {
 
 <style module>
 .songsLayout {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   align-items: stretch;
-  height: calc(var(--body-height, calc(100vh - var(--header-height, 50px))) - 56px);
-  min-height: 400px;
   overflow: hidden;
 }
 
 .songArea {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
   padding: 16px;
   display: flex;
