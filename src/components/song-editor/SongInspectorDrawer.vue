@@ -104,6 +104,9 @@ const stars = ref<number | null>(null)
 const difficulty = ref<number | null>(null)
 const duration = ref<number | null>(null)
 const keywords = ref('')
+const publisher = ref('')
+const proId = ref('')
+const medleyContents = ref('')
 const custom = ref('')
 const custom2 = ref('')
 const tempo = ref(0)
@@ -143,6 +146,9 @@ function hydrateFromSong(song: Song | null) {
 	difficulty.value = song.difficulty || null
 	duration.value = song.duration || null
 	keywords.value = song.keywords ?? ''
+	publisher.value = song.publisher ?? ''
+	proId.value = song.proId ?? ''
+	medleyContents.value = song.medleyContents ?? ''
 	custom.value = song.custom ?? ''
 	custom2.value = song.custom2 ?? ''
 	tempo.value = song.tempos?.[0]?.tempo ?? 0
@@ -224,6 +230,9 @@ async function saveInspector() {
 			difficulty: Number(difficulty.value) > 0 ? Number(difficulty.value) : null,
 			duration: Number(duration.value) > 0 ? Number(duration.value) : null,
 			keywords: keywords.value.trim(),
+			publisher: publisher.value.trim(),
+			proId: proId.value.trim(),
+			medleyContents: medleyContents.value.trim(),
 			custom: custom.value.trim(),
 			custom2: custom2.value.trim(),
 			notes: notes.value.filter((n) => n.note.trim() !== '' || (n.title && n.title.trim() !== '')),
@@ -353,6 +362,9 @@ async function saveInspector() {
 							v-model:difficulty="difficulty"
 							v-model:duration="duration"
 							v-model:keywords="keywords"
+							v-model:publisher="publisher"
+							v-model:pro-id="proId"
+							v-model:medley-contents="medleyContents"
 							v-model:custom="custom"
 							v-model:custom2="custom2"
 							v-model:tempo="tempo"

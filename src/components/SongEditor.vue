@@ -146,6 +146,9 @@ const stars = ref<number | null>(sourceSong.value?.stars || null)
 const difficulty = ref<number | null>(sourceSong.value?.difficulty || null)
 const duration = ref<number | null>(sourceSong.value?.duration || null)
 const keywords = ref<string>(sourceSong.value?.keywords ?? '')
+const publisher = ref<string>(sourceSong.value?.publisher ?? '')
+const proId = ref<string>(sourceSong.value?.proId ?? '')
+const medleyContents = ref<string>(sourceSong.value?.medleyContents ?? '')
 const custom = ref<string>(sourceSong.value?.custom ?? '')
 const custom2 = ref<string>(sourceSong.value?.custom2 ?? '')
 const tempo = ref<number>(sourceSong.value?.tempos?.[0]?.tempo ?? 0)
@@ -264,6 +267,9 @@ watch(
 		difficulty.value = newSong?.difficulty || null
 		duration.value = newSong?.duration || null
 		keywords.value = newSong?.keywords ?? ''
+		publisher.value = newSong?.publisher ?? ''
+		proId.value = newSong?.proId ?? ''
+		medleyContents.value = newSong?.medleyContents ?? ''
 		custom.value = newSong?.custom ?? ''
 		custom2.value = newSong?.custom2 ?? ''
 		tempo.value = newSong?.tempos?.[0]?.tempo ?? 0
@@ -354,6 +360,9 @@ async function saveSong(closeAfter: boolean) {
 			difficulty: Number(difficulty.value) > 0 ? Number(difficulty.value) : null,
 			duration: Number(duration.value) > 0 ? Number(duration.value) : null,
 			keywords: keywords.value.trim(),
+			publisher: publisher.value.trim(),
+			proId: proId.value.trim(),
+			medleyContents: medleyContents.value.trim(),
 			custom: custom.value.trim(),
 			custom2: custom2.value.trim(),
 			notes: notes.value.filter((n) => n.note.trim() !== '' || (n.title && n.title.trim() !== '')),
@@ -504,6 +513,9 @@ defineExpose({
 					v-model:difficulty="difficulty"
 					v-model:duration="duration"
 					v-model:keywords="keywords"
+					v-model:publisher="publisher"
+					v-model:pro-id="proId"
+					v-model:medley-contents="medleyContents"
 					v-model:custom="custom"
 					v-model:custom2="custom2"
 					v-model:tempo="tempo"

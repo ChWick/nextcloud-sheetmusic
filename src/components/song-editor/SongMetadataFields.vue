@@ -82,6 +82,9 @@ const stars = defineModel<number | null>('stars', { default: null })
 const difficulty = defineModel<number | null>('difficulty', { default: null })
 const duration = defineModel<number | null>('duration', { default: null })
 const keywords = defineModel<string>('keywords', { required: true })
+const publisher = defineModel<string>('publisher', { default: '' })
+const proId = defineModel<string>('proId', { default: '' })
+const medleyContents = defineModel<string>('medleyContents', { default: '' })
 const custom = defineModel<string>('custom', { required: true })
 const custom2 = defineModel<string>('custom2', { required: true })
 const tempo = defineModel<number>('tempo', { required: true })
@@ -185,6 +188,9 @@ const scalarModels: Record<SongScalarProp, Ref<any>> = {
 	difficulty,
 	duration,
 	keywords,
+	publisher,
+	proId,
+	medleyContents,
 	custom,
 	custom2,
 }

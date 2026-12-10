@@ -51,6 +51,9 @@ export type SongScalarProp =
 	| 'difficulty'
 	| 'duration'
 	| 'keywords'
+	| 'publisher'
+	| 'proId'
+	| 'medleyContents'
 	| 'custom'
 	| 'custom2'
 
@@ -504,6 +507,39 @@ export const SONG_SCALAR_FIELDS: SongScalarFieldDef[] = [
 		placeholder: () => t('sheetmusic', 'Keywords / tags…'),
 		formatDisplay: (song?: Song) => song?.keywords || '-',
 		formatViewerValue: (song: Song) => song.keywords || '',
+	},
+	{
+		key: 'publisher',
+		type: 'text',
+		editorInputId: 'song-publisher-input',
+		label: () => t('sheetmusic', 'Publisher'),
+		cardLabel: () => t('sheetmusic', 'Publisher:'),
+		inputLabel: () => t('sheetmusic', 'Publisher'),
+		placeholder: () => t('sheetmusic', 'e.g. Schott, Hal Leonard, Breitkopf'),
+		formatDisplay: (song?: Song) => song?.publisher || '-',
+		formatViewerValue: (song: Song) => song.publisher || '',
+	},
+	{
+		key: 'proId',
+		type: 'text',
+		editorInputId: 'song-pro-id-input',
+		label: () => t('sheetmusic', 'PRO / GEMA ID'),
+		cardLabel: () => t('sheetmusic', 'PRO / GEMA ID:'),
+		inputLabel: () => t('sheetmusic', 'PRO / GEMA ID'),
+		placeholder: () => t('sheetmusic', 'Work registration ID (GEMA / SUISA / ASCAP)'),
+		formatDisplay: (song?: Song) => song?.proId || '-',
+		formatViewerValue: (song: Song) => song.proId || '',
+	},
+	{
+		key: 'medleyContents',
+		type: 'text',
+		editorInputId: 'song-medley-contents-input',
+		label: () => t('sheetmusic', 'Medley Contents'),
+		cardLabel: () => t('sheetmusic', 'Medley:'),
+		inputLabel: () => t('sheetmusic', 'Medley Contents'),
+		placeholder: () => t('sheetmusic', 'Pieces included in medley (comma-separated)'),
+		formatDisplay: (song?: Song) => song?.medleyContents || '-',
+		formatViewerValue: (song: Song) => song.medleyContents || '',
 	},
 	{
 		key: 'custom',
