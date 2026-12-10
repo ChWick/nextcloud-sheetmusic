@@ -62,7 +62,7 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
 	const breaks = input.breaks ?? []
 	const plan: SetlistConcertPlan = input.plan ?? { targetMinutes: null, moderationSeconds: 0 }
 	const timing = computeSetlistTiming(input.items, breaks)
-	const concert = computeConcertTiming(timing.songSeconds, timing.breakSeconds, input.items.length, plan)
+	const concert = computeConcertTiming(timing.songSeconds, timing.breakSeconds, input.items.length, plan, breaks.length)
 	const breakByIndex = new Map(breaks.map((b) => [b.afterIndex, b]))
 
 	const safeTitle = toWinAnsiSafe(input.title || 'Setlist')

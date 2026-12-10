@@ -245,6 +245,7 @@ export interface SetlistConcertPlan {
 }
 
 export interface SetlistConcertTiming {
+	transitionCount: number
 	moderationTotalSeconds: number
 	totalSeconds: number
 	targetSeconds: number | null
@@ -320,27 +321,31 @@ export function saveSetlistConcertPlan(libraryId: number, setlistId: number, pla
 }
 
 /**
- * Compute concert total including inter-song moderation buffers and target overtime.
+ * Compute concert total including inter-song transition buffers (excluding gaps that already have a break)
+ * and target overtime.
  *
  * @param songSeconds Sum of song durations in seconds
  * @param breakSeconds Sum of break durations in seconds
  * @param songCount Number of songs in the setlist
- * @param plan Concert plan (target minutes + moderation seconds)
+ * @param plan Concert plan (target minutes + seconds between songs)
+ * @param breakCount Number of intermission breaks (each replaces one song-to-song transition)
  */
 export function computeConcertTiming(
 	songSeconds: number,
 	breakSeconds: number,
 	songCount: number,
 	plan: SetlistConcertPlan,
+	breakCount = 0,
 ): SetlistConcertTiming {
-	const transitions = Math.max(0, songCount - 1)
-	const moderationTotalSeconds = transitions * Math.max(0, plan.moderationSeconds)
+	const transitionCount = Math.max(0, songCount - 1 - Math.max(0, breakCount))
+	const moderationTotalSeconds = transitionCount * Math.max(0, plan.moderationSeconds)
 	const totalSeconds = Math.max(0, songSeconds) + Math.max(0, breakSeconds) + moderationTotalSeconds
 	const targetSeconds = plan.targetMinutes !== null && plan.targetMinutes > 0
 		? plan.targetMinutes * 60
 		: null
 	const overtimeSeconds = targetSeconds !== null ? Math.max(0, totalSeconds - targetSeconds) : 0
 	return {
+		transitionCount,
 		moderationTotalSeconds,
 		totalSeconds,
 		targetSeconds,

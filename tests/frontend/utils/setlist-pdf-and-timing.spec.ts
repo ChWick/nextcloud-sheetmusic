@@ -10,16 +10,24 @@ import { detectReferenceAudioProvider, isValidReferenceAudioUrl } from '../../..
 import type { SetlistItem, Song } from '../../../src/types/song'
 
 describe('concert timing, reference audio, and setlist PDF export', () => {
-	it('computes moderation buffers and overtime accurately', () => {
+	it('computes moderation buffers and overtime accurately without double-counting breaks', () => {
 		const plan = normalizeSetlistConcertPlan({ targetMinutes: 10, moderationSeconds: 30 })
-		// 3 songs -> 2 transitions * 30s = 60s moderation
-		// 400s songs + 300s break + 60s moderation = 760s vs 600s target -> 160s overtime
-		const result = computeConcertTiming(400, 300, 3, plan)
-		expect(result.moderationTotalSeconds).toBe(60)
-		expect(result.totalSeconds).toBe(760)
-		expect(result.targetSeconds).toBe(600)
-		expect(result.overtimeSeconds).toBe(160)
-		expect(result.isOvertime).toBe(true)
+		// 3 songs with 0 breaks -> 2 transitions * 30s = 60s
+		const noBreaks = computeConcertTiming(400, 0, 3, plan, 0)
+		expect(noBreaks.transitionCount).toBe(2)
+		expect(noBreaks.moderationTotalSeconds).toBe(60)
+		expect(noBreaks.totalSeconds).toBe(460)
+		expect(noBreaks.isOvertime).toBe(false)
+
+		// 3 songs with 1 intermission break (300s) -> 3 - 1 - 1 = 1 transition * 30s = 30s
+		// 400s songs + 300s break + 30s transition = 730s vs 600s target -> 130s overtime
+		const withBreak = computeConcertTiming(400, 300, 3, plan, 1)
+		expect(withBreak.transitionCount).toBe(1)
+		expect(withBreak.moderationTotalSeconds).toBe(30)
+		expect(withBreak.totalSeconds).toBe(730)
+		expect(withBreak.targetSeconds).toBe(600)
+		expect(withBreak.overtimeSeconds).toBe(130)
+		expect(withBreak.isOvertime).toBe(true)
 	})
 
 	it('detects reference audio providers and validates schemes', () => {

@@ -46,12 +46,15 @@
           </ResponsiveNcButton>
         </template>
         <div :class="$style.popoverBody">
+          <p :class="$style.popoverHint">
+            {{ t('sheetmusic', 'Set an optional time budget and transition time for announcements or tuning between songs.') }}
+          </p>
           <NcTextField
             :model-value="targetMinutesInput"
             type="number"
             min="0"
             max="600"
-            :label="t('sheetmusic', 'Target duration (minutes)')"
+            :label="t('sheetmusic', 'Target concert duration (minutes)')"
             :placeholder="t('sheetmusic', 'e.g. 60')"
             data-test="setlist-target-minutes-input"
             @update:model-value="onTargetMinutesInput" />
@@ -60,10 +63,28 @@
             type="number"
             min="0"
             max="600"
-            :label="t('sheetmusic', 'Moderation buffer between songs (seconds)')"
+            :label="t('sheetmusic', 'Time between songs (seconds)')"
             :placeholder="t('sheetmusic', 'e.g. 30')"
             data-test="setlist-moderation-seconds-input"
             @update:model-value="onModerationSecondsInput" />
+          <div :class="$style.breakdown" data-test="setlist-timing-breakdown">
+            <div :class="$style.breakdownRow">
+              <span>{{ t('sheetmusic', 'Music') }}</span>
+              <span>{{ formatStageDuration(songSeconds) }}</span>
+            </div>
+            <div v-if="breakCount > 0" :class="$style.breakdownRow">
+              <span>{{ t('sheetmusic', 'Intermission breaks ({count})', { count: breakCount }) }}</span>
+              <span>{{ formatStageDuration(breakSeconds) }}</span>
+            </div>
+            <div v-if="concertPlan.moderationSeconds > 0 && transitionCount > 0" :class="$style.breakdownRow">
+              <span>{{ t('sheetmusic', 'Between songs ({count} × {sec}s)', { count: transitionCount, sec: concertPlan.moderationSeconds }) }}</span>
+              <span>{{ formatStageDuration(transitionSecondsTotal) }}</span>
+            </div>
+            <div :class="[$style.breakdownRow, $style.breakdownTotal]">
+              <span>{{ t('sheetmusic', 'Total') }}</span>
+              <span>{{ totalDurationFormatted || '0:00' }}</span>
+            </div>
+          </div>
         </div>
       </ViewportPopover>
       <ResponsiveNcButton
@@ -139,6 +160,10 @@ const props = withDefaults(
   defineProps<{
     itemCount: number
     breakCount?: number
+    songSeconds?: number
+    breakSeconds?: number
+    transitionCount?: number
+    transitionSecondsTotal?: number
     totalDurationFormatted?: string | null
     targetDurationFormatted?: string | null
     overtimeSeconds?: number
@@ -153,6 +178,11 @@ const props = withDefaults(
   }>(),
   {
     breakCount: 0,
+    songSeconds: 0,
+    breakSeconds: 0,
+    transitionCount: 0,
+    transitionSecondsTotal: 0,
+    totalDurationFormatted: null,
     targetDurationFormatted: null,
     overtimeSeconds: 0,
     concertPlan: () => ({ targetMinutes: null, moderationSeconds: 0 }),
@@ -297,10 +327,35 @@ const offlineButtonLabel = computed(() => {
   padding: 12px;
 }
 
-.popoverTitle {
+.popoverHint {
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--color-text-maxcontrast);
+}
+
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.82rem;
+  color: var(--color-text-maxcontrast);
+}
+
+.breakdownRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdownTotal {
+  padding-top: 4px;
+  border-top: 1px dashed var(--color-border);
+  font-weight: 700;
   color: var(--color-main-text);
 }
 </style>

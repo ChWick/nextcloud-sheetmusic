@@ -60,6 +60,10 @@
         <SetlistDetailHeader
           :item-count="selectedSetlistItems.length"
           :break-count="selectedSetlistBreaks.length"
+          :song-seconds="setlistTiming.songSeconds"
+          :break-seconds="setlistTiming.breakSeconds"
+          :transition-count="concertTiming.transitionCount"
+          :transition-seconds-total="concertTiming.moderationTotalSeconds"
           :total-duration-formatted="combinedDurationFormatted"
           :target-duration-formatted="targetDurationFormatted"
           :overtime-seconds="concertTiming.overtimeSeconds"
@@ -484,6 +488,7 @@ const concertTiming = computed(() =>
     setlistTiming.value.breakSeconds,
     selectedSetlistItems.value.length,
     selectedConcertPlan.value,
+    selectedSetlistBreaks.value.length,
   ),
 )
 
