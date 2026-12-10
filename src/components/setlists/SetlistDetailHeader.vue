@@ -11,6 +11,9 @@
         <span v-if="overtimeSeconds > 0" :class="$style.overtimeBadge" data-test="setlist-overtime-badge">
           {{ t('sheetmusic', 'Overtime +{time}', { time: overtimeFormatted }, { escape: false }) }}
         </span>
+        <span v-if="isDraft" :class="$style.draftBadge" data-test="setlist-draft-badge">
+          {{ t('sheetmusic', 'Draft (hidden from read-only members)') }}
+        </span>
         <span v-if="isOffline && lastSyncedLabel" data-test="setlist-offline-synced-at">
           • {{ t('sheetmusic', 'Synced {time}', { time: lastSyncedLabel }, { escape: false }) }}
         </span>
@@ -25,6 +28,18 @@
         @click="emit('play')">
         <template #icon>
           <PlayIcon :size="20" />
+        </template>
+      </ResponsiveNcButton>
+      <ResponsiveNcButton
+        v-if="canWrite !== false"
+        :variant="isDraft ? 'secondary' : 'tertiary'"
+        collapse-at="container-560"
+        :label="isDraft ? t('sheetmusic', 'Publish Setlist') : t('sheetmusic', 'Move to Draft')"
+        data-test="setlist-toggle-draft-btn"
+        @click="emit('toggle-draft')">
+        <template #icon>
+          <EyeOffOutlineIcon v-if="!isDraft" :size="20" />
+          <EyeOutlineIcon v-else :size="20" />
         </template>
       </ResponsiveNcButton>
       <ViewportPopover
@@ -85,6 +100,16 @@
               <span>{{ totalDurationFormatted || '0:00' }}</span>
             </div>
           </div>
+          <div v-if="books.length > 0 && canWrite !== false" :class="$style.binderField">
+            <span :class="$style.binderLabel">{{ t('sheetmusic', 'Physical binder / book') }}</span>
+            <NcSelect
+              :options="bookOptions"
+              label="label"
+              :model-value="selectedBookOption"
+              :clearable="false"
+              data-test="setlist-reference-book-select"
+              @update:model-value="onReferenceBookChange" />
+          </div>
         </div>
       </ViewportPopover>
       <ResponsiveNcButton
@@ -100,6 +125,26 @@
           <FilePdfBoxIcon v-else :size="20" />
         </template>
       </ResponsiveNcButton>
+      <NcActions
+        v-if="itemCount > 0"
+        :aria-label="t('sheetmusic', 'Export setlist spreadsheet')"
+        data-test="setlist-export-spreadsheet-menu">
+        <template #icon>
+          <FileExcelOutlineIcon :size="20" />
+        </template>
+        <NcActionButton
+          :close-after-click="true"
+          data-test="setlist-export-xlsx-btn"
+          @click="emit('export-spreadsheet', 'xlsx')">
+          {{ t('sheetmusic', 'Export GEMA / Program (.xlsx)') }}
+        </NcActionButton>
+        <NcActionButton
+          :close-after-click="true"
+          data-test="setlist-export-csv-btn"
+          @click="emit('export-spreadsheet', 'csv')">
+          {{ t('sheetmusic', 'Export GEMA / Program (.csv)') }}
+        </NcActionButton>
+      </NcActions>
       <ResponsiveNcButton
         v-if="offlineSupported"
         :variant="isOffline ? 'secondary' : 'tertiary'"
@@ -143,12 +188,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import type { Book } from '../../types/song'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import CloudCheckOutline from 'vue-material-design-icons/CloudCheckOutline.vue'
 import CloudDownloadOutline from 'vue-material-design-icons/CloudDownloadOutline.vue'
+import EyeOffOutlineIcon from 'vue-material-design-icons/EyeOffOutline.vue'
+import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
+import FileExcelOutlineIcon from 'vue-material-design-icons/FileExcelOutline.vue'
 import FilePdfBoxIcon from 'vue-material-design-icons/FilePdfBox.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
@@ -168,6 +220,9 @@ const props = withDefaults(
     targetDurationFormatted?: string | null
     overtimeSeconds?: number
     concertPlan?: SetlistConcertPlan
+    isDraft?: boolean
+    books?: Book[]
+    referenceBookId?: number | null
     isExportingPdf?: boolean
     canWrite?: boolean
     offlineSupported?: boolean
@@ -186,6 +241,9 @@ const props = withDefaults(
     targetDurationFormatted: null,
     overtimeSeconds: 0,
     concertPlan: () => ({ targetMinutes: null, moderationSeconds: 0 }),
+    isDraft: false,
+    books: () => [],
+    referenceBookId: null,
     isExportingPdf: false,
     canWrite: true,
     offlineSupported: false,
@@ -202,8 +260,24 @@ const emit = defineEmits<{
   'toggle-offline': []
   'sync-offline-now': []
   'update-concert-plan': [plan: SetlistConcertPlan]
+  'toggle-draft': []
+  'update-reference-book': [bookId: number | null]
   'export-pdf': []
+  'export-spreadsheet': [format: 'xlsx' | 'csv']
 }>()
+
+const bookOptions = computed(() => [
+  { id: null as number | null, label: t('sheetmusic', 'None') },
+  ...props.books.map((b) => ({ id: b.id as number | null, label: b.title })),
+])
+
+const selectedBookOption = computed(() =>
+  bookOptions.value.find((o) => o.id === (props.referenceBookId ?? null)) ?? bookOptions.value[0],
+)
+
+function onReferenceBookChange(opt: { id: number | null } | null) {
+  emit('update-reference-book', opt?.id ?? null)
+}
 
 const isTimingPopoverOpen = ref(false)
 
@@ -302,7 +376,8 @@ const offlineButtonLabel = computed(() => {
   color: var(--color-main-text);
 }
 
-.overtimeBadge {
+.overtimeBadge,
+.draftBadge {
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--color-warning);
@@ -357,5 +432,19 @@ const offlineButtonLabel = computed(() => {
   border-top: 1px dashed var(--color-border);
   font-weight: 700;
   color: var(--color-main-text);
+}
+
+.binderField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.binderLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-maxcontrast);
 }
 </style>

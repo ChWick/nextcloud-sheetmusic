@@ -94,6 +94,13 @@
                   @click="emit('open-song', item)">
                   {{ item.songTitle || t('sheetmusic', 'Untitled song') }}
                 </button>
+                <span
+                  v-if="getBinderSlotLabel(item.songId)"
+                  :class="$style.binderSlotBadge"
+                  :title="t('sheetmusic', 'Physical binder slot number')"
+                  data-test="setlist-item-binder-slot">
+                  #{{ getBinderSlotLabel(item.songId) }}
+                </span>
 
                 <!-- Inline related-song version switcher when song belongs to a cluster -->
                 <NcActions
@@ -284,6 +291,7 @@ const props = withDefaults(
     availableSongs?: Song[]
     voices?: Voice[]
     activeVoiceId?: number | null
+    referenceBookId?: number | null
     isLoading: boolean
     canWrite?: boolean
   }>(),
@@ -292,9 +300,17 @@ const props = withDefaults(
     availableSongs: () => [],
     voices: () => [],
     activeVoiceId: null,
+    referenceBookId: null,
     canWrite: true,
   },
 )
+
+function getBinderSlotLabel(songId: number): string {
+  if (!props.referenceBookId) return ''
+  const song = props.availableSongs.find((s) => Number(s.id) === Number(songId))
+  const book = (song?.books ?? []).find((b) => Number(b.id) === Number(props.referenceBookId))
+  return book?.songNumber?.trim() ?? ''
+}
 
 const emit = defineEmits<{
   'move': [fromIndex: number, toIndex: number]
@@ -647,5 +663,16 @@ function formatItemBookmarkLabel(item: SetlistItem): string {
   color: var(--color-text-maxcontrast);
   background: var(--color-background-dark);
   white-space: nowrap;
+}
+
+.binderSlotBadge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--color-primary-element);
+  background: var(--color-primary-element-light);
+  color: var(--color-primary-element-light-text, var(--color-main-text));
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 </style>

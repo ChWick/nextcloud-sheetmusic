@@ -13,7 +13,13 @@ export type CustomGroup = { id: number; name: string }
 export type Year = { id: number; year: number; name: string }
 export type Signature = { id: number; name: string }
 export type SourceType = { id: number; type: string; name: string }
-export type Voice = { id: number; name: string }
+export type Voice = {
+	id: number
+	name: string
+	clef?: string
+	transposition?: string
+	role?: string
+}
 export type Arranger = { id: number; name: string }
 
 export type FileCategory = 'score' | 'audio' | 'source' | 'supplemental'
@@ -229,6 +235,8 @@ export interface Setlist {
 	name: string
 	sortBy?: number
 	ascending?: number
+	isDraft?: boolean
+	referenceBookId?: number | null
 	itemCount?: number
 	fileCount?: number
 	items?: SetlistItem[]

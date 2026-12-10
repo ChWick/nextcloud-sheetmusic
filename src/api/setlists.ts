@@ -21,6 +21,17 @@ export async function updateSetlist(
 	return (await ocsPost<Setlist>(`/api/setlists/${setlistId}`, { libraryId, ...data })) as Setlist
 }
 
+export async function updateSetlistMeta(
+	libraryId: number,
+	setlistId: number,
+	data: { isDraft?: boolean; referenceBookId?: number | null },
+): Promise<{ isDraft: boolean; referenceBookId: number | null }> {
+	return (await ocsPost<{ isDraft: boolean; referenceBookId: number | null }>(
+		`/api/libraries/${libraryId}/setlists/${setlistId}/meta`,
+		data,
+	)) as { isDraft: boolean; referenceBookId: number | null }
+}
+
 export async function deleteSetlist(libraryId: number, setlistId: number): Promise<void> {
 	await ocsDelete(`/api/setlists/${setlistId}`, { params: { libraryId } })
 }

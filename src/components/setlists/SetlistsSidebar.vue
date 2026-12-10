@@ -22,6 +22,9 @@
             @click="emit('select', setlist)">
             <PlaylistMusic :size="20" :class="$style.setlistIcon" />
             <span :class="$style.setlistName">{{ setlist.name }}</span>
+            <span v-if="setlist.isDraft" :class="$style.draftBadge" data-test="setlist-sidebar-draft-badge">
+              {{ t('sheetmusic', 'Draft') }}
+            </span>
           </button>
           <NcLoadingIcon
             v-if="syncingOfflineSetlistIds.includes(setlist.id)"
@@ -178,6 +181,17 @@ const emit = defineEmits<{
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.draftBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-warning);
+  color: var(--color-warning-text, var(--color-main-text));
+  border: 1px solid var(--color-element-warning, var(--color-warning-text));
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .offlineBadgeIcon {

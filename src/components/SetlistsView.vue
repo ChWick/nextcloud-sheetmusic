@@ -68,6 +68,9 @@
           :target-duration-formatted="targetDurationFormatted"
           :overtime-seconds="concertTiming.overtimeSeconds"
           :concert-plan="selectedConcertPlan"
+          :is-draft="Boolean(selectedSetlist.isDraft)"
+          :books="books"
+          :reference-book-id="selectedSetlist.referenceBookId ?? null"
           :is-exporting-pdf="isExportingSetlistPdf"
           :can-write="canWrite"
           :offline-supported="offlineSupported"
@@ -80,7 +83,10 @@
           @toggle-offline="toggleSelectedSetlistOffline"
           @sync-offline-now="syncSelectedSetlistNow"
           @update-concert-plan="handleUpdateConcertPlan"
-          @export-pdf="handleExportSetlistPdf" />
+          @toggle-draft="handleToggleSetlistDraft"
+          @update-reference-book="handleUpdateReferenceBook"
+          @export-pdf="handleExportSetlistPdf"
+          @export-spreadsheet="handleExportSetlistSpreadsheet" />
 
         <SetlistFilesSection
           v-if="canWrite || selectedSetlistFiles.length > 0"
@@ -99,6 +105,7 @@
           :available-songs="songs"
           :voices="voices"
           :active-voice-id="activeVoiceId"
+          :reference-book-id="selectedSetlist.referenceBookId ?? null"
           :is-loading="isLoadingItems"
           :can-write="canWrite"
           @move="handleMoveItem"
@@ -223,7 +230,7 @@ import SetlistDetailHeader from './setlists/SetlistDetailHeader.vue'
 import SetlistFilesSection from './setlists/SetlistFilesSection.vue'
 import VoiceSelectorPill from './setlists/VoiceSelectorPill.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
-import { getSetlistFileContentUrl } from '../api/setlists'
+import { getSetlistFileContentUrl, updateSetlistMeta } from '../api/setlists'
 import SetlistItemsTable from './setlists/SetlistItemsTable.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
@@ -251,6 +258,7 @@ import {
   type SetlistConcertPlan,
 } from '../utils/setlist-timing'
 import { downloadSetlistPdf } from '../utils/setlist-pdf-export'
+import { downloadSetlistSpreadsheet } from '../utils/catalog-spreadsheet'
 
 const props = withDefaults(
   defineProps<{
@@ -264,7 +272,7 @@ const props = withDefaults(
 
 const route = useRoute()
 const router = useRouter()
-const { songs, voices, loadLibraryData, handleLibraryDataUpdate } = useLibraryData()
+const { songs, books, voices, loadLibraryData, handleLibraryDataUpdate } = useLibraryData()
 const { activeVoiceId, setActiveVoiceId } = useActiveVoicePreference(
   () => props.selectedLibrary,
   () => selectedSetlist.value?.id,
@@ -418,6 +426,51 @@ function handleUpdateConcertPlan(plan: SetlistConcertPlan) {
   if (selectedSetlist.value?.id) {
     saveSetlistConcertPlan(props.selectedLibrary, selectedSetlist.value.id, normalized)
   }
+}
+
+async function handleToggleSetlistDraft() {
+  if (!selectedSetlist.value?.id || !props.canWrite) return
+  const nextDraft = !selectedSetlist.value.isDraft
+  const updated = await updateSetlistMeta(props.selectedLibrary, selectedSetlist.value.id, {
+    isDraft: nextDraft,
+  })
+  selectedSetlist.value = {
+    ...selectedSetlist.value,
+    isDraft: updated.isDraft,
+  }
+  const idx = setlists.value.findIndex((s) => s.id === selectedSetlist.value?.id)
+  if (idx >= 0) {
+    setlists.value[idx] = { ...setlists.value[idx], isDraft: updated.isDraft }
+  }
+}
+
+async function handleUpdateReferenceBook(bookId: number | null) {
+  if (!selectedSetlist.value?.id || !props.canWrite) return
+  const updated = await updateSetlistMeta(props.selectedLibrary, selectedSetlist.value.id, {
+    referenceBookId: bookId,
+  })
+  selectedSetlist.value = {
+    ...selectedSetlist.value,
+    referenceBookId: updated.referenceBookId,
+  }
+  const idx = setlists.value.findIndex((s) => s.id === selectedSetlist.value?.id)
+  if (idx >= 0) {
+    setlists.value[idx] = { ...setlists.value[idx], referenceBookId: updated.referenceBookId }
+  }
+}
+
+async function handleExportSetlistSpreadsheet(format: 'xlsx' | 'csv') {
+  if (!selectedSetlist.value || selectedSetlistItems.value.length === 0) {
+    return
+  }
+  const songsById = new Map(songs.value.map((s) => [s.id, s]))
+  await downloadSetlistSpreadsheet(
+    selectedSetlist.value.name,
+    selectedSetlistItems.value,
+    songsById,
+    format,
+    selectedSetlist.value.referenceBookId ?? null,
+  )
 }
 
 async function handleExportSetlistPdf() {

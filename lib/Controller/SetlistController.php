@@ -98,6 +98,36 @@ class SetlistController extends OCSController {
 	}
 
 	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/libraries/{libraryId}/setlists/{id}/meta')]
+	public function updateSetlistMeta(int $libraryId, int $id): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$params = $this->request->getParams();
+		$isDraft = array_key_exists('isDraft', $params) ? (bool)$params['isDraft'] : null;
+		$hasRefBook = array_key_exists('referenceBookId', $params);
+		$rawRef = $params['referenceBookId'] ?? null;
+		$clearRefBook = $hasRefBook && ($rawRef === null || $rawRef === '' || (int)$rawRef <= 0);
+		$referenceBookId = ($hasRefBook && !$clearRefBook) ? (int)$rawRef : null;
+
+		$updated = $this->setlistService->updateSetlistMeta(
+			$user,
+			$libraryId,
+			$id,
+			$isDraft,
+			$referenceBookId,
+			$clearRefBook,
+		);
+		if ($updated === null) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		}
+
+		return new DataResponse($updated);
+	}
+
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists')]
 	public function createSetlist(?int $libraryId = null, ?string $name = null): DataResponse {
 		$user = $this->userSession->getUser();
