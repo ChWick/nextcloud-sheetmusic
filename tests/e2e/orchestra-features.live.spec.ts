@@ -89,6 +89,9 @@ test.describe('Orchestra features live E2E (no mocks)', () => {
 		await expect(page.locator('[data-test="setlist-overtime-badge"]')).toBeVisible()
 		await expect(page.locator('[data-test="setlist-overtime-badge"]')).toContainText('Overtime +')
 
+		// Close popover before clicking Export PDF
+		await page.locator('[data-test="setlist-timing-plan-btn"]').click()
+
 		// Export PDF and verify a real PDF file is downloaded
 		const downloadPromise = page.waitForEvent('download')
 		await page.locator('[data-test="setlist-export-pdf-btn"]').click()
@@ -104,5 +107,63 @@ test.describe('Orchestra features live E2E (no mocks)', () => {
 		await page.locator('[data-test="setlist-timing-plan-btn"]').click()
 		await page.locator('[data-test="setlist-target-minutes-input"]').fill('0')
 		await page.locator('[data-test="setlist-moderation-seconds-input"]').fill('0')
+	})
+
+	test('posts and deletes per-song Nextcloud comments, toggles draft setlists, exports GEMA XLSX, and updates voice variants', async ({ page }) => {
+		await loginToNextcloud(page)
+
+		// 1. Per-song Nextcloud Comments (#79)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/1/songs?song=1`)
+		const commentsCard = page.locator('[data-test="hub-song-comments-card"]')
+		await expect(commentsCard).toBeVisible({ timeout: 20000 })
+		const commentMsg = `Rehearsal check ${Date.now()}`
+		await commentsCard.locator('[data-test="song-comment-input"]').fill(commentMsg)
+		await commentsCard.locator('[data-test="song-comment-submit-btn"]').click()
+		await expect(commentsCard.locator('[data-test="song-comment-message"]').first()).toContainText(commentMsg, { timeout: 10000 })
+
+		// Reload to verify real Nextcloud ICommentsManager persistence
+		await page.reload({ waitUntil: 'networkidle' })
+		await expect(page.locator('[data-test="hub-song-comments-card"] [data-test="song-comment-message"]').first()).toContainText(commentMsg, { timeout: 15000 })
+		await page.locator('[data-test="hub-song-comments-card"] [data-test="song-comment-delete-btn"]').first().click()
+		await expect(page.locator('[data-test="hub-song-comments-card"]').getByText(commentMsg)).toHaveCount(0, { timeout: 10000 })
+
+		// 2. Draft/Published setlist toggle (#78) + GEMA XLSX export (#76)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/1/setlists`)
+		await page.getByText('Classical & Ragtime Test Setlist').first().click()
+		await expect(page.locator('[data-test="setlist-toggle-draft-btn"]')).toBeVisible({ timeout: 15000 })
+
+		await page.locator('[data-test="setlist-toggle-draft-btn"]').click()
+		await expect(page.locator('[data-test="setlist-draft-badge"]')).toBeVisible({ timeout: 10000 })
+		// Toggle back to published so we leave the test library clean
+		await page.locator('[data-test="setlist-toggle-draft-btn"]').click()
+		await expect(page.locator('[data-test="setlist-draft-badge"]')).toHaveCount(0, { timeout: 10000 })
+
+		// Export GEMA XLSX from setlist
+		await page.locator('[data-test="setlist-export-spreadsheet-menu"] button').first().click()
+		const xlsxDownloadPromise = page.waitForEvent('download')
+		await page.locator('[data-test="setlist-export-xlsx-btn"]').click()
+		const xlsxDownload = await xlsxDownloadPromise
+		expect(xlsxDownload.suggestedFilename()).toMatch(/\.xlsx$/i)
+		const xlsxPath = await xlsxDownload.path()
+		expect(xlsxPath).toBeTruthy()
+		// XLSX is a ZIP archive starting with PK\x03\x04
+		const xlsxBytes = readFileSync(xlsxPath!)
+		expect(xlsxBytes[0]).toBe(0x50)
+		expect(xlsxBytes[1]).toBe(0x4b)
+
+		// 3. Structured voice variant metadata (#81)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/1/voices`)
+		const editVariantBtn = page.locator('[data-test="edit-voice-variant-btn"]').first()
+		await expect(editVariantBtn).toBeVisible({ timeout: 15000 })
+		await editVariantBtn.click()
+		await expect(page.locator('[data-test="voice-variant-dialog"]')).toBeVisible()
+		await page.locator('[data-test="voice-variant-transposition-input"]').fill('Bb')
+		await page.locator('[data-test="voice-variant-save-btn"]').click()
+		await expect(page.locator('[data-test="entity-voice-variant-badge"]').first()).toContainText('Bb', { timeout: 10000 })
+
+		// Clean up voice variant
+		await editVariantBtn.click()
+		await page.locator('[data-test="voice-variant-transposition-input"]').fill('')
+		await page.locator('[data-test="voice-variant-save-btn"]').click()
 	})
 })

@@ -21,6 +21,7 @@ class EntityService {
 		private LibraryMapper $libraryMapper,
 		private ?SublibraryService $sublibraryService = null,
 		private ?SongService $songService = null,
+		private ?EntityMetadataStore $entityMetadataStore = null,
 	) {
 	}
 
@@ -65,6 +66,71 @@ class EntityService {
 			]);
 			throw $e;
 		}
+	}
+
+	/**
+	 * Duplicate a Book (physical binder/folder) as a new version, preserving all song
+	 * assignments and per-book slot/entry numbers (#80).
+	 */
+	public function duplicateBook(IUser $user, int $libraryId, int $bookId, string $newTitle): ?LibraryData {
+		$trimmed = trim($newTitle);
+		if ($bookId <= 0 || $trimmed === '') {
+			return null;
+		}
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+		$source = $this->internalEntityMapper->findById($bookId);
+		if ($source === null || $source->libraryId !== $targetLibraryId || InternalEntityMapper::normalizeType($source->type) !== 'book') {
+			return null;
+		}
+
+		$created = $this->internalEntityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: InternalEntity::generateUuid(),
+			libraryId: $targetLibraryId,
+			type: 'book',
+			name: $trimmed,
+		));
+		$newBookId = (int)$created->id;
+
+		$links = $this->internalEntityMapper->findAllSongEntityLinksForLibrary($targetLibraryId);
+		foreach ($links as $link) {
+			if ($link->entityId === $bookId) {
+				$this->internalEntityMapper->linkSongEntity($link->songId, $newBookId, $link->entryNumber);
+			}
+		}
+
+		$this->libraryMapper->touch($targetLibraryId);
+		return $this->internalSongMapper->findLibraryData($targetLibraryId, $user);
+	}
+
+	/**
+	 * Update structured voice/part variant metadata (clef, transposition, role) (#81).
+	 *
+	 * @param array<string, mixed> $variant
+	 */
+	public function updateVoiceVariant(IUser $user, int $libraryId, int $voiceId, array $variant): ?LibraryData {
+		if ($voiceId <= 0 || $this->entityMetadataStore === null) {
+			return null;
+		}
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+		$entity = $this->internalEntityMapper->findById($voiceId);
+		if ($entity === null || $entity->libraryId !== $targetLibraryId) {
+			return null;
+		}
+		$normType = InternalEntityMapper::normalizeType($entity->type);
+		if ($normType !== 'voice' && $normType !== 'instrument') {
+			return null;
+		}
+
+		$this->entityMetadataStore->setVoiceVariant($targetLibraryId, $voiceId, $variant);
+		$this->libraryMapper->touch($targetLibraryId);
+		return $this->internalSongMapper->findLibraryData($targetLibraryId, $user);
 	}
 
 	/**

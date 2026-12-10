@@ -493,5 +493,41 @@ return [
 			'verb' => 'POST',
 			'requirements' => ['libraryId' => '\d+'],
 		],
+		[
+			'name' => 'Setlist#updateSetlistMeta',
+			'url' => '/api/libraries/{libraryId}/setlists/{id}/meta',
+			'verb' => 'POST',
+			'requirements' => ['libraryId' => '\d+', 'id' => '\d+'],
+		],
+		[
+			'name' => 'SongComment#getComments',
+			'url' => '/api/songs/{songId}/comments',
+			'verb' => 'GET',
+			'requirements' => ['songId' => '\d+'],
+		],
+		[
+			'name' => 'SongComment#createComment',
+			'url' => '/api/songs/{songId}/comments',
+			'verb' => 'POST',
+			'requirements' => ['songId' => '\d+'],
+		],
+		[
+			'name' => 'SongComment#deleteComment',
+			'url' => '/api/songs/{songId}/comments/{commentId}',
+			'verb' => 'DELETE',
+			'requirements' => ['songId' => '\d+'],
+		],
+		[
+			'name' => 'Entity#duplicateBook',
+			'url' => '/api/books/{id}/duplicate',
+			'verb' => 'POST',
+			'requirements' => ['id' => '\d+'],
+		],
+		[
+			'name' => 'Entity#updateVoiceVariant',
+			'url' => '/api/voices/{id}/variant',
+			'verb' => 'POST',
+			'requirements' => ['id' => '\d+'],
+		],
 	],
 ];

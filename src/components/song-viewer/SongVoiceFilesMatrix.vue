@@ -7,6 +7,7 @@ import NcActionCaption from '@nextcloud/vue/components/NcActionCaption'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import { formatVoiceVariantBadge } from '../../utils/voice-variant'
 import SongAssignVoicesDialog from './SongAssignVoicesDialog.vue'
 import SongMoveFileDialog from './SongMoveFileDialog.vue'
 import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBoldBoxOutline.vue'
@@ -186,10 +187,11 @@ const voiceGroups = computed<VoiceGroup[]>(() => {
 	const groups: VoiceGroup[] = []
 	for (const [vid, vFiles] of byVoice.entries()) {
 		const voice = catalogVoices.value.find((v) => v.id === vid) ?? { id: vid, name: `Voice #${vid}` }
+		const variantBadge = formatVoiceVariantBadge(voice)
 		groups.push({
 			key: String(vid),
 			voiceId: vid,
-			name: voice.name,
+			name: variantBadge ? `${voice.name} (${variantBadge})` : voice.name,
 			isGlobal: false,
 			files: vFiles,
 		})

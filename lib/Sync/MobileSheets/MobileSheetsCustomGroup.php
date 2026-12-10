@@ -15,16 +15,29 @@ class MobileSheetsCustomGroup implements JsonSerializable {
 	public function __construct(
 		public int $id,
 		public string $name,
+		public ?string $clef = null,
+		public ?string $transposition = null,
+		public ?string $role = null,
 	) {
 	}
 
 	/**
-	 * @return array{id: int, name: string}
+	 * @return array<string, int|string>
 	 */
 	public function jsonSerialize(): array {
-		return [
+		$out = [
 			'id' => $this->id,
 			'name' => $this->name,
 		];
+		if ($this->clef !== null && $this->clef !== '') {
+			$out['clef'] = $this->clef;
+		}
+		if ($this->transposition !== null && $this->transposition !== '') {
+			$out['transposition'] = $this->transposition;
+		}
+		if ($this->role !== null && $this->role !== '') {
+			$out['role'] = $this->role;
+		}
+		return $out;
 	}
 }

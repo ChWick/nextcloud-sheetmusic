@@ -883,6 +883,24 @@ class InternalSongMapper {
 			$groupedEntities['instrument'] ?? [],
 		));
 
+		$voiceVariants = [];
+		try {
+			$config = \OC::$server->get(\OCP\IConfig::class);
+			$voiceVariants = (new \OCA\SheetMusic\Service\EntityMetadataStore($config))->getVoiceVariantsMap($libraryId);
+		} catch (\Throwable) {
+			// Unit tests without full Nextcloud server container
+		}
+		if ($voiceVariants !== []) {
+			foreach ($mergedVoices as $voiceObj) {
+				if ($voiceObj instanceof MobileSheetsCustomGroup && isset($voiceVariants[$voiceObj->id])) {
+					$v = $voiceVariants[$voiceObj->id];
+					$voiceObj->clef = $v['clef'] !== '' ? $v['clef'] : null;
+					$voiceObj->transposition = $v['transposition'] !== '' ? $v['transposition'] : null;
+					$voiceObj->role = $v['role'] !== '' ? $v['role'] : null;
+				}
+			}
+		}
+
 		return new LibraryData(
 			songs: $resultSongs,
 			composers: $groupedEntities['composer'] ?? [],

@@ -38,6 +38,47 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/books/{id}/duplicate')]
+	public function duplicateBook(int $id, ?int $libraryId = null, ?string $title = null): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+		$newTitle = trim($this->resolveParam($title, 'title', 'name'));
+		if ($libraryId <= 0 || $newTitle === '') {
+			return new DataResponse(['error' => 'libraryId and title are required'], Http::STATUS_BAD_REQUEST);
+		}
+		$result = $this->entityService->duplicateBook($user, $libraryId, $id, $newTitle);
+		if ($result === null) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		}
+		return new DataResponse($result, Http::STATUS_CREATED);
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/voices/{id}/variant')]
+	public function updateVoiceVariant(int $id, ?int $libraryId = null): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+		if ($libraryId <= 0) {
+			return new DataResponse(['error' => 'libraryId is required'], Http::STATUS_BAD_REQUEST);
+		}
+		$result = $this->entityService->updateVoiceVariant($user, $libraryId, $id, [
+			'clef' => (string)$this->request->getParam('clef', ''),
+			'transposition' => (string)$this->request->getParam('transposition', ''),
+			'role' => (string)$this->request->getParam('role', ''),
+		]);
+		if ($result === null) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		}
+		return new DataResponse($result);
+	}
+
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/collections')]
 	public function createCollection(?int $libraryId = null, ?string $name = null): DataResponse {
 		return $this->handleCreate('collection', $libraryId, $this->resolveParam($name, 'name'));

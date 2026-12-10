@@ -46,7 +46,13 @@
                   :class="$style.entityButton"
                   :title="t('sheetmusic', 'Show the songs with this {entity}', { entity: config.singular }, { escape: false })"
                   @click="showSongsOf(entity)">
-            {{ entityLabel(entity) }}
+            <span>{{ entityLabel(entity) }}</span>
+            <span
+              v-if="isVoiceEntity && getVoiceVariantBadge(entity)"
+              :class="$style.variantBadge"
+              data-test="entity-voice-variant-badge">
+              {{ getVoiceVariantBadge(entity) }}
+            </span>
           </button>
           <span :class="$style.entitySongCount">{{ songCountLabel(entity) }}</span>
           <div v-if="effectiveCanWrite" :class="$style.rowActions">
@@ -76,6 +82,30 @@
               </NcButton>
             </template>
             <template v-else>
+              <NcButton
+                v-if="entityType === 'books'"
+                size="small"
+                :class="$style.actionButton"
+                :aria-label="t('sheetmusic', 'Duplicate as new version')"
+                :title="t('sheetmusic', 'Duplicate as new version')"
+                data-test="duplicate-book-version-btn"
+                @click="openDuplicateBookDialog(entity)">
+                <template #icon>
+                  <ContentCopyIcon :size="18" />
+                </template>
+              </NcButton>
+              <NcButton
+                v-if="isVoiceEntity"
+                size="small"
+                :class="$style.actionButton"
+                :aria-label="t('sheetmusic', 'Edit part variant')"
+                :title="t('sheetmusic', 'Edit part variant')"
+                data-test="edit-voice-variant-btn"
+                @click="openVoiceVariantDialog(entity)">
+                <template #icon>
+                  <TuneVariantIcon :size="18" />
+                </template>
+              </NcButton>
               <NcButton
                 size="small"
                 :class="$style.actionButton"
@@ -154,6 +184,25 @@
       :initial-entity="entityToMerge"
       @close="closeMergeDialog"
       @merged="handleEntityMerged" />
+
+    <NameInputDialog
+      v-if="duplicatingBook"
+      :open="Boolean(duplicatingBook)"
+      :title="t('sheetmusic', 'New Binder / Book Version')"
+      :label="t('sheetmusic', 'New version title')"
+      :initial-value="`${entityLabel(duplicatingBook)} v2`"
+      :confirm-label="t('sheetmusic', 'Duplicate')"
+      :is-submitting="isDuplicatingBook"
+      data-test="duplicate-book-dialog"
+      @close="duplicatingBook = null"
+      @submit="handleDuplicateBook" />
+
+    <VoiceVariantDialog
+      :open="Boolean(editingVoiceVariant)"
+      :voice="editingVoiceVariant"
+      :is-saving="isSavingVoiceVariant"
+      @close="editingVoiceVariant = null"
+      @save="handleSaveVoiceVariant" />
   </div>
 </template>
 
@@ -168,13 +217,18 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
+import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import TuneVariantIcon from 'vue-material-design-icons/TuneVariant.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ViewHeader from './ViewHeader.vue'
 import EntityMergeDialog from './EntityMergeDialog.vue'
+import VoiceVariantDialog from './entities/VoiceVariantDialog.vue'
+import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
+import type { Voice } from '../types/song'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { useLibraryData } from '../composables/useLibraryData'
 import { apiDelete, apiPost } from '../api/client'
@@ -196,6 +250,66 @@ const props = withDefaults(
 
 const isPublicShare = Boolean(loadState('sheetmusic', 'isPublicShare', false))
 const effectiveCanWrite = computed(() => !isPublicShare && props.canWrite !== false)
+const isVoiceEntity = computed(() => props.entityType === 'voices' || props.entityType === 'instruments')
+
+const duplicatingBook = ref<FilterEntity | null>(null)
+const isDuplicatingBook = ref(false)
+const editingVoiceVariant = ref<Voice | null>(null)
+const isSavingVoiceVariant = ref(false)
+
+function getVoiceVariantBadge(entity: FilterEntity): string {
+  return formatVoiceVariantBadge(entity as Voice)
+}
+
+function openDuplicateBookDialog(entity: FilterEntity) {
+  duplicatingBook.value = entity
+}
+
+async function handleDuplicateBook(newTitle: string) {
+  if (!duplicatingBook.value || isDuplicatingBook.value) return
+  isDuplicatingBook.value = true
+  try {
+    const res = await apiPost('/api/books/{id}/duplicate', {
+      libraryId: props.selectedLibrary,
+      title: newTitle.trim(),
+    }, { pathParams: { id: duplicatingBook.value.id } })
+    const data = res.data?.ocs?.data as LibraryData | undefined
+    if (data) {
+      handleLibraryDataUpdate(data)
+    }
+    showSuccess(t('sheetmusic', 'Created book version "{title}".', { title: newTitle.trim() }))
+    duplicatingBook.value = null
+  } catch (err) {
+    showError(describeRequestFailure(err, t('sheetmusic', 'Could not duplicate book.')))
+  } finally {
+    isDuplicatingBook.value = false
+  }
+}
+
+function openVoiceVariantDialog(entity: FilterEntity) {
+  editingVoiceVariant.value = entity as Voice
+}
+
+async function handleSaveVoiceVariant(payload: { clef: VoiceClef; transposition: string; role: VoiceRole }) {
+  if (!editingVoiceVariant.value || isSavingVoiceVariant.value) return
+  isSavingVoiceVariant.value = true
+  try {
+    const res = await apiPost('/api/voices/{id}/variant', {
+      libraryId: props.selectedLibrary,
+      ...payload,
+    }, { pathParams: { id: editingVoiceVariant.value.id } })
+    const data = res.data?.ocs?.data as LibraryData | undefined
+    if (data) {
+      handleLibraryDataUpdate(data)
+    }
+    showSuccess(t('sheetmusic', 'Part variant updated.'))
+    editingVoiceVariant.value = null
+  } catch (err) {
+    showError(describeRequestFailure(err, t('sheetmusic', 'Could not save part variant.')))
+  } finally {
+    isSavingVoiceVariant.value = false
+  }
+}
 
 const router = useRouter()
 
@@ -638,5 +752,15 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
 }
 .error {
   color: var(--color-error-text);
+}
+.variantBadge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--color-primary-element);
+  background: var(--color-primary-element-light);
+  color: var(--color-primary-element-light-text, var(--color-main-text));
+  font-size: 0.74rem;
+  font-weight: 600;
 }
 </style>
