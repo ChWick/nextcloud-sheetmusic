@@ -268,8 +268,17 @@ class SeedTestLibraryCommand extends Command {
 			$force,
 		);
 
-		$totalSongs = count($songIds) + $quartetSongCount + $choralSongCount;
-		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs and setlists '{$setlistName}' (ID: {$setlistId}), '{$quartetSetlistName}' (ID: {$quartetSetlistId}), and '{$massSetlistName}' (ID: {$massSetlistId}).</info>");
+		[$notationSongCount, $notationSetlistId, $notationSetlistName] = $this->seedNotationFormatSongs(
+			$user,
+			$libraryFolder,
+			$libraryId,
+			$fixturesDir,
+			$now,
+			$force,
+		);
+
+		$totalSongs = count($songIds) + $quartetSongCount + $choralSongCount + $notationSongCount;
+		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs and setlists '{$setlistName}' (ID: {$setlistId}), '{$quartetSetlistName}' (ID: {$quartetSetlistId}), '{$massSetlistName}' (ID: {$massSetlistId}), and '{$notationSetlistName}' (ID: {$notationSetlistId}).</info>");
 		return Command::SUCCESS;
 	}
 
@@ -910,6 +919,212 @@ class SeedTestLibraryCommand extends Command {
 		}
 
 		return [count($quartetSpecs), $quartetSetlistId, $quartetSetlistName];
+	}
+
+	/**
+	 * Seeds notation-format test scores (.musicxml, .mxl, .mscz, .mscx, .gp5, .abc)
+	 * to exercise OpenSheetMusicDisplay rendering, lazy self-hosted webmscore conversion,
+	 * and ABC preview in both the viewer/sidebar and setlist performance mode.
+	 *
+	 * @return array{0: int, 1: int, 2: string}
+	 */
+	private function seedNotationFormatSongs(
+		\OCP\IUser $user,
+		Folder $libraryFolder,
+		int $libraryId,
+		string $fixturesDir,
+		int $now,
+		bool $force,
+	): array {
+		$notationFixturesDir = $fixturesDir . '/notation';
+		$collectionId = $this->findOrCreateEntity($libraryId, 'collection', 'Notation Formats', $now);
+
+		$notationFolder = $libraryFolder->nodeExists('Notation')
+			? $libraryFolder->get('Notation')
+			: $libraryFolder->newFolder('Notation');
+		if (!$notationFolder instanceof Folder) {
+			return [0, 0, 'Notation Formats Test Setlist'];
+		}
+
+		$specs = [
+			[
+				'title' => 'Ode to Joy (MusicXML)',
+				'folderName' => 'Ode to Joy (MusicXML)',
+				'filename' => 'ode-to-joy.musicxml',
+				'composer' => 'Ludwig van Beethoven',
+				'musicalKey' => 'C Major',
+				'duration' => 60,
+			],
+			[
+				'title' => 'Ode to Joy (Compressed MXL)',
+				'folderName' => 'Ode to Joy (Compressed MXL)',
+				'filename' => 'ode-to-joy.mxl',
+				'composer' => 'Ludwig van Beethoven',
+				'musicalKey' => 'C Major',
+				'duration' => 60,
+			],
+			[
+				'title' => 'Twinkle Twinkle Little Star (MuseScore MSCZ)',
+				'folderName' => 'Twinkle Twinkle Little Star (MuseScore MSCZ)',
+				'filename' => 'twinkle-twinkle.mscz',
+				'composer' => 'Traditional',
+				'musicalKey' => 'C Major',
+				'duration' => 45,
+			],
+			[
+				'title' => 'Twinkle Twinkle Little Star (MuseScore MSCX)',
+				'folderName' => 'Twinkle Twinkle Little Star (MuseScore MSCX)',
+				'filename' => 'twinkle-twinkle.mscx',
+				'composer' => 'Traditional',
+				'musicalKey' => 'C Major',
+				'duration' => 45,
+			],
+			[
+				'title' => 'Guitar Bend Study (Guitar Pro GP5)',
+				'folderName' => 'Guitar Bend Study (Guitar Pro GP5)',
+				'filename' => 'guitar-study.gp5',
+				'composer' => 'Traditional',
+				'musicalKey' => '',
+				'duration' => 30,
+			],
+			[
+				'title' => 'Greensleeves (ABC Notation)',
+				'folderName' => 'Greensleeves (ABC Notation)',
+				'filename' => 'greensleeves.abc',
+				'composer' => 'Traditional',
+				'musicalKey' => 'A Minor',
+				'duration' => 40,
+			],
+		];
+
+		$seededSongIds = [];
+
+		foreach ($specs as $spec) {
+			$filename = $spec['filename'];
+			$fixturePath = $notationFixturesDir . '/' . $filename;
+			if (!is_file($fixturePath)) {
+				continue;
+			}
+			$bytes = (string)file_get_contents($fixturePath);
+
+			$songFolder = $notationFolder->nodeExists($spec['folderName'])
+				? $notationFolder->get($spec['folderName'])
+				: $notationFolder->newFolder($spec['folderName']);
+			if (!$songFolder instanceof Folder) {
+				continue;
+			}
+
+			if ($songFolder->nodeExists($filename)) {
+				$fileNode = $songFolder->get($filename);
+				if ($fileNode instanceof \OCP\Files\File && ($force || $fileNode->getSize() === 0)) {
+					$fileNode->putContent($bytes);
+				}
+			} else {
+				$fileNode = $songFolder->newFile($filename, $bytes);
+			}
+
+			if (!$fileNode instanceof \OCP\Files\File) {
+				continue;
+			}
+
+			$song = $this->songMapper->findByTitle($libraryId, $spec['title']);
+			if ($song === null) {
+				$autoLinked = $this->songFileMapper->findByFileId($fileNode->getId());
+				if (count($autoLinked) > 0) {
+					$song = $this->songMapper->findById($autoLinked[0]->songId);
+					if ($song !== null) {
+						$song->title = $spec['title'];
+						$song->sortTitle = $spec['title'];
+						$song->duration = $spec['duration'];
+						$song->updatedAt = $now;
+						$song = $this->songMapper->update($song);
+					}
+				}
+			}
+
+			if ($song === null) {
+				$song = $this->songMapper->insert(new InternalSong(
+					uuid: InternalEntity::generateUuid(),
+					libraryId: $libraryId,
+					title: $spec['title'],
+					sortTitle: $spec['title'],
+					duration: $spec['duration'],
+					createdAt: $now,
+					updatedAt: $now,
+				));
+			} elseif (($song->duration ?? 0) <= 0 || $force) {
+				$song->duration = $spec['duration'];
+				$song->updatedAt = $now;
+				$song = $this->songMapper->update($song);
+			}
+
+			$songId = (int)$song->id;
+			$seededSongIds[] = $songId;
+
+			$existingFiles = $this->songFileMapper->findAllForSong($songId);
+			$hasFile = false;
+			foreach ($existingFiles as $sf) {
+				if ($sf->fileId === $fileNode->getId()) {
+					$hasFile = true;
+					break;
+				}
+			}
+			if (!$hasFile) {
+				$this->songFileMapper->insert(new InternalSongFile(
+					uuid: InternalEntity::generateUuid(),
+					songId: $songId,
+					fileId: $fileNode->getId(),
+					pageOrder: '1',
+					pageCount: 1,
+					fileSize: strlen($bytes),
+					type: InternalSongFile::FILE_TYPE_ABC,
+					category: InternalSongFile::CATEGORY_SCORE,
+					createdAt: $now,
+					updatedAt: $now,
+				));
+			}
+
+			$this->entityMapper->linkSongEntity($songId, $collectionId);
+			if ($spec['composer'] !== '') {
+				$composerId = $this->findOrCreateEntity($libraryId, 'composer', $spec['composer'], $now);
+				$this->entityMapper->linkSongEntity($songId, $composerId);
+			}
+			if ($spec['musicalKey'] !== '') {
+				$keyId = $this->findOrCreateEntity($libraryId, 'key', $spec['musicalKey'], $now);
+				$this->entityMapper->linkSongEntity($songId, $keyId);
+			}
+		}
+
+		$setlistName = 'Notation Formats Test Setlist';
+		$existingSetlists = $this->setlistService->getSetlists($user, $libraryId) ?? [];
+		$notationSetlist = null;
+		foreach ($existingSetlists as $sl) {
+			if (($sl['name'] ?? '') === $setlistName) {
+				$notationSetlist = $sl;
+				break;
+			}
+		}
+
+		if ($notationSetlist === null) {
+			$created = $this->setlistService->createSetlist($user, $libraryId, $setlistName);
+			$notationSetlistId = (int)$created->id;
+		} else {
+			$notationSetlistId = (int)$notationSetlist['id'];
+		}
+
+		$fullSetlist = $this->setlistService->getSetlist($user, $libraryId, $notationSetlistId);
+		$existingItems = $fullSetlist['items'] ?? [];
+		$existingSongIds = array_map(
+			static fn (mixed $item): int => (int)(is_array($item) ? $item['songId'] : $item->songId),
+			$existingItems,
+		);
+		foreach ($seededSongIds as $songId) {
+			if (!in_array($songId, $existingSongIds, true)) {
+				$this->setlistService->addItem($user, $libraryId, $notationSetlistId, $songId, null);
+			}
+		}
+
+		return [count($seededSongIds), $notationSetlistId, $setlistName];
 	}
 
 	/**
