@@ -37,7 +37,7 @@ final class SongFileClassifier {
 				'category' => InternalSongFile::CATEGORY_SCORE,
 				'audioRole' => null,
 			],
-			'abc', 'musicxml', 'mxl', 'xml' => [
+			'abc', 'musicxml', 'mxl', 'mxml', 'xml', 'mscz', 'mscx', 'gp', 'gp3', 'gp4', 'gp5', 'gpx', 'gtp', 'ptb' => [
 				'type' => InternalSongFile::FILE_TYPE_ABC,
 				'category' => InternalSongFile::CATEGORY_SCORE,
 				'audioRole' => null,
@@ -52,7 +52,7 @@ final class SongFileClassifier {
 				'category' => InternalSongFile::CATEGORY_AUDIO,
 				'audioRole' => self::inferAudioRoleFromFilename($path),
 			],
-			'sib', 'musx', 'mus', 'dorico', 'mscz', 'mscx', 'gp', 'gp3', 'gp4', 'gp5', 'gpx', 'ptb', 'tg', 'ly' => [
+			'sib', 'musx', 'mus', 'dorico', 'tg', 'ly' => [
 				'type' => InternalSongFile::FILE_TYPE_SOURCE,
 				'category' => InternalSongFile::CATEGORY_SOURCE,
 				'audioRole' => null,

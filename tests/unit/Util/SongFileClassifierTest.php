@@ -29,6 +29,13 @@ final class SongFileClassifierTest extends TestCase {
 		self::assertSame(InternalSongFile::FILE_TYPE_ABC, $musicXml['type']);
 		self::assertSame(InternalSongFile::CATEGORY_SCORE, $musicXml['category']);
 
+		foreach (['Score.mxml', 'Piece.mscz', 'Draft.mscx', 'Solo.gp5', 'Riff.gtp', 'Tab.ptb'] as $notationPath) {
+			$classified = SongFileClassifier::classifyPath($notationPath);
+			self::assertSame(InternalSongFile::FILE_TYPE_ABC, $classified['type'], $notationPath);
+			self::assertSame(InternalSongFile::CATEGORY_SCORE, $classified['category'], $notationPath);
+			self::assertNull($classified['audioRole'], $notationPath);
+		}
+
 		$midi = SongFileClassifier::classifyPath('Arrangement.mid');
 		self::assertSame(InternalSongFile::FILE_TYPE_MIDI, $midi['type']);
 		self::assertSame(InternalSongFile::CATEGORY_AUDIO, $midi['category']);

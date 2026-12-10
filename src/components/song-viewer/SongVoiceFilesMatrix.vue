@@ -130,7 +130,7 @@ function getFileTypeIcon(path: string): Component {
 	if (/\.(png|jpe?g|webp|gif|svg|bmp|tiff?)$/i.test(lower)) return FileImageOutlineIcon
 	if (/\.docx?$/i.test(lower)) return FileWordBoxIcon
 	if (/\.xlsx?$/i.test(lower)) return FileExcelBoxIcon
-	if (/\.(txt|md|cho|chopro|crd|pro|abc|xml|musicxml|mxl)$/i.test(lower)) return FileDocumentOutlineIcon
+	if (/\.(txt|md|cho|chopro|crd|pro|abc|xml|musicxml|mxml|mxl|mscz|mscx|gp|gp3|gp4|gp5|gpx|gtp|ptb)$/i.test(lower)) return FileDocumentOutlineIcon
 	return FileOutlineIcon
 }
 

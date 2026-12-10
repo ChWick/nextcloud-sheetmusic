@@ -10,7 +10,7 @@ import {
 	isChordProOrTextFile as checkIsTextFile,
 	isImageFile as checkIsImageFile,
 	isMidiFile as checkIsMidiFile,
-	isMusicXmlOrAbcFile as checkIsMusicXmlOrAbc,
+	isNotationScoreFile as checkIsNotationScore,
 	isPdfFile as checkIsPdfFile,
 	isSourceNotationFile as checkIsSourceFile,
 	openFileExternally,
@@ -252,7 +252,7 @@ const isXlsxFile = computed(() => {
 	return path.endsWith('.xlsx') || path.endsWith('.xls') || path.endsWith('.csv') || path.endsWith('.ods')
 })
 const isTextScoreFile = computed(() => checkIsTextFile(fileExtTarget.value))
-const isNotationFile = computed(() => checkIsMusicXmlOrAbc(fileExtTarget.value))
+const isNotationFile = computed(() => checkIsNotationScore(fileExtTarget.value))
 const isMidiFile = computed(() => checkIsMidiFile(fileExtTarget.value))
 const isAudioFile = computed(() => checkIsAudioFile(fileExtTarget.value))
 const isSourceFile = computed(() => checkIsSourceFile(fileExtTarget.value))

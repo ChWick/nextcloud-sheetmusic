@@ -35,10 +35,11 @@ export function getCacheBustedFileUrl(filePath: string, version?: number | strin
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.bmp', '.tif', '.tiff']
 const CHORDPRO_EXTENSIONS = ['.cho', '.chopro', '.chordpro', '.crd', '.pro']
 const TEXT_SCORE_EXTENSIONS = [...CHORDPRO_EXTENSIONS, '.txt', '.text', '.md', '.markdown']
-const MUSICXML_ABC_EXTENSIONS = ['.abc', '.musicxml', '.mxl', '.xml']
+const MUSICXML_ABC_EXTENSIONS = ['.abc', '.musicxml', '.mxl', '.mxml', '.xml']
+const WEBMSCORE_EXTENSIONS = ['.mscz', '.mscx', '.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.gtp', '.ptb']
 const MIDI_EXTENSIONS = ['.mid', '.midi', '.kar']
 const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav', '.weba']
-const SOURCE_EXTENSIONS = ['.sib', '.musx', '.mus', '.dorico', '.mscz', '.mscx', '.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.ptb', '.tg', '.ly']
+const SOURCE_EXTENSIONS = ['.sib', '.musx', '.mus', '.dorico', '.tg', '.ly']
 
 export function isPdfFile(filename?: string | null, mimeType?: string | null): boolean {
 	const clean = filename?.split('?')[0].toLowerCase() ?? ''
@@ -67,6 +68,14 @@ export function isAbcFile(filename?: string | null): boolean {
 
 export function isMusicXmlOrAbcFile(filename?: string | null): boolean {
 	return MUSICXML_ABC_EXTENSIONS.includes(getFileExtensionLower(filename))
+}
+
+export function isWebMscoreFile(filename?: string | null): boolean {
+	return WEBMSCORE_EXTENSIONS.includes(getFileExtensionLower(filename))
+}
+
+export function isNotationScoreFile(filename?: string | null): boolean {
+	return isMusicXmlOrAbcFile(filename) || isWebMscoreFile(filename)
 }
 
 export function isMidiFile(filename?: string | null): boolean {
@@ -99,7 +108,10 @@ export function getSourceFormatLabel(filename?: string | null): string {
 	case '.gp4':
 	case '.gp5':
 	case '.gpx':
+	case '.gtp':
 		return 'Guitar Pro'
+	case '.ptb':
+		return 'Power Tab'
 	case '.ly':
 		return 'LilyPond'
 	default:
@@ -112,7 +124,7 @@ export function inferFileCategory(file: SongFile | string): FileCategory {
 		return file.category
 	}
 	const path = typeof file === 'string' ? file : file.path
-	if (isPdfFile(path) || isImageFile(path) || isChordProOrTextFile(path) || isMusicXmlOrAbcFile(path)) {
+	if (isPdfFile(path) || isImageFile(path) || isChordProOrTextFile(path) || isNotationScoreFile(path)) {
 		return 'score'
 	}
 	if (isMidiFile(path) || isAudioStreamFile(path)) {
