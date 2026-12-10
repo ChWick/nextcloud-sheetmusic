@@ -61,6 +61,8 @@ class PageController extends Controller {
 		);
 		$response->addHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
 		$csp = new ContentSecurityPolicy();
+		$csp->addAllowedScriptDomain('\'wasm-unsafe-eval\'');
+		$csp->addAllowedScriptDomain('\'unsafe-eval\'');
 		$csp->addAllowedWorkerSrcDomain('\'self\'');
 		$csp->addAllowedWorkerSrcDomain('blob:');
 		$response->setContentSecurityPolicy($csp);

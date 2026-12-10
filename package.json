@@ -24,12 +24,14 @@
     "@nextcloud/vue": "^9.14.0",
     "@tonejs/midi": "^2.0.28",
     "docx-preview": "^0.4.1",
+    "opensheetmusicdisplay": "^3.0.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.4.299",
     "vue": "^3.5.44",
     "vue-material-design-icons": "^5.4.0",
     "vue-router": "^5.5.0",
     "watch": "^1.0.2",
+    "webmscore": "^1.2.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

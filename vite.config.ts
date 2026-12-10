@@ -1,6 +1,6 @@
 import { createAppConfig } from '@nextcloud/vite-config'
 import { join, resolve } from 'path'
-import { cpSync, existsSync, readdirSync, rmSync } from 'fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 
 function cleanMatchingFiles(dir: string, pattern: RegExp): void {
 	if (!existsSync(dir)) return
@@ -37,6 +37,9 @@ export default createAppConfig(
 							if (id.includes('node_modules/date-fns')) {
 								return 'date-fns'
 							}
+							if (id.includes('node_modules/opensheetmusicdisplay') || id.includes('node_modules/vexflow')) {
+								return 'osmd'
+							}
 						},
 					},
 				},
@@ -56,6 +59,29 @@ export default createAppConfig(
 						cpSync('node_modules/pdfjs-dist/wasm', 'js/pdfjs/wasm', { recursive: true })
 						cpSync('node_modules/pdfjs-dist/cmaps', 'js/pdfjs/cmaps', { recursive: true })
 						cpSync('node_modules/pdfjs-dist/standard_fonts', 'js/pdfjs/standard_fonts', { recursive: true })
+					},
+				},
+				{
+					name: 'copy-webmscore-assets',
+					closeBundle() {
+						const srcDir = 'node_modules/webmscore'
+						const destDir = 'js/webmscore'
+						if (!existsSync(srcDir)) return
+						mkdirSync(destDir, { recursive: true })
+						for (const file of ['webmscore.lib.wasm', 'webmscore.lib.data', 'webmscore.lib.mem.wasm']) {
+							const src = join(srcDir, file)
+							if (existsSync(src)) {
+								cpSync(src, join(destDir, file))
+							}
+						}
+						const moduleSrc = join(srcDir, 'webmscore.mjs')
+						if (existsSync(moduleSrc)) {
+							const patched = readFileSync(moduleSrc, 'utf-8').replace(
+								'const MSCORE_SCRIPT_URL$1 = getSelfURL();',
+								'const MSCORE_SCRIPT_URL$1 = import.meta.url;',
+							)
+							writeFileSync(join(destDir, 'webmscore.mjs'), patched, 'utf-8')
+						}
 					},
 				},
 			],
