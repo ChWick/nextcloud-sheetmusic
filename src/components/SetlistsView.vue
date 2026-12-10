@@ -61,6 +61,10 @@
           :item-count="selectedSetlistItems.length"
           :break-count="selectedSetlistBreaks.length"
           :total-duration-formatted="combinedDurationFormatted"
+          :target-duration-formatted="targetDurationFormatted"
+          :overtime-seconds="concertTiming.overtimeSeconds"
+          :concert-plan="selectedConcertPlan"
+          :is-exporting-pdf="isExportingSetlistPdf"
           :can-write="canWrite"
           :offline-supported="offlineSupported"
           :is-offline="isSelectedSetlistOffline"
@@ -70,7 +74,9 @@
           @add-item="openAddItemDialog"
           @play="openPerformanceMode(0)"
           @toggle-offline="toggleSelectedSetlistOffline"
-          @sync-offline-now="syncSelectedSetlistNow" />
+          @sync-offline-now="syncSelectedSetlistNow"
+          @update-concert-plan="handleUpdateConcertPlan"
+          @export-pdf="handleExportSetlistPdf" />
 
         <SetlistFilesSection
           v-if="canWrite || selectedSetlistFiles.length > 0"
@@ -226,15 +232,21 @@ import { useSetlistOfflineSync } from '../composables/useSetlistOfflineSync'
 import { useSetlists } from '../composables/useSetlists'
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar'
 import {
+  computeConcertTiming,
   computeSetlistTiming,
   DEFAULT_BREAK_MINUTES,
   formatStageDuration,
   loadSetlistBreaks,
+  loadSetlistConcertPlan,
   normalizeSetlistBreaks,
+  normalizeSetlistConcertPlan,
   remapBreaksOnRemove,
   saveSetlistBreaks,
+  saveSetlistConcertPlan,
   type SetlistBreak,
+  type SetlistConcertPlan,
 } from '../utils/setlist-timing'
+import { downloadSetlistPdf } from '../utils/setlist-pdf-export'
 
 const props = withDefaults(
   defineProps<{
@@ -380,16 +392,48 @@ async function handleMoveItem(index: number, direction: number) {
 }
 
 const selectedSetlistBreaks = ref<SetlistBreak[]>([])
+const selectedConcertPlan = ref<SetlistConcertPlan>({ targetMinutes: null, moderationSeconds: 0 })
+const isExportingSetlistPdf = ref(false)
 
 watch(
   () => [props.selectedLibrary, selectedSetlist.value?.id] as const,
   ([libId, setlistId]) => {
     selectedSetlistBreaks.value = setlistId ? loadSetlistBreaks(libId, setlistId) : []
+    selectedConcertPlan.value = setlistId
+      ? loadSetlistConcertPlan(libId, setlistId)
+      : { targetMinutes: null, moderationSeconds: 0 }
     previewingFile.value = null
     closeSongPreview()
   },
   { immediate: true },
 )
+
+function handleUpdateConcertPlan(plan: SetlistConcertPlan) {
+  const normalized = normalizeSetlistConcertPlan(plan)
+  selectedConcertPlan.value = normalized
+  if (selectedSetlist.value?.id) {
+    saveSetlistConcertPlan(props.selectedLibrary, selectedSetlist.value.id, normalized)
+  }
+}
+
+async function handleExportSetlistPdf() {
+  if (!selectedSetlist.value || selectedSetlistItems.value.length === 0 || isExportingSetlistPdf.value) {
+    return
+  }
+  isExportingSetlistPdf.value = true
+  try {
+    const songsById = new Map(songs.value.map((s) => [s.id, s]))
+    await downloadSetlistPdf({
+      title: selectedSetlist.value.name,
+      items: selectedSetlistItems.value,
+      songsById,
+      breaks: selectedSetlistBreaks.value,
+      plan: selectedConcertPlan.value,
+    })
+  } finally {
+    isExportingSetlistPdf.value = false
+  }
+}
 
 function persistBreaks(next: SetlistBreak[]) {
   const normalized = normalizeSetlistBreaks(next, selectedSetlistItems.value.length)
@@ -434,10 +478,25 @@ const setlistTiming = computed(() =>
   computeSetlistTiming(selectedSetlistItems.value, selectedSetlistBreaks.value),
 )
 
+const concertTiming = computed(() =>
+  computeConcertTiming(
+    setlistTiming.value.songSeconds,
+    setlistTiming.value.breakSeconds,
+    selectedSetlistItems.value.length,
+    selectedConcertPlan.value,
+  ),
+)
+
 const combinedDurationFormatted = computed(() => {
-  if (setlistTiming.value.totalSeconds <= 0) return totalDurationFormatted.value
-  return formatStageDuration(setlistTiming.value.totalSeconds)
+  if (concertTiming.value.totalSeconds <= 0) return totalDurationFormatted.value
+  return formatStageDuration(concertTiming.value.totalSeconds)
 })
+
+const targetDurationFormatted = computed(() =>
+  concertTiming.value.targetSeconds !== null
+    ? formatStageDuration(concertTiming.value.targetSeconds)
+    : null,
+)
 
 const isPerformanceMode = ref(false)
 const performanceStartIndex = ref(0)

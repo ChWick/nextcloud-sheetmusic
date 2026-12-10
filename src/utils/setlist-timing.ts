@@ -236,3 +236,115 @@ export function formatStageDuration(seconds: number): string {
 export function formatWallClock(date: Date): string {
 	return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`
 }
+
+export interface SetlistConcertPlan {
+	/** Target concert duration in minutes, or null when unset. */
+	targetMinutes: number | null
+	/** Default moderation / transition buffer in seconds between consecutive songs. */
+	moderationSeconds: number
+}
+
+export interface SetlistConcertTiming {
+	moderationTotalSeconds: number
+	totalSeconds: number
+	targetSeconds: number | null
+	overtimeSeconds: number
+	isOvertime: boolean
+}
+
+const PLAN_STORAGE_PREFIX = 'sheetmusic:setlist-plan:'
+
+function getPlanStorageKey(libraryId: number, setlistId: number): string {
+	return `${PLAN_STORAGE_PREFIX}${libraryId}:${setlistId}`
+}
+
+/**
+ * Normalize a concert planning config (target duration + moderation buffer).
+ *
+ * @param raw Partial or untrusted plan object
+ */
+export function normalizeSetlistConcertPlan(raw: unknown): SetlistConcertPlan {
+	if (!raw || typeof raw !== 'object') {
+		return { targetMinutes: null, moderationSeconds: 0 }
+	}
+	const obj = raw as Record<string, unknown>
+	const rawTarget = Number(obj.targetMinutes)
+	const targetMinutes = Number.isFinite(rawTarget) && rawTarget > 0
+		? Math.min(600, Math.round(rawTarget))
+		: null
+	const rawMod = Number(obj.moderationSeconds)
+	const moderationSeconds = Number.isFinite(rawMod) && rawMod > 0
+		? Math.min(600, Math.round(rawMod))
+		: 0
+	return { targetMinutes, moderationSeconds }
+}
+
+/**
+ * Load persisted concert timing plan for a setlist from localStorage.
+ *
+ * @param libraryId Library ID
+ * @param setlistId Setlist ID
+ */
+export function loadSetlistConcertPlan(libraryId: number, setlistId: number): SetlistConcertPlan {
+	if (typeof window === 'undefined' || libraryId < 0 || setlistId <= 0) {
+		return { targetMinutes: null, moderationSeconds: 0 }
+	}
+	try {
+		const raw = window.localStorage.getItem(getPlanStorageKey(libraryId, setlistId))
+		if (!raw) return { targetMinutes: null, moderationSeconds: 0 }
+		return normalizeSetlistConcertPlan(JSON.parse(raw))
+	} catch {
+		return { targetMinutes: null, moderationSeconds: 0 }
+	}
+}
+
+/**
+ * Persist concert timing plan for a setlist to localStorage.
+ *
+ * @param libraryId Library ID
+ * @param setlistId Setlist ID
+ * @param plan Concert plan configuration
+ */
+export function saveSetlistConcertPlan(libraryId: number, setlistId: number, plan: SetlistConcertPlan): void {
+	if (typeof window === 'undefined' || libraryId < 0 || setlistId <= 0) return
+	const normalized = normalizeSetlistConcertPlan(plan)
+	try {
+		if (normalized.targetMinutes === null && normalized.moderationSeconds === 0) {
+			window.localStorage.removeItem(getPlanStorageKey(libraryId, setlistId))
+		} else {
+			window.localStorage.setItem(getPlanStorageKey(libraryId, setlistId), JSON.stringify(normalized))
+		}
+	} catch {
+		// Ignore quota errors
+	}
+}
+
+/**
+ * Compute concert total including inter-song moderation buffers and target overtime.
+ *
+ * @param songSeconds Sum of song durations in seconds
+ * @param breakSeconds Sum of break durations in seconds
+ * @param songCount Number of songs in the setlist
+ * @param plan Concert plan (target minutes + moderation seconds)
+ */
+export function computeConcertTiming(
+	songSeconds: number,
+	breakSeconds: number,
+	songCount: number,
+	plan: SetlistConcertPlan,
+): SetlistConcertTiming {
+	const transitions = Math.max(0, songCount - 1)
+	const moderationTotalSeconds = transitions * Math.max(0, plan.moderationSeconds)
+	const totalSeconds = Math.max(0, songSeconds) + Math.max(0, breakSeconds) + moderationTotalSeconds
+	const targetSeconds = plan.targetMinutes !== null && plan.targetMinutes > 0
+		? plan.targetMinutes * 60
+		: null
+	const overtimeSeconds = targetSeconds !== null ? Math.max(0, totalSeconds - targetSeconds) : 0
+	return {
+		moderationTotalSeconds,
+		totalSeconds,
+		targetSeconds,
+		overtimeSeconds,
+		isOvertime: overtimeSeconds > 0,
+	}
+}
