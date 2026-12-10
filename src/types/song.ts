@@ -74,6 +74,15 @@ export interface SongEntityLists {
 	arrangers?: Arranger[]
 }
 
+export type ReferenceAudioProvider = 'youtube' | 'spotify' | 'apple-music' | 'deezer' | 'amazon-music' | 'url'
+
+export interface ReferenceAudioLink {
+	id: string
+	url: string
+	provider: ReferenceAudioProvider
+	comment?: string
+}
+
 export type Song = components['schemas']['Song'] & SongEntityLists & {
 	bookmarks?: Bookmark[]
 	audioFiles?: AudioFile[]
@@ -90,6 +99,10 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	folderId?: number | null
 	midiCommands?: MidiCommand[]
 	clusterIds?: string[]
+	publisher?: string
+	proId?: string
+	medleyContents?: string
+	referenceAudioLinks?: ReferenceAudioLink[]
 }
 export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
 	songs: Song[]

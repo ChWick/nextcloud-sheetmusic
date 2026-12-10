@@ -7,6 +7,7 @@ namespace OCA\SheetMusic\Service;
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalSong;
+use OCA\SheetMusic\Db\InternalSongAttributeMapper;
 use OCA\SheetMusic\Db\InternalSongBookmark;
 use OCA\SheetMusic\Db\InternalSongBookmarkMapper;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
@@ -14,6 +15,7 @@ use OCA\SheetMusic\Db\InternalSongHistory;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Util\SongReferenceLinks;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IUser;
@@ -35,6 +37,7 @@ class SongService {
 		private ?InternalSongBookmarkMapper $internalSongBookmarkMapper = null,
 		private ?LibraryShareService $libraryShareService = null,
 		private ?SublibraryService $sublibraryService = null,
+		private ?InternalSongAttributeMapper $internalSongAttributeMapper = null,
 	) {
 	}
 
@@ -127,6 +130,10 @@ class SongService {
 		array $arrangerIds = [],
 		?array $midiCommands = null,
 		?array $bookNumbers = null,
+		?string $publisher = null,
+		?string $proId = null,
+		?string $medleyContents = null,
+		?array $referenceAudioLinks = null,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -173,6 +180,8 @@ class SongService {
 				$instrumentIds,
 				$arrangerIds,
 			), $normalizedBookNumbers);
+
+			$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks);
 
 			if ($sublibrary !== null && $this->sublibraryService !== null) {
 				$this->sublibraryService->ensureSongMatchesSublibrary($sublibrary, $songId);
@@ -237,6 +246,10 @@ class SongService {
 		array $arrangerIds = [],
 		?array $midiCommands = null,
 		?array $bookNumbers = null,
+		?string $publisher = null,
+		?string $proId = null,
+		?string $medleyContents = null,
+		?array $referenceAudioLinks = null,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -277,6 +290,8 @@ class SongService {
 				if ($this->internalSongBookmarkMapper !== null) {
 					$this->internalSongBookmarkMapper->setBookmarksForSong($songId, $bookmarks);
 				}
+
+				$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks);
 
 				$this->libraryMapper->touch($targetLibraryId);
 
@@ -778,6 +793,52 @@ class SongService {
 			null,
 			isset($songData['bookNumbers']) && is_array($songData['bookNumbers']) ? $songData['bookNumbers'] : null,
 		);
+	}
+
+	/**
+	 * Persist optional extended orchestra & reference audio attributes without clobbering
+	 * omitted fields on partial updates.
+	 *
+	 * @param array<mixed>|null $referenceAudioLinks
+	 */
+	private function syncExtendedAttributes(
+		int $songId,
+		?string $publisher,
+		?string $proId,
+		?string $medleyContents,
+		?array $referenceAudioLinks,
+	): void {
+		if ($this->internalSongAttributeMapper === null) {
+			return;
+		}
+		$scalarAttrs = [
+			SongReferenceLinks::ATTR_PUBLISHER => $publisher,
+			SongReferenceLinks::ATTR_PRO_ID => $proId,
+			SongReferenceLinks::ATTR_MEDLEY_CONTENTS => $medleyContents,
+		];
+		foreach ($scalarAttrs as $key => $value) {
+			if ($value === null) {
+				continue;
+			}
+			$trimmed = trim($value);
+			if ($trimmed === '') {
+				$this->internalSongAttributeMapper->removeAttribute($songId, $key);
+			} else {
+				$this->internalSongAttributeMapper->setAttribute($songId, $key, $trimmed);
+			}
+		}
+		if ($referenceAudioLinks !== null) {
+			$sanitized = SongReferenceLinks::sanitizeList($referenceAudioLinks);
+			if ($sanitized === []) {
+				$this->internalSongAttributeMapper->removeAttribute($songId, SongReferenceLinks::ATTR_REFERENCE_AUDIO_LINKS);
+			} else {
+				$this->internalSongAttributeMapper->setAttribute(
+					$songId,
+					SongReferenceLinks::ATTR_REFERENCE_AUDIO_LINKS,
+					json_encode($sanitized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+				);
+			}
+		}
 	}
 
 	/**

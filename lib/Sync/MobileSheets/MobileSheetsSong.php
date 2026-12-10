@@ -27,6 +27,7 @@ class MobileSheetsSong {
 	 * @param list<MobileSheetsCustomGroup> $voices
 	 * @param list<array<string, mixed>> $midiCommands
 	 * @param list<string> $clusterIds
+	 * @param list<array{id: string, url: string, provider: string, comment: string}> $referenceAudioLinks
 	 */
 	public function __construct(
 		public readonly int $id,
@@ -61,6 +62,10 @@ class MobileSheetsSong {
 		public readonly array $voices = [],
 		public readonly array $midiCommands = [],
 		public readonly array $clusterIds = [],
+		public readonly string $publisher = '',
+		public readonly string $proId = '',
+		public readonly string $medleyContents = '',
+		public readonly array $referenceAudioLinks = [],
 	) {
 	}
 }

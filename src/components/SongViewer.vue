@@ -61,6 +61,7 @@ import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import SongBookmarksDialog from './song-viewer/SongBookmarksDialog.vue'
 import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
+import SongReferenceLinksCard from './song-viewer/SongReferenceLinksCard.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
 import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
@@ -690,6 +691,14 @@ defineExpose({
 				@edit-bookmarks="openBookmarksEditor($event)"
 				@merge-pdfs="isMergePdfsModalOpen = true"
 				@open-versions="openVersionsForFile"
+				@updated="handleUpdated" />
+
+			<!-- External Reference Recordings (YouTube, Spotify, etc.) -->
+			<SongReferenceLinksCard
+				v-if="libraryId && libraryId > 0"
+				:song="song"
+				:library-id="libraryId"
+				:can-write="canWrite"
 				@updated="handleUpdated" />
 
 			<!-- Hardware MIDI Presets Card -->

@@ -508,7 +508,42 @@ class SongController extends OCSController {
 			'arrangerIds' => (array)$this->request->getParam('arrangerIds', (array)$this->request->getParam('arranger_ids', [])),
 			'midiCommands' => $this->extractMidiCommandsParam(),
 			'bookNumbers' => $this->extractBookNumbersParam(),
+			'publisher' => $this->extractOptionalStringParam('publisher'),
+			'proId' => $this->extractOptionalStringParam('proId', 'pro_id'),
+			'medleyContents' => $this->extractOptionalStringParam('medleyContents', 'medley_contents'),
+			'referenceAudioLinks' => $this->extractReferenceAudioLinksParam(),
 		];
+	}
+
+	private function extractOptionalStringParam(string $key, ?string $snakeKey = null): ?string {
+		$params = $this->request->getParams();
+		if (array_key_exists($key, $params)) {
+			return (string)($params[$key] ?? '');
+		}
+		if ($snakeKey !== null && array_key_exists($snakeKey, $params)) {
+			return (string)($params[$snakeKey] ?? '');
+		}
+		return null;
+	}
+
+	/**
+	 * @return array<mixed>|null
+	 */
+	private function extractReferenceAudioLinksParam(): ?array {
+		$params = $this->request->getParams();
+		if (!array_key_exists('referenceAudioLinks', $params) && !array_key_exists('reference_audio_links', $params)) {
+			return null;
+		}
+		$raw = $params['referenceAudioLinks'] ?? $params['reference_audio_links'] ?? null;
+		if (is_string($raw)) {
+			$trimmed = trim($raw);
+			if ($trimmed === '' || $trimmed === '[]') {
+				return [];
+			}
+			$decoded = json_decode($trimmed, true);
+			return is_array($decoded) ? $decoded : [];
+		}
+		return is_array($raw) ? $raw : [];
 	}
 
 	/**

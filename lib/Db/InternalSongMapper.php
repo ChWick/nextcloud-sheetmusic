@@ -852,6 +852,7 @@ class InternalSongMapper {
 		}
 
 		$songClustersBySongId = (new InternalSongClusterMapper($this->db))->findAllClusterIdsForLibrary($libraryId);
+		$attributesBySongId = (new InternalSongAttributeMapper($this->db))->findAllForLibrary($libraryId);
 
 		$resultSongs = [];
 		foreach ($songs as $song) {
@@ -873,6 +874,7 @@ class InternalSongMapper {
 				$songBookmarks[$sid] ?? [],
 				$entitiesById,
 				$songClustersBySongId[$sid] ?? [],
+				$attributesBySongId[$sid] ?? [],
 			);
 		}
 
@@ -926,6 +928,7 @@ class InternalSongMapper {
 	 * @param list<InternalSongBookmark> $bookmarks
 	 * @param array<int, InternalEntity> $entitiesById
 	 * @param list<string> $clusterIds
+	 * @param array<string, string> $attributes
 	 */
 	private function buildMobileSheetsSong(
 		InternalSong $song,
@@ -934,6 +937,7 @@ class InternalSongMapper {
 		array $bookmarks,
 		array $entitiesById = [],
 		array $clusterIds = [],
+		array $attributes = [],
 	): MobileSheetsSong {
 		$voicesById = [];
 		foreach (array_merge($entitiesByType['voice'] ?? [], $entitiesByType['instrument'] ?? []) as $entObj) {
@@ -999,6 +1003,12 @@ class InternalSongMapper {
 			voices: array_values($voicesById),
 			midiCommands: $song->getMidiCommands(),
 			clusterIds: $clusterIds,
+			publisher: $attributes[\OCA\SheetMusic\Util\SongReferenceLinks::ATTR_PUBLISHER] ?? '',
+			proId: $attributes[\OCA\SheetMusic\Util\SongReferenceLinks::ATTR_PRO_ID] ?? '',
+			medleyContents: $attributes[\OCA\SheetMusic\Util\SongReferenceLinks::ATTR_MEDLEY_CONTENTS] ?? '',
+			referenceAudioLinks: \OCA\SheetMusic\Util\SongReferenceLinks::decodeJson(
+				$attributes[\OCA\SheetMusic\Util\SongReferenceLinks::ATTR_REFERENCE_AUDIO_LINKS] ?? null,
+			),
 		);
 	}
 
