@@ -25,6 +25,34 @@
           <CheckboxMarkedOutlineIcon :size="20" />
         </template>
       </NcButton>
+      <NcActions
+        :aria-label="t('sheetmusic', 'Catalog import and export')"
+        data-test="catalog-spreadsheet-menu">
+        <template #icon>
+          <FileExcelOutlineIcon :size="20" />
+        </template>
+        <NcActionButton
+          v-if="canWrite"
+          :close-after-click="true"
+          data-test="catalog-import-open-btn"
+          @click="isCatalogImportOpen = true">
+          {{ t('sheetmusic', 'Import spreadsheet (.xlsx / .ods / .csv)') }}
+        </NcActionButton>
+        <NcActionButton
+          v-if="sortedSongs.length > 0"
+          :close-after-click="true"
+          data-test="catalog-export-xlsx-btn"
+          @click="handleExportCatalog('xlsx')">
+          {{ t('sheetmusic', 'Export catalog (.xlsx)') }}
+        </NcActionButton>
+        <NcActionButton
+          v-if="sortedSongs.length > 0"
+          :close-after-click="true"
+          data-test="catalog-export-csv-btn"
+          @click="handleExportCatalog('csv')">
+          {{ t('sheetmusic', 'Export catalog (.csv)') }}
+        </NcActionButton>
+      </NcActions>
       <SongListDisplayMenu
         v-model:visible-columns="visibleColumns"
         v-model:sort-key="sortKey"
@@ -314,6 +342,14 @@
     @close="isSmartEditorOpen = false"
     @save="handleSaveSmartCollection" />
 
+  <CatalogImportDialog
+    :open="isCatalogImportOpen"
+    :library-id="selectedLibrary"
+    :composers="composers"
+    :arrangers="arrangers"
+    @imported="handleLibraryDataUpdate"
+    @close="isCatalogImportOpen = false" />
+
   <SetlistPerformanceViewer
     v-if="playingSong"
     :setlist-name="playingSong.title"
@@ -344,7 +380,12 @@ import { loadState } from '@nextcloud/initial-state';
 import { ref, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { hasQueryParam, parsePositiveIntQueryParam } from '../utils/route';
+import NcActionButton from '@nextcloud/vue/components/NcActionButton';
+import NcActions from '@nextcloud/vue/components/NcActions';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
+import FileExcelOutlineIcon from 'vue-material-design-icons/FileExcelOutline.vue';
+import CatalogImportDialog from './songs/CatalogImportDialog.vue';
+import { downloadLibrarySpreadsheet } from '../utils/catalog-spreadsheet';
 import SongEditor from '../components/SongEditor.vue';
 import SongFilterBar from '../components/SongFilterBar.vue';
 import SongViewer from '../components/SongViewer.vue';
@@ -726,6 +767,11 @@ const currentLibraryData = computed<LibraryData>(() => ({
 }));
 
 const isHistoryModalOpen = ref(false);
+const isCatalogImportOpen = ref(false);
+
+async function handleExportCatalog(format: 'xlsx' | 'csv') {
+  await downloadLibrarySpreadsheet(sortedSongs.value, 'sheetmusic-catalog', format);
+}
 
 const {
   isMergeDialogOpen,
