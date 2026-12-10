@@ -74,7 +74,18 @@ export interface SongEntityLists {
 	arrangers?: Arranger[]
 }
 
-export type ReferenceAudioProvider = 'youtube' | 'spotify' | 'apple-music' | 'deezer' | 'amazon-music' | 'url'
+export type ReferenceAudioProvider =
+	| 'youtube'
+	| 'spotify'
+	| 'apple-music'
+	| 'deezer'
+	| 'amazon-music'
+	| 'imslp'
+	| 'musescore'
+	| 'cpdl'
+	| 'wikipedia'
+	| 'midi'
+	| 'url'
 
 export interface ReferenceAudioLink {
 	id: string

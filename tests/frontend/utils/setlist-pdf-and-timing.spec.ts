@@ -26,6 +26,8 @@ describe('concert timing, reference audio, and setlist PDF export', () => {
 		expect(detectReferenceAudioProvider('https://www.youtube.com/watch?v=abc')).toBe('youtube')
 		expect(detectReferenceAudioProvider('https://open.spotify.com/track/123')).toBe('spotify')
 		expect(detectReferenceAudioProvider('https://music.apple.com/album/123')).toBe('apple-music')
+		expect(detectReferenceAudioProvider('https://imslp.org/wiki/BWV_846')).toBe('imslp')
+		expect(detectReferenceAudioProvider('https://example.org/practice.mid')).toBe('midi')
 		expect(isValidReferenceAudioUrl('https://youtu.be/abc')).toBe(true)
 		expect(isValidReferenceAudioUrl('javascript:alert(1)')).toBe(false)
 	})

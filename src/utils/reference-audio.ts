@@ -12,7 +12,9 @@ import type { ReferenceAudioProvider } from '../types/song'
  */
 export function detectReferenceAudioProvider(rawUrl: string): ReferenceAudioProvider {
 	try {
-		const host = new URL(rawUrl.trim()).hostname.toLowerCase().replace(/^www\./, '')
+		const parsed = new URL(rawUrl.trim())
+		const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+		const path = parsed.pathname.toLowerCase()
 		if (host.includes('youtube.com') || host === 'youtu.be' || host.includes('music.youtube.com')) {
 			return 'youtube'
 		}
@@ -27,6 +29,21 @@ export function detectReferenceAudioProvider(rawUrl: string): ReferenceAudioProv
 		}
 		if (host.includes('music.amazon.')) {
 			return 'amazon-music'
+		}
+		if (host.includes('imslp.org')) {
+			return 'imslp'
+		}
+		if (host.includes('musescore.com') || host.includes('musescore.org')) {
+			return 'musescore'
+		}
+		if (host.includes('cpdl.org')) {
+			return 'cpdl'
+		}
+		if (host.includes('wikipedia.org')) {
+			return 'wikipedia'
+		}
+		if (/\.(mid|midi|kar)$/.test(path)) {
+			return 'midi'
 		}
 	} catch {
 		// Invalid URL falls back to generic label
@@ -65,6 +82,16 @@ export function formatReferenceAudioProvider(provider: ReferenceAudioProvider): 
 		return 'Deezer'
 	case 'amazon-music':
 		return 'Amazon Music'
+	case 'imslp':
+		return 'IMSLP'
+	case 'musescore':
+		return 'MuseScore'
+	case 'cpdl':
+		return 'CPDL'
+	case 'wikipedia':
+		return 'Wikipedia'
+	case 'midi':
+		return 'MIDI'
 	default:
 		return 'Link'
 	}

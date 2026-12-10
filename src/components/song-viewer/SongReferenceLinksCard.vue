@@ -9,7 +9,7 @@ import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import DeleteOutlineIcon from 'vue-material-design-icons/DeleteOutline.vue'
-import HeadphonesIcon from 'vue-material-design-icons/Headphones.vue'
+import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import type { LibraryData, ReferenceAudioLink, Song } from '../../types/song'
@@ -89,7 +89,7 @@ async function persistLinks(nextLinks: ReferenceAudioLink[]) {
 			emit('updated', data)
 		}
 	} catch {
-		errorText.value = t('sheetmusic', 'Could not save reference audio link.')
+		errorText.value = t('sheetmusic', 'Could not save resource link.')
 	} finally {
 		isSaving.value = false
 	}
@@ -127,8 +127,8 @@ async function handleRemoveLink(id: string) {
 		data-test="hub-reference-audio-card">
 		<div :class="$style.header">
 			<span :class="$style.title">
-				<HeadphonesIcon :size="18" />
-				{{ t('sheetmusic', 'Reference Recordings') }}
+				<LinkVariantIcon :size="18" />
+				{{ t('sheetmusic', 'Other Resources') }}
 			</span>
 			<button
 				v-if="canWrite && !isAdding"
@@ -144,13 +144,13 @@ async function handleRemoveLink(id: string) {
 		<div v-if="isAdding && canWrite" :class="$style.addForm" data-test="reference-audio-form">
 			<NcTextField
 				v-model="newUrl"
-				:label="t('sheetmusic', 'Recording URL (YouTube, Spotify, Apple Music)')"
-				placeholder="https://www.youtube.com/watch?v=..."
+				:label="t('sheetmusic', 'Resource URL (YouTube, IMSLP, MIDI, website)')"
+				placeholder="https://imslp.org/... or https://www.youtube.com/watch?v=..."
 				data-test="reference-audio-url-input" />
 			<NcTextField
 				v-model="newComment"
 				:label="t('sheetmusic', 'Note (optional)')"
-				:placeholder="t('sheetmusic', 'e.g. Studio recording, concert tempo')"
+				:placeholder="t('sheetmusic', 'e.g. Studio recording, MIDI file, IMSLP edition, program notes')"
 				data-test="reference-audio-comment-input" />
 			<div :class="$style.formActions">
 				<NcButton
@@ -198,8 +198,8 @@ async function handleRemoveLink(id: string) {
 					size="small"
 					variant="tertiary"
 					:disabled="isSaving"
-					:aria-label="t('sheetmusic', 'Remove reference link')"
-					:title="t('sheetmusic', 'Remove reference link')"
+					:aria-label="t('sheetmusic', 'Remove resource link')"
+					:title="t('sheetmusic', 'Remove resource link')"
 					data-test="reference-audio-remove-btn"
 					@click="handleRemoveLink(link.id)">
 					<template #icon>
@@ -209,7 +209,7 @@ async function handleRemoveLink(id: string) {
 			</div>
 		</div>
 		<p v-else-if="!isAdding" :class="$style.mutedHint">
-			{{ t('sheetmusic', 'No reference recordings linked yet.') }}
+			{{ t('sheetmusic', 'No external resources linked yet.') }}
 		</p>
 	</div>
 </template>

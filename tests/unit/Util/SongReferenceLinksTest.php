@@ -20,7 +20,12 @@ final class SongReferenceLinksTest extends TestCase {
 		self::assertSame('apple-music', SongReferenceLinks::detectProvider('https://music.apple.com/us/album/example/123'));
 		self::assertSame('deezer', SongReferenceLinks::detectProvider('https://www.deezer.com/track/999'));
 		self::assertSame('amazon-music', SongReferenceLinks::detectProvider('https://music.amazon.de/albums/B0001'));
-		self::assertSame('url', SongReferenceLinks::detectProvider('https://example.org/recording.mp3'));
+		self::assertSame('imslp', SongReferenceLinks::detectProvider('https://imslp.org/wiki/Prelude_in_C_major'));
+		self::assertSame('musescore', SongReferenceLinks::detectProvider('https://musescore.com/user/1/scores/2'));
+		self::assertSame('cpdl', SongReferenceLinks::detectProvider('https://www.cpdl.org/wiki/index.php/Ave_Maria'));
+		self::assertSame('wikipedia', SongReferenceLinks::detectProvider('https://en.wikipedia.org/wiki/Well-Tempered_Clavier'));
+		self::assertSame('midi', SongReferenceLinks::detectProvider('https://example.org/tracks/bwv846.mid'));
+		self::assertSame('url', SongReferenceLinks::detectProvider('https://example.org/program-notes'));
 	}
 
 	public function testSanitizeListFiltersInvalidSchemesAndDeduplicatesUrls(): void {

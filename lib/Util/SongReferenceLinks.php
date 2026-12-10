@@ -26,6 +26,7 @@ final class SongReferenceLinks {
 	public static function detectProvider(string $url): string {
 		$host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
 		$host = preg_replace('/^www\./', '', $host) ?? $host;
+		$path = strtolower((string)(parse_url($url, PHP_URL_PATH) ?? ''));
 
 		if (str_contains($host, 'youtube.com') || $host === 'youtu.be' || str_contains($host, 'music.youtube.com')) {
 			return 'youtube';
@@ -41,6 +42,21 @@ final class SongReferenceLinks {
 		}
 		if (str_contains($host, 'music.amazon.')) {
 			return 'amazon-music';
+		}
+		if (str_contains($host, 'imslp.org')) {
+			return 'imslp';
+		}
+		if (str_contains($host, 'musescore.com') || str_contains($host, 'musescore.org')) {
+			return 'musescore';
+		}
+		if (str_contains($host, 'cpdl.org')) {
+			return 'cpdl';
+		}
+		if (str_contains($host, 'wikipedia.org')) {
+			return 'wikipedia';
+		}
+		if (preg_match('/\.(mid|midi|kar)$/', $path) === 1) {
+			return 'midi';
 		}
 		return 'url';
 	}
