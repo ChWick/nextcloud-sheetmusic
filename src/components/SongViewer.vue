@@ -61,6 +61,7 @@ import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import SongBookmarksDialog from './song-viewer/SongBookmarksDialog.vue'
 import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
+import SongCommentsCard from './song-viewer/SongCommentsCard.vue'
 import SongReferenceLinksCard from './song-viewer/SongReferenceLinksCard.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
@@ -693,13 +694,18 @@ defineExpose({
 				@open-versions="openVersionsForFile"
 				@updated="handleUpdated" />
 
-			<!-- External Reference Recordings (YouTube, Spotify, etc.) -->
+			<!-- External Reference Recordings / Other Resources -->
 			<SongReferenceLinksCard
 				v-if="libraryId && libraryId > 0"
 				:song="song"
 				:library-id="libraryId"
 				:can-write="canWrite"
 				@updated="handleUpdated" />
+
+			<!-- Per-Song Discussion Comments -->
+			<SongCommentsCard
+				v-if="libraryId && libraryId > 0"
+				:song-id="song.id" />
 
 			<!-- Hardware MIDI Presets Card -->
 			<div v-if="(song.midiCommands?.length ?? 0) > 0" :class="$style.sideCard" data-test="hub-midi-card">
