@@ -50,6 +50,9 @@ export interface MergedSongData {
 	difficulty: number | null
 	duration: number | null
 	keywords: string
+	publisher: string
+	proId: string
+	medleyContents: string
 	custom: string
 	custom2: string
 	sortTitle: string
@@ -220,6 +223,9 @@ export function draftToMergedSongData(draft: SongEditableDraft): MergedSongData 
 		difficulty: toPositiveIntOrNull(draft.scalars.difficulty),
 		duration: toPositiveIntOrNull(draft.scalars.duration),
 		keywords: String(draft.scalars.keywords ?? ''),
+		publisher: String(draft.scalars.publisher ?? ''),
+		proId: String(draft.scalars.proId ?? ''),
+		medleyContents: String(draft.scalars.medleyContents ?? ''),
 		custom: String(draft.scalars.custom ?? ''),
 		custom2: String(draft.scalars.custom2 ?? ''),
 		sortTitle: draft.sortTitle,

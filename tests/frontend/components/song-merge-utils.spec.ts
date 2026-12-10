@@ -39,6 +39,9 @@ describe('song-merge-utils', () => {
 				'difficulty',
 				'duration',
 				'keywords',
+				'publisher',
+				'proId',
+				'medleyContents',
 				'custom',
 				'custom2',
 			])

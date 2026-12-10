@@ -711,12 +711,12 @@ describe('FilePreviewer.vue', () => {
 
 		const srcWrapper = mount(FilePreviewer, {
 			props: {
-				filePath: '/files/source/Mass.mscz',
+				filePath: '/files/source/Mass.sib',
 			},
 		})
 		await flushPromises()
 		expect(srcWrapper.find('[data-test="source-notation-card"]').exists()).toBe(true)
-		expect(srcWrapper.text()).toContain('MuseScore')
+		expect(srcWrapper.text()).toContain('Sibelius')
 		srcWrapper.unmount()
 
 		const unknownWrapper = mount(FilePreviewer, {
