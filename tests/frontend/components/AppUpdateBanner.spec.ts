@@ -12,22 +12,6 @@ vi.mock('@nextcloud/l10n', () => ({
 	translate: (_app: string, text: string) => text,
 }))
 
-vi.mock('@nextcloud/vue/components/NcProgressBar', () => ({
-	default: {
-		name: 'NcProgressBar',
-		props: ['value', 'size', 'showValue'],
-		template: '<progress :value="value" max="100" />',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		emits: ['click'],
-		template: '<button type="button" @click="$emit(\'click\')"><slot /></button>',
-	},
-}))
-
 describe('AppUpdateBanner.vue', () => {
 	let messageCb: ((event: MessageEvent) => void) | undefined
 

@@ -4,15 +4,6 @@ import IntegrityIssueGroupCard from '../../../src/components/files/IntegrityIssu
 import type { IntegrityIssueGroup } from '../../../src/utils/integrity'
 import type { IntegrityIssue } from '../../../src/types/song'
 
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		props: ['variant', 'size', 'disabled'],
-		emits: ['click'],
-		template: '<button type="button" :disabled="disabled" @click="$emit(\'click\', $event)"><slot /><slot name="icon" /></button>',
-	},
-}))
-
 vi.mock('../../../src/components/files/FilesIntegrityIssueItem.vue', () => ({
 	default: {
 		name: 'FilesIntegrityIssueItem',
