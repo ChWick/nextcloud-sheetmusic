@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import MusicNoteOutlineIcon from 'vue-material-design-icons/MusicNoteOutline.vue'
 import { showSuccess } from '@nextcloud/dialogs'
-import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import AnnotatableFilePreview from '../file-preview/AnnotatableFilePreview.vue'
 import DraggableFloatingDialog from '../DraggableFloatingDialog.vue'
 import ScoreTacetPage from './ScoreTacetPage.vue'
+import ScorePlayerStageOverlays from './ScorePlayerStageOverlays.vue'
 import PlayerPlaybackBar from './PlayerPlaybackBar.vue'
 import SetlistPerformanceBottomBar from '../setlists/SetlistPerformanceBottomBar.vue'
 import SetlistPerformanceDrawer from '../setlists/SetlistPerformanceDrawer.vue'
-import SetlistPerformancePageStrip, { type SetlistStripSong } from '../setlists/SetlistPerformancePageStrip.vue'
+import SetlistPerformancePageStrip from '../setlists/SetlistPerformancePageStrip.vue'
 import SetlistPerformanceSettingsPanel from '../setlists/SetlistPerformanceSettingsPanel.vue'
 import SetlistPerformanceSupplementalDrawer from '../setlists/SetlistPerformanceSupplementalDrawer.vue'
 import SetlistPerformanceTopBar from '../setlists/SetlistPerformanceTopBar.vue'
@@ -20,7 +20,6 @@ import PerformanceToolsButtons from '../setlists/PerformanceToolsButtons.vue'
 import StageClockBadge from '../setlists/StageClockBadge.vue'
 import SongPracticeButton from '../song-viewer/SongPracticeButton.vue'
 import { setSongBookmarkFilePage, updateSongFileMeta } from '../../api/songFiles'
-import { resolveBookmarkForFile } from '../../utils/bookmarks'
 import { computeSetlistTiming, loadSetlistBreaks } from '../../utils/setlist-timing'
 import {
 	loadStageInputMapping,
@@ -29,21 +28,16 @@ import {
 	type StageAction,
 	type StageInputMapping,
 } from '../../utils/stage-input-mapping'
-import {
-	resolveOrderedSongScoreFiles,
-	isVoiceTacetForSong,
-	resolveSongScoreFile,
-	resolveSongSupplementalFiles,
-	useActiveVoicePreference,
-} from '../../composables/useActiveVoicePreference'
+import { useActiveVoicePreference } from '../../composables/useActiveVoicePreference'
 import { useAutoScroll } from '../../composables/useAutoScroll'
 import { useHudAutoHide } from '../../composables/useHudAutoHide'
 import { useMetronome } from '../../composables/useMetronome'
-import { getSongPrimaryFileId, usePerformanceAnnotations } from '../../composables/usePerformanceAnnotations'
+import { usePerformanceAnnotations } from '../../composables/usePerformanceAnnotations'
 import { usePerformanceStageInput } from '../../composables/usePerformanceStageInput'
 import { usePracticeSessionTracker } from '../../composables/usePracticeSessionTracker'
 import { usePitchPipe } from '../../composables/usePitchPipe'
-import { useScoreAppearance } from '../../composables/useScoreAppearance'
+import { useScorePlayerPlaylist } from '../../composables/useScorePlayerPlaylist'
+import { useScorePlayerSettings } from '../../composables/useScorePlayerSettings'
 import { useSongPlayback } from '../../composables/useSongPlayback'
 import { useWakeLock } from '../../composables/useWakeLock'
 import { useWebMidi } from '../../composables/useWebMidi'
@@ -54,21 +48,7 @@ import {
 } from '../../utils/music-tools'
 import { filterApplicableMidiCommands } from '../../utils/web-midi'
 import type { SheetAnnotation } from '../../types/annotation'
-import type { LibraryData, SetlistFile, SetlistItem, Song, SongFile, Voice } from '../../types/song'
-import { preloadCachedBinaryFile } from '../../utils/file-binary'
-import { isPdfFile } from '../../utils/file'
-import { getFileVersionToken, getVersionedFileUrl } from '../../utils/file-version'
-import { resolveBookmarkPageBounds } from '../../utils/page-order'
-import type { DoublePageTurnMode } from '../../utils/page-turn'
-import {
-	createLibraryPerformanceStore,
-	createSetlistPerformanceStore,
-	getEffectiveStageBackground,
-	loadEffectivePerformanceSettings,
-	type PerformanceLayoutChoice,
-	type PerformanceViewerSettings,
-	type PerformanceZoomChoice,
-} from '../../utils/performance-settings'
+import type { LibraryData, SetlistFile, SetlistItem, Song, Voice } from '../../types/song'
 
 const props = withDefaults(defineProps<{
 	setlistId?: number
@@ -109,8 +89,6 @@ const rootRef = ref<HTMLElement | null>(null)
 const previewerRef = ref<InstanceType<typeof AnnotatableFilePreview> | null>(null)
 const toolsButtonsRef = ref<InstanceType<typeof PerformanceToolsButtons> | null>(null)
 
-const initialSettings = loadEffectivePerformanceSettings(props.libraryId, props.setlistId)
-
 const currentIndex = ref(Math.min(Math.max(0, props.initialIndex), Math.max(0, props.items.length - 1)))
 const startAtEnd = ref(false)
 const skipFirstPageOnNextSong = ref(false)
@@ -131,39 +109,51 @@ const wasFullscreenOnMount = typeof document !== 'undefined' && Boolean(document
 const isFullscreen = ref(wasFullscreenOnMount)
 let keepFullscreenOnUnmount = false
 
-const isSetlistOverride = ref(initialSettings.overrideEnabled)
-const showAnnotations = ref(initialSettings.settings.showAnnotations)
-const interleaveSongs = ref(initialSettings.settings.interleaveSongs)
-const backgroundColor = ref(initialSettings.settings.backgroundColor)
-const tightCrop = ref(initialSettings.settings.tightCrop)
-
 const { activeVoiceId } = useActiveVoicePreference(
 	() => props.libraryId,
 	() => props.setlistId,
 )
-const perSongFileOverride = reactive<Record<number, number>>({})
 
 const {
+	initialSettings,
+	isSetlistOverride,
+	showAnnotations,
+	interleaveSongs,
+	backgroundColor,
+	tightCrop,
+	layoutChoice,
+	doublePageTurnMode,
+	zoomChoice,
 	scoreColorMode,
 	scoreBrightness,
 	scoreSepia,
 	isNightMode,
-	apply: applyScoreAppearance,
-	setMode: onUpdateScoreColorMode,
-	toggleNight: onToggleNightMode,
-	setBrightness: onUpdateScoreBrightness,
-	setSepia: onUpdateScoreSepia,
-} = useScoreAppearance({
-	initial: initialSettings.settings,
-	onChange: () => persistCurrentSettings(),
+	effectiveOverlayBackground,
+	persistCurrentSettings,
+	toggleSetlistOverride,
+	saveCurrentAsLibraryDefault,
+	onUpdateScoreColorMode,
+	onToggleNightMode,
+	onUpdateScoreBrightness,
+	onUpdateScoreSepia,
+	onLayoutChange,
+	onDoublePageTurnModeChange,
+	onToggleInterleave,
+	onUpdateBackgroundColor,
+	onUpdateTightCrop,
+	onZoomToggle,
+	onZoomSelect,
+	onZoomIn,
+	onZoomOut,
+	onToggleAnnotations,
+} = useScorePlayerSettings({
+	getLibraryId: () => props.libraryId,
+	getSetlistId: () => props.setlistId,
+	getPreviewer: () => previewerRef.value,
+	getAutoScrollSpeed: () => autoScroll.speedPxPerSec.value,
+	getAutoScrollDelay: () => autoScroll.startDelaySeconds.value,
+	applyAutoScrollSettings: (settings) => autoScroll.applySettings(settings),
 })
-const effectiveOverlayBackground = computed(() =>
-	getEffectiveStageBackground(backgroundColor.value, scoreColorMode.value, scoreSepia.value),
-)
-
-const layoutChoice = ref<PerformanceLayoutChoice>(initialSettings.settings.layoutChoice)
-const doublePageTurnMode = ref<DoublePageTurnMode>(initialSettings.settings.doublePageTurnMode)
-const zoomChoice = ref<PerformanceZoomChoice>(initialSettings.settings.zoomChoice)
 
 const metronome = useMetronome()
 const pitchPipe = usePitchPipe()
@@ -181,8 +171,8 @@ const autoScroll = useAutoScroll({
 			onLayoutChange('continuous')
 		}
 	},
-	initialSpeed: initialSettings.settings.autoScrollSpeed,
-	initialDelay: initialSettings.settings.autoScrollDelay,
+	initialSpeed: initialSettings.autoScrollSpeed,
+	initialDelay: initialSettings.autoScrollDelay,
 	onSettingsChange: () => persistCurrentSettings(),
 })
 
@@ -219,82 +209,6 @@ function onPracticePopoverOpenChange(open: boolean) {
 
 useWakeLock()
 
-function currentViewerSettings(): PerformanceViewerSettings {
-	return {
-		layoutChoice: layoutChoice.value,
-		doublePageTurnMode: doublePageTurnMode.value,
-		zoomChoice: zoomChoice.value,
-		showAnnotations: showAnnotations.value,
-		interleaveSongs: interleaveSongs.value,
-		backgroundColor: backgroundColor.value,
-		tightCrop: tightCrop.value,
-		scoreColorMode: scoreColorMode.value,
-		scoreBrightness: scoreBrightness.value,
-		scoreSepia: scoreSepia.value,
-		autoScrollSpeed: autoScroll.speedPxPerSec.value,
-		autoScrollDelay: autoScroll.startDelaySeconds.value,
-	}
-}
-
-function persistCurrentSettings() {
-	if (props.libraryId <= 0) return
-	const settings = currentViewerSettings()
-	if (isSetlistOverride.value && props.setlistId && props.setlistId > 0) {
-		createSetlistPerformanceStore(props.libraryId, props.setlistId).save({
-			...settings,
-			overrideEnabled: true,
-		})
-	} else {
-		createLibraryPerformanceStore(props.libraryId).save(settings)
-	}
-}
-
-function applySettingsToPreviewer(settings: PerformanceViewerSettings) {
-	layoutChoice.value = settings.layoutChoice
-	if (settings.layoutChoice === 'auto') {
-		previewerRef.value?.setAutoLayout(true)
-	} else {
-		previewerRef.value?.setPageLayout(settings.layoutChoice)
-	}
-	doublePageTurnMode.value = settings.doublePageTurnMode
-	previewerRef.value?.setDoublePageTurnMode(settings.doublePageTurnMode)
-	zoomChoice.value = settings.zoomChoice
-	previewerRef.value?.setZoomMode(settings.zoomChoice)
-	if (showAnnotations.value !== settings.showAnnotations) {
-		showAnnotations.value = settings.showAnnotations
-		previewerRef.value?.toggleAnnotations()
-	}
-	interleaveSongs.value = settings.interleaveSongs
-	backgroundColor.value = settings.backgroundColor
-	tightCrop.value = settings.tightCrop
-	applyScoreAppearance(settings)
-	autoScroll.applySettings(settings)
-}
-
-function toggleSetlistOverride(enabled: boolean) {
-	if (!props.setlistId || props.setlistId <= 0 || props.libraryId <= 0) return
-	isSetlistOverride.value = enabled
-	const setlistStore = createSetlistPerformanceStore(props.libraryId, props.setlistId)
-	if (enabled) {
-		setlistStore.save({
-			...currentViewerSettings(),
-			overrideEnabled: true,
-		})
-	} else {
-		const libraryDefaults = createLibraryPerformanceStore(props.libraryId).get()
-		setlistStore.save({
-			...libraryDefaults,
-			overrideEnabled: false,
-		})
-		applySettingsToPreviewer(libraryDefaults)
-	}
-}
-
-function saveCurrentAsLibraryDefault() {
-	if (props.libraryId <= 0) return
-	createLibraryPerformanceStore(props.libraryId).save(currentViewerSettings())
-}
-
 function toggleSettingsPanel() {
 	isSettingsOpen.value = !isSettingsOpen.value
 	if (isSettingsOpen.value) {
@@ -309,48 +223,47 @@ function toggleDrawer() {
 	}
 }
 
-const songsById = computed(() => {
-	const map = new Map<number, Song>()
-	for (const song of props.songs) {
-		map.set(song.id, song)
-	}
-	return map
-})
-
-const allVoices = computed<Voice[]>(() => {
-	if (props.voices && props.voices.length > 0) return props.voices
-	const map = new Map<number, Voice>()
-	for (const s of props.songs) {
-		for (const v of s.voices ?? []) {
-			map.set(v.id, v)
-		}
-	}
-	return Array.from(map.values())
-})
-
-const activeVoiceName = computed(() =>
-	allVoices.value.find((v) => v.id === activeVoiceId.value)?.name ?? null,
-)
-
-const currentItem = computed<SetlistItem | null>(() => props.items[currentIndex.value] ?? null)
-
-const currentSong = computed<Song | null>(() => {
-	if (!currentItem.value) return null
-	return songsById.value.get(currentItem.value.songId) ?? null
-})
-
-const tacetOverride = ref(false)
-watch([() => currentSong.value?.id, activeVoiceId], () => {
-	tacetOverride.value = false
-})
-const isCurrentSongTacet = computed(() =>
-	!tacetOverride.value
-	&& Boolean(activeVoiceName.value)
-	&& isVoiceTacetForSong(currentSong.value, activeVoiceId.value),
-)
-
-const currentSongTitle = computed(() => {
-	return currentSong.value?.title || currentItem.value?.songTitle || t('sheetmusic', 'Unknown Song')
+const {
+	allVoices,
+	activeVoiceName,
+	currentItem,
+	currentSong,
+	tacetOverride,
+	isCurrentSongTacet,
+	currentSongTitle,
+	isSingleSongMode,
+	currentScoreFiles,
+	currentFile,
+	currentFileId,
+	isCurrentFilePdf,
+	currentFilePath,
+	currentPageOrder,
+	currentTargetPage,
+	currentSongSupplementalFiles,
+	hasAnySupplementalFiles,
+	selectScoreFileForCurrentSong,
+	resolvedPerformanceBookmarks,
+	unmappedSetlistBookmark,
+	setlistStripSongs,
+	nextFile,
+	nextFilePath,
+	nextPageOrder,
+	nextTargetPage,
+	hasPrevSong,
+	hasNextSong,
+	preloadAdjacentSongs: preloadAdjacentSongsWithAnnotations,
+} = useScorePlayerPlaylist({
+	getItems: () => props.items,
+	getSongs: () => props.songs,
+	getVoices: () => props.voices,
+	getSetlistId: () => props.setlistId,
+	getSetlistFiles: () => props.files,
+	getPreferredFileId: () => props.preferredFileId,
+	currentIndex,
+	activeVoiceId,
+	startAtEnd,
+	skipFirstPageOnNextSong,
+	jumpTargetPage,
 })
 
 const currentSongTempo = computed(() => extractSongTempo(currentSong.value))
@@ -373,99 +286,10 @@ usePracticeSessionTracker({
 	setlistName: computed(() => props.setlistName),
 })
 
-const isSingleSongMode = computed(() => !props.setlistId && props.items.length === 1)
-
-function pickBestScoreFileForItem(song: Song | null, item: SetlistItem | null, itemIdx: number): SongFile | null {
-	if (!song) return null
-	const manualOverride = perSongFileOverride[song.id]
-	if (manualOverride) {
-		const found = song.files?.find((f) => f.id === manualOverride)
-		if (found) return found
-	}
-	const explicitPref = isSingleSongMode.value && itemIdx === 0
-		? (props.preferredFileId ?? item?.preferredFileId)
-		: item?.preferredFileId
-	return resolveSongScoreFile(song, activeVoiceId.value, explicitPref)
-}
-
-function buildVersionedPath(file: SongFile | null, song?: Song | null): string {
-	if (!file?.path) return ''
-	return getVersionedFileUrl(file.path, getFileVersionToken(file, song))
-}
-
-function resolveItemBounds(item: SetlistItem | null, song: Song | null, file: SongFile | null) {
-	const matchedBookmark = item?.bookmarkId
-		? song?.bookmarks?.find((b) => b.id === item.bookmarkId) ?? null
-		: null
-	const scoreCount = song ? resolveOrderedSongScoreFiles(song, activeVoiceId.value).length : 0
-	const resolvedBm = matchedBookmark
-		? resolveBookmarkForFile(matchedBookmark, file?.id, scoreCount)
-		: null
-	const startPage = matchedBookmark
-		? (resolvedBm?.mapped ? resolvedBm.pageNum : null)
-		: (item?.pageNum ?? null)
-	const endPage = matchedBookmark
-		? (resolvedBm?.mapped ? resolvedBm.endPage : null)
-		: (item?.endPage ?? null)
-	return resolveBookmarkPageBounds({
-		basePageOrder: file?.pageOrder ?? null,
-		startPage,
-		endPage,
-	})
-}
-
-const currentScoreFiles = computed(() =>
-	resolveOrderedSongScoreFiles(currentSong.value, activeVoiceId.value),
-)
-const currentFile = computed(() =>
-	pickBestScoreFileForItem(currentSong.value, currentItem.value, currentIndex.value),
-)
-const currentFileId = computed(() => getSongPrimaryFileId(currentSong.value, currentFile.value))
-const isCurrentFilePdf = computed(() => isPdfFile(currentFile.value?.path))
 const canAnnotateCurrent = computed(() =>
 	props.canWrite !== false && !isConcertMode.value && Boolean(currentSong.value) && currentFileId.value > 0 && props.libraryId > 0 && isCurrentFilePdf.value,
 )
 const canStylusQuickDraw = computed(() => canAnnotateCurrent.value && !isEditingAnnotations.value)
-const currentFilePath = computed(() => buildVersionedPath(currentFile.value, currentSong.value))
-const currentItemBounds = computed(() => resolveItemBounds(currentItem.value, currentSong.value, currentFile.value))
-const currentPageOrder = computed(() => currentItemBounds.value.pageOrder)
-const currentTargetPage = computed(() => {
-	if (startAtEnd.value) return undefined
-	if (jumpTargetPage.value !== null && jumpTargetPage.value >= 1) {
-		return jumpTargetPage.value
-	}
-	const base = currentItemBounds.value.targetPage
-	return skipFirstPageOnNextSong.value ? base + 1 : base
-})
-
-const currentSongSupplementalFiles = computed(() =>
-	resolveSongSupplementalFiles(currentSong.value, activeVoiceId.value),
-)
-const hasAnySupplementalFiles = computed(() =>
-	(props.files?.length ?? 0) > 0 || currentSongSupplementalFiles.value.length > 0,
-)
-
-function selectScoreFileForCurrentSong(fileId: number) {
-	if (!currentSong.value) return
-	perSongFileOverride[currentSong.value.id] = fileId
-	jumpTargetPage.value = 1
-}
-
-const resolvedPerformanceBookmarks = computed(() =>
-	(currentSong.value?.bookmarks ?? []).map((bm) => ({
-		...bm,
-		resolved: resolveBookmarkForFile(bm, currentFile.value?.id, currentScoreFiles.value.length),
-	})),
-)
-
-const unmappedSetlistBookmark = computed(() => {
-	const bmId = currentItem.value?.bookmarkId
-	if (!bmId || !currentSong.value) return null
-	const bm = currentSong.value.bookmarks?.find((b) => b.id === bmId)
-	if (!bm) return null
-	const res = resolveBookmarkForFile(bm, currentFile.value?.id, currentScoreFiles.value.length)
-	return res.mapped ? null : { id: bm.id ?? bmId, name: bm.name }
-})
 
 function jumpToBookmarkPage(pageNum: number) {
 	jumpTargetPage.value = pageNum
@@ -561,44 +385,12 @@ watch(
 	{ immediate: true },
 )
 
-const setlistStripSongs = computed<SetlistStripSong[]>(() => {
-	return props.items.map((item, idx) => {
-		const song = songsById.value.get(item.songId) ?? null
-		const file = pickBestScoreFileForItem(song, item, idx)
-		const filePath = buildVersionedPath(file, song)
-		const title = song?.title || item.songTitle || t('sheetmusic', 'Unknown Song')
-		const bounds = resolveItemBounds(item, song, file)
-		const pageCount = bounds.boundedPageCount ?? (file?.pageCount && file.pageCount > 0 ? file.pageCount : 1)
-		return {
-			itemIndex: idx,
-			title,
-			bookmarkName: item.bookmarkName,
-			filePath,
-			pageOrder: bounds.pageOrder,
-			pageCount,
-		}
-	})
-})
-
-const nextItem = computed<SetlistItem | null>(() => props.items[currentIndex.value + 1] ?? null)
-const nextSong = computed<Song | null>(() => {
-	if (!nextItem.value) return null
-	return songsById.value.get(nextItem.value.songId) ?? null
-})
-const nextFile = computed(() => pickBestScoreFileForItem(nextSong.value, nextItem.value, currentIndex.value + 1))
-const nextFilePath = computed(() => buildVersionedPath(nextFile.value, nextSong.value))
-const nextItemBounds = computed(() => resolveItemBounds(nextItem.value, nextSong.value, nextFile.value))
-const nextPageOrder = computed(() => nextItemBounds.value.pageOrder)
-const nextTargetPage = computed(() => nextItemBounds.value.targetPage)
-
 const effectiveLayout = computed(() => {
 	if (layoutChoice.value !== 'auto') return layoutChoice.value
 	return previewerRef.value?.pageLayout ?? 'single'
 })
 const currentPageDisplay = computed(() => previewerRef.value?.currentPageDisplay ?? '1')
 const totalPages = computed(() => previewerRef.value?.totalPages ?? 1)
-const hasPrevSong = computed(() => currentIndex.value > 0)
-const hasNextSong = computed(() => currentIndex.value < props.items.length - 1)
 
 const {
 	annotations: loadedAnnotations,
@@ -647,25 +439,7 @@ function handleAnnotationsUpdated(next: SheetAnnotation[]) {
 }
 
 function preloadAdjacentSongs() {
-	const candidateIndices = [
-		currentIndex.value + 1,
-		currentIndex.value - 1,
-		currentIndex.value + 2,
-	]
-	const seenPaths = new Set<string>()
-	const seenAnnotationKeys = new Set<string>()
-	for (const idx of candidateIndices) {
-		const item = props.items[idx]
-		if (!item) continue
-		const song = songsById.value.get(item.songId) ?? null
-		const file = pickBestScoreFileForItem(song, item, idx)
-		const filePath = buildVersionedPath(file, song)
-		if (filePath && isPdfFile(filePath) && !seenPaths.has(filePath)) {
-			seenPaths.add(filePath)
-			void preloadCachedBinaryFile(filePath, { requirePdfHeader: true })
-		}
-		preloadSongAnnotations(song, file, seenAnnotationKeys)
-	}
+	preloadAdjacentSongsWithAnnotations(preloadSongAnnotations)
 }
 
 watch(currentIndex, (index) => {
@@ -710,68 +484,6 @@ function handlePrevPage() {
 	if (!turned && hasPrevSong.value) {
 		goToSong(currentIndex.value - 1, true)
 	}
-}
-
-function onLayoutChange(choice: PerformanceLayoutChoice) {
-	layoutChoice.value = choice
-	if (choice === 'auto') {
-		previewerRef.value?.setAutoLayout(true)
-	} else {
-		previewerRef.value?.setPageLayout(choice)
-	}
-	persistCurrentSettings()
-}
-
-function onDoublePageTurnModeChange(mode: DoublePageTurnMode) {
-	doublePageTurnMode.value = mode
-	previewerRef.value?.setDoublePageTurnMode(mode)
-	persistCurrentSettings()
-}
-
-function onToggleInterleave() {
-	interleaveSongs.value = !interleaveSongs.value
-	persistCurrentSettings()
-}
-
-function onUpdateBackgroundColor(color: string) {
-	backgroundColor.value = color
-	persistCurrentSettings()
-}
-
-function onUpdateTightCrop(enabled: boolean) {
-	tightCrop.value = enabled
-	persistCurrentSettings()
-}
-
-function onZoomToggle() {
-	const next = zoomChoice.value === 'fit-page' ? 'fit-width' : 'fit-page'
-	zoomChoice.value = next
-	previewerRef.value?.setZoomMode(next)
-	persistCurrentSettings()
-}
-
-function onZoomSelect(value: string) {
-	if (value === 'fit-page' || value === 'fit-width') {
-		zoomChoice.value = value
-		previewerRef.value?.setZoomMode(value)
-		persistCurrentSettings()
-	} else {
-		previewerRef.value?.setZoomValue(value)
-	}
-}
-
-function onZoomIn() {
-	previewerRef.value?.zoomIn()
-}
-
-function onZoomOut() {
-	previewerRef.value?.zoomOut()
-}
-
-function onToggleAnnotations() {
-	showAnnotations.value = !showAnnotations.value
-	previewerRef.value?.toggleAnnotations()
-	persistCurrentSettings()
 }
 
 async function toggleFullscreen() {
@@ -1065,21 +777,6 @@ onUnmounted(() => {
 			</SetlistPerformanceTopBar>
 
 			<div
-				v-if="metronome.isRunning.value && metronome.visualFlashEnabled.value"
-				:class="[$style.metronomePulseOverlay, isHudVisible && $style.metronomePulseBelowHud]"
-				aria-hidden="true"
-				data-test="performance-metronome-pulse">
-				<span
-					v-for="idx in metronomeBeatIndices"
-					:key="idx"
-					:class="[
-						$style.pulseDot,
-						idx === 0 && metronome.accentFirstBeat.value && $style.pulseDotAccent,
-						metronome.currentBeat.value === idx && $style.pulseDotActive,
-					]" />
-			</div>
-
-			<div
 				:class="[$style.stage, isHudVisible && !isConcertMode && isEditingAnnotations && $style.stageBelowTopBar]"
 				@click="onStageClick"
 				@touchstart.passive="onStageTouchStart"
@@ -1194,34 +891,22 @@ onUnmounted(() => {
 						@resume-auto-hide="resumeHudAutoHide" />
 				</DraggableFloatingDialog>
 
-				<button
-					v-if="(autoScroll.isActive.value || autoScroll.isPaused.value) && !isHudVisible"
-					type="button"
-					:class="$style.autoScrollPill"
-					data-test="performance-autoscroll-pill"
-					@click.stop="autoScroll.toggle()">
-					<template v-if="autoScroll.countdownRemaining.value > 0">
-						{{ t('sheetmusic', 'Auto-scroll in {sec}s…', { sec: autoScroll.countdownRemaining.value }) }}
-					</template>
-					<template v-else-if="autoScroll.isRunning.value">
-						{{ t('sheetmusic', 'Auto-scrolling · Tap to pause') }}
-					</template>
-					<template v-else>
-						{{ t('sheetmusic', 'Auto-scroll paused · Tap to resume') }}
-					</template>
-				</button>
-
-				<button
-					v-if="hasAnySupplementalFiles && isHudVisible && !isConcertMode && !isSupplementalDrawerOpen"
-					type="button"
-					:class="$style.supplementalEdgeButton"
-					:aria-label="t('sheetmusic', 'Open setlist notes')"
-					:title="t('sheetmusic', 'Supplemental Notes')"
-					@click.stop="isSupplementalDrawerOpen = true"
-					@mouseenter="pauseHudAutoHide"
-					@mouseleave="resumeHudAutoHide">
-					<ChevronLeftIcon :size="24" />
-				</button>
+				<ScorePlayerStageOverlays
+					:show-metronome-pulse="metronome.isRunning.value && metronome.visualFlashEnabled.value"
+					:metronome-beat-indices="metronomeBeatIndices"
+					:metronome-accent-first-beat="metronome.accentFirstBeat.value"
+					:metronome-current-beat="metronome.currentBeat.value"
+					:is-hud-visible="isHudVisible"
+					:is-concert-mode="isConcertMode"
+					:auto-scroll-active="autoScroll.isActive.value"
+					:auto-scroll-paused="autoScroll.isPaused.value"
+					:auto-scroll-running="autoScroll.isRunning.value"
+					:auto-scroll-countdown="autoScroll.countdownRemaining.value"
+					:show-supplemental-edge-button="hasAnySupplementalFiles && !isSupplementalDrawerOpen"
+					@toggle-autoscroll="autoScroll.toggle()"
+					@open-supplemental="isSupplementalDrawerOpen = true"
+					@pause-auto-hide="pauseHudAutoHide"
+					@resume-auto-hide="resumeHudAutoHide" />
 			</div>
 
 			<SetlistPerformancePageStrip
@@ -1427,91 +1112,5 @@ onUnmounted(() => {
 .stageCardEmptyHint {
 	margin: 0;
 	color: var(--color-text-maxcontrast);
-}
-
-button[type='button'].autoScrollPill {
-	position: absolute;
-	bottom: 18px;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 26;
-	margin: 0;
-	padding: 6px 14px;
-	border: 1px solid var(--color-primary-element, #0082c9);
-	border-radius: 999px;
-	background: var(--color-main-background, #ffffff);
-	color: var(--color-main-text, #222222);
-	font-size: 0.8rem;
-	font-weight: 600;
-	opacity: 0.88;
-	box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
-	cursor: pointer;
-}
-
-.supplementalEdgeButton {
-	position: absolute;
-	right: 0;
-	top: 50%;
-	transform: translateY(-50%);
-	z-index: 20;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 38px;
-	height: 72px;
-	border: 1px solid var(--color-border);
-	border-right: none;
-	border-radius: 12px 0 0 12px;
-	background-color: var(--color-main-background, #ffffff);
-	color: var(--color-main-text);
-	box-shadow: -2px 2px 10px rgba(0, 0, 0, 0.2);
-	cursor: pointer;
-	opacity: 0.92;
-	transition: opacity 0.15s ease, background-color 0.15s ease;
-}
-
-.supplementalEdgeButton:hover {
-	opacity: 1;
-	background-color: var(--color-background-hover);
-}
-
-.metronomePulseOverlay {
-	position: fixed;
-	top: 12px;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 25;
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 6px 12px;
-	border-radius: 999px;
-	background: rgba(0, 0, 0, 0.55);
-	pointer-events: none;
-	transition: top 0.15s ease;
-}
-
-.metronomePulseBelowHud {
-	top: 64px;
-}
-
-.pulseDot {
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	background: rgba(255, 255, 255, 0.35);
-	transition: transform 0.08s ease, background-color 0.08s ease;
-}
-
-.pulseDotAccent {
-	width: 12px;
-	height: 12px;
-	border: 2px solid #ffffff;
-	box-sizing: border-box;
-}
-
-.pulseDotActive {
-	background: var(--color-primary-element, #0082c9);
-	transform: scale(1.3);
 }
 </style>
