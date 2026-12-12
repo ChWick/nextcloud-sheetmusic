@@ -5,6 +5,7 @@ import { translate as t } from '@nextcloud/l10n'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers, { type NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
 import ShareVariantOutline from 'vue-material-design-icons/ShareVariantOutline.vue'
 import AccountOutline from 'vue-material-design-icons/AccountOutline.vue'
@@ -73,6 +74,16 @@ const shares = ref<LibraryShare[]>([])
 const isLoadingShares = ref(false)
 const shareError = ref('')
 const newSharePermission = ref<'read' | 'write'>('read')
+const permissionOptions: Array<{ value: 'read' | 'write'; label: string }> = [
+	{ value: 'read', label: t('sheetmusic', 'Read-only') },
+	{ value: 'write', label: t('sheetmusic', 'Read & Write') },
+]
+const selectedNewSharePermissionOption = computed(() =>
+	permissionOptions.find((o) => o.value === newSharePermission.value) ?? permissionOptions[0],
+)
+function getPermissionOption(permission: 'read' | 'write') {
+	return permissionOptions.find((o) => o.value === permission) ?? permissionOptions[0]
+}
 const isCreatingShare = ref(false)
 const { copiedKey: copiedToken, copy: copyToClipboard } = useCopyToClipboard(2000)
 
@@ -304,14 +315,16 @@ onMounted(() => {
 						:disabled="isCreatingShare"
 						@search="handleShareeSearch" />
 				</div>
-				<select
-					v-model="newSharePermission"
-					:class="$style.permSelect"
+				<NcSelect
+					:model-value="selectedNewSharePermissionOption"
+					:options="permissionOptions"
+					label="label"
+					:clearable="false"
+					:searchable="false"
 					:disabled="isCreatingShare"
-					:aria-label="t('sheetmusic', 'Permission')">
-					<option value="read">{{ t('sheetmusic', 'Read-only') }}</option>
-					<option value="write">{{ t('sheetmusic', 'Read & Write') }}</option>
-				</select>
+					:input-label="t('sheetmusic', 'Permission')"
+					:class="$style.permSelect"
+					@update:model-value="(opt: { value: 'read' | 'write' } | null) => opt && (newSharePermission = opt.value)" />
 				<NcButton
 					type="button"
 					variant="primary"
@@ -369,13 +382,15 @@ onMounted(() => {
 
 					<div :class="$style.shareItemActions">
 						<template v-if="share.shareType !== 3">
-							<select
-								:value="share.permission"
+							<NcSelect
+								:model-value="getPermissionOption(share.permission)"
+								:options="permissionOptions"
+								label="label"
+								:clearable="false"
+								:searchable="false"
+								:input-label="t('sheetmusic', 'Permission')"
 								:class="$style.permSelectSmall"
-								@change="updateSharePermission(share, ($event.target as HTMLSelectElement).value as 'read' | 'write')">
-								<option value="read">{{ t('sheetmusic', 'Read-only') }}</option>
-								<option value="write">{{ t('sheetmusic', 'Read & Write') }}</option>
-							</select>
+								@update:model-value="(opt: { value: 'read' | 'write' } | null) => opt && updateSharePermission(share, opt.value)" />
 						</template>
 						<template v-if="share.shareType === 3 && share.publicUrl">
 							<NcButton

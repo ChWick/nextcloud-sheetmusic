@@ -74,17 +74,16 @@
             <strong>{{ t('sheetmusic', 'Specific Bookmark / Movement') }}</strong>
           </NcCheckboxRadioSwitch>
           <div v-if="targetType === 'bookmark'" :class="$style.bookmarkDropdown">
-            <select v-model="selectedBookmarkId" :class="$style.selectBookmark">
-              <option :value="null" disabled>
-                {{ t('sheetmusic', 'Select a bookmark…') }}
-              </option>
-              <option
-                v-for="bm in selectedSong.bookmarks"
-                :key="bm.id"
-                :value="bm.id">
-                {{ bm.name }} (p. {{ bm.pageNum }}{{ bm.endPage ? `–${bm.endPage}` : '' }})
-              </option>
-            </select>
+            <NcSelect
+              :model-value="selectedBookmarkOption"
+              :options="bookmarkOptions"
+              label="label"
+              :clearable="false"
+              :searchable="false"
+              :placeholder="t('sheetmusic', 'Select a bookmark…')"
+              :input-label="t('sheetmusic', 'Bookmark')"
+              :class="$style.selectBookmark"
+              @update:model-value="handleBookmarkSelect" />
           </div>
         </div>
         <p v-else :class="$style.noBookmarksNote">
@@ -113,6 +112,7 @@ import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { Song } from '../../types/song'
 import { formatEffectiveBooks, formatKeys, getEffectiveBooks, getSongFamily } from '../../utils/song-formatter'
@@ -134,6 +134,21 @@ const selectedSong = ref<Song | null>(null)
 const targetType = ref<'entire_song' | 'bookmark'>('entire_song')
 const selectedBookmarkId = ref<number | null>(null)
 
+const bookmarkOptions = computed(() =>
+  (selectedSong.value?.bookmarks ?? []).map((bm) => ({
+    id: bm.id,
+    label: `${bm.name} (p. ${bm.pageNum}${bm.endPage ? `–${bm.endPage}` : ''})`,
+  })),
+)
+
+const selectedBookmarkOption = computed(() =>
+  bookmarkOptions.value.find((o) => o.id === selectedBookmarkId.value) ?? null,
+)
+
+function handleBookmarkSelect(option: { id: number; label: string } | null) {
+  selectedBookmarkId.value = option?.id ?? null
+}
+
 watch(() => props.open, (isOpen) => {
   if (isOpen) {
     searchQuery.value = ''
@@ -141,7 +156,7 @@ watch(() => props.open, (isOpen) => {
     targetType.value = 'entire_song'
     selectedBookmarkId.value = null
   }
-})
+}, { immediate: true })
 
 const songsById = computed(() => new Map(props.availableSongs.map((s) => [s.id, s])))
 
