@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import MusicNoteOutlineIcon from 'vue-material-design-icons/MusicNoteOutline.vue'
 import { showSuccess } from '@nextcloud/dialogs'
 import AnnotatableFilePreview from '../file-preview/AnnotatableFilePreview.vue'
-import DraggableFloatingDialog from '../DraggableFloatingDialog.vue'
 import ScoreTacetPage from './ScoreTacetPage.vue'
+import ScorePlayerAudioDialog from './ScorePlayerAudioDialog.vue'
+import ScorePlayerEmptyCard from './ScorePlayerEmptyCard.vue'
 import ScorePlayerStageOverlays from './ScorePlayerStageOverlays.vue'
-import PlayerPlaybackBar from './PlayerPlaybackBar.vue'
 import SetlistPerformanceBottomBar from '../setlists/SetlistPerformanceBottomBar.vue'
 import SetlistPerformanceDrawer from '../setlists/SetlistPerformanceDrawer.vue'
 import SetlistPerformancePageStrip from '../setlists/SetlistPerformancePageStrip.vue'
@@ -21,32 +21,23 @@ import StageClockBadge from '../setlists/StageClockBadge.vue'
 import SongPracticeButton from '../song-viewer/SongPracticeButton.vue'
 import { setSongBookmarkFilePage, updateSongFileMeta } from '../../api/songFiles'
 import { computeSetlistTiming, loadSetlistBreaks } from '../../utils/setlist-timing'
-import {
-	loadStageInputMapping,
-	resolveMidiTriggerAction,
-	saveStageInputMapping,
-	type StageAction,
-	type StageInputMapping,
-} from '../../utils/stage-input-mapping'
 import { useActiveVoicePreference } from '../../composables/useActiveVoicePreference'
 import { useAutoScroll } from '../../composables/useAutoScroll'
 import { useHudAutoHide } from '../../composables/useHudAutoHide'
 import { useMetronome } from '../../composables/useMetronome'
 import { usePerformanceAnnotations } from '../../composables/usePerformanceAnnotations'
-import { usePerformanceStageInput } from '../../composables/usePerformanceStageInput'
 import { usePracticeSessionTracker } from '../../composables/usePracticeSessionTracker'
 import { usePitchPipe } from '../../composables/usePitchPipe'
+import { useScorePlayerControls } from '../../composables/useScorePlayerControls'
 import { useScorePlayerPlaylist } from '../../composables/useScorePlayerPlaylist'
 import { useScorePlayerSettings } from '../../composables/useScorePlayerSettings'
 import { useSongPlayback } from '../../composables/useSongPlayback'
 import { useWakeLock } from '../../composables/useWakeLock'
-import { useWebMidi } from '../../composables/useWebMidi'
 import {
 	extractSongKeyPitchClass,
 	extractSongTempo,
 	extractSongTimeSignature,
 } from '../../utils/music-tools'
-import { filterApplicableMidiCommands } from '../../utils/web-midi'
 import type { SheetAnnotation } from '../../types/annotation'
 import type { LibraryData, SetlistFile, SetlistItem, Song, Voice } from '../../types/song'
 
@@ -105,9 +96,6 @@ const isPlaybackPopoverOpen = ref(false)
 const isAudioPlayerOpen = ref(false)
 const isEditingAnnotations = ref(false)
 const isConcertMode = ref(false)
-const wasFullscreenOnMount = typeof document !== 'undefined' && Boolean(document.fullscreenElement)
-const isFullscreen = ref(wasFullscreenOnMount)
-let keepFullscreenOnUnmount = false
 
 const { activeVoiceId } = useActiveVoicePreference(
 	() => props.libraryId,
@@ -343,48 +331,6 @@ async function handleAssignPlaybackFileVoice(fileId: number, voiceId: number | n
 	}
 }
 
-// Hardware Web MIDI (Incoming pedal triggers + Outgoing Song MIDI commands)
-const stageInputMapping = ref<StageInputMapping>(loadStageInputMapping())
-
-const webMidi = useWebMidi({
-	onTrigger: (token) => {
-		const action = resolveMidiTriggerAction(token, stageInputMapping.value)
-		if (!action || action === 'none') return
-		if (action === 'next-page' || action === 'autoscroll-or-next-page') {
-			handleNextPage()
-		} else if (action === 'prev-page') {
-			handlePrevPage()
-		} else if (action === 'toggle-hud') {
-			if (!isConcertMode.value) toggleHud()
-		} else {
-			handleMappedStageAction(action)
-		}
-	},
-})
-
-const manualMidiCommands = computed(() =>
-	filterApplicableMidiCommands(
-		currentSong.value?.midiCommands,
-		activeVoiceId.value,
-		currentFile.value?.id ?? null,
-		'manual',
-	),
-)
-
-watch(
-	[() => currentSong.value?.id, activeVoiceId, () => currentFile.value?.id],
-	() => {
-		if (currentSong.value?.midiCommands?.length) {
-			webMidi.sendSongLoadCommands(
-				currentSong.value.midiCommands,
-				activeVoiceId.value,
-				currentFile.value?.id ?? null,
-			)
-		}
-	},
-	{ immediate: true },
-)
-
 const effectiveLayout = computed(() => {
 	if (layoutChoice.value !== 'auto') return layoutChoice.value
 	return previewerRef.value?.pageLayout ?? 'single'
@@ -486,78 +432,27 @@ function handlePrevPage() {
 	}
 }
 
-async function toggleFullscreen() {
-	try {
-		const target = document.documentElement?.requestFullscreen ? document.documentElement : rootRef.value
-		if (!document.fullscreenElement && target?.requestFullscreen) {
-			await target.requestFullscreen()
-		} else if (document.fullscreenElement && document.exitFullscreen) {
-			await document.exitFullscreen()
-		}
-	} catch {
-		// Fullscreen API may be blocked by browser policy
-	}
-}
-
-function handleStop() {
-	keepFullscreenOnUnmount = true
-}
-
-function enterConcertMode() {
-	previewerRef.value?.exitEditMode()
-	toolsButtonsRef.value?.closeOpenPopover()
-	isSettingsOpen.value = false
-	isDrawerOpen.value = false
-	isSupplementalDrawerOpen.value = false
-	isPagePickerOpen.value = false
-	isAppearancePopoverOpen.value = false
-	isAutoScrollPopoverOpen.value = false
-	isConcertMode.value = true
-	clearHudTimer()
-	isHudVisible.value = false
-}
-
-function exitConcertMode() {
-	isConcertMode.value = false
-	isHudVisible.value = true
-	scheduleHudAutoHide()
-}
-
-function handleFullscreenChange() {
-	isFullscreen.value = Boolean(document.fullscreenElement)
-}
-
-function onUpdateStageInputMapping(next: StageInputMapping) {
-	stageInputMapping.value = next
-	saveStageInputMapping(next)
-}
-
-function handleMappedStageAction(action: StageAction) {
-	if (action === 'next-song') {
-		if (hasNextSong.value) goToSong(currentIndex.value + 1, false)
-		return
-	}
-	if (action === 'prev-song') {
-		if (hasPrevSong.value) goToSong(currentIndex.value - 1, false)
-		return
-	}
-	if (action === 'toggle-playback') {
-		void playback.togglePlay()
-		return
-	}
-	if (isConcertMode.value) return
-	if (action === 'toggle-metronome') {
-		metronome.toggle()
-	} else if (action === 'toggle-autoscroll') {
-		autoScroll.toggle()
-	} else if (action === 'toggle-night-mode') {
-		onToggleNightMode()
-	} else if (action === 'toggle-annotations') {
-		onToggleAnnotations()
-	}
-}
-
-const { onStageTouchStart, onStageTouchEnd, onStageClick } = usePerformanceStageInput({
+const {
+	isFullscreen,
+	stageInputMapping,
+	webMidi,
+	manualMidiCommands,
+	onUpdateStageInputMapping,
+	toggleFullscreen,
+	handleStop,
+	enterConcertMode,
+	exitConcertMode,
+	onStageTouchStart,
+	onStageTouchEnd,
+	onStageClick,
+} = useScorePlayerControls({
+	rootRef,
+	currentSong,
+	currentFile,
+	activeVoiceId,
+	isConcertMode,
+	isHudVisible,
+	isEditingAnnotations,
 	isScrollMode: () => effectiveLayout.value === 'continuous',
 	isPanningOrPinching: () => Boolean(
 		isEditingAnnotations.value
@@ -565,39 +460,42 @@ const { onStageTouchStart, onStageTouchEnd, onStageClick } = usePerformanceStage
 		|| previewerRef.value?.wasRecentlyDragging?.(),
 	),
 	canPanHorizontally: () => Boolean(previewerRef.value?.canPanHorizontally?.()),
-	getInputMapping: () => stageInputMapping.value,
+	hasPrevSong,
+	hasNextSong,
+	isAutoScrollActive: () => autoScroll.isActive.value,
+	isAutoScrollPaused: () => autoScroll.isPaused.value,
 	onNextPage: handleNextPage,
 	onPrevPage: handlePrevPage,
-	onToggleHud: () => {
-		if (isConcertMode.value || isEditingAnnotations.value) return
-		toggleHud()
+	onNextSong: () => goToSong(currentIndex.value + 1, false),
+	onPrevSong: () => goToSong(currentIndex.value - 1, false),
+	onToggleHud: toggleHud,
+	onClearHudTimer: clearHudTimer,
+	onScheduleHudAutoHide: scheduleHudAutoHide,
+	onCloseAllPanelsForConcert: () => {
+		previewerRef.value?.exitEditMode()
+		toolsButtonsRef.value?.closeOpenPopover()
+		isSettingsOpen.value = false
+		isDrawerOpen.value = false
+		isSupplementalDrawerOpen.value = false
+		isPagePickerOpen.value = false
+		isAppearancePopoverOpen.value = false
+		isAutoScrollPopoverOpen.value = false
 	},
-	onAction: handleMappedStageAction,
-	onSpace: () => {
-		if (effectiveLayout.value === 'continuous' || autoScroll.isActive.value || autoScroll.isPaused.value) {
-			autoScroll.toggle()
-			return true
-		}
-		return false
+	onTogglePlayback: () => {
+		void playback.togglePlay()
 	},
-	onStageTap: () => {
-		if (autoScroll.isActive.value) {
-			autoScroll.pause()
-			return true
-		}
-		return false
-	},
+	onToggleMetronome: () => metronome.toggle(),
+	onToggleAutoScroll: () => autoScroll.toggle(),
+	onPauseAutoScroll: () => autoScroll.pause(),
+	onToggleNightMode,
+	onToggleAnnotations,
 	onEscape: () => {
-		if (isConcertMode.value) {
-			return
-		}
+		if (isConcertMode.value) return
 		if (isEditingAnnotations.value) {
 			previewerRef.value?.exitEditMode()
 			return
 		}
-		if (toolsButtonsRef.value?.closeOpenPopover()) {
-			return
-		}
+		if (toolsButtonsRef.value?.closeOpenPopover()) return
 		if (isAutoScrollPopoverOpen.value) {
 			isAutoScrollPopoverOpen.value = false
 		} else if (isAppearancePopoverOpen.value) {
@@ -618,28 +516,6 @@ const { onStageTouchStart, onStageTouchEnd, onStageClick } = usePerformanceStage
 
 watch(currentIndex, () => {
 	autoScroll.stop()
-})
-
-onMounted(() => {
-	document.addEventListener('fullscreenchange', handleFullscreenChange)
-	handleFullscreenChange()
-	scheduleHudAutoHide()
-	if (
-		stageInputMapping.value.midiNextTrigger
-		|| stageInputMapping.value.midiPrevTrigger
-		|| stageInputMapping.value.midiPlaybackTrigger
-		|| stageInputMapping.value.midiAuxTrigger
-		|| (currentSong.value?.midiCommands?.length ?? 0) > 0
-	) {
-		void webMidi.connect()
-	}
-})
-
-onUnmounted(() => {
-	document.removeEventListener('fullscreenchange', handleFullscreenChange)
-	if (!wasFullscreenOnMount && !keepFullscreenOnUnmount && document.fullscreenElement && document.exitFullscreen) {
-		document.exitFullscreen().catch(() => {})
-	}
 })
 </script>
 
@@ -829,67 +705,25 @@ onUnmounted(() => {
 					:next-initial-crop-boxes="nextFile?.cropBoxes ?? null"
 					@update:annotations="handleAnnotationsUpdated"
 					@update:is-editing="isEditingAnnotations = $event" />
-				<div v-else :class="$style.stageCard" data-test="player-empty-score-card">
-					<h2 :class="$style.stageCardTitle">{{ currentSongTitle }}</h2>
-					<div :class="$style.stageCardPills">
-						<span v-if="currentSongKeyLabel" :class="$style.stageCardPill">{{ t('sheetmusic', 'Key: {key}', { key: currentSongKeyLabel }) }}</span>
-						<span v-if="currentSongTempo" :class="$style.stageCardPill">{{ currentSongTempo }} BPM</span>
-						<span v-if="currentSong?.signatures?.[0]?.name" :class="$style.stageCardPill">{{ currentSong.signatures[0].name }}</span>
-					</div>
-					<p :class="$style.stageCardEmptyHint">
-						{{ t('sheetmusic', 'No visual score file attached to this song.') }}
-					</p>
-				</div>
+				<ScorePlayerEmptyCard
+					v-else
+					:song-title="currentSongTitle"
+					:key-label="currentSongKeyLabel"
+					:tempo="currentSongTempo"
+					:signature-name="currentSong?.signatures?.[0]?.name ?? null" />
 
-				<DraggableFloatingDialog
+				<ScorePlayerAudioDialog
 					:open="isAudioPlayerOpen && playback.hasPlayback.value && !isConcertMode"
-					:title="t('sheetmusic', 'Audio & MIDI Player')"
-					:initial-top="64"
-					:initial-right="16"
-					dialog-test-id="performance-audio-player-dialog"
-					@close="isAudioPlayerOpen = false">
-					<PlayerPlaybackBar
-						:visible="true"
-						:has-playback="playback.hasPlayback.value"
-						:is-loading="playback.isLoading.value"
-						:is-playing="playback.isPlaying.value"
-						:current-time="playback.currentTime.value"
-						:duration="playback.duration.value"
-						:playback-rate="playback.playbackRate.value"
-						:bpm="playback.bpm.value"
-						:stereo-balance="playback.stereoBalance.value"
-						:loop-a="playback.loopA.value"
-						:loop-b="playback.loopB.value"
-						:loop-enabled="playback.loopEnabled.value"
-						:play-along-mute-my-voice="playback.playAlongMuteMyVoice.value"
-						:active-voice-id="activeVoiceId"
-						:active-voice-name="activeVoiceName"
-						:sources="playback.availableSources.value"
-						:selected-source-key="playback.selectedSourceKey.value"
-						:engine-kind="playback.activeEngineKind.value"
-						:channels="playback.channels.value"
-						:voices="allVoices"
-						:can-write="canWrite"
-						:docked-in-stage="false"
-						@toggle-play="playback.togglePlay()"
-						@stop="playback.stop()"
-						@seek="playback.seek($event)"
-						@update:playback-rate="playback.setPlaybackRate($event)"
-						@update:stereo-balance="playback.setStereoBalance($event)"
-						@mark-loop-a="playback.markLoopA()"
-						@mark-loop-b="playback.markLoopB()"
-						@clear-loop="playback.clearLoop()"
-						@toggle-loop="playback.toggleLoop()"
-						@select-source="playback.selectSource($event, playback.isPlaying.value)"
-						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
-						@toggle-channel-mute="playback.toggleChannelMute($event)"
-						@toggle-channel-solo="playback.toggleChannelSolo($event)"
-						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-						@assign-file-voice="handleAssignPlaybackFileVoice"
-						@update:popover-open="isPlaybackPopoverOpen = $event"
-						@pause-auto-hide="pauseHudAutoHide"
-						@resume-auto-hide="resumeHudAutoHide" />
-				</DraggableFloatingDialog>
+					:playback="playback"
+					:active-voice-id="activeVoiceId"
+					:active-voice-name="activeVoiceName"
+					:voices="allVoices"
+					:can-write="canWrite"
+					@close="isAudioPlayerOpen = false"
+					@assign-file-voice="handleAssignPlaybackFileVoice"
+					@update:popover-open="isPlaybackPopoverOpen = $event"
+					@pause-auto-hide="pauseHudAutoHide"
+					@resume-auto-hide="resumeHudAutoHide" />
 
 				<ScorePlayerStageOverlays
 					:show-metronome-pulse="metronome.isRunning.value && metronome.visualFlashEnabled.value"
@@ -1062,55 +896,5 @@ onUnmounted(() => {
 
 .stageBelowTopBar {
 	padding-top: 56px;
-}
-
-.stageCard {
-	margin: auto;
-	max-width: min(640px, calc(100vw - 32px));
-	padding: 28px 32px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 14px;
-	text-align: center;
-	border: 1px solid var(--color-border);
-	border-radius: 16px;
-	background: var(--color-background-hover);
-}
-
-.stageCardTitle {
-	margin: 0;
-	font-size: 1.5rem;
-	font-weight: 700;
-}
-
-.stageCardPills {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 8px;
-}
-
-.stageCardPill {
-	padding: 3px 10px;
-	border-radius: 999px;
-	background: var(--color-main-background);
-	border: 1px solid var(--color-border);
-	font-size: 0.85rem;
-	font-weight: 600;
-}
-
-.stageCardNotes {
-	margin: 0;
-	white-space: pre-wrap;
-	font-size: 0.95rem;
-	line-height: 1.5;
-	max-height: 45vh;
-	overflow-y: auto;
-}
-
-.stageCardEmptyHint {
-	margin: 0;
-	color: var(--color-text-maxcontrast);
 }
 </style>
