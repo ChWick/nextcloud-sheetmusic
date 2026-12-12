@@ -31,7 +31,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { NcLoadingIcon, NcTextField } from '@nextcloud/vue'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { normalizeSearchString } from '../../utils/string'
 
 export interface FilterableOptionItem {
