@@ -24,7 +24,8 @@ final class SongMergeServiceTest extends TestCase {
 		);
 
 		$user = $this->createMock(IUser::class);
-		$result = $service->resolveBothSongs($user, 1, ['id' => 0], ['id' => 2], static function (): void {});
+		$result = $service->resolveBothSongs($user, 1, ['id' => 0], ['id' => 2], static function (): void {
+		});
 		self::assertSame(['error' => 'Invalid song IDs provided for conflict resolution.'], $result);
 	}
 
@@ -56,7 +57,8 @@ final class SongMergeServiceTest extends TestCase {
 			10,
 			20,
 			[],
-			static function (): void {},
+			static function (): void {
+			},
 			static function () use (&$synced): void {
 				$synced = true;
 			},
