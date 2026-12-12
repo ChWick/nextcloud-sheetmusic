@@ -44,19 +44,28 @@ describe('SetlistDetailHeader.vue', () => {
 		expect(wrapper.find('button[aria-label="Add Song / Bookmark"]').exists()).toBe(false)
 	})
 
-	it('renders offline button when offlineSupported is true and emits toggle-offline', async () => {
+	it('renders offline action in more-actions menu when offlineSupported is true and emits toggle-offline', async () => {
 		const wrapper = mount(SetlistDetailHeader, {
 			props: {
-				name: 'Gig',
 				itemCount: 2,
 				offlineSupported: true,
 				isOffline: false,
 				isSyncingOffline: false,
 			},
+			global: {
+				stubs: {
+					NcPopover: {
+						template: '<div><slot /></div>',
+					},
+				},
+			},
 		})
 
-		const offlineBtn = wrapper.find('button[aria-pressed="false"]')
-		expect(offlineBtn.exists()).toBe(true)
+		const offlineAction = wrapper.find('[data-test="setlist-toggle-offline-btn"]')
+		expect(offlineAction.exists()).toBe(true)
+		const offlineBtn = offlineAction.element.tagName === 'BUTTON'
+			? offlineAction
+			: offlineAction.find('button')
 		await offlineBtn.trigger('click')
 		expect(wrapper.emitted('toggle-offline')).toHaveLength(1)
 	})
