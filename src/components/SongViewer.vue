@@ -35,7 +35,7 @@ import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
 import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchSongAnnotations } from '../api/annotations'
 import { updateSongFileMeta } from '../api/songFiles'
@@ -50,23 +50,24 @@ import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
 import DeleteSongDialog from './DeleteSongDialog.vue'
-import PdfExportDialog from './PdfExportDialog.vue'
-import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
-import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
 import SongEditor from './SongEditor.vue'
-import SongInspectorDrawer from './song-editor/SongInspectorDrawer.vue'
-import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
-import SongPdfVersionsModal from './song-pdf/SongPdfVersionsModal.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
-import SongBookmarksDialog from './song-viewer/SongBookmarksDialog.vue'
 import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
 import SongCommentsCard from './song-viewer/SongCommentsCard.vue'
 import SongReferenceLinksCard from './song-viewer/SongReferenceLinksCard.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
 import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
+
+const PdfExportDialog = defineAsyncComponent(() => import('./PdfExportDialog.vue'))
+const AddToSetlistDialog = defineAsyncComponent(() => import('./setlists/AddToSetlistDialog.vue'))
+const SetlistPerformanceViewer = defineAsyncComponent(() => import('./setlists/SetlistPerformanceViewer.vue'))
+const SongInspectorDrawer = defineAsyncComponent(() => import('./song-editor/SongInspectorDrawer.vue'))
+const SongPdfMergeModal = defineAsyncComponent(() => import('./song-pdf/SongPdfMergeModal.vue'))
+const SongPdfVersionsModal = defineAsyncComponent(() => import('./song-pdf/SongPdfVersionsModal.vue'))
+const SongBookmarksDialog = defineAsyncComponent(() => import('./song-viewer/SongBookmarksDialog.vue'))
 import { extractEntityLists } from './songs/song-view-columns'
 
 const props = withDefaults(
@@ -806,6 +807,7 @@ defineExpose({
 			@deleted="handleSongDeleted" />
 
 		<AddToSetlistDialog
+			v-if="isAddToSetlistOpen"
 			:open="isAddToSetlistOpen"
 			:library-id="libraryId ?? -1"
 			:song="song"
@@ -866,6 +868,7 @@ defineExpose({
 			@close="isBookmarksDialogOpen = false" />
 
 		<PdfExportDialog
+			v-if="isExportPdfOpen"
 			:open="isExportPdfOpen"
 			mode="song"
 			:song="song ?? null"

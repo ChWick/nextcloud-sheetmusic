@@ -9,7 +9,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { translate as t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { describeRequestFailure } from './utils/api'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcContent from '@nextcloud/vue/components/NcContent'
@@ -20,21 +20,23 @@ import AppNavigationSidebar from './components/AppNavigationSidebar.vue'
 import ConfirmDeleteDialog from './components/ConfirmDeleteDialog.vue'
 import LibraryPickerDialog from './components/LibraryPickerDialog.vue'
 import SongsView from './components/SongsView.vue'
-import SetlistsView from './components/SetlistsView.vue'
-import SublibrariesView from './components/SublibrariesView.vue'
-import SharesView from './components/SharesView.vue'
-import IntegrityView from './components/IntegrityView.vue'
-import ToolsView from './components/ToolsView.vue'
-import EntitiesView from './components/EntitiesView.vue'
-import TrashView from './components/TrashView.vue'
-import LibrarySettingsDialog from './components/LibrarySettingsDialog.vue'
-import ShareDialog from './components/ShareDialog.vue'
-import ShareTargetDialog, { type ShareImportResult } from './components/ShareTargetDialog.vue'
-import OfflineSetlistsView from './components/setlists/OfflineSetlistsView.vue'
 import NotFoundState from './components/NotFoundState.vue'
 import AppUpdateBanner from './components/AppUpdateBanner.vue'
+import type { ShareImportResult } from './components/ShareTargetDialog.vue'
 import { consumeOfflineReturnState, useOnlineStatus } from './composables/useOnlineStatus'
 import { useProgressPolling } from './composables/useProgressPolling'
+
+const SetlistsView = defineAsyncComponent(() => import('./components/SetlistsView.vue'))
+const SublibrariesView = defineAsyncComponent(() => import('./components/SublibrariesView.vue'))
+const SharesView = defineAsyncComponent(() => import('./components/SharesView.vue'))
+const IntegrityView = defineAsyncComponent(() => import('./components/IntegrityView.vue'))
+const ToolsView = defineAsyncComponent(() => import('./components/ToolsView.vue'))
+const EntitiesView = defineAsyncComponent(() => import('./components/EntitiesView.vue'))
+const TrashView = defineAsyncComponent(() => import('./components/TrashView.vue'))
+const LibrarySettingsDialog = defineAsyncComponent(() => import('./components/LibrarySettingsDialog.vue'))
+const ShareDialog = defineAsyncComponent(() => import('./components/ShareDialog.vue'))
+const ShareTargetDialog = defineAsyncComponent(() => import('./components/ShareTargetDialog.vue'))
+const OfflineSetlistsView = defineAsyncComponent(() => import('./components/setlists/OfflineSetlistsView.vue'))
 import { clearShareTargetParam, consumePendingShare, getShareTokenParam, hasShareTargetParam } from './utils/shareTarget'
 import { initOfflineSetlistsAutoSync } from './utils/offlineSetlists'
 

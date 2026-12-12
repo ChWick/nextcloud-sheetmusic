@@ -80,7 +80,7 @@ watch(() => props.open, (isOpen) => {
 		newSetlistName.value = ''
 		void loadSetlists()
 	}
-})
+}, { immediate: true })
 
 async function handleCreateSetlist() {
 	const name = newSetlistName.value.trim()

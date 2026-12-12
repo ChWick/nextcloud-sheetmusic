@@ -217,6 +217,7 @@
     @close="isPerformanceMode = false" />
 
   <PdfExportDialog
+    v-if="isBookletExportOpen"
     :open="isBookletExportOpen"
     mode="setlist"
     :setlist-title="selectedSetlist?.name ?? ''"
@@ -230,7 +231,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { hasQueryParam, parsePositiveIntQueryParam } from '../utils/route'
 import { translate as t } from '@nextcloud/l10n'
@@ -242,14 +243,15 @@ import SetlistsSidebar from './setlists/SetlistsSidebar.vue'
 import SetlistDetailHeader from './setlists/SetlistDetailHeader.vue'
 import SetlistFilesSection from './setlists/SetlistFilesSection.vue'
 import VoiceSelectorPill from './setlists/VoiceSelectorPill.vue'
-import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import { getSetlistFileContentUrl, updateSetlistMeta } from '../api/setlists'
 import SetlistItemsTable from './setlists/SetlistItemsTable.vue'
 import NameInputDialog from './NameInputDialog.vue'
-import PdfExportDialog from './PdfExportDialog.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
-import AddSetlistItemDialog from './setlists/AddSetlistItemDialog.vue'
-import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
+
+const SongFilePreviewSidebar = defineAsyncComponent(() => import('./song-viewer/SongFilePreviewSidebar.vue'))
+const PdfExportDialog = defineAsyncComponent(() => import('./PdfExportDialog.vue'))
+const AddSetlistItemDialog = defineAsyncComponent(() => import('./setlists/AddSetlistItemDialog.vue'))
+const SetlistPerformanceViewer = defineAsyncComponent(() => import('./setlists/SetlistPerformanceViewer.vue'))
 import type { Setlist, SetlistFile, SetlistItem, Song } from '../types/song'
 import { useLibraryData } from '../composables/useLibraryData'
 import { isVoiceTacetForSong, useActiveVoicePreference } from '../composables/useActiveVoicePreference'

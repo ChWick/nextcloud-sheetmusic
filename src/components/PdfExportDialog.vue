@@ -322,7 +322,7 @@ watch(() => props.open, (isOpen) => {
 	}
 
 	void loadMetadataForCurrentMode()
-})
+}, { immediate: true })
 
 function onSelectFile(option: FileSelectOption | null) {
 	if (!option) return

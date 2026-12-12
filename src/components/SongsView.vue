@@ -290,6 +290,7 @@
   </div>
 
   <BatchSongEditorDialog
+    v-if="isBatchEditorOpen"
     v-model:open="isBatchEditorOpen"
     :selected-count="selectedCount"
     :is-applying="isApplyingBatchUpdate"
@@ -299,6 +300,7 @@
     @apply="handleApplyBatchUpdate" />
 
   <BatchDeleteSongsDialog
+    v-if="isBatchDeleteDialogOpen"
     v-model:open="isBatchDeleteDialogOpen"
     :library-id="selectedLibrary"
     :song-ids="selectedSongIds"
@@ -322,6 +324,7 @@
     @reverted="handleLibraryDataUpdate" />
 
   <AddToSetlistDialog
+    v-if="isBatchAddToSetlistOpen"
     :open="isBatchAddToSetlistOpen"
     :library-id="selectedLibrary"
     :songs="selectedSongs"
@@ -329,6 +332,7 @@
     @close="isBatchAddToSetlistOpen = false" />
 
   <BatchClusterSongsDialog
+    v-if="isBatchClusterDialogOpen"
     v-model:open="isBatchClusterDialogOpen"
     :library-id="selectedLibrary"
     :selected-songs="selectedSongs"
@@ -336,6 +340,7 @@
     @clustered="handleBatchClustered" />
 
   <SmartCollectionEditorModal
+    v-if="isSmartEditorOpen"
     :open="isSmartEditorOpen"
     :editing="editingSmartCollection"
     :songs="songs"
@@ -345,6 +350,7 @@
     @save="handleSaveSmartCollection" />
 
   <CatalogImportDialog
+    v-if="isCatalogImportOpen"
     :open="isCatalogImportOpen"
     :library-id="selectedLibrary"
     :composers="composers"
@@ -379,29 +385,33 @@
 import { t } from '@nextcloud/l10n';
 import { showSuccess } from '@nextcloud/dialogs';
 import { loadState } from '@nextcloud/initial-state';
-import { ref, computed, watch } from 'vue';
+import { ref, computed, defineAsyncComponent, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { hasQueryParam, parsePositiveIntQueryParam } from '../utils/route';
 import NcActionButton from '@nextcloud/vue/components/NcActionButton';
 import NcActions from '@nextcloud/vue/components/NcActions';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
 import FileExcelOutlineIcon from 'vue-material-design-icons/FileExcelOutline.vue';
-import CatalogImportDialog from './songs/CatalogImportDialog.vue';
 import { downloadLibrarySpreadsheet } from '../utils/catalog-spreadsheet';
 import SongEditor from '../components/SongEditor.vue';
-import SongFilterBar from '../components/SongFilterBar.vue';
 import SongViewer from '../components/SongViewer.vue';
-import SongPdfModifier from '../components/song-pdf/SongPdfModifier.vue';
+import SongFilterBar from '../components/SongFilterBar.vue';
 import ViewHeader from '../components/ViewHeader.vue';
 import NotFoundState from '../components/NotFoundState.vue';
 import SongViewHeaderButtons from './songs/SongViewHeaderButtons.vue';
 import SongSelectionBanner from './songs/SongSelectionBanner.vue';
-import BatchClusterSongsDialog from './songs/BatchClusterSongsDialog.vue';
-import BatchSongEditorDialog from '../components/song-editor/BatchSongEditorDialog.vue';
-import BatchDeleteSongsDialog from '../components/BatchDeleteSongsDialog.vue';
-import SongMergeDialog from '../components/song-editor/SongMergeDialog.vue';
-import SongHistoryModal from '../components/SongHistoryModal.vue';
-import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue';
+
+const CatalogImportDialog = defineAsyncComponent(() => import('./songs/CatalogImportDialog.vue'));
+const SongPdfModifier = defineAsyncComponent(() => import('../components/song-pdf/SongPdfModifier.vue'));
+const BatchClusterSongsDialog = defineAsyncComponent(() => import('./songs/BatchClusterSongsDialog.vue'));
+const BatchSongEditorDialog = defineAsyncComponent(() => import('../components/song-editor/BatchSongEditorDialog.vue'));
+const BatchDeleteSongsDialog = defineAsyncComponent(() => import('../components/BatchDeleteSongsDialog.vue'));
+const SongMergeDialog = defineAsyncComponent(() => import('../components/song-editor/SongMergeDialog.vue'));
+const SongHistoryModal = defineAsyncComponent(() => import('../components/SongHistoryModal.vue'));
+const SetlistPerformanceViewer = defineAsyncComponent(() => import('./setlists/SetlistPerformanceViewer.vue'));
+const SmartCollectionEditorModal = defineAsyncComponent(() => import('./songs/SmartCollectionEditorModal.vue'));
+const AddToSetlistDialog = defineAsyncComponent(() => import('./setlists/AddToSetlistDialog.vue'));
+const SongFilePreviewSidebar = defineAsyncComponent(() => import('./song-viewer/SongFilePreviewSidebar.vue'));
 import type { Song, LibraryData, SetlistItem } from '../types/song';
 import { sortSongs } from '../utils/song-formatter';
 import { buildSongGroupVisuals, groupSongsByCluster } from '../utils/song-group-visuals';
@@ -418,9 +428,6 @@ import SongCardView from './songs/SongCardView.vue';
 import SongSimpleListView from './songs/SongSimpleListView.vue';
 import SongPagination from './songs/SongPagination.vue';
 import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
-import SmartCollectionEditorModal from './songs/SmartCollectionEditorModal.vue';
-import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue';
-import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue';
 import NcButton from '@nextcloud/vue/components/NcButton';
 import CheckboxMarkedOutlineIcon from 'vue-material-design-icons/CheckboxMarkedOutline.vue';
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar';
