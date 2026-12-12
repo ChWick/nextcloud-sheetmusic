@@ -45,6 +45,7 @@ function isColVisible(col: SongColumn): boolean {
 }
 
 const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVisible(c.col)))
+const selectedSongIdSet = computed(() => new Set(props.selectedSongIds ?? []))
 
 function getCardGroupStyle(songId: number): Record<string, string> | undefined {
 	const primary = props.groupVisuals?.get(songId)?.[0]
@@ -73,7 +74,7 @@ const {
 		<div
 			v-for="song in songs"
 			:key="song.id"
-			:class="[$style.songCard, selectedSongIds?.includes(song.id) && $style.selectedCard]"
+			:class="[$style.songCard, selectedSongIdSet.has(song.id) && $style.selectedCard]"
 			:style="getCardGroupStyle(song.id)"
 			@click="handleSongClick(song, $event)"
 			@touchstart="handleTouchStart(song.id, $event)"
@@ -84,7 +85,7 @@ const {
 				<div v-if="selectionMode" :class="$style.selectCheckbox" @click.stop>
 					<NcCheckboxRadioSwitch
 						type="checkbox"
-						:model-value="Boolean(selectedSongIds?.includes(song.id))"
+						:model-value="selectedSongIdSet.has(song.id)"
 						:title="t('sheetmusic', 'Select song')"
 						:aria-label="t('sheetmusic', 'Select song')"
 						@update:model-value="emit('toggle-select-song', song.id)" />

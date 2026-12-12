@@ -147,7 +147,7 @@
       :selected-count="selectedCount"
       :can-write="canWrite"
       :total-in-view="sortedSongs.length"
-      :all-in-view-selected="sortedSongs.length > 0 && sortedSongs.every((s) => selectedSongIds.includes(s.id))"
+      :all-in-view-selected="sortedSongs.length > 0 && sortedSongs.every((s) => selectedSongIdSet.has(s.id))"
       @select-all-in-view="selectAll(sortedSongs.map((s) => s.id))"
       @add-to-setlist="isBatchAddToSetlistOpen = true"
       @cluster-selected="isBatchClusterDialogOpen = true"
@@ -587,16 +587,17 @@ const isSmartEditorOpen = ref(false);
 const isSmartPerformanceOpen = ref(false);
 const editingSmartCollection = ref<SmartCollection | null>(null);
 
-const smartPerformanceItems = computed<SetlistItem[]>(() =>
-  sortedSongs.value.map((song, idx) => ({
+const smartPerformanceItems = computed<SetlistItem[]>(() => {
+  if (!isSmartPerformanceOpen.value) return [];
+  return sortedSongs.value.map((song, idx) => ({
     id: song.id,
     setlistId: 0,
     songId: song.id,
     position: idx,
     songTitle: song.title,
     duration: song.duration ?? null,
-  })),
-);
+  }));
+});
 
 watch([() => props.selectedLibrary, hasSongParamInUrl], ([libId, viewingSong]) => {
   userSmartCollections.value = loadSmartCollections(libId);
@@ -742,8 +743,9 @@ function openSongFromPreview() {
 }
 
 const isBatchAddToSetlistOpen = ref(false);
+const selectedSongIdSet = computed(() => new Set(selectedSongIds.value));
 const selectedSongs = computed(() =>
-  songs.value.filter((s) => selectedSongIds.value.includes(s.id)),
+  songs.value.filter((s) => selectedSongIdSet.value.has(s.id)),
 );
 
 const {

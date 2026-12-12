@@ -56,6 +56,8 @@ function getRowGroupStyle(songId: number): Record<string, string> | undefined {
 	return { borderInlineStart: `4px solid ${primary.accentColor}` }
 }
 
+const selectedSongIdSet = computed(() => new Set(props.selectedSongIds ?? []))
+
 const {
 	handleTouchStart,
 	handleTouchMove,
@@ -77,7 +79,7 @@ const {
 		<li
 			v-for="song in songs"
 			:key="song.id"
-			:class="[$style.songRow, selectedSongIds?.includes(song.id) && $style.selectedRow]"
+			:class="[$style.songRow, selectedSongIdSet.has(song.id) && $style.selectedRow]"
 			:style="getRowGroupStyle(song.id)"
 			@click="handleSongClick(song, $event)"
 			@touchstart="handleTouchStart(song.id, $event)"
@@ -88,7 +90,7 @@ const {
 				<div v-if="selectionMode" :class="$style.selectCheckbox" @click.stop>
 					<NcCheckboxRadioSwitch
 						type="checkbox"
-						:model-value="Boolean(selectedSongIds?.includes(song.id))"
+						:model-value="selectedSongIdSet.has(song.id)"
 						:title="t('sheetmusic', 'Select song')"
 						:aria-label="t('sheetmusic', 'Select song')"
 						@update:model-value="emit('toggle-select-song', song.id)" />

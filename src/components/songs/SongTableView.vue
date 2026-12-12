@@ -129,6 +129,7 @@ function getRowGroupStyle(songId: number): Record<string, string> | undefined {
 	return { boxShadow: `inset 4px 0 0 ${primary.accentColor}` }
 }
 const visibleTableColumns = computed(() => TABLE_COLUMNS.filter((c) => isColVisible(c.col)))
+const selectedSongIdSet = computed(() => new Set(props.selectedSongIds ?? []))
 const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleIdentifierColumns = computed(() => IDENTIFIER_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleExtraTextColumns = computed(() => EXTRA_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
@@ -217,7 +218,7 @@ const {
 					<th v-if="selectionMode" :class="$style.checkboxCell">
 						<NcCheckboxRadioSwitch
 							type="checkbox"
-							:model-value="songs.length > 0 && songs.every((s) => selectedSongIds?.includes(s.id))"
+							:model-value="songs.length > 0 && songs.every((s) => selectedSongIdSet.has(s.id))"
 							:title="t('sheetmusic', 'Select all songs')"
 							:aria-label="t('sheetmusic', 'Select all songs')"
 							@update:model-value="emit('select-all', songs.map((s) => s.id))" />
@@ -238,7 +239,7 @@ const {
 				<tr
 					v-for="song in sortedSongs"
 					:key="song.id"
-					:class="[$style.tableRow, selectionMode && $style.selectableRow, selectedSongIds?.includes(song.id) && $style.selectedRow]"
+					:class="[$style.tableRow, selectionMode && $style.selectableRow, selectedSongIdSet.has(song.id) && $style.selectedRow]"
 					:style="getRowGroupStyle(song.id)"
 					@click="handleSongClick(song, $event)"
 					@touchstart="handleTouchStart(song.id, $event)"
@@ -248,7 +249,7 @@ const {
 					<td v-if="selectionMode" :class="$style.checkboxCell" @click.stop>
 						<NcCheckboxRadioSwitch
 							type="checkbox"
-							:model-value="Boolean(selectedSongIds?.includes(song.id))"
+							:model-value="selectedSongIdSet.has(song.id)"
 							:title="t('sheetmusic', 'Select song')"
 							:aria-label="t('sheetmusic', 'Select song')"
 							@update:model-value="emit('toggle-select-song', song.id)" />
