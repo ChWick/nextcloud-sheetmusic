@@ -265,38 +265,48 @@ const ENTITY_FORMATTERS: Partial<Record<SortKey, (song: Song) => string>> = {
 	arranger: a => formatArrangers(a, ''),
 }
 
+const SORT_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
 export function sortSongs(
 	songs: Song[],
 	sortKey: SortKey,
 	sortOrder: SortOrder,
 	activeBookId?: number | null,
 ): Song[] {
-	const songsById = new Map(songs.map(s => [s.id, s]))
-	return [...songs].sort((a, b) => {
-		let cmp = 0
+	if (songs.length <= 1) {
+		return [...songs]
+	}
 
-		if (NUMERIC_SORT_KEYS.has(sortKey)) {
-			const valA = ((a as any)[sortKey] as number | undefined) ?? 0
-			const valB = ((b as any)[sortKey] as number | undefined) ?? 0
-			cmp = valA - valB
-		} else if (sortKey === 'songNumber') {
-			const valA = getSongNumberForBook(a, activeBookId, songsById)
-			const valB = getSongNumberForBook(b, activeBookId, songsById)
-			if (valA === '' && valB !== '') {
-				return 1
-			}
-			if (valB === '' && valA !== '') {
-				return -1
-			}
-			cmp = valA.localeCompare(valB, undefined, { sensitivity: 'base', numeric: true })
-		} else {
-			const formatter = ENTITY_FORMATTERS[sortKey]
-			const valA = formatter ? formatter(a) : String((a as any)[sortKey] ?? '')
-			const valB = formatter ? formatter(b) : String((b as any)[sortKey] ?? '')
+	const dir = sortOrder === 'asc' ? 1 : -1
 
-			cmp = valA.localeCompare(valB, undefined, { sensitivity: 'base', numeric: true })
-		}
+	if (NUMERIC_SORT_KEYS.has(sortKey)) {
+		const decorated = songs.map((song) => ({
+			song,
+			key: ((song as any)[sortKey] as number | undefined) ?? 0,
+		}))
+		decorated.sort((a, b) => (a.key - b.key) * dir)
+		return decorated.map((d) => d.song)
+	}
 
-		return sortOrder === 'asc' ? cmp : -cmp
-	})
+	if (sortKey === 'songNumber') {
+		const songsById = new Map(songs.map(s => [s.id, s]))
+		const decorated = songs.map((song) => ({
+			song,
+			key: getSongNumberForBook(song, activeBookId, songsById),
+		}))
+		decorated.sort((a, b) => {
+			if (a.key === '' && b.key !== '') return 1
+			if (b.key === '' && a.key !== '') return -1
+			return SORT_COLLATOR.compare(a.key, b.key) * dir
+		})
+		return decorated.map((d) => d.song)
+	}
+
+	const formatter = ENTITY_FORMATTERS[sortKey]
+	const decorated = songs.map((song) => ({
+		song,
+		key: formatter ? formatter(song) : String((song as any)[sortKey] ?? ''),
+	}))
+	decorated.sort((a, b) => SORT_COLLATOR.compare(a.key, b.key) * dir)
+	return decorated.map((d) => d.song)
 }
