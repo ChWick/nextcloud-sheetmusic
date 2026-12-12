@@ -13,54 +13,20 @@
     @import="startImport"
     @import-nextcloud="startImportNextcloud"
     @toggle-filters="toggleFilterBar">
-    <div v-if="!hasSongParamInUrl && !standaloneCreate" :class="$style.headerControls">
-      <NcButton
-        :variant="isSelectionMode ? 'primary' : 'tertiary'"
-        :aria-pressed="isSelectionMode"
-        :title="isSelectionMode ? t('sheetmusic', 'Exit selection mode') : t('sheetmusic', 'Select songs')"
-        :aria-label="isSelectionMode ? t('sheetmusic', 'Exit selection mode') : t('sheetmusic', 'Select songs')"
-        data-test="toggle-selection-mode-btn"
-        @click="toggleSelectionMode">
-        <template #icon>
-          <CheckboxMarkedOutlineIcon :size="20" />
-        </template>
-      </NcButton>
-      <NcActions
-        :aria-label="t('sheetmusic', 'Catalog import and export')"
-        data-test="catalog-spreadsheet-menu">
-        <template #icon>
-          <FileExcelOutlineIcon :size="20" />
-        </template>
-        <NcActionButton
-          v-if="canWrite"
-          :close-after-click="true"
-          data-test="catalog-import-open-btn"
-          @click="isCatalogImportOpen = true">
-          {{ t('sheetmusic', 'Import spreadsheet (.xlsx / .ods / .csv)') }}
-        </NcActionButton>
-        <NcActionButton
-          v-if="sortedSongs.length > 0"
-          :close-after-click="true"
-          data-test="catalog-export-xlsx-btn"
-          @click="handleExportCatalog('xlsx')">
-          {{ t('sheetmusic', 'Export catalog (.xlsx)') }}
-        </NcActionButton>
-        <NcActionButton
-          v-if="sortedSongs.length > 0"
-          :close-after-click="true"
-          data-test="catalog-export-csv-btn"
-          @click="handleExportCatalog('csv')">
-          {{ t('sheetmusic', 'Export catalog (.csv)') }}
-        </NcActionButton>
-      </NcActions>
-      <SongListDisplayMenu
-        v-model:visible-columns="visibleColumns"
-        v-model:sort-key="sortKey"
-        v-model:sort-order="sortOrder"
-        v-model:view-mode="viewMode"
-        v-model:song-click-mode="songClickMode"
-        v-model:group-related-songs="groupRelatedSongs" />
-    </div>
+    <SongsViewHeaderControls
+      v-if="!hasSongParamInUrl && !standaloneCreate"
+      :is-selection-mode="isSelectionMode"
+      :can-write="canWrite"
+      :has-songs="sortedSongs.length > 0"
+      v-model:visible-columns="visibleColumns"
+      v-model:sort-key="sortKey"
+      v-model:sort-order="sortOrder"
+      v-model:view-mode="viewMode"
+      v-model:song-click-mode="songClickMode"
+      v-model:group-related-songs="groupRelatedSongs"
+      @toggle-selection-mode="toggleSelectionMode"
+      @open-catalog-import="isCatalogImportOpen = true"
+      @export-catalog="handleExportCatalog" />
     <SongViewHeaderButtons
       v-else
       :is-edit-in-url="isEditInUrl"
@@ -289,96 +255,53 @@
   </div>
   </div>
 
-  <BatchSongEditorDialog
-    v-if="isBatchEditorOpen"
-    v-model:open="isBatchEditorOpen"
-    :selected-count="selectedCount"
-    :is-applying="isApplyingBatchUpdate"
-    :progress-percent="batchUpdateProgressPercent"
-    :progress-message="batchUpdateProgressMessage"
-    v-bind="entityListsProps"
-    @apply="handleApplyBatchUpdate" />
-
-  <BatchDeleteSongsDialog
-    v-if="isBatchDeleteDialogOpen"
-    v-model:open="isBatchDeleteDialogOpen"
-    :library-id="selectedLibrary"
-    :song-ids="selectedSongIds"
-    @deleted="handleBatchDeleted" />
-
-  <SongMergeDialog
-    v-if="isMergeDialogOpen && mergeIssue && currentLibraryData"
-    v-model:open="isMergeDialogOpen"
-    :issue="mergeIssue"
-    :library-data="currentLibraryData"
-    :is-merging="isMerging"
-    :error="mergeError"
-    @merge="executeMerge"
-    @resolve-both="executeResolveBoth" />
-
-  <SongHistoryModal
-    v-if="openSong && isHistoryModalOpen"
-    v-model:open="isHistoryModalOpen"
-    :song-id="openSong.id"
-    :song-title="openSong.title"
-    @reverted="handleLibraryDataUpdate" />
-
-  <AddToSetlistDialog
-    v-if="isBatchAddToSetlistOpen"
-    :open="isBatchAddToSetlistOpen"
-    :library-id="selectedLibrary"
-    :songs="selectedSongs"
-    @added="clearSelection"
-    @close="isBatchAddToSetlistOpen = false" />
-
-  <BatchClusterSongsDialog
-    v-if="isBatchClusterDialogOpen"
-    v-model:open="isBatchClusterDialogOpen"
-    :library-id="selectedLibrary"
-    :selected-songs="selectedSongs"
-    :all-songs="songs"
-    @clustered="handleBatchClustered" />
-
-  <SmartCollectionEditorModal
-    v-if="isSmartEditorOpen"
-    :open="isSmartEditorOpen"
-    :editing="editingSmartCollection"
+  <SongsViewModals
+    :selected-library="selectedLibrary"
+    :can-write="canWrite"
     :songs="songs"
+    :sorted-songs="sortedSongs"
+    :voices="voices"
+    :entity-lists-props="entityListsProps"
+    :current-library-data="currentLibraryData"
+    :open-song="openSong"
+    :selected-count="selectedCount"
+    :selected-song-ids="selectedSongIds"
+    :selected-songs="selectedSongs"
+    v-model:is-batch-editor-open="isBatchEditorOpen"
+    :is-applying-batch-update="isApplyingBatchUpdate"
+    :batch-update-progress-percent="batchUpdateProgressPercent"
+    :batch-update-progress-message="batchUpdateProgressMessage"
+    v-model:is-batch-delete-dialog-open="isBatchDeleteDialogOpen"
+    v-model:is-merge-dialog-open="isMergeDialogOpen"
+    :merge-issue="mergeIssue"
+    :is-merging="isMerging"
+    :merge-error="mergeError"
+    v-model:is-history-modal-open="isHistoryModalOpen"
+    :is-batch-add-to-setlist-open="isBatchAddToSetlistOpen"
+    v-model:is-batch-cluster-dialog-open="isBatchClusterDialogOpen"
+    :is-smart-editor-open="isSmartEditorOpen"
+    :editing-smart-collection="editingSmartCollection"
     :last-practiced-by-song-id="lastPracticedBySongId"
     :last-opened-by-song-id="lastOpenedBySongId"
-    @close="isSmartEditorOpen = false"
-    @save="handleSaveSmartCollection" />
-
-  <CatalogImportDialog
-    v-if="isCatalogImportOpen"
-    :open="isCatalogImportOpen"
-    :library-id="selectedLibrary"
-    :composers="composers"
-    :arrangers="arrangers"
-    @imported="handleLibraryDataUpdate"
-    @close="isCatalogImportOpen = false" />
-
-  <SetlistPerformanceViewer
-    v-if="playingSong"
-    :setlist-name="playingSong.title"
-    :items="playingSongItems"
-    :songs="[playingSong]"
-    :voices="voices"
-    :library-id="selectedLibrary"
-    :can-write="canWrite"
-    @updated-library="handleLibraryDataUpdate"
-    @close="playingSong = null" />
-
-  <SetlistPerformanceViewer
-    v-if="isSmartPerformanceOpen && smartPerformanceItems.length > 0"
-    :setlist-name="activeSmartCollection?.name || t('sheetmusic', 'Smart Collection')"
-    :items="smartPerformanceItems"
-    :songs="sortedSongs"
-    :voices="voices"
-    :library-id="selectedLibrary"
-    :can-write="canWrite"
-    @updated-library="handleLibraryDataUpdate"
-    @close="isSmartPerformanceOpen = false" />
+    :is-catalog-import-open="isCatalogImportOpen"
+    :playing-song="playingSong"
+    :playing-song-items="playingSongItems"
+    :is-smart-performance-open="isSmartPerformanceOpen"
+    :smart-performance-items="smartPerformanceItems"
+    :active-smart-collection="activeSmartCollection"
+    @apply-batch-update="handleApplyBatchUpdate"
+    @batch-deleted="handleBatchDeleted"
+    @execute-merge="executeMerge"
+    @execute-resolve-both="executeResolveBoth"
+    @library-data-update="handleLibraryDataUpdate"
+    @clear-selection="clearSelection"
+    @close-batch-add-to-setlist="isBatchAddToSetlistOpen = false"
+    @batch-clustered="handleBatchClustered"
+    @close-smart-editor="isSmartEditorOpen = false"
+    @save-smart-collection="handleSaveSmartCollection"
+    @close-catalog-import="isCatalogImportOpen = false"
+    @close-playing-song="playingSong = null"
+    @close-smart-performance="isSmartPerformanceOpen = false" />
 </template>
 
 <script setup lang="ts">
@@ -387,10 +310,7 @@ import { showSuccess } from '@nextcloud/dialogs';
 import { loadState } from '@nextcloud/initial-state';
 import { ref, computed, defineAsyncComponent, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import NcActionButton from '@nextcloud/vue/components/NcActionButton';
-import NcActions from '@nextcloud/vue/components/NcActions';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
-import FileExcelOutlineIcon from 'vue-material-design-icons/FileExcelOutline.vue';
 import { downloadLibrarySpreadsheet } from '../utils/catalog-spreadsheet';
 import SongEditor from '../components/SongEditor.vue';
 import SongViewer from '../components/SongViewer.vue';
@@ -399,17 +319,10 @@ import ViewHeader from '../components/ViewHeader.vue';
 import NotFoundState from '../components/NotFoundState.vue';
 import SongViewHeaderButtons from './songs/SongViewHeaderButtons.vue';
 import SongSelectionBanner from './songs/SongSelectionBanner.vue';
+import SongsViewHeaderControls from './songs/SongsViewHeaderControls.vue';
+import SongsViewModals from './songs/SongsViewModals.vue';
 
-const CatalogImportDialog = defineAsyncComponent(() => import('./songs/CatalogImportDialog.vue'));
 const SongPdfModifier = defineAsyncComponent(() => import('../components/song-pdf/SongPdfModifier.vue'));
-const BatchClusterSongsDialog = defineAsyncComponent(() => import('./songs/BatchClusterSongsDialog.vue'));
-const BatchSongEditorDialog = defineAsyncComponent(() => import('../components/song-editor/BatchSongEditorDialog.vue'));
-const BatchDeleteSongsDialog = defineAsyncComponent(() => import('../components/BatchDeleteSongsDialog.vue'));
-const SongMergeDialog = defineAsyncComponent(() => import('../components/song-editor/SongMergeDialog.vue'));
-const SongHistoryModal = defineAsyncComponent(() => import('../components/SongHistoryModal.vue'));
-const SetlistPerformanceViewer = defineAsyncComponent(() => import('./setlists/SetlistPerformanceViewer.vue'));
-const SmartCollectionEditorModal = defineAsyncComponent(() => import('./songs/SmartCollectionEditorModal.vue'));
-const AddToSetlistDialog = defineAsyncComponent(() => import('./setlists/AddToSetlistDialog.vue'));
 const SongFilePreviewSidebar = defineAsyncComponent(() => import('./song-viewer/SongFilePreviewSidebar.vue'));
 import type { Song, LibraryData, SetlistItem } from '../types/song';
 import { sortSongs } from '../utils/song-formatter';
@@ -421,14 +334,11 @@ import { useSongImport } from '../composables/useSongImport';
 import { useSongMerge } from '../composables/useSongMerge';
 import { useSongListPreferences } from '../composables/useSongListPreferences';
 import { useSongBatchUpdate } from '../composables/useSongBatchUpdate';
-import SongListDisplayMenu from './songs/SongListDisplayMenu.vue';
 import SongTableView from './songs/SongTableView.vue';
 import SongCardView from './songs/SongCardView.vue';
 import SongSimpleListView from './songs/SongSimpleListView.vue';
 import SongPagination from './songs/SongPagination.vue';
 import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
-import NcButton from '@nextcloud/vue/components/NcButton';
-import CheckboxMarkedOutlineIcon from 'vue-material-design-icons/CheckboxMarkedOutline.vue';
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar';
 import { useSmartCollectionsState } from '../composables/useSmartCollectionsState';
 import { useSongsViewNavigation } from '../composables/useSongsViewNavigation';
@@ -865,12 +775,6 @@ watch(isCreatingSong, (creating) => {
   min-height: 0;
   overflow: hidden;
   padding-bottom: 0;
-}
-
-.headerControls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .songLoadingState {
