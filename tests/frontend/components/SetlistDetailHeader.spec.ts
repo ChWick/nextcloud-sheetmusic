@@ -69,4 +69,66 @@ describe('SetlistDetailHeader.vue', () => {
 		await offlineBtn.trigger('click')
 		expect(wrapper.emitted('toggle-offline')).toHaveLength(1)
 	})
+
+	it('exposes all export options in the unified Export menu and emits corresponding events', async () => {
+		const wrapper = mount(SetlistDetailHeader, {
+			props: {
+				itemCount: 3,
+				canWrite: true,
+			},
+			global: {
+				stubs: {
+					NcPopover: {
+						template: '<div><slot /></div>',
+					},
+				},
+			},
+		})
+
+		expect(wrapper.find('[data-test="setlist-export-menu"]').exists()).toBe(true)
+
+		const clickAction = async (testId: string) => {
+			const el = wrapper.find(`[data-test="${testId}"]`)
+			expect(el.exists()).toBe(true)
+			const btn = el.element.tagName === 'BUTTON' ? el : el.find('button')
+			await btn.trigger('click')
+		}
+
+		await clickAction('setlist-export-booklet-btn')
+		await clickAction('setlist-export-pdf-btn')
+		await clickAction('setlist-export-xlsx-btn')
+		await clickAction('setlist-export-csv-btn')
+
+		expect(wrapper.emitted('export-booklet')).toHaveLength(1)
+		expect(wrapper.emitted('export-pdf')).toHaveLength(1)
+		expect(wrapper.emitted('export-spreadsheet')).toEqual([['xlsx'], ['csv']])
+	})
+
+	it('emits toggle-draft and sync-offline-now from the More actions menu and hides Export when empty', async () => {
+		const wrapper = mount(SetlistDetailHeader, {
+			props: {
+				itemCount: 0,
+				canWrite: true,
+				offlineSupported: true,
+				isOffline: true,
+			},
+			global: {
+				stubs: {
+					NcPopover: {
+						template: '<div><slot /></div>',
+					},
+				},
+			},
+		})
+
+		expect(wrapper.find('[data-test="setlist-export-menu"]').exists()).toBe(false)
+
+		const draftEl = wrapper.find('[data-test="setlist-toggle-draft-btn"]')
+		await (draftEl.element.tagName === 'BUTTON' ? draftEl : draftEl.find('button')).trigger('click')
+		expect(wrapper.emitted('toggle-draft')).toHaveLength(1)
+
+		const syncEl = wrapper.find('[data-test="sync-offline-now-btn"]')
+		await (syncEl.element.tagName === 'BUTTON' ? syncEl : syncEl.find('button')).trigger('click')
+		expect(wrapper.emitted('sync-offline-now')).toHaveLength(1)
+	})
 })

@@ -113,4 +113,32 @@ describe('SongViewHeaderButtons.vue', () => {
 		await actionButtons[4].trigger('click')
 		expect(wrapper.emitted('deleteView')).toBeTruthy()
 	})
+
+	it('allows read-only users to export PDF when song has a PDF, and hides menu if no PDF', async () => {
+		const readOnlyWithPdf = mount(SongViewHeaderButtons, {
+			props: {
+				isEditInUrl: false,
+				openSong: mockSong,
+				standaloneCreate: false,
+				isModifyPdfInUrl: false,
+				canWrite: false,
+			},
+		})
+
+		const actionButtons = readOnlyWithPdf.findAllComponents({ name: 'NcActionButton' })
+		expect(actionButtons.length).toBe(1)
+		await actionButtons[0].trigger('click')
+		expect(readOnlyWithPdf.emitted('exportPdf')).toBeTruthy()
+
+		const readOnlyWithoutPdf = mount(SongViewHeaderButtons, {
+			props: {
+				isEditInUrl: false,
+				openSong: { id: 2, title: 'No PDF', files: [{ id: 11, path: 'audio.mp3' }] } as Song,
+				standaloneCreate: false,
+				isModifyPdfInUrl: false,
+				canWrite: false,
+			},
+		})
+		expect(readOnlyWithoutPdf.findComponent({ name: 'NcActions' }).exists()).toBe(false)
+	})
 })
