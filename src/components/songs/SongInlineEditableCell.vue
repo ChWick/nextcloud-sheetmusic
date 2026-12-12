@@ -243,6 +243,45 @@ function commitEdit() {
 	}
 }
 
+interface EntitySelectVm {
+	search?: string
+	open?: boolean
+	isComposing?: boolean
+	isKeyboardNavigation?: boolean
+}
+
+function mapEntityKeydown(
+	map: Record<number, (event: KeyboardEvent) => void>,
+	vm: EntitySelectVm,
+): Record<number, (event: KeyboardEvent) => void> {
+	return {
+		...map,
+		13: (event: KeyboardEvent) => {
+			if (vm.isComposing) {
+				return
+			}
+			const hasSearchText = String(vm.search ?? '').trim().length > 0
+			if (event.ctrlKey || event.metaKey || (!hasSearchText && (!vm.open || !vm.isKeyboardNavigation))) {
+				event.preventDefault()
+				event.stopPropagation()
+				vm.open = false
+				commitEdit()
+				return
+			}
+			map[13]?.(event)
+		},
+		27: (event: KeyboardEvent) => {
+			if (vm.isComposing) {
+				return
+			}
+			event.preventDefault()
+			event.stopPropagation()
+			vm.open = false
+			cancelEdit()
+		},
+	}
+}
+
 defineExpose({
 	startEdit,
 	cancelEdit,
@@ -260,7 +299,8 @@ defineExpose({
 			v-if="isEditing"
 			:class="[$style.inlineEditContainer, mode === 'entity' && $style.inlineEditEntityContainer]"
 			@click.stop
-			@dblclick.stop>
+			@dblclick.stop
+			@keydown.esc.prevent="cancelEdit">
 			<select
 				v-if="mode === 'select'"
 				ref="selectRef"
@@ -296,6 +336,7 @@ defineExpose({
 					:track-by="entityTrackBy || entityLabelKey"
 					:placeholder="placeholder || t('sheetmusic', 'Select or type…')"
 					:append-to-body="true"
+					:map-keydown="mapEntityKeydown"
 					data-test="inline-edit-entity-select" />
 			</div>
 			<DurationInput

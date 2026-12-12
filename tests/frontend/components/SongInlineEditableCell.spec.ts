@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import SongInlineEditableCell from '../../../src/components/songs/SongInlineEditableCell.vue'
 
@@ -186,5 +186,203 @@ describe('SongInlineEditableCell.vue', () => {
 
 		expect(wrapper.emitted('save')).toBeFalsy()
 		expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(false)
+	})
+
+	it('selects matching entity on first Enter and saves & closes on second Enter when search is empty', async () => {
+		const composers = [
+			{ id: 1, name: 'Ludwig van Beethoven' },
+			{ id: 2, name: 'Johann Sebastian Bach' },
+		]
+		const wrapper = mount(SongInlineEditableCell, {
+			props: {
+				field: 'composer',
+				mode: 'entity',
+				value: '',
+				ariaLabel: 'Composer',
+				editTitle: 'Edit composer inline',
+				entityOptions: composers,
+				entityLabelKey: 'name',
+				initialEntities: [],
+			},
+			attachTo: document.body,
+		})
+
+		try {
+			await wrapper.find('[data-test="inline-edit-composer-btn"]').trigger('click')
+			const searchInput = wrapper.find('[data-test="inline-edit-entity-container"] input')
+			expect(searchInput.exists()).toBe(true)
+
+			// Type partial name, highlight matching existing composer, and press Enter to select it
+			await searchInput.setValue('Sebastian bach')
+			await flushPromises()
+			await searchInput.trigger('keydown', { key: 'ArrowDown', keyCode: 40 })
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+
+			// Still editing after selecting the composer, nothing saved yet
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(true)
+			expect(wrapper.emitted('save')).toBeFalsy()
+			expect((searchInput.element as HTMLInputElement).value).toBe('')
+
+			// Press Enter again with empty search -> saves and closes
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+
+			expect(wrapper.emitted('save')?.[0]).toEqual([[{ id: 2, name: 'Johann Sebastian Bach' }]])
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(false)
+		} finally {
+			wrapper.unmount()
+		}
+	})
+
+	it('creates a new entity tag on first Enter and saves & closes on second Enter', async () => {
+		const composers = [
+			{ id: 1, name: 'Ludwig van Beethoven' },
+			{ id: 2, name: 'Johann Sebastian Bach' },
+		]
+		const wrapper = mount(SongInlineEditableCell, {
+			props: {
+				field: 'composer',
+				mode: 'entity',
+				value: '',
+				ariaLabel: 'Composer',
+				editTitle: 'Edit composer inline',
+				entityOptions: composers,
+				entityLabelKey: 'name',
+				initialEntities: [],
+			},
+			attachTo: document.body,
+		})
+
+		try {
+			await wrapper.find('[data-test="inline-edit-composer-btn"]').trigger('click')
+			const searchInput = wrapper.find('[data-test="inline-edit-entity-container"] input')
+
+			await searchInput.setValue('Clara Schumann')
+			await flushPromises()
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(true)
+			expect(wrapper.emitted('save')).toBeFalsy()
+
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+			expect(wrapper.emitted('save')?.[0]).toEqual([[{ name: 'Clara Schumann' }]])
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(false)
+		} finally {
+			wrapper.unmount()
+		}
+	})
+
+	it('cancels entity edit on Escape after selecting an option without emitting save', async () => {
+		const composers = [
+			{ id: 1, name: 'Ludwig van Beethoven' },
+			{ id: 2, name: 'Johann Sebastian Bach' },
+		]
+		const wrapper = mount(SongInlineEditableCell, {
+			props: {
+				field: 'composer',
+				mode: 'entity',
+				value: 'Ludwig van Beethoven',
+				ariaLabel: 'Composer',
+				editTitle: 'Edit composer inline',
+				entityOptions: composers,
+				entityLabelKey: 'name',
+				initialEntities: [composers[0]],
+			},
+			attachTo: document.body,
+		})
+
+		try {
+			await wrapper.find('[data-test="inline-edit-composer-btn"]').trigger('click')
+			const searchInput = wrapper.find('[data-test="inline-edit-entity-container"] input')
+
+			await searchInput.setValue('Sebastian bach')
+			await flushPromises()
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(true)
+
+			// Press Escape with empty search -> cancels without saving
+			await searchInput.trigger('keydown', { key: 'Escape', keyCode: 27 })
+
+			expect(wrapper.emitted('save')).toBeFalsy()
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(false)
+		} finally {
+			wrapper.unmount()
+		}
+	})
+
+	it('cancels entity edit on Escape even while typing with dropdown open', async () => {
+		const composers = [
+			{ id: 1, name: 'Ludwig van Beethoven' },
+			{ id: 2, name: 'Johann Sebastian Bach' },
+		]
+		const wrapper = mount(SongInlineEditableCell, {
+			props: {
+				field: 'composer',
+				mode: 'entity',
+				value: '',
+				ariaLabel: 'Composer',
+				editTitle: 'Edit composer inline',
+				entityOptions: composers,
+				entityLabelKey: 'name',
+				initialEntities: [],
+			},
+			attachTo: document.body,
+		})
+
+		try {
+			await wrapper.find('[data-test="inline-edit-composer-btn"]').trigger('click')
+			const searchInput = wrapper.find('[data-test="inline-edit-entity-container"] input')
+
+			await searchInput.setValue('Sebastian')
+			await flushPromises()
+			await searchInput.trigger('keydown', { key: 'Escape', keyCode: 27 })
+
+			expect(wrapper.emitted('save')).toBeFalsy()
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(false)
+		} finally {
+			wrapper.unmount()
+		}
+	})
+
+	it('allows keyboard ArrowDown navigation + Enter to select an option, then second Enter to save & close', async () => {
+		const composers = [
+			{ id: 1, name: 'Ludwig van Beethoven' },
+			{ id: 2, name: 'Johann Sebastian Bach' },
+		]
+		const wrapper = mount(SongInlineEditableCell, {
+			props: {
+				field: 'composer',
+				mode: 'entity',
+				value: '',
+				ariaLabel: 'Composer',
+				editTitle: 'Edit composer inline',
+				entityOptions: composers,
+				entityLabelKey: 'name',
+				initialEntities: [],
+			},
+			attachTo: document.body,
+		})
+
+		try {
+			await wrapper.find('[data-test="inline-edit-composer-btn"]').trigger('click')
+			const searchInput = wrapper.find('[data-test="inline-edit-entity-container"] input')
+
+			// Open dropdown via ArrowDown and move to second option
+			await searchInput.trigger('keydown', { key: 'ArrowDown', keyCode: 40 })
+			await flushPromises()
+			await searchInput.trigger('keydown', { key: 'ArrowDown', keyCode: 40 })
+			await searchInput.trigger('keydown', { key: 'ArrowDown', keyCode: 40 })
+			// First Enter selects the highlighted option
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(true)
+			expect(wrapper.emitted('save')).toBeFalsy()
+
+			// Second Enter saves and closes
+			await searchInput.trigger('keydown', { key: 'Enter', keyCode: 13 })
+
+			expect(wrapper.emitted('save')?.[0]).toEqual([[{ id: 2, name: 'Johann Sebastian Bach' }]])
+			expect(wrapper.find('[data-test="inline-edit-entity-select"]').exists()).toBe(false)
+		} finally {
+			wrapper.unmount()
+		}
 	})
 })
