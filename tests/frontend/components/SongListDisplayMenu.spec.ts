@@ -28,8 +28,8 @@ describe('SongListDisplayMenu.vue', () => {
 		await cardsBtn?.trigger('click')
 		expect(wrapper.emitted('update:viewMode')?.[0]).toEqual(['cards'])
 
-		const select = wrapper.find('select')
-		await select.setValue('composer')
+		const sortSelect = wrapper.findComponent({ name: 'NcSelect' })
+		await sortSelect.vm.$emit('update:modelValue', { value: 'composer', label: 'Composer' })
 		expect(wrapper.emitted('update:sortKey')?.[0]).toEqual(['composer'])
 
 		const sortDirBtn = wrapper.find('button[title="Ascending"]')

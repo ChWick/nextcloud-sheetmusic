@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ViewportPopover from '../ViewportPopover.vue'
 import SortAscendingIcon from 'vue-material-design-icons/SortAscending.vue'
 import SortDescendingIcon from 'vue-material-design-icons/SortDescending.vue'
@@ -46,6 +47,15 @@ const viewOptions: { value: ViewMode; label: string; icon: typeof TableIcon }[] 
 
 const sortOptions = getSongSortOptions()
 const columnOptions = getSongColumnOptions()
+const selectedSortOption = computed(() =>
+	sortOptions.find((opt) => opt.value === props.sortKey) ?? sortOptions[0],
+)
+
+function handleSortOptionChange(option: { value: SortKey; label: string } | null) {
+	if (option) {
+		emit('update:sortKey', option.value)
+	}
+}
 
 function toggleColumn(key: SongColumn) {
 	emit('update:visibleColumns', toggleVisibleColumn(props.visibleColumns, key, columnOptions))
@@ -89,15 +99,16 @@ function toggleColumn(key: SongColumn) {
 			<div :class="$style.section">
 				<div :class="$style.sectionLabel">{{ t('sheetmusic', 'Sort') }}</div>
 				<div :class="$style.sortRow">
-					<select
-						:value="sortKey"
+					<NcSelect
+						:model-value="selectedSortOption"
+						:options="sortOptions"
+						label="label"
+						:clearable="false"
+						:searchable="false"
+						:input-label="t('sheetmusic', 'Sort by')"
 						:class="$style.sortSelect"
-						:aria-label="t('sheetmusic', 'Sort by')"
-						@change="emit('update:sortKey', ($event.target as HTMLSelectElement).value as SortKey)">
-						<option v-for="opt in sortOptions" :key="opt.value" :value="opt.value">
-							{{ opt.label }}
-						</option>
-					</select>
+						data-test="song-list-sort-select"
+						@update:model-value="handleSortOptionChange" />
 					<NcButton
 						size="small"
 						variant="secondary"

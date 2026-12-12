@@ -114,8 +114,8 @@ describe('SongPagination.vue', () => {
 			},
 		})
 
-		const select = wrapper.find('select[data-test="pagination-page-size"]')
-		await select.setValue('100')
+		const select = wrapper.findComponent({ name: 'NcSelect' })
+		await select.vm.$emit('update:modelValue', { value: 100, label: '100' })
 
 		expect(wrapper.emitted('update:pageSize')?.[0]).toEqual([100])
 		expect(wrapper.emitted('update:currentPage')?.[0]).toEqual([1])

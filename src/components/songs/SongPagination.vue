@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import ChevronLeft from 'vue-material-design-icons/ChevronLeft.vue'
 import ChevronRight from 'vue-material-design-icons/ChevronRight.vue'
@@ -74,11 +75,20 @@ function goToPage(page: number) {
 	emit('update:currentPage', page)
 }
 
-function handlePageSizeChange(e: Event) {
-	const target = e.target as HTMLSelectElement
-	const val = target.value
-	const newSize: PageSize = val === 'all' ? 'all' : parseInt(val, 10)
-	emit('update:pageSize', newSize)
+const pageSizeSelectOptions = computed(() =>
+	props.pageSizeOptions.map((opt) => ({
+		value: opt,
+		label: opt === 'all' ? t('sheetmusic', 'All') : String(opt),
+	})),
+)
+
+const selectedPageSizeOption = computed(() =>
+	pageSizeSelectOptions.value.find((o) => o.value === props.pageSize) ?? pageSizeSelectOptions.value[0],
+)
+
+function handlePageSizeChange(option: { value: PageSize; label: string } | null) {
+	if (!option) return
+	emit('update:pageSize', option.value)
 	emit('update:currentPage', 1)
 }
 </script>
@@ -170,22 +180,19 @@ function handlePageSizeChange(e: Event) {
 
 		<!-- Page Size Selector -->
 		<div :class="$style.pageSizeSelectWrap">
-			<label for="sheetmusic-page-size" :class="$style.pageSizeLabel">
+			<span :class="$style.pageSizeLabel">
 				{{ t('sheetmusic', 'Per page:') }}
-			</label>
-			<select
-				id="sheetmusic-page-size"
+			</span>
+			<NcSelect
+				:model-value="selectedPageSizeOption"
+				:options="pageSizeSelectOptions"
+				label="label"
+				:clearable="false"
+				:searchable="false"
+				:input-label="t('sheetmusic', 'Items per page')"
 				:class="$style.pageSizeSelect"
-				:value="pageSize"
 				data-test="pagination-page-size"
-				@change="handlePageSizeChange">
-				<option
-					v-for="opt in pageSizeOptions"
-					:key="opt"
-					:value="opt">
-					{{ opt === 'all' ? t('sheetmusic', 'All') : opt }}
-				</option>
-			</select>
+				@update:model-value="handlePageSizeChange" />
 		</div>
 	</nav>
 </template>
