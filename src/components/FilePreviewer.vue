@@ -2,33 +2,20 @@
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import { cleanupPdfJsPage, getEffectivePageRotation, loadPdfJsDocument, releaseCanvas, releaseChildCanvases, renderPdfPageToCanvas } from '../utils/pdfjs'
+import { loadPdfJsDocument, releaseChildCanvases } from '../utils/pdfjs'
 import { createPdfDocCache, scheduleIdleTask } from '../utils/pdf-doc-cache'
-import {
-	getFileName,
-	isAudioStreamFile as checkIsAudioFile,
-	isChordProOrTextFile as checkIsTextFile,
-	isImageFile as checkIsImageFile,
-	isMidiFile as checkIsMidiFile,
-	isNotationScoreFile as checkIsNotationScore,
-	isPdfFile as checkIsPdfFile,
-	isSourceNotationFile as checkIsSourceFile,
-	openFileExternally,
-} from '../utils/file'
+import { isPdfFile as checkIsPdfFile, openFileExternally } from '../utils/file'
+import { classifyPreviewFileKind, requiresBinaryPreload } from '../utils/file-preview-kind'
 import ArrowULeftTopIcon from 'vue-material-design-icons/ArrowULeftTop.vue'
-import AudioMidiPreviewPane from './file-preview/AudioMidiPreviewPane.vue'
-import ChordProTextPreviewPane from './file-preview/ChordProTextPreviewPane.vue'
-import DocxPreviewPane from './file-preview/DocxPreviewPane.vue'
-import FileFallbackPreviewCard from './file-preview/FileFallbackPreviewCard.vue'
 import FilePreviewerToolbar from './file-preview/FilePreviewerToolbar.vue'
-import ImagePreviewPane from './file-preview/ImagePreviewPane.vue'
-import MusicXmlAbcPreviewPane from './file-preview/MusicXmlAbcPreviewPane.vue'
-import XlsxPreviewPane, { type XlsxSheet } from './file-preview/XlsxPreviewPane.vue'
+import NonPdfPreviewPane from './file-preview/NonPdfPreviewPane.vue'
+import type { XlsxSheet } from './file-preview/XlsxPreviewPane.vue'
 import { useAnnotationOverlayHost } from '../composables/useAnnotationOverlayHost'
 import { useFilePreviewZoom } from '../composables/useFilePreviewZoom'
 import { useLinkJumpNavigation } from '../composables/useLinkJumpNavigation'
 import { usePdfPageNavigation } from '../composables/usePdfPageNavigation'
 import { usePdfResizeObserver } from '../composables/usePdfResizeObserver'
+import { usePdfStageRenderer } from '../composables/usePdfStageRenderer'
 import { usePdfTouchZoom } from '../composables/usePdfTouchZoom'
 import { useStylusSettings } from '../composables/useStylusSettings'
 import { fetchCachedBinaryFile, preloadCachedBinaryFile } from '../utils/file-binary'
@@ -40,24 +27,7 @@ import type { LinkTargetPickRequest, LinkTargetPickResult } from '../utils/annot
 import type { MusicFontId } from '../utils/musicFont'
 import type { EditorTool, EditorToolStyle } from '../composables/useAnnotationEditor'
 import { defaultFileBinaryCache, type FileBinaryCache } from '../utils/file-cache'
-import {
-	computeDoublePageScale,
-	computeFitScale,
-	MAX_CUSTOM_SCALE,
-	MIN_CUSTOM_SCALE,
-	resolvePagesToRender,
-} from '../utils/pdf-layout'
-import {
-	buildCropCacheKey,
-	detectPdfPageCropBox,
-	FULL_PAGE_CROP,
-	getCachedPdfPageCropBox,
-	hydratePdfCropCache,
-	isCropped,
-	scheduleSaveFileCropBox,
-	type NormalizedCropBox,
-} from '../utils/pdfCrop'
-import { observeContinuousPdfPages } from '../utils/pdf-continuous-renderer'
+import { hydratePdfCropCache, type NormalizedCropBox } from '../utils/pdfCrop'
 import {
 	getEffectiveStageBackground,
 	getScoreFilterCss,
@@ -66,12 +36,6 @@ import {
 	SCORE_BRIGHTNESS_MAX,
 	type ScoreColorMode,
 } from '../utils/performance-settings'
-import {
-	applyStageLayoutStyles,
-	createContinuousPagePlaceholder,
-	createDoublePageSlot,
-	createPagePlaceholder,
-} from '../utils/pdf-stage-dom'
 import {
 	type DoublePageTurnMode,
 	getDoubleSpreadForPage,
@@ -185,8 +149,6 @@ const isLoading = ref(false)
 const isTransitionLoading = ref(false)
 const errorMessage = ref('')
 let currentLoadId = 0
-let currentRenderId = 0
-let renderedFilePath = ''
 let transitionSpinnerTimer: ReturnType<typeof setTimeout> | null = null
 let nextPdfPrewarmCancel: (() => void) | null = null
 let isUnmounted = false
@@ -243,30 +205,14 @@ function scheduleNextPdfPrewarm() {
 	})
 }
 
-const fileExtTarget = computed(() => (props.fileName || props.filePath).split('?')[0].toLowerCase())
-const isPdfFile = computed(() => checkIsPdfFile(fileExtTarget.value))
-const isImageFile = computed(() => checkIsImageFile(fileExtTarget.value))
-const isDocxFile = computed(() => fileExtTarget.value.endsWith('.docx'))
-const isXlsxFile = computed(() => {
-	const path = fileExtTarget.value
-	return path.endsWith('.xlsx') || path.endsWith('.xls') || path.endsWith('.csv') || path.endsWith('.ods')
-})
-const isTextScoreFile = computed(() => checkIsTextFile(fileExtTarget.value))
-const isNotationFile = computed(() => checkIsNotationScore(fileExtTarget.value))
-const isMidiFile = computed(() => checkIsMidiFile(fileExtTarget.value))
-const isAudioFile = computed(() => checkIsAudioFile(fileExtTarget.value))
-const isSourceFile = computed(() => checkIsSourceFile(fileExtTarget.value))
-const isUnsupportedFile = computed(() =>
-	!isPdfFile.value
-	&& !isImageFile.value
-	&& !isDocxFile.value
-	&& !isXlsxFile.value
-	&& !isTextScoreFile.value
-	&& !isNotationFile.value
-	&& !isMidiFile.value
-	&& !isAudioFile.value
-	&& !isSourceFile.value,
-)
+const previewFileKind = computed(() => classifyPreviewFileKind(props.filePath, props.fileName))
+const isPdfFile = computed(() => previewFileKind.value === 'pdf')
+const isImageFile = computed(() => previewFileKind.value === 'image')
+const isDocxFile = computed(() => previewFileKind.value === 'docx')
+const isXlsxFile = computed(() => previewFileKind.value === 'xlsx')
+const isTextScoreFile = computed(() => previewFileKind.value === 'text')
+const isNotationFile = computed(() => previewFileKind.value === 'notation')
+const isMidiFile = computed(() => previewFileKind.value === 'midi')
 
 const {
 	zoomMode,
@@ -323,7 +269,7 @@ const {
 	linkBeacon,
 	pickingLinkTarget: computed(() => props.pickingLinkTarget),
 	nightMode: computed(() => isNightScoreMode(props.scoreColorMode)),
-	canRefresh: () => !renderedFilePath || renderedFilePath === props.filePath,
+	canRefresh: () => !getRenderedFilePath() || getRenderedFilePath() === props.filePath,
 	onJumpToPage: jumpFromLink,
 	onStartPickLinkTarget: (req) => emit('start-pick-link-target', req),
 	onCompletePickLinkTarget: (res) => emit('complete-pick-link-target', res),
@@ -375,433 +321,6 @@ function openInExternalViewer() {
 	openFileExternally(props.filePath)
 }
 
-async function renderPageThumbnail(logicalPage: number, canvas: HTMLCanvasElement, targetWidth = 110): Promise<void> {
-	const pdf = loadedPdf.value
-	if (!pdf) return
-	let page: any = null
-	try {
-		const ordered = parsePageOrder(props.pageOrder, pdf.numPages)
-		const idx = Math.min(Math.max(1, logicalPage), ordered.length) - 1
-		const physicalPage = ordered[idx] || 1
-		page = await pdf.getPage(physicalPage)
-		const pageRotation = getEffectivePageRotation(page, rotation.value)
-		const baseViewport = page.getViewport({ scale: 1.0, rotation: pageRotation })
-		const scale = targetWidth / Math.max(1, baseViewport.width)
-		const viewport = page.getViewport({ scale, rotation: pageRotation })
-		await renderPdfPageToCanvas(page, canvas, viewport, { applyCssSize: false })
-	} catch {
-		// Ignore thumbnail render errors
-	} finally {
-		cleanupPdfJsPage(page)
-	}
-}
-
-let intersectionObserver: IntersectionObserver | null = null
-
-function cleanupObserver() {
-	if (intersectionObserver) {
-		intersectionObserver.disconnect()
-		intersectionObserver = null
-	}
-}
-
-let idlePrefetchCancel: (() => void) | null = null
-
-function cancelIdleCropPrefetch() {
-	if (idlePrefetchCancel) {
-		idlePrefetchCancel()
-		idlePrefetchCancel = null
-	}
-}
-
-function resolvePageCropBox(
-	page: any,
-	pageRotation: number,
-	filePath: string,
-	pageNum: number,
-	fileId?: number,
-): Promise<NormalizedCropBox> {
-	return detectPdfPageCropBox(
-		page,
-		pageRotation,
-		buildCropCacheKey(filePath, pageNum, pageRotation),
-		{
-			fileKey: filePath,
-			pageNum,
-			onComputed: (box) => scheduleSaveFileCropBox(fileId, pageNum, box),
-		},
-	)
-}
-
-async function renderCurrentView(onBeforeSwap?: () => void) {
-	if (!loadedPdf.value || !pdfContainer.value || !pdfStage.value) return
-
-	cancelIdleCropPrefetch()
-	const renderId = ++currentRenderId
-	const pdf = loadedPdf.value
-	const ordered = parsePageOrder(props.pageOrder, pdf.numPages)
-
-	await nextTick()
-	if (!pdfContainer.value || !pdfStage.value || renderId !== currentRenderId) return
-
-	if (autoLayout.value) {
-		const resolved = await resolveAutoLayoutForPage(currentPage.value)
-		if (renderId !== currentRenderId) return
-		if (pageLayout.value !== resolved) {
-			pageLayout.value = resolved
-			if (resolved === 'double') {
-				doubleSpread.value = getDoubleSpreadForPage(currentPage.value, effectiveDoubleTotalPages.value, doublePageTurnMode.value)
-			}
-		}
-	}
-
-	const pagesToRender = resolvePagesToRender({
-		layout: pageLayout.value,
-		currentPage: currentPage.value,
-		doubleSpread: doubleSpread.value,
-		orderedPages: ordered,
-		canInterleaveWithNext: canInterleaveWithNext.value,
-		nextTargetPage: props.nextTargetPage,
-	})
-
-	const pad = props.noPadding ? 0 : 48
-	const doubleGap = props.noPadding ? 4 : 24
-	const containerW = (pdfContainer.value?.clientWidth && pdfContainer.value.clientWidth > 100)
-		? pdfContainer.value.clientWidth - pad
-		: 800
-	const containerH = (pdfContainer.value?.clientHeight && pdfContainer.value.clientHeight > 100)
-		? pdfContainer.value.clientHeight - pad
-		: 700
-	const isDoubleLayout = pageLayout.value === 'double'
-	const doubleSlotW = Math.max(1, Math.floor((containerW - doubleGap) / 2))
-	const targetW = isDoubleLayout ? doubleSlotW : containerW
-
-	// Calculate base scale. When tightCrop is enabled, anchor to the active page so we never
-	// probe non-active pages on startup, and retain the loaded PDFPageProxy for reuse by renderPage
-	// so PDF.js does not decode the same page twice.
-	let scale = 1.25
-	let docRefFitScale = 1.0
-	const preloadedPages = new Map<number, any>()
-	let refPage: any = null
-	let refPageNum = 1
-	try {
-		refPageNum = (isDoubleLayout && !props.tightCrop)
-			? (ordered[0] || 1)
-			: (pagesToRender[0]?.pageNum || ordered[0] || 1)
-		refPage = await pdf.getPage(refPageNum)
-		const pageRotation = getEffectivePageRotation(refPage, rotation.value)
-		const unscaledViewport = refPage.getViewport({ scale: 1.0, rotation: pageRotation })
-		const refCrop = props.tightCrop
-			? await resolvePageCropBox(refPage, pageRotation, props.filePath, refPageNum, props.fileId)
-			: FULL_PAGE_CROP
-		const refW = unscaledViewport.width * (refCrop.right - refCrop.left)
-		const refH = unscaledViewport.height * (refCrop.bottom - refCrop.top)
-
-		if (zoomMode.value === 'fit-width' || zoomMode.value === 'fit-page') {
-			scale = computeFitScale(refW, refH, targetW, containerH, zoomMode.value)
-			docRefFitScale = scale
-		} else {
-			docRefFitScale = computeFitScale(refW, refH, targetW, containerH, 'fit-page')
-			scale = Math.max(MIN_CUSTOM_SCALE, Math.min(customScale.value, MAX_CUSTOM_SCALE))
-		}
-
-		// Keep refPage warm if it will be rendered immediately in this pass
-		const willRenderRef = pagesToRender.some((p) => !p.isNextFile && p.pageNum === refPageNum)
-		if (willRenderRef && refPage) {
-			preloadedPages.set(refPageNum, refPage)
-			refPage = null
-		}
-	} catch {
-		scale = 1.25
-		docRefFitScale = 1.0
-	} finally {
-		if (refPage) {
-			cleanupPdfJsPage(refPage)
-		}
-	}
-	effectiveScale.value = scale
-	const nextStageGap = isDoubleLayout
-		? `${doubleGap}px`
-		: `${Math.round((props.noPadding ? 4 : 16) * scale)}px`
-
-	const renderedPlaceholders = new Set<HTMLElement>()
-
-	async function getNextPdfDocument(): Promise<any | null> {
-		if (!props.nextFilePath) return null
-		const cached = pdfDocCache.get(props.nextFilePath)
-		if (cached) {
-			return cached
-		}
-		const binaryData = await fetchBinaryData(props.nextFilePath, currentLoadId)
-		if (!binaryData) return null
-		const nextPdf = await loadPdfJsDocument(binaryData.slice())
-		cachePdfDoc(props.nextFilePath, nextPdf)
-		return nextPdf
-	}
-
-	// Helper to render a specific page into its placeholder
-	const renderPage = async (
-		pageNumber: number,
-		placeholder: HTMLElement,
-		isNextFile = false,
-		onRenderTask?: (task: { cancel?: () => void } | null) => void,
-	) => {
-		if (renderId !== currentRenderId || renderedPlaceholders.has(placeholder)) return
-		renderedPlaceholders.add(placeholder)
-
-		let page: any = null
-		let canvas: HTMLCanvasElement | null = null
-		try {
-			let targetPdf = pdf
-			let resolvedPageNum = pageNumber
-			if (isNextFile) {
-				const nextPdf = await getNextPdfDocument()
-				if (!nextPdf || renderId !== currentRenderId) return
-				targetPdf = nextPdf
-				const nextOrdered = parsePageOrder(props.nextPageOrder, nextPdf.numPages)
-				const idx = Math.min(Math.max(1, pageNumber), nextOrdered.length) - 1
-				resolvedPageNum = nextOrdered[idx] || 1
-			}
-			if (!isNextFile && preloadedPages.has(resolvedPageNum)) {
-				page = preloadedPages.get(resolvedPageNum)
-				preloadedPages.delete(resolvedPageNum)
-			} else {
-				page = await targetPdf.getPage(resolvedPageNum)
-			}
-			if (renderId !== currentRenderId) return
-
-			const pageRotation = getEffectivePageRotation(page, rotation.value)
-			const unscaledViewport = page.getViewport({ scale: 1.0, rotation: pageRotation })
-			const cachePath = isNextFile ? (props.nextFilePath || '') : props.filePath
-			const targetFileId = isNextFile ? props.nextFileId : props.fileId
-			const cropBox: NormalizedCropBox = props.tightCrop
-				? await resolvePageCropBox(page, pageRotation, cachePath, resolvedPageNum, targetFileId)
-				: FULL_PAGE_CROP
-			if (renderId !== currentRenderId) return
-
-			const cropped = isCropped(cropBox)
-			const cropW = cropBox.right - cropBox.left
-			const cropH = cropBox.bottom - cropBox.top
-			const effUnscaledW = unscaledViewport.width * cropW
-			const effUnscaledH = unscaledViewport.height * cropH
-
-			let pageScale = effectiveScale.value
-			if (isDoubleLayout) {
-				pageScale = computeDoublePageScale({
-					unscaledWidth: effUnscaledW,
-					unscaledHeight: effUnscaledH,
-					doubleSlotW,
-					containerH,
-					zoomMode: zoomMode.value,
-					effectiveScale: effectiveScale.value,
-					docRefFitScale,
-				})
-			} else if (cropped && (zoomMode.value === 'fit-width' || zoomMode.value === 'fit-page')) {
-				pageScale = computeFitScale(effUnscaledW, effUnscaledH, targetW, containerH, zoomMode.value)
-			}
-			const viewport = page.getViewport({ scale: pageScale, rotation: pageRotation })
-			const displayW = cropped ? viewport.width * cropW : viewport.width
-			const displayH = cropped ? viewport.height * cropH : viewport.height
-
-			canvas = document.createElement('canvas')
-			canvas.className = 'sheetmusic-pdf-page'
-			canvas.style.display = 'block'
-			canvas.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.2)'
-
-			await renderPdfPageToCanvas(page, canvas, viewport, {
-				onRenderTask,
-				maxDpr: pageLayout.value === 'continuous' ? 2 : undefined,
-				cssWidth: cropped ? displayW : undefined,
-				cssHeight: cropped ? displayH : undefined,
-				offsetX: cropped ? -cropBox.left * viewport.width : 0,
-				offsetY: cropped ? -cropBox.top * viewport.height : 0,
-			})
-
-			if (renderId === currentRenderId) {
-				placeholder.replaceChildren(canvas)
-				canvas = null
-				placeholder.style.position = 'relative'
-				placeholder.style.isolation = 'isolate'
-				placeholder.style.minHeight = ''
-				placeholder.style.minWidth = ''
-				placeholder.dataset.pageWidth = String(viewport.width)
-				placeholder.dataset.pageHeight = String(viewport.height)
-				if (cropped) {
-					placeholder.dataset.cropLeft = String(cropBox.left)
-					placeholder.dataset.cropTop = String(cropBox.top)
-					placeholder.dataset.cropRight = String(cropBox.right)
-					placeholder.dataset.cropBottom = String(cropBox.bottom)
-				} else {
-					delete placeholder.dataset.cropLeft
-					delete placeholder.dataset.cropTop
-					delete placeholder.dataset.cropRight
-					delete placeholder.dataset.cropBottom
-				}
-				if (isNextFile) {
-					placeholder.dataset.isNextFile = 'true'
-				} else {
-					delete placeholder.dataset.isNextFile
-					mountAnnotationOverlay(placeholder, resolvedPageNum, viewport.width, viewport.height, cropped ? cropBox : undefined)
-				}
-			}
-		} catch (err: any) {
-			if (err?.name === 'RenderingCancelledException') {
-				renderedPlaceholders.delete(placeholder)
-				return
-			}
-			console.warn(`Could not render page ${pageNumber}:`, err)
-		} finally {
-			onRenderTask?.(null)
-			releaseCanvas(canvas)
-			cleanupPdfJsPage(page)
-		}
-	}
-
-	function swapStageContent(children: HTMLElement[]) {
-		if (!pdfStage.value) return
-		cleanupObserver()
-		unmountAnnotationOverlays()
-		releaseChildCanvases(pdfStage.value)
-		onBeforeSwap?.()
-		applyStageLayoutStyles(pdfStage.value, {
-			gap: nextStageGap,
-			isDoubleTwoPage: isDoubleLayout && children.length === 2,
-			isCustomZoom: zoomMode.value === 'custom',
-		})
-		pdfStage.value.replaceChildren(...children)
-		renderedFilePath = props.filePath
-	}
-
-	if (pageLayout.value === 'continuous') {
-		if (typeof IntersectionObserver === 'undefined') {
-			swapStageContent([])
-			for (const item of pagesToRender) {
-				const placeholder = createPagePlaceholder(item, 'sheetmusic-page-placeholder')
-				pdfStage.value.append(placeholder)
-				await renderPage(item.pageNum, placeholder)
-			}
-			return
-		}
-
-		const placeholders = pagesToRender.map((item) => createContinuousPagePlaceholder(item, effectiveScale.value))
-
-		// Render the active page(s) off-DOM before the atomic DOM swap.
-		// When tightCrop is enabled, only pre-render the active page to keep startup fast.
-		const preRenderIndices = new Set<number>()
-		pagesToRender.forEach((item, idx) => {
-			const radius = props.tightCrop ? 0 : 1
-			if (Math.abs(item.index - currentPage.value) <= radius) {
-				preRenderIndices.add(idx)
-			}
-		})
-		if (preRenderIndices.size === 0 && pagesToRender.length > 0) {
-			preRenderIndices.add(0)
-		}
-		await Promise.all(
-			Array.from(preRenderIndices)
-				.filter((idx) => placeholders[idx] && pagesToRender[idx])
-				.map((idx) => renderPage(pagesToRender[idx].pageNum, placeholders[idx])),
-		)
-		if (renderId !== currentRenderId || !pdfContainer.value || !pdfStage.value) {
-			return
-		}
-
-		swapStageContent(placeholders)
-
-		if (currentPage.value > 1 || props.startAtEnd) {
-			const targetPlaceholder = placeholders[Math.max(0, currentPage.value - 1)]
-			if (targetPlaceholder) {
-				targetPlaceholder.scrollIntoView({
-					behavior: 'auto',
-					block: props.startAtEnd ? 'end' : 'start',
-				})
-			}
-		} else if (pdfContainer.value) {
-			pdfContainer.value.scrollTop = 0
-			pdfContainer.value.scrollLeft = 0
-		}
-
-		intersectionObserver = observeContinuousPdfPages({
-			root: pdfContainer.value,
-			placeholders,
-			preRenderedPlaceholders: Array.from(preRenderIndices)
-				.map((idx) => placeholders[idx])
-				.filter((el): el is HTMLElement => Boolean(el)),
-			renderedPlaceholders,
-			isStale: () => renderId !== currentRenderId,
-			renderPage: (pageNum, targetEl, onRenderTask) => renderPage(pageNum, targetEl, false, onRenderTask),
-			onEvict: (el) => {
-				unmountAnnotationOverlay(el)
-				releaseChildCanvases(el)
-			},
-		})
-	} else if (isDoubleLayout) {
-		const isTwoPageSpread = pagesToRender.length === 2
-		const slotPairs = pagesToRender.map((item) => createDoublePageSlot(item, {
-			doubleSlotW,
-			isTwoPageSpread,
-			isCustomZoom: zoomMode.value === 'custom',
-		}))
-		await Promise.all(
-			pagesToRender.map((item, idx) => renderPage(item.pageNum, slotPairs[idx].placeholder, Boolean(item.isNextFile))),
-		)
-		if (renderId !== currentRenderId || !pdfContainer.value || !pdfStage.value) {
-			return
-		}
-		swapStageContent(slotPairs.map((pair) => pair.slot))
-	} else {
-		// Single page mode: render off-DOM first, then swap atomically to avoid flicker
-		const newPlaceholders = pagesToRender.map((item) => createPagePlaceholder(item))
-		await Promise.all(
-			pagesToRender.map((item, idx) => renderPage(item.pageNum, newPlaceholders[idx], Boolean(item.isNextFile))),
-		)
-		if (renderId !== currentRenderId || !pdfContainer.value || !pdfStage.value) {
-			return
-		}
-		swapStageContent(newPlaceholders)
-	}
-
-	// Clean up any unused preloaded pages (e.g. if render was aborted early)
-	for (const leftover of preloadedPages.values()) {
-		cleanupPdfJsPage(leftover)
-	}
-	preloadedPages.clear()
-
-	// Lazily prefetch crop boxes for the next 1-2 upcoming pages during idle time
-	// so page flipping stays instant without slowing initial startup.
-	if (props.tightCrop && pageLayout.value !== 'continuous') {
-		const activeNums = new Set(pagesToRender.filter((p) => !p.isNextFile).map((p) => p.pageNum))
-		const lastActiveIdx = ordered.findIndex((n) => n === pagesToRender[pagesToRender.length - 1]?.pageNum)
-		const upcoming = (lastActiveIdx >= 0 ? ordered.slice(lastActiveIdx + 1, lastActiveIdx + 3) : [])
-			.filter((n) => !activeNums.has(n))
-		if (upcoming.length > 0) {
-			const runPrefetch = () => {
-				idlePrefetchCancel = null
-				void (async () => {
-					for (const nextPageNum of upcoming) {
-						if (renderId !== currentRenderId || loadedPdf.value !== pdf) return
-						let p: any = null
-						try {
-							p = await pdf.getPage(nextPageNum)
-							if (renderId !== currentRenderId) return
-							const rot = getEffectivePageRotation(p, rotation.value)
-							const key = buildCropCacheKey(props.filePath, nextPageNum, rot)
-							if (!getCachedPdfPageCropBox(key)) {
-								await resolvePageCropBox(p, rot, props.filePath, nextPageNum, props.fileId)
-							}
-						} catch {
-							// Best-effort prefetch
-						} finally {
-							cleanupPdfJsPage(p)
-						}
-					}
-				})()
-			}
-			idlePrefetchCancel = scheduleIdleTask(runPrefetch, { idleTimeout: 600, fallbackDelay: 150 })
-		}
-	}
-}
-
 async function fetchBinaryData(cacheKey: string, loadId: number): Promise<Uint8Array | null> {
 	return fetchCachedBinaryFile(cacheKey, {
 		cache: props.binaryCache ?? defaultFileBinaryCache,
@@ -809,17 +328,46 @@ async function fetchBinaryData(cacheKey: string, loadId: number): Promise<Uint8A
 	})
 }
 
-function clearRenderedStages() {
-	renderedFilePath = ''
-	cleanupObserver()
-	unmountAnnotationOverlays()
-	if (pdfStage.value) {
-		releaseChildCanvases(pdfStage.value)
-		pdfStage.value.replaceChildren()
-	} else if (pdfContainer.value) {
-		pdfContainer.value.replaceChildren()
-	}
-}
+const {
+	cleanupObserver,
+	cancelIdleCropPrefetch,
+	getRenderedFilePath,
+	clearRenderedStages,
+	renderPageThumbnail,
+	renderCurrentView,
+} = usePdfStageRenderer({
+	pdfContainer,
+	pdfStage,
+	loadedPdf,
+	currentPage,
+	rotation,
+	autoLayout,
+	pageLayout,
+	doublePageTurnMode,
+	doubleSpread,
+	effectiveDoubleTotalPages,
+	canInterleaveWithNext,
+	zoomMode,
+	customScale,
+	effectiveScale,
+	getFilePath: () => props.filePath,
+	getNextFilePath: () => props.nextFilePath,
+	getPageOrder: () => props.pageOrder,
+	getNextPageOrder: () => props.nextPageOrder,
+	getNextTargetPage: () => props.nextTargetPage,
+	getNoPadding: () => props.noPadding,
+	getTightCrop: () => props.tightCrop,
+	getStartAtEnd: () => props.startAtEnd,
+	getFileId: () => props.fileId,
+	getNextFileId: () => props.nextFileId,
+	resolveAutoLayoutForPage,
+	getCachedPdfDoc: (path) => pdfDocCache.get(path),
+	cachePdfDoc,
+	fetchBinaryForNextFile: (path) => fetchBinaryData(path, currentLoadId),
+	mountAnnotationOverlay,
+	unmountAnnotationOverlay,
+	unmountAnnotationOverlays,
+})
 
 function hasRenderedPdfStage(): boolean {
 	return Boolean(pdfStage.value && pdfStage.value.childElementCount > 0 && !errorMessage.value)
@@ -859,7 +407,7 @@ async function loadAndRenderFile() {
 		return
 	}
 
-	if (!isPdfFile.value && !isDocxFile.value && !isXlsxFile.value && !isTextScoreFile.value && !isNotationFile.value && !isMidiFile.value) {
+	if (!requiresBinaryPreload(previewFileKind.value)) {
 		isLoading.value = false
 		isTransitionLoading.value = false
 		return
@@ -1083,7 +631,7 @@ watch(
 watch(
 	() => props.tightCrop,
 	() => {
-		if (loadedPdf.value && renderedFilePath === props.filePath) {
+		if (loadedPdf.value && getRenderedFilePath() === props.filePath) {
 			renderCurrentView()
 		}
 	},
@@ -1092,7 +640,7 @@ watch(
 watch(
 	() => props.pageOrder,
 	() => {
-		if (loadedPdf.value && renderedFilePath === props.filePath) {
+		if (loadedPdf.value && getRenderedFilePath() === props.filePath) {
 			const ordered = parsePageOrder(props.pageOrder, loadedPdf.value.numPages)
 			totalPages.value = ordered.length
 			currentPage.value = props.startAtEnd && totalPages.value > 0
@@ -1115,7 +663,7 @@ watch(
 watch(
 	() => props.interleaveSongs,
 	() => {
-		if (loadedPdf.value && renderedFilePath === props.filePath && pageLayout.value === 'double') {
+		if (loadedPdf.value && getRenderedFilePath() === props.filePath && pageLayout.value === 'double') {
 			const [left, right] = doubleSpread.value
 			const maxPage = effectiveDoubleTotalPages.value
 			if (left > maxPage || (right !== null && right > maxPage)) {
@@ -1131,7 +679,7 @@ watch(
 watch(
 	() => props.targetPage,
 	(newPage) => {
-		if (loadedPdf.value && renderedFilePath === props.filePath && newPage && newPage >= 1) {
+		if (loadedPdf.value && getRenderedFilePath() === props.filePath && newPage && newPage >= 1) {
 			goToPage(newPage)
 		}
 	},
@@ -1140,7 +688,7 @@ watch(
 watch(
 	() => props.startAtEnd,
 	(atEnd) => {
-		if (atEnd && loadedPdf.value && renderedFilePath === props.filePath && totalPages.value > 0) {
+		if (atEnd && loadedPdf.value && getRenderedFilePath() === props.filePath && totalPages.value > 0) {
 			if (pageLayout.value === 'double') {
 				currentPage.value = totalPages.value
 				doubleSpread.value = getLastDoubleSpread(effectiveDoubleTotalPages.value, doublePageTurnMode.value)
@@ -1155,7 +703,7 @@ watch(
 watch(
 	() => props.nextFilePath,
 	() => {
-		if (loadedPdf.value && renderedFilePath === props.filePath) {
+		if (loadedPdf.value && getRenderedFilePath() === props.filePath) {
 			scheduleNextPdfPrewarm()
 		}
 	},
@@ -1262,16 +810,6 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 			{{ errorMessage }}
 		</p>
 
-		<ImagePreviewPane
-			v-if="!isLoading && !errorMessage && isImageFile"
-			:file-path="filePath"
-			:image-style="imageStyle"
-			:stage-style="scoreStageStyle"
-			:score-color-mode="scoreColorMode"
-			:score-brightness="scoreBrightness"
-			:score-sepia="scoreSepia"
-			@error="handleImageError" />
-
 		<div
 			v-show="!isLoading && !errorMessage && isPdfFile"
 			ref="pdfContainer"
@@ -1286,48 +824,25 @@ const scoreStageStyle = computed<Record<string, string>>(() => {
 				:class="[$style.pdfStage, $style[`layout-${pageLayout}`], noPadding && $style.noPadding]" />
 		</div>
 
-		<DocxPreviewPane
-			v-if="!isLoading && !errorMessage && isDocxFile"
-			:binary-data="docxBinary"
-			@render-error="handleDocxRenderError" />
-
-		<XlsxPreviewPane
-			v-if="!isLoading && !errorMessage && isXlsxFile"
-			:sheets="xlsxSheets" />
-
-		<ChordProTextPreviewPane
-			v-if="!isLoading && !errorMessage && isTextScoreFile"
-			:text="textContent"
-			:file-name="fileName || getFileName(filePath)"
-			:night-mode="isNightScoreMode(scoreColorMode)"
-			:stage-style="scoreStageStyle" />
-
-		<MusicXmlAbcPreviewPane
-			v-if="!isLoading && !errorMessage && isNotationFile"
-			:binary-data="notationBinary"
-			:file-name="fileName || getFileName(filePath)"
+		<NonPdfPreviewPane
+			v-if="!isLoading && !errorMessage && !isPdfFile"
+			:kind="previewFileKind"
 			:file-path="filePath"
-			:night-mode="isNightScoreMode(scoreColorMode)"
+			:file-name="fileName"
+			:image-style="imageStyle"
 			:stage-style="scoreStageStyle"
-			@open-external="openInExternalViewer" />
-
-		<AudioMidiPreviewPane
-			v-if="!isLoading && !errorMessage && (isMidiFile || isAudioFile)"
-			:kind="isMidiFile ? 'midi' : 'audio'"
-			:file-path="filePath"
-			:file-name="fileName || getFileName(filePath)"
-			:binary-data="midiBinary"
+			:score-color-mode="scoreColorMode"
+			:score-brightness="scoreBrightness"
+			:score-sepia="scoreSepia"
+			:docx-binary="docxBinary"
+			:xlsx-sheets="xlsxSheets"
+			:text-content="textContent"
+			:notation-binary="notationBinary"
+			:midi-binary="midiBinary"
 			:file-size-bytes="fileSizeBytes"
 			:show-external-button="showExternalButton"
-			@open-external="openInExternalViewer" />
-
-		<FileFallbackPreviewCard
-			v-if="!isLoading && !errorMessage && (isSourceFile || isUnsupportedFile)"
-			:variant="isSourceFile ? 'source' : 'unsupported'"
-			:file-path="filePath"
-			:file-name="fileName || getFileName(filePath)"
-			:file-size-bytes="fileSizeBytes"
-			:show-external-button="showExternalButton"
+			@image-error="handleImageError"
+			@docx-error="handleDocxRenderError"
 			@open-external="openInExternalViewer" />
 
 		<!-- Floating Jump-Back Chip after clicking a page link -->
