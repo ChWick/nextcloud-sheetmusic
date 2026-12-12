@@ -19,6 +19,7 @@ import { fetchCachedBinaryFile } from '../../utils/file-binary'
 import { getFileVersionToken, getVersionedFileUrl } from '../../utils/file-version'
 import { nextTwoClickPageRange } from '../../utils/page-range'
 import { destroyPdfJsDocument, loadPdfJsDocument } from '../../utils/pdfjs'
+import { naturalCompare } from '../../utils/string'
 import type { BookmarkPageSummary } from '../song-pdf/SongPdfPageCard.vue'
 import SongPageOrderZoomModal from '../song-pdf/SongPageOrderZoomModal.vue'
 import SongPdfPageGrid from '../song-pdf/SongPdfPageGrid.vue'
@@ -60,7 +61,7 @@ const pdfFiles = computed<SongFile[]>(() => {
 		const aGlobal = !a.voiceIds || a.voiceIds.length === 0
 		const bGlobal = !b.voiceIds || b.voiceIds.length === 0
 		if (aGlobal !== bGlobal) return aGlobal ? -1 : 1
-		return getPartLabel(a).localeCompare(getPartLabel(b))
+		return naturalCompare(getPartLabel(a), getPartLabel(b))
 	})
 })
 

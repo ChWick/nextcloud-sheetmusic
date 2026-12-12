@@ -11,6 +11,7 @@ import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import { ocsDelete } from '../../api/ocs'
 import { describeRequestFailure } from '../../utils/api'
 import { formatBooks, formatComposers, formatKeys, getSongTypeBadge } from '../../utils/song-formatter'
+import { naturalCompare } from '../../utils/string'
 import { executeInlineSongUpdate } from '../songs/song-inline-update'
 
 interface NamedOption {
@@ -88,7 +89,7 @@ const clusters = computed<ClusterGroup[]>(() => {
 	return relatedClusterIds.map((clusterId) => {
 		const members = props.allSongs
 			.filter((s) => (s.clusterIds ?? []).includes(clusterId))
-			.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
+			.sort((a, b) => naturalCompare(a.title, b.title))
 		return {
 			clusterId,
 			isSharedWithCurrent: currentClusterSet.value.has(clusterId),

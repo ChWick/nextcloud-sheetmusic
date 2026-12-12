@@ -1,5 +1,6 @@
 import type { Song } from '../types/song'
 import { getEffectiveBooks, getSongFamily } from './song-formatter'
+import { naturalCompare } from './string'
 
 export interface RelatedSongSuggestion {
 	song: Song
@@ -162,6 +163,6 @@ export function suggestRelatedSongs(
 	}
 
 	return results
-		.sort((a, b) => b.score - a.score || a.song.title.localeCompare(b.song.title, undefined, { sensitivity: 'base', numeric: true }))
+		.sort((a, b) => b.score - a.score || naturalCompare(a.song.title, b.song.title))
 		.slice(0, maxResults)
 }

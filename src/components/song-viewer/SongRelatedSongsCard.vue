@@ -14,6 +14,7 @@ import { ocsPost } from '../../api/ocs'
 import { describeRequestFailure } from '../../utils/api'
 import { suggestRelatedSongs, type RelatedSongSuggestion } from '../../utils/related-song-suggestions'
 import { formatBooks, formatComposers, formatKeys, getSongFamily, getSongTypeBadge } from '../../utils/song-formatter'
+import { naturalCompare } from '../../utils/string'
 
 const props = withDefaults(defineProps<{
 	song: Song
@@ -76,7 +77,7 @@ const eligibleSongsForAdd = computed<Array<{ id: number, label: string }>>(() =>
 				label: books ? `${s.title} (${books})` : s.title,
 			}
 		})
-		.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true }))
+		.sort((a, b) => naturalCompare(a.label, b.label))
 })
 
 function formatRelatedSongMeta(related: Song): string {

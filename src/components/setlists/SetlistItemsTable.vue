@@ -283,6 +283,7 @@ import { useListDragReorder } from '../../composables/useListDragReorder'
 import { isScorePlayableFile } from '../../utils/file'
 import { computeSetlistTiming, type SetlistBreak } from '../../utils/setlist-timing'
 import { formatComposers, formatDuration, formatKeys, getSongTypeBadge } from '../../utils/song-formatter'
+import { naturalCompare } from '../../utils/string'
 
 const props = withDefaults(
   defineProps<{
@@ -384,7 +385,7 @@ const familyMembersBySongId = computed<Map<number, Song[]>>(() => {
     }
     if (seen.size > 1) {
       const sorted = Array.from(seen.values()).sort((a, b) =>
-        a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }),
+        naturalCompare(a.title, b.title),
       )
       map.set(song.id, sorted)
     }
@@ -428,7 +429,7 @@ function getSongVoiceNames(songId: number): string[] {
       }
     }
   }
-  const sorted = Array.from(names).sort((a, b) => a.localeCompare(b))
+  const sorted = Array.from(names).sort(naturalCompare)
   if (hasGlobal) {
     sorted.unshift(t('sheetmusic', 'Global (All Voices)'))
   }

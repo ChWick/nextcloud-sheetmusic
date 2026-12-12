@@ -13,6 +13,7 @@ import { reassignSongFile } from '../../api/songFiles'
 import { describeRequestFailure } from '../../utils/api'
 import { getFileName } from '../../utils/file'
 import { formatBooks } from '../../utils/song-formatter'
+import { naturalCompare } from '../../utils/string'
 
 interface SongOption {
 	id: number
@@ -51,7 +52,7 @@ const otherSongOptions = computed<SongOption[]>(() =>
 				label: books ? `${s.title} (${books})` : s.title,
 			}
 		})
-		.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true })),
+		.sort((a, b) => naturalCompare(a.label, b.label)),
 )
 
 const fileName = computed(() => (props.file ? getFileName(props.file.path) : ''))

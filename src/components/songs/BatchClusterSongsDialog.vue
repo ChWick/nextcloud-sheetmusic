@@ -8,6 +8,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import { computed, ref, watch } from 'vue'
 import { ocsPost } from '../../api/ocs'
 import { describeRequestFailure } from '../../utils/api'
+import { naturalCompare } from '../../utils/string'
 
 interface ExistingClusterOption {
 	clusterId: string
@@ -65,7 +66,7 @@ const existingClusters = computed<ExistingClusterOption[]>(() => {
 	return unionIds.map((clusterId) => {
 		const members = (membersByCluster.get(clusterId) ?? [])
 			.slice()
-			.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
+			.sort((a, b) => naturalCompare(a.title, b.title))
 		const memberIds = new Set(members.map((m) => m.id))
 		const newCount = props.selectedSongs.filter((s) => !memberIds.has(s.id)).length
 		const previewLimit = 3

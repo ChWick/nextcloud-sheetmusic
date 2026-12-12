@@ -8,6 +8,7 @@ import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import { formatVoiceVariantBadge } from '../../utils/voice-variant'
+import { naturalCompare } from '../../utils/string'
 import SongAssignVoicesDialog from './SongAssignVoicesDialog.vue'
 import SongMoveFileDialog from './SongMoveFileDialog.vue'
 import ArrowRightBoldBoxOutlineIcon from 'vue-material-design-icons/ArrowRightBoldBoxOutline.vue'
@@ -153,7 +154,7 @@ const catalogVoices = computed<Voice[]>(() => {
 	for (const v of localCreatedVoices.value) {
 		map.set(v.id, v)
 	}
-	return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+	return Array.from(map.values()).sort((a, b) => naturalCompare(a.name, b.name))
 })
 
 const voiceDialogFile = computed<SongFile | null>(() => {
@@ -197,7 +198,7 @@ const voiceGroups = computed<VoiceGroup[]>(() => {
 		})
 	}
 
-	groups.sort((a, b) => a.name.localeCompare(b.name))
+	groups.sort((a, b) => naturalCompare(a.name, b.name))
 
 	if (globalFiles.value.length > 0 || props.canWrite) {
 		groups.unshift({

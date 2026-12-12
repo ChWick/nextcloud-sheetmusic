@@ -1,3 +1,15 @@
+const NATURAL_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+/**
+ * Case-insensitive, numeric-aware string comparison backed by a shared Intl.Collator.
+ *
+ * @param a First string
+ * @param b Second string
+ */
+export function naturalCompare(a: string | null | undefined, b: string | null | undefined): number {
+	return NATURAL_COLLATOR.compare(a ?? '', b ?? '')
+}
+
 /**
  * Normalizes a string for search matching:
  * - Decomposes unicode diacritics / accents (NFD) and strips combining marks

@@ -12,6 +12,7 @@ import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { addSetlistItem, createSetlist, fetchSetlists } from '../../api/setlists'
 import type { Bookmark, Setlist, Song } from '../../types/song'
 import { describeRequestFailure } from '../../utils/api'
+import { naturalCompare } from '../../utils/string'
 
 const props = withDefaults(defineProps<{
 	open: boolean
@@ -38,7 +39,7 @@ const isSaving = ref(false)
 const errorMessage = ref('')
 
 const sortedSetlists = computed(() =>
-	[...setlists.value].sort((a, b) => a.name.localeCompare(b.name)),
+	[...setlists.value].sort((a, b) => naturalCompare(a.name, b.name)),
 )
 
 const resolvedSongs = computed<Song[]>(() => {

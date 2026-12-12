@@ -1,4 +1,5 @@
 import type { Song } from '../types/song'
+import { naturalCompare } from './string'
 
 export interface SongGroupBadge {
 	clusterId: string
@@ -68,7 +69,7 @@ export function buildSongGroupVisuals(allSongs: Song[]): Map<number, SongGroupBa
 			const peerTitles = members
 				.filter((m) => m.id !== song.id)
 				.map((m) => m.title)
-				.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }))
+				.sort(naturalCompare)
 			badges.push({
 				clusterId: cid,
 				accentColor: getGroupAccentColor(cid),

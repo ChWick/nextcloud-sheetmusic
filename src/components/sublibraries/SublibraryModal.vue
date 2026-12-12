@@ -8,7 +8,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import Close from 'vue-material-design-icons/Close.vue'
-import { slugify } from '../../utils/string'
+import { naturalCompare, slugify } from '../../utils/string'
 import type { Sublibrary } from '../../types/library'
 
 interface FormFilterRule {
@@ -142,7 +142,7 @@ function getEntityOptions(type: string, currentValues: string[] = []): { id: str
 		}
 	}
 
-	return options.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
+	return options.sort((a, b) => naturalCompare(a.label, b.label))
 }
 
 watch(

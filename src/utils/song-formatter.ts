@@ -1,4 +1,5 @@
 import type { Book, Bookmark, Song } from '../types/song'
+import { naturalCompare } from './string'
 
 function formatNamedEntities<T>(
 	items?: T[] | null,
@@ -117,7 +118,7 @@ export function getSongFamily(song: Song, allSongs: Song[]): {
 	const clusterSet = new Set(songClusters)
 	const members = allSongs
 		.filter(s => s.id === song.id || (s.clusterIds ?? []).some(cid => clusterSet.has(cid)))
-		.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
+		.sort((a, b) => naturalCompare(a.title, b.title))
 
 	if (members.length <= 1) {
 		return { others: [], all: [] }
@@ -265,8 +266,6 @@ const ENTITY_FORMATTERS: Partial<Record<SortKey, (song: Song) => string>> = {
 	arranger: a => formatArrangers(a, ''),
 }
 
-const SORT_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
 export function sortSongs(
 	songs: Song[],
 	sortKey: SortKey,
@@ -297,7 +296,7 @@ export function sortSongs(
 		decorated.sort((a, b) => {
 			if (a.key === '' && b.key !== '') return 1
 			if (b.key === '' && a.key !== '') return -1
-			return SORT_COLLATOR.compare(a.key, b.key) * dir
+			return naturalCompare(a.key, b.key) * dir
 		})
 		return decorated.map((d) => d.song)
 	}
@@ -307,6 +306,6 @@ export function sortSongs(
 		song,
 		key: formatter ? formatter(song) : String((song as any)[sortKey] ?? ''),
 	}))
-	decorated.sort((a, b) => SORT_COLLATOR.compare(a.key, b.key) * dir)
+	decorated.sort((a, b) => naturalCompare(a.key, b.key) * dir)
 	return decorated.map((d) => d.song)
 }
