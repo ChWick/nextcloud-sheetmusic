@@ -136,6 +136,12 @@ test.describe('Annotated PDF export and setlist booklets (#62)', () => {
 		await page.getByRole('button', { name: 'Spring Gala' }).click()
 		await expect(page.getByRole('heading', { name: 'Spring Gala' })).toBeVisible()
 
+		// Open unified Export menu and verify all export options are grouped cleanly
+		await page.locator('[data-test="setlist-export-menu"] button').first().click()
+		await expect(page.locator('[data-test="setlist-export-pdf-btn"]')).toBeVisible()
+		await expect(page.locator('[data-test="setlist-export-xlsx-btn"]')).toBeVisible()
+		await expect(page.locator('[data-test="setlist-export-csv-btn"]')).toBeVisible()
+
 		// Open Export Booklet dialog
 		await page.locator('[data-test="setlist-export-booklet-btn"]').click()
 		const dialog = page.locator('[data-test="pdf-export-dialog"]')

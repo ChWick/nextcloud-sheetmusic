@@ -36,9 +36,12 @@ async function setupSetlistsOfflineMocks(page: Page) {
 async function saveFirstSetlistOffline(page: Page) {
 	await page.goto('/#/library/1/setlists')
 	await page.getByRole('button', { name: 'Sunday Concert' }).click()
-	await expect(page.getByRole('button', { name: 'Save offline' })).toBeVisible()
-	await page.getByRole('button', { name: 'Save offline' }).click()
-	await expect(page.getByRole('button', { name: 'Available offline' })).toBeVisible()
+	await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
+	const toggleOfflineBtn = page.locator('[data-test="setlist-toggle-offline-btn"]')
+	await expect(toggleOfflineBtn).toContainText('Save offline')
+	await toggleOfflineBtn.click()
+	await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
+	await expect(page.locator('[data-test="setlist-toggle-offline-btn"]')).toContainText('Available offline')
 }
 
 test.describe('Offline Setlists & Online/Offline Transitions', () => {
@@ -57,8 +60,10 @@ test.describe('Offline Setlists & Online/Offline Transitions', () => {
 		await page.getByRole('button', { name: 'Sunday Concert' }).click()
 
 		// Remove offline availability
-		await page.getByRole('button', { name: 'Available offline' }).click()
-		await expect(page.getByRole('button', { name: 'Save offline' })).toBeVisible()
+		await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
+		await page.locator('[data-test="setlist-toggle-offline-btn"]').click()
+		await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
+		await expect(page.locator('[data-test="setlist-toggle-offline-btn"]')).toContainText('Save offline')
 		const afterRemove = await page.evaluate(() => localStorage.getItem('sheetmusic_offline_setlists_v1'))
 		expect(afterRemove).toBe('{}')
 	})
@@ -107,7 +112,8 @@ test.describe('Offline Setlists & Online/Offline Transitions', () => {
 
 		await page.goto('/#/library/1/setlists')
 		await page.getByRole('button', { name: 'Sunday Concert' }).click()
-		await page.getByRole('button', { name: 'Save offline' }).click()
+		await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
+		await page.locator('[data-test="setlist-toggle-offline-btn"]').click()
 
 		// Navigate back to list view -> row for Sunday Concert shows spinning indicator while syncing
 		await page.getByRole('button', { name: 'Back to setlists' }).click()
@@ -116,7 +122,8 @@ test.describe('Offline Setlists & Online/Offline Transitions', () => {
 		// Open Evening Rehearsal -> header must show its own "Save offline" state, not spinning
 		await page.getByRole('button', { name: 'Evening Rehearsal' }).click()
 		await expect(page.getByRole('heading', { name: 'Evening Rehearsal' })).toBeVisible()
-		await expect(page.getByRole('button', { name: 'Save offline' })).toBeVisible()
+		await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
+		await expect(page.locator('[data-test="setlist-toggle-offline-btn"]')).toContainText('Save offline')
 
 		releaseAnnotations()
 		await expect(page.getByRole('img', { name: 'Available offline' }).first()).toBeVisible()

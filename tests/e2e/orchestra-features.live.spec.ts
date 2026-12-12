@@ -93,6 +93,7 @@ test.describe('Orchestra features live E2E (no mocks)', () => {
 		await page.locator('[data-test="setlist-timing-plan-btn"]').click()
 
 		// Export PDF and verify a real PDF file is downloaded
+		await page.locator('[data-test="setlist-export-menu"] button').first().click()
 		const downloadPromise = page.waitForEvent('download')
 		await page.locator('[data-test="setlist-export-pdf-btn"]').click()
 		const download = await downloadPromise
@@ -130,16 +131,18 @@ test.describe('Orchestra features live E2E (no mocks)', () => {
 		// 2. Draft/Published setlist toggle (#78) + GEMA XLSX export (#76)
 		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/1/setlists`)
 		await page.getByText('Classical & Ragtime Test Setlist').first().click()
+		await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
 		await expect(page.locator('[data-test="setlist-toggle-draft-btn"]')).toBeVisible({ timeout: 15000 })
 
 		await page.locator('[data-test="setlist-toggle-draft-btn"]').click()
 		await expect(page.locator('[data-test="setlist-draft-badge"]')).toBeVisible({ timeout: 10000 })
 		// Toggle back to published so we leave the test library clean
+		await page.locator('[data-test="setlist-more-actions-menu"] button').first().click()
 		await page.locator('[data-test="setlist-toggle-draft-btn"]').click()
 		await expect(page.locator('[data-test="setlist-draft-badge"]')).toHaveCount(0, { timeout: 10000 })
 
 		// Export GEMA XLSX from setlist
-		await page.locator('[data-test="setlist-export-spreadsheet-menu"] button').first().click()
+		await page.locator('[data-test="setlist-export-menu"] button').first().click()
 		const xlsxDownloadPromise = page.waitForEvent('download')
 		await page.locator('[data-test="setlist-export-xlsx-btn"]').click()
 		const xlsxDownload = await xlsxDownloadPromise

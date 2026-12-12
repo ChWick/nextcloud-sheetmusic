@@ -32,14 +32,12 @@
       </ResponsiveNcButton>
       <ResponsiveNcButton
         v-if="canWrite !== false"
-        :variant="isDraft ? 'secondary' : 'tertiary'"
+        :variant="itemCount > 0 ? 'secondary' : 'primary'"
         collapse-at="container-560"
-        :label="isDraft ? t('sheetmusic', 'Publish Setlist') : t('sheetmusic', 'Move to Draft')"
-        data-test="setlist-toggle-draft-btn"
-        @click="emit('toggle-draft')">
+        :label="t('sheetmusic', 'Add Song / Bookmark')"
+        @click="emit('add-item')">
         <template #icon>
-          <EyeOffOutlineIcon v-if="!isDraft" :size="20" />
-          <EyeOutlineIcon v-else :size="20" />
+          <PlusIcon :size="20" />
         </template>
       </ResponsiveNcButton>
       <ViewportPopover
@@ -112,86 +110,94 @@
           </div>
         </div>
       </ViewportPopover>
-      <ResponsiveNcButton
-        v-if="itemCount > 0"
-        variant="tertiary"
-        collapse-at="container-560"
-        :disabled="isExportingPdf"
-        :label="t('sheetmusic', 'Export PDF')"
-        data-test="setlist-export-pdf-btn"
-        @click="emit('export-pdf')">
-        <template #icon>
-          <NcLoadingIcon v-if="isExportingPdf" :size="18" />
-          <FilePdfBoxIcon v-else :size="20" />
-        </template>
-      </ResponsiveNcButton>
-      <ResponsiveNcButton
-        v-if="itemCount > 0"
-        variant="tertiary"
-        collapse-at="container-560"
-        :label="t('sheetmusic', 'Export Booklet')"
-        data-test="setlist-export-booklet-btn"
-        @click="emit('export-booklet')">
-        <template #icon>
-          <BookOpenPageVariantOutlineIcon :size="20" />
-        </template>
-      </ResponsiveNcButton>
       <NcActions
         v-if="itemCount > 0"
-        :aria-label="t('sheetmusic', 'Export setlist spreadsheet')"
-        data-test="setlist-export-spreadsheet-menu">
+        :aria-label="t('sheetmusic', 'Export setlist')"
+        :menu-name="t('sheetmusic', 'Export')"
+        :force-name="true"
+        data-test="setlist-export-menu">
         <template #icon>
-          <FileExcelOutlineIcon :size="20" />
+          <NcLoadingIcon v-if="isExportingPdf" :size="18" />
+          <FileExportOutlineIcon v-else :size="20" />
         </template>
+        <NcActionButton
+          :close-after-click="true"
+          data-test="setlist-export-booklet-btn"
+          @click="emit('export-booklet')">
+          <template #icon>
+            <BookOpenPageVariantOutlineIcon :size="20" />
+          </template>
+          {{ t('sheetmusic', 'Export / Print Booklet (PDF)') }}
+        </NcActionButton>
+        <NcActionButton
+          :close-after-click="true"
+          :disabled="isExportingPdf"
+          data-test="setlist-export-pdf-btn"
+          @click="emit('export-pdf')">
+          <template #icon>
+            <FilePdfBoxIcon :size="20" />
+          </template>
+          {{ t('sheetmusic', 'Export Program Sheet (PDF)') }}
+        </NcActionButton>
         <NcActionButton
           :close-after-click="true"
           data-test="setlist-export-xlsx-btn"
           @click="emit('export-spreadsheet', 'xlsx')">
+          <template #icon>
+            <FileExcelOutlineIcon :size="20" />
+          </template>
           {{ t('sheetmusic', 'Export GEMA / Program (.xlsx)') }}
         </NcActionButton>
         <NcActionButton
           :close-after-click="true"
           data-test="setlist-export-csv-btn"
           @click="emit('export-spreadsheet', 'csv')">
+          <template #icon>
+            <FileExcelOutlineIcon :size="20" />
+          </template>
           {{ t('sheetmusic', 'Export GEMA / Program (.csv)') }}
         </NcActionButton>
       </NcActions>
-      <ResponsiveNcButton
-        v-if="offlineSupported"
-        :variant="isOffline ? 'secondary' : 'tertiary'"
-        collapse-at="container-560"
-        :disabled="isSyncingOffline"
-        :aria-pressed="isOffline"
-        :label="offlineButtonLabel"
-        @click="emit('toggle-offline')">
-        <template #icon>
-          <NcLoadingIcon v-if="isSyncingOffline" :size="18" />
-          <CloudCheckOutline v-else-if="isOffline" :size="20" />
-          <CloudDownloadOutline v-else :size="20" />
-        </template>
-      </ResponsiveNcButton>
-      <ResponsiveNcButton
-        v-if="offlineSupported && isOffline"
-        variant="tertiary"
-        collapse-at="container-560"
-        :disabled="isSyncingOffline"
-        :label="t('sheetmusic', 'Sync now')"
-        data-test="sync-offline-now-btn"
-        @click="emit('sync-offline-now')">
-        <template #icon>
-          <RefreshIcon :size="20" />
-        </template>
-      </ResponsiveNcButton>
-      <ResponsiveNcButton
-        v-if="canWrite !== false"
-        :variant="itemCount > 0 ? 'secondary' : 'primary'"
-        collapse-at="container-560"
-        :label="t('sheetmusic', 'Add Song / Bookmark')"
-        @click="emit('add-item')">
-        <template #icon>
-          <PlusIcon :size="20" />
-        </template>
-      </ResponsiveNcButton>
+      <NcActions
+        v-if="canWrite !== false || offlineSupported"
+        :aria-label="t('sheetmusic', 'More setlist actions')"
+        data-test="setlist-more-actions-menu">
+        <NcActionButton
+          v-if="canWrite !== false"
+          :close-after-click="true"
+          data-test="setlist-toggle-draft-btn"
+          @click="emit('toggle-draft')">
+          <template #icon>
+            <EyeOffOutlineIcon v-if="!isDraft" :size="20" />
+            <EyeOutlineIcon v-else :size="20" />
+          </template>
+          {{ isDraft ? t('sheetmusic', 'Publish Setlist') : t('sheetmusic', 'Move to Draft') }}
+        </NcActionButton>
+        <NcActionButton
+          v-if="offlineSupported"
+          :close-after-click="true"
+          :disabled="isSyncingOffline"
+          data-test="setlist-toggle-offline-btn"
+          @click="emit('toggle-offline')">
+          <template #icon>
+            <NcLoadingIcon v-if="isSyncingOffline" :size="18" />
+            <CloudCheckOutline v-else-if="isOffline" :size="20" />
+            <CloudDownloadOutline v-else :size="20" />
+          </template>
+          {{ offlineButtonLabel }}
+        </NcActionButton>
+        <NcActionButton
+          v-if="offlineSupported && isOffline"
+          :close-after-click="true"
+          :disabled="isSyncingOffline"
+          data-test="sync-offline-now-btn"
+          @click="emit('sync-offline-now')">
+          <template #icon>
+            <RefreshIcon :size="20" />
+          </template>
+          {{ t('sheetmusic', 'Sync now') }}
+        </NcActionButton>
+      </NcActions>
     </div>
   </div>
 </template>
@@ -213,6 +219,7 @@ import CloudDownloadOutline from 'vue-material-design-icons/CloudDownloadOutline
 import EyeOffOutlineIcon from 'vue-material-design-icons/EyeOffOutline.vue'
 import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import FileExcelOutlineIcon from 'vue-material-design-icons/FileExcelOutline.vue'
+import FileExportOutlineIcon from 'vue-material-design-icons/FileExportOutline.vue'
 import FilePdfBoxIcon from 'vue-material-design-icons/FilePdfBox.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
@@ -363,7 +370,8 @@ const offlineButtonLabel = computed(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
   margin-left: auto;
 }
 
