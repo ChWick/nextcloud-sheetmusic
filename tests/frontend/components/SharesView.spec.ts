@@ -20,30 +20,6 @@ vi.mock('@nextcloud/dialogs', () => ({
 	showError: vi.fn(),
 }))
 
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		props: ['variant', 'size', 'disabled', 'type'],
-		emits: ['click'],
-		template: '<button type="button" :disabled="disabled" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcActions', () => ({
-	default: {
-		name: 'NcActions',
-		template: '<div class="nc-actions"><slot /></div>',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcActionButton', () => ({
-	default: {
-		name: 'NcActionButton',
-		emits: ['click'],
-		template: '<button type="button" class="nc-action-button" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
-	},
-}))
-
 vi.mock('../../../src/components/ShareDialog.vue', () => ({
 	default: {
 		name: 'ShareDialog',
