@@ -1,15 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import SongSelectionBanner from '../../../src/components/songs/SongSelectionBanner.vue'
-
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		props: ['size', 'variant', 'title'],
-		emits: ['click'],
-		template: '<button type="button" :title="title" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
-	},
-}))
 
 describe('SongSelectionBanner.vue', () => {
 	it('shows compare/merge, edit, delete, and clear actions when 2 songs selected and canWrite is true', async () => {

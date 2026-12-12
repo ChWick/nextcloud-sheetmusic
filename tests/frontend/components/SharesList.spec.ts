@@ -1,16 +1,7 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import SharesList from '../../../src/components/SharesList.vue'
 import type { LibraryShare } from '../../../src/types/library'
-
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		props: ['variant', 'size', 'disabled', 'title'],
-		emits: ['click'],
-		template: '<button type="button" :disabled="disabled" :title="title" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
-	},
-}))
 
 describe('SharesList.vue', () => {
 	const userShare: LibraryShare = {
