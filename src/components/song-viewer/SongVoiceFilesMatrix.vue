@@ -997,7 +997,8 @@ async function commitRename(file: SongFile) {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	flex-shrink: 0;
+	min-width: 0;
+	max-width: 100%;
 	flex-wrap: wrap;
 }
 

@@ -300,6 +300,8 @@ function stepThumbnailSize(direction: -1 | 1) {
 	border-bottom: 1px solid var(--color-border);
 	flex-wrap: wrap;
 	flex-shrink: 0;
+	min-width: 0;
+	max-width: 100%;
 	min-height: var(--default-clickable-area, 44px);
 	box-sizing: border-box;
 }

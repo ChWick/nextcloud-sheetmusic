@@ -95,6 +95,8 @@ const emit = defineEmits<{
 	gap: 10px;
 	flex-wrap: wrap;
 	flex-shrink: 0;
+	min-width: 0;
+	max-width: 100%;
 	z-index: 2;
 }
 

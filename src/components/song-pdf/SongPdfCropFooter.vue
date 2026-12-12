@@ -75,6 +75,8 @@ const emit = defineEmits<{
 	flex-wrap: wrap;
 	gap: 12px;
 	flex-shrink: 0;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .scopeSelector {
