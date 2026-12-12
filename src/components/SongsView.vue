@@ -223,6 +223,7 @@
         v-bind="entityListsProps"
         v-model:sort-key="sortKey"
         v-model:sort-order="sortOrder"
+        :pre-sorted="true"
         @view-song="handleSongRowClick"
         @preview-song="openSongPreview"
         @play-song="openSongPlay"

@@ -334,4 +334,23 @@ describe('SongTableView.vue', () => {
 		expect(rows[2].attributes('style')).toBeUndefined()
 		expect(rows[2].find('[data-test="song-group-badges"]').exists()).toBe(false)
 	})
+
+	it('preserves parent-provided order without re-sorting when preSorted is true', () => {
+		const preOrderedSongs: Song[] = [
+			{ id: 1, title: 'Zebra Song' },
+			{ id: 2, title: 'Alpha Song' },
+		]
+		const wrapper = mount(SongTableView, {
+			props: {
+				songs: preOrderedSongs,
+				sortKey: 'title',
+				sortOrder: 'asc',
+				preSorted: true,
+			},
+		})
+
+		const rows = wrapper.findAll('tbody tr')
+		expect(rows[0].text()).toContain('Zebra Song')
+		expect(rows[1].text()).toContain('Alpha Song')
+	})
 })

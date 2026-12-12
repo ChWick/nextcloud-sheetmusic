@@ -39,6 +39,8 @@ const props = withDefaults(
 		isFiltered?: (entityType: EntityType, id: number) => boolean
 		sortKey?: SortKey
 		sortOrder?: SortOrder
+		/** Set true when the parent already sorted/grouped `songs` to avoid redundant work. */
+		preSorted?: boolean
 		visibleColumns?: SongColumn[]
 		composers?: Composer[]
 		books?: Book[]
@@ -58,6 +60,7 @@ const props = withDefaults(
 		groupRelatedSongs: false,
 		sortKey: 'title',
 		sortOrder: 'asc',
+		preSorted: false,
 		composers: () => [],
 		books: () => [],
 		collections: () => [],
@@ -113,6 +116,9 @@ function sortIndicator(key: SortKey): string {
 }
 
 const sortedSongs = computed(() => {
+	if (props.preSorted) {
+		return props.songs
+	}
 	const base = sortSongs(props.songs, localSortKey.value, localSortOrder.value)
 	return props.groupRelatedSongs ? groupSongsByCluster(base) : base
 })
@@ -127,30 +133,41 @@ const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVi
 const visibleIdentifierColumns = computed(() => IDENTIFIER_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleExtraTextColumns = computed(() => EXTRA_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
 
-function getEntityOptions(entCol: EntityColumnDef): any[] {
-	const propOptions = (props[entCol.songProp] ?? []) as any[]
-	if (propOptions.length > 0) return propOptions
-	const map = new Map<string, any>()
-	for (const song of props.songs) {
-		for (const item of entCol.getItems(song)) {
-			const label = entCol.getItemLabel(item).trim()
-			const key = label.toLowerCase()
-			if (key && !map.has(key)) {
-				map.set(key, item)
+const entityOptionsByCol = computed<Record<string, any[]>>(() => {
+	const out: Record<string, any[]> = {}
+	for (const entCol of visibleEntityColumns.value) {
+		const propOptions = (props[entCol.songProp] ?? []) as any[]
+		if (propOptions.length > 0) {
+			out[entCol.col] = propOptions
+			continue
+		}
+		const map = new Map<string, any>()
+		for (const song of props.songs) {
+			for (const item of entCol.getItems(song)) {
+				const label = entCol.getItemLabel(item).trim()
+				const key = label.toLowerCase()
+				if (key && !map.has(key)) {
+					map.set(key, item)
+				}
 			}
 		}
+		out[entCol.col] = Array.from(map.values())
 	}
-	return Array.from(map.values())
-}
+	return out
+})
 
-function getEntityTagCreator(entCol: EntityColumnDef): (val: string) => any {
-	const options = getEntityOptions(entCol)
-	return createEntityTag(
-		options,
-		(item: any) => entCol.getItemLabel(item),
-		(val: string) => (entCol.nameKey === 'title' ? { title: val } : { name: val }),
-	)
-}
+const entityTagCreatorByCol = computed<Record<string, (val: string) => any>>(() => {
+	const out: Record<string, (val: string) => any> = {}
+	for (const entCol of visibleEntityColumns.value) {
+		const options = entityOptionsByCol.value[entCol.col] ?? []
+		out[entCol.col] = createEntityTag(
+			options,
+			(item: any) => entCol.getItemLabel(item),
+			(val: string) => (entCol.nameKey === 'title' ? { title: val } : { name: val }),
+		)
+	}
+	return out
+})
 
 function handleInlineSave(song: Song, field: InlineEditableField, value: string | number) {
 	emit('inline-update-song', song, { [field]: value })
@@ -300,9 +317,9 @@ const {
 						:class="$style.metaCell"
 						:field="entCol.field"
 						mode="entity"
-						:entity-options="getEntityOptions(entCol)"
+						:entity-options="entityOptionsByCol[entCol.col]"
 						:entity-label-key="entCol.nameKey"
-						:create-entity-tag="getEntityTagCreator(entCol)"
+						:create-entity-tag="entityTagCreatorByCol[entCol.col]"
 						:initial-entities="entCol.getItems(song)"
 						:value="entCol.formatEditValue(song)"
 						:placeholder="t('sheetmusic', 'Select or type…')"
