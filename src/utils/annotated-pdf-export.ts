@@ -36,6 +36,17 @@ import { getLinkCircleGeometry, getLinkStyle, resolveLinkColors } from './annota
 import { getMusicFontFamily, type MusicFontId } from './musicFont'
 import { getStampDefinition } from './musicSymbols'
 import {
+	A4_HEIGHT,
+	A4_WIDTH,
+	formatSongCredit,
+	formatSongKeys,
+	sanitizePdfFilename,
+	toWinAnsiSafe,
+	triggerPdfDownload,
+	triggerPdfPrint,
+	truncatePdfText,
+} from './pdf-export-helpers'
+import {
 	computeConcertTiming,
 	computeSetlistTiming,
 	formatStageDuration,
@@ -43,8 +54,7 @@ import {
 	type SetlistConcertPlan,
 } from './setlist-timing'
 
-const A4_WIDTH = 595.28
-const A4_HEIGHT = 841.89
+export { sanitizePdfFilename, toWinAnsiSafe, triggerPdfDownload, triggerPdfPrint }
 
 interface EmbeddedFontSet {
 	sans: PDFFont
@@ -127,27 +137,6 @@ export interface SetlistBookletBuildResult {
 	totalPages: number
 	includedSongs: number
 	missingPdfSongs: number
-}
-
-/**
- * Strip characters outside WinAnsi encoding so pdf-lib StandardFonts never throw.
- *
- * @param text Input string
- */
-export function toWinAnsiSafe(text: string): string {
-	return text
-		.replace(/[\u2013\u2014]/g, '-')
-		.replace(/[\u2018\u2019]/g, '\'')
-		.replace(/[\u201C\u201D]/g, '"')
-		.replace(/\u2026/g, '...')
-		.replace(/\u2022/g, '-')
-		.replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
-		.trim()
-}
-
-function truncateText(text: string, maxChars: number): string {
-	if (text.length <= maxChars) return text
-	return `${text.slice(0, Math.max(1, maxChars - 3))}...`
 }
 
 /**
@@ -478,48 +467,38 @@ export async function flattenAnnotationsOnPage(
 			continue
 		}
 
-		// 3. Shape: Ellipse
-		if (item.type === 'shape' && item.data?.shapeType === 'ellipse') {
-			const strokeRgb = parseCssColorToRgb(item.style?.stroke || '#e53935', rgb(0.9, 0.22, 0.21))
-			const hasFill = Boolean(item.style?.fill && item.style.fill !== 'transparent' && item.style.fill !== 'none')
-			const fillRgb = hasFill ? parseCssColorToRgb(item.style?.fill, strokeRgb) : undefined
-			const sw = (Number(item.style?.strokeWidth) || 2.5) * scale
-			const dashArray = parseDashArray(getAnnotationDashArray(item), scale)
-
-			page.drawEllipse({
-				x: originX + (item.x + item.width / 2) * pageW,
-				y: topY - (item.y + item.height / 2) * pageH,
-				xScale: Math.max(1, (item.width / 2) * pageW),
-				yScale: Math.max(1, (item.height / 2) * pageH),
-				borderColor: strokeRgb,
-				borderWidth: Math.max(0.4, sw),
-				borderOpacity: opacity,
-				borderDashArray: dashArray,
-				...(fillRgb ? { color: fillRgb, opacity } : {}),
-			})
-			drawnCount++
-			continue
-		}
-
-		// 4. Shape: Rectangle
+		// 3. Shape: Ellipse or Rectangle
 		if (item.type === 'shape') {
 			const strokeRgb = parseCssColorToRgb(item.style?.stroke || '#e53935', rgb(0.9, 0.22, 0.21))
 			const hasFill = Boolean(item.style?.fill && item.style.fill !== 'transparent' && item.style.fill !== 'none')
 			const fillRgb = hasFill ? parseCssColorToRgb(item.style?.fill, strokeRgb) : undefined
 			const sw = (Number(item.style?.strokeWidth) || 2.5) * scale
 			const dashArray = parseDashArray(getAnnotationDashArray(item), scale)
-
-			page.drawRectangle({
-				x: originX + item.x * pageW,
-				y: topY - (item.y + item.height) * pageH,
-				width: Math.max(1, item.width * pageW),
-				height: Math.max(1, item.height * pageH),
+			const sharedStyle = {
 				borderColor: strokeRgb,
 				borderWidth: Math.max(0.4, sw),
 				borderOpacity: opacity,
 				borderDashArray: dashArray,
 				...(fillRgb ? { color: fillRgb, opacity } : {}),
-			})
+			}
+
+			if (item.data?.shapeType === 'ellipse') {
+				page.drawEllipse({
+					x: originX + (item.x + item.width / 2) * pageW,
+					y: topY - (item.y + item.height / 2) * pageH,
+					xScale: Math.max(1, (item.width / 2) * pageW),
+					yScale: Math.max(1, (item.height / 2) * pageH),
+					...sharedStyle,
+				})
+			} else {
+				page.drawRectangle({
+					x: originX + item.x * pageW,
+					y: topY - (item.y + item.height) * pageH,
+					width: Math.max(1, item.width * pageW),
+					height: Math.max(1, item.height * pageH),
+					...sharedStyle,
+				})
+			}
 			drawnCount++
 			continue
 		}
@@ -602,7 +581,7 @@ export async function flattenAnnotationsOnPage(
 			// Clean WinAnsi fallback (e.g. "f", "p", "fermata")
 			const def = getStampDefinition(symbol)
 			const fallbackText = toWinAnsiSafe(def?.label || symbol) || '*'
-			const shortText = truncateText(fallbackText, 12)
+			const shortText = truncatePdfText(fallbackText, 12)
 			const pos = getStampRenderPosition(item, vbHeight)
 			const fallbackFont = fonts.serifBoldItalic
 			const fallbackSize = Math.max(8, Math.min(28, fontSizePt * 0.55))
@@ -712,8 +691,8 @@ function drawCoverPage(
 
 	const safeTitle = toWinAnsiSafe(opts.title || 'Sheet Music')
 	const titleSize = safeTitle.length > 36 ? 24 : 30
-	const titleW = fonts.sansBold.widthOfTextAtSize(truncateText(safeTitle, 52), titleSize)
-	page.drawText(truncateText(safeTitle, 52), {
+	const titleW = fonts.sansBold.widthOfTextAtSize(truncatePdfText(safeTitle, 52), titleSize)
+	page.drawText(truncatePdfText(safeTitle, 52), {
 		x: Math.max(marginX, centerX - titleW / 2),
 		y: A4_HEIGHT * 0.62,
 		size: titleSize,
@@ -723,7 +702,7 @@ function drawCoverPage(
 
 	let y = A4_HEIGHT * 0.62 - 34
 	if (opts.subtitle) {
-		const safeSub = truncateText(toWinAnsiSafe(opts.subtitle), 72)
+		const safeSub = truncatePdfText(toWinAnsiSafe(opts.subtitle), 72)
 		const subW = fonts.sans.widthOfTextAtSize(safeSub, 14)
 		page.drawText(safeSub, {
 			x: Math.max(marginX, centerX - subW / 2),
@@ -746,7 +725,7 @@ function drawCoverPage(
 	y -= 34
 
 	for (const line of opts.metaLines) {
-		const safeLine = truncateText(toWinAnsiSafe(line), 80)
+		const safeLine = truncatePdfText(toWinAnsiSafe(line), 80)
 		if (!safeLine) continue
 		const w = fonts.sans.widthOfTextAtSize(safeLine, 11.5)
 		page.drawText(safeLine, {
@@ -802,6 +781,40 @@ function resolvePageIndices(pageCount: number, startPage?: number | null, endPag
 	return indices
 }
 
+async function appendAndFlattenCopiedPages(
+	outDoc: PDFDocument,
+	srcDoc: PDFDocument,
+	pageIndices: number[],
+	fonts: EmbeddedFontSet,
+	includeAnnotations: boolean,
+	annotations: SheetAnnotation[] | undefined,
+	flattenOptions: FlattenAnnotationsOptions,
+): Promise<void> {
+	const copiedPages = await outDoc.copyPages(srcDoc, pageIndices)
+	const shouldFlatten = includeAnnotations && (annotations?.length ?? 0) > 0
+	const annotationsByPage = new Map<number, SheetAnnotation[]>()
+	if (shouldFlatten && annotations) {
+		for (const ann of annotations) {
+			const list = annotationsByPage.get(ann.pageNumber) ?? []
+			list.push(ann)
+			annotationsByPage.set(ann.pageNumber, list)
+		}
+	}
+
+	for (let i = 0; i < copiedPages.length; i++) {
+		const page = copiedPages[i]
+		const origPageIndex = pageIndices[i]
+		outDoc.addPage(page)
+
+		if (shouldFlatten) {
+			const pageAnns = annotationsByPage.get(origPageIndex)
+			if (pageAnns && pageAnns.length > 0) {
+				await flattenAnnotationsOnPage(outDoc, page, pageAnns, flattenOptions, fonts)
+			}
+		}
+	}
+}
+
 /**
  * Build a single-song PDF with selected annotation layers flattened in,
  * plus optional cover page and page numbers.
@@ -828,41 +841,20 @@ export async function buildAnnotatedSongPdfBytes(input: AnnotatedSongPdfInput): 
 	}
 
 	const pageIndices = resolvePageIndices(srcDoc.getPageCount(), input.startPage, input.endPage)
-	const copiedPages = await outDoc.copyPages(srcDoc, pageIndices)
-
-	const shouldFlatten = input.includeAnnotations !== false && (input.annotations?.length ?? 0) > 0
-	const annotationsByPage = new Map<number, SheetAnnotation[]>()
-	if (shouldFlatten && input.annotations) {
-		for (const ann of input.annotations) {
-			const list = annotationsByPage.get(ann.pageNumber) ?? []
-			list.push(ann)
-			annotationsByPage.set(ann.pageNumber, list)
-		}
-	}
-
-	for (let i = 0; i < copiedPages.length; i++) {
-		const page = copiedPages[i]
-		const origPageIndex = pageIndices[i]
-		outDoc.addPage(page)
-
-		if (shouldFlatten) {
-			const pageAnns = annotationsByPage.get(origPageIndex)
-			if (pageAnns && pageAnns.length > 0) {
-				await flattenAnnotationsOnPage(
-					outDoc,
-					page,
-					pageAnns,
-					{
-						selectedLayerIds: input.selectedLayerIds,
-						layers: input.layers,
-						musicFont: input.musicFont,
-						includeLinks: input.includeLinks,
-					},
-					fonts,
-				)
-			}
-		}
-	}
+	await appendAndFlattenCopiedPages(
+		outDoc,
+		srcDoc,
+		pageIndices,
+		fonts,
+		input.includeAnnotations !== false,
+		input.annotations,
+		{
+			selectedLayerIds: input.selectedLayerIds,
+			layers: input.layers,
+			musicFont: input.musicFont,
+			includeLinks: input.includeLinks,
+		},
+	)
 
 	if (input.includePageNumbers) {
 		const allPages = outDoc.getPages()
@@ -917,13 +909,13 @@ function drawTableOfContentsPages(
 
 	const drawHeader = (isContinuation: boolean) => {
 		page.drawText(
-			truncateText(toWinAnsiSafe(isContinuation ? `${title} - Table of Contents (cont.)` : 'Table of Contents'), 64),
+			truncatePdfText(toWinAnsiSafe(isContinuation ? `${title} - Table of Contents (cont.)` : 'Table of Contents'), 64),
 			{ x: marginX, y, size: isContinuation ? 14 : 18, font: fonts.sansBold, color: rgb(0.08, 0.1, 0.14) },
 		)
 		y -= 20
 
 		if (!isContinuation && summaryLine) {
-			page.drawText(truncateText(toWinAnsiSafe(summaryLine), 92), {
+			page.drawText(truncatePdfText(toWinAnsiSafe(summaryLine), 92), {
 				x: marginX,
 				y,
 				size: 9.5,
@@ -991,21 +983,21 @@ function drawTableOfContentsPages(
 			color: rgb(0.3, 0.34, 0.4),
 		})
 		const titleSuffix = row.missingPdf ? ' (no PDF)' : ''
-		page.drawText(truncateText(toWinAnsiSafe(`${row.title}${titleSuffix}`), 42), {
+		page.drawText(truncatePdfText(toWinAnsiSafe(`${row.title}${titleSuffix}`), 42), {
 			x: marginX + 30,
 			y,
 			size: 10,
 			font: fonts.sans,
 			color: row.missingPdf ? rgb(0.55, 0.35, 0.15) : rgb(0.08, 0.1, 0.14),
 		})
-		page.drawText(truncateText(toWinAnsiSafe(row.credit || '-'), 28), {
+		page.drawText(truncatePdfText(toWinAnsiSafe(row.credit || '-'), 28), {
 			x: marginX + 255,
 			y,
 			size: 9,
 			font: fonts.sans,
 			color: rgb(0.3, 0.34, 0.4),
 		})
-		page.drawText(truncateText(toWinAnsiSafe(row.key || '-'), 10), {
+		page.drawText(truncatePdfText(toWinAnsiSafe(row.key || '-'), 10), {
 			x: marginX + 415,
 			y,
 			size: 9,
@@ -1049,7 +1041,7 @@ function drawMissingPdfPlaceholderPage(
 	title: string,
 ): PDFPage {
 	const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT])
-	const safeTitle = truncateText(toWinAnsiSafe(`${index + 1}. ${title}`), 60)
+	const safeTitle = truncatePdfText(toWinAnsiSafe(`${index + 1}. ${title}`), 60)
 	const titleW = fonts.sansBold.widthOfTextAtSize(safeTitle, 18)
 	page.drawText(safeTitle, {
 		x: Math.max(48, (A4_WIDTH - titleW) / 2),
@@ -1133,10 +1125,8 @@ export async function buildSetlistBookletPdfBytes(
 	const preliminaryRows: TocRow[] = loadedEntries.map(({ entry, srcDoc, pageIndices }, idx) => {
 		const baseTitle = entry.item.title || entry.song?.title || `Song #${entry.item.songId}`
 		const fullTitle = entry.item.bookmarkName ? `${baseTitle} - ${entry.item.bookmarkName}` : baseTitle
-		const composers = (entry.song?.composers ?? []).map((c) => c.name).filter(Boolean).join(', ')
-		const arrangers = (entry.song?.arrangers ?? []).map((a) => a.name).filter(Boolean).join(', ')
-		const credit = arrangers ? `${composers}${composers ? ' / ' : ''}arr. ${arrangers}` : composers
-		const key = (entry.song?.keys ?? []).map((k) => k.name).filter(Boolean).join(', ')
+		const credit = formatSongCredit(entry.song)
+		const key = formatSongKeys(entry.song)
 		return {
 			index: idx,
 			title: fullTitle,
@@ -1191,39 +1181,20 @@ export async function buildSetlistBookletPdfBytes(
 			continue
 		}
 
-		const copiedPages = await outDoc.copyPages(srcDoc, pageIndices)
-		const annotationsByPage = new Map<number, SheetAnnotation[]>()
-		if (includeAnnotations && entry.annotations && entry.annotations.length > 0) {
-			for (const ann of entry.annotations) {
-				const list = annotationsByPage.get(ann.pageNumber) ?? []
-				list.push(ann)
-				annotationsByPage.set(ann.pageNumber, list)
-			}
-		}
-
-		for (let p = 0; p < copiedPages.length; p++) {
-			const page = copiedPages[p]
-			const origPageIdx = pageIndices[p]
-			outDoc.addPage(page)
-
-			if (includeAnnotations) {
-				const pageAnns = annotationsByPage.get(origPageIdx)
-				if (pageAnns && pageAnns.length > 0) {
-					await flattenAnnotationsOnPage(
-						outDoc,
-						page,
-						pageAnns,
-						{
-							selectedLayerIds: input.selectedLayerIds,
-							layers: entry.layers,
-							musicFont: entry.musicFont,
-							includeLinks: input.includeLinks,
-						},
-						fonts,
-					)
-				}
-			}
-		}
+		await appendAndFlattenCopiedPages(
+			outDoc,
+			srcDoc,
+			pageIndices,
+			fonts,
+			includeAnnotations,
+			entry.annotations,
+			{
+				selectedLayerIds: input.selectedLayerIds,
+				layers: entry.layers,
+				musicFont: entry.musicFont,
+				includeLinks: input.includeLinks,
+			},
+		)
 	}
 
 	// Step 6: Optional page numbers on all pages after the cover page
@@ -1242,73 +1213,4 @@ export async function buildSetlistBookletPdfBytes(
 		includedSongs,
 		missingPdfSongs,
 	}
-}
-
-export function sanitizePdfFilename(name: string, fallback = 'sheet-music'): string {
-	const cleaned = (name || fallback)
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-	return `${cleaned || fallback}.pdf`
-}
-
-/**
- * Download generated PDF bytes as a file in the browser.
- *
- * @param bytes Generated PDF bytes
- * @param filename Target download filename
- */
-export function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
-	const blob = new Blob([bytes.slice().buffer], { type: 'application/pdf' })
-	const url = URL.createObjectURL(blob)
-	const anchor = document.createElement('a')
-	anchor.href = url
-	anchor.download = filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`
-	document.body.appendChild(anchor)
-	anchor.click()
-	document.body.removeChild(anchor)
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-/**
- * Open generated PDF bytes in the browser print dialog using a hidden iframe,
- * falling back to opening a new tab if iframe printing is unavailable.
- *
- * @param bytes Generated PDF bytes
- */
-export function triggerPdfPrint(bytes: Uint8Array): void {
-	const blob = new Blob([bytes.slice().buffer], { type: 'application/pdf' })
-	const url = URL.createObjectURL(blob)
-
-	const iframe = document.createElement('iframe')
-	iframe.style.position = 'fixed'
-	iframe.style.right = '0'
-	iframe.style.bottom = '0'
-	iframe.style.width = '0'
-	iframe.style.height = '0'
-	iframe.style.border = '0'
-	iframe.setAttribute('aria-hidden', 'true')
-	iframe.setAttribute('data-test', 'pdf-print-iframe')
-	iframe.src = url
-
-	const cleanup = () => {
-		setTimeout(() => {
-			if (iframe.parentNode) {
-				iframe.parentNode.removeChild(iframe)
-			}
-			URL.revokeObjectURL(url)
-		}, 60_000)
-	}
-
-	iframe.onload = () => {
-		try {
-			iframe.contentWindow?.focus()
-			iframe.contentWindow?.print()
-		} catch {
-			window.open(url, '_blank', 'noopener,noreferrer')
-		}
-		cleanup()
-	}
-
-	document.body.appendChild(iframe)
 }

@@ -408,10 +408,6 @@ const offlineButtonLabel = computed(() => {
   font-weight: 700;
 }
 
-.popoverWrap {
-  position: relative;
-}
-
 .timingPopover {
   width: 280px;
 }

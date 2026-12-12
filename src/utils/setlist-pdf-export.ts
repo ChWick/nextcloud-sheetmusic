@@ -6,6 +6,16 @@
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib'
 import type { SetlistItem, Song } from '../types/song'
 import {
+	A4_HEIGHT,
+	A4_WIDTH,
+	formatSongCredit,
+	formatSongKeys,
+	sanitizePdfFilename,
+	toWinAnsiSafe,
+	triggerPdfDownload,
+	truncatePdfText,
+} from './pdf-export-helpers'
+import {
 	computeConcertTiming,
 	computeSetlistTiming,
 	formatStageDuration,
@@ -23,26 +33,6 @@ export interface SetlistPdfExportInput {
 }
 
 /**
- * Strip characters outside WinAnsi encoding so pdf-lib's StandardFonts never throw.
- *
- * @param text Input string
- */
-function toWinAnsiSafe(text: string): string {
-	return text
-		.replace(/[\u2013\u2014]/g, '-')
-		.replace(/[\u2018\u2019]/g, '\'')
-		.replace(/[\u201C\u201D]/g, '"')
-		.replace(/\u2026/g, '...')
-		.replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
-		.trim()
-}
-
-function truncateText(text: string, maxChars: number): string {
-	if (text.length <= maxChars) return text
-	return `${text.slice(0, Math.max(1, maxChars - 3))}...`
-}
-
-/**
  * Build a clean, printable A4 setlist program PDF using pdf-lib.
  *
  * @param input Setlist metadata, items, songs, breaks, and concert timing plan
@@ -52,8 +42,8 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
 	const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica)
 	const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold)
 
-	const PAGE_W = 595.28 // A4 portrait width (pt)
-	const PAGE_H = 841.89 // A4 portrait height (pt)
+	const PAGE_W = A4_WIDTH
+	const PAGE_H = A4_HEIGHT
 	const MARGIN_X = 44
 	const MARGIN_TOP = 48
 	const MARGIN_BOTTOM = 44
@@ -74,7 +64,7 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
 
 	const drawHeader = (isContinuation: boolean) => {
 		page.drawText(
-			truncateText(isContinuation ? `${safeTitle} (cont.)` : safeTitle, 64),
+			truncatePdfText(isContinuation ? `${safeTitle} (cont.)` : safeTitle, 64),
 			{ x: MARGIN_X, y, size: isContinuation ? 14 : 18, font: fontBold, color: rgb(0.08, 0.1, 0.14) },
 		)
 		y -= isContinuation ? 20 : 22
@@ -148,10 +138,8 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
 		const song = input.songsById.get(item.songId)
 		const baseTitle = item.title || song?.title || `Song #${item.songId}`
 		const titleText = item.bookmarkName ? `${baseTitle} - ${item.bookmarkName}` : baseTitle
-		const composers = (song?.composers ?? []).map((c) => c.name).filter(Boolean).join(', ')
-		const arrangers = (song?.arrangers ?? []).map((a) => a.name).filter(Boolean).join(', ')
-		const credit = arrangers ? `${composers}${composers ? ' / ' : ''}arr. ${arrangers}` : composers
-		const keyText = (song?.keys ?? []).map((k) => k.name).filter(Boolean).join(', ')
+		const credit = formatSongCredit(song)
+		const keyText = formatSongKeys(song)
 		const durationText = item.duration && item.duration > 0 ? formatStageDuration(item.duration) : '-'
 
 		if (idx % 2 === 1) {
@@ -165,9 +153,9 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
 		}
 
 		page.drawText(`${idx + 1}`, { x: MARGIN_X + 6, y, size: 9.5, font: fontBold, color: rgb(0.3, 0.34, 0.4) })
-		page.drawText(truncateText(toWinAnsiSafe(titleText), 40), { x: MARGIN_X + 30, y, size: 10, font: fontRegular, color: rgb(0.08, 0.1, 0.14) })
-		page.drawText(truncateText(toWinAnsiSafe(credit || '-'), 30), { x: MARGIN_X + 245, y, size: 9, font: fontRegular, color: rgb(0.3, 0.34, 0.4) })
-		page.drawText(truncateText(toWinAnsiSafe(keyText || '-'), 12), { x: MARGIN_X + 410, y, size: 9, font: fontRegular, color: rgb(0.3, 0.34, 0.4) })
+		page.drawText(truncatePdfText(toWinAnsiSafe(titleText), 40), { x: MARGIN_X + 30, y, size: 10, font: fontRegular, color: rgb(0.08, 0.1, 0.14) })
+		page.drawText(truncatePdfText(toWinAnsiSafe(credit || '-'), 30), { x: MARGIN_X + 245, y, size: 9, font: fontRegular, color: rgb(0.3, 0.34, 0.4) })
+		page.drawText(truncatePdfText(toWinAnsiSafe(keyText || '-'), 12), { x: MARGIN_X + 410, y, size: 9, font: fontRegular, color: rgb(0.3, 0.34, 0.4) })
 		page.drawText(durationText, { x: PAGE_W - MARGIN_X - 44, y, size: 9.5, font: fontRegular, color: rgb(0.15, 0.18, 0.22) })
 
 		const metaParts: string[] = []
@@ -175,7 +163,7 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
 		if (song?.proId) metaParts.push(`PRO/GEMA: ${song.proId}`)
 		if (metaParts.length > 0) {
 			y -= 12
-			page.drawText(truncateText(toWinAnsiSafe(metaParts.join('  |  ')), 85), {
+			page.drawText(truncatePdfText(toWinAnsiSafe(metaParts.join('  |  ')), 85), {
 				x: MARGIN_X + 30,
 				y,
 				size: 7.5,
@@ -214,17 +202,5 @@ export async function buildSetlistPdfBytes(input: SetlistPdfExportInput): Promis
  */
 export async function downloadSetlistPdf(input: SetlistPdfExportInput): Promise<void> {
 	const bytes = await buildSetlistPdfBytes(input)
-	const blob = new Blob([bytes.slice().buffer], { type: 'application/pdf' })
-	const url = URL.createObjectURL(blob)
-	const safeName = (input.title || 'setlist')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '') || 'setlist'
-	const anchor = document.createElement('a')
-	anchor.href = url
-	anchor.download = `${safeName}.pdf`
-	document.body.appendChild(anchor)
-	anchor.click()
-	document.body.removeChild(anchor)
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
+	triggerPdfDownload(bytes, sanitizePdfFilename(input.title, 'setlist'))
 }
