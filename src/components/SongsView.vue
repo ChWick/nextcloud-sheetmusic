@@ -387,7 +387,6 @@ import { showSuccess } from '@nextcloud/dialogs';
 import { loadState } from '@nextcloud/initial-state';
 import { ref, computed, defineAsyncComponent, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { hasQueryParam, parsePositiveIntQueryParam } from '../utils/route';
 import NcActionButton from '@nextcloud/vue/components/NcActionButton';
 import NcActions from '@nextcloud/vue/components/NcActions';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
@@ -431,23 +430,9 @@ import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
 import NcButton from '@nextcloud/vue/components/NcButton';
 import CheckboxMarkedOutlineIcon from 'vue-material-design-icons/CheckboxMarkedOutline.vue';
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar';
-import {
-  BUILT_IN_SMART_COLLECTIONS,
-  extractFilterQuerySnapshot,
-  filterBySmartCollection,
-  loadLastOpenedMap,
-  loadSmartCollections,
-  type SmartCollection,
-} from '../utils/smart-collections';
-import { getLastPracticedMap } from '../utils/practice-tracker';
-import {
-  fetchPracticeData,
-  fetchRecentlyOpened,
-  fetchSmartCollections,
-  persistSmartCollection,
-  persistSongOpened,
-  removeSmartCollection,
-} from '../api/practiceAndSmartCollections';
+import { useSmartCollectionsState } from '../composables/useSmartCollectionsState';
+import { useSongsViewNavigation } from '../composables/useSongsViewNavigation';
+import { filterBySmartCollection } from '../utils/smart-collections';
 import { executeInlineSongUpdate } from './songs/song-inline-update';
 import type { Library } from '../types/library';
 
@@ -507,63 +492,60 @@ const {
   loadLibraryData,
 } = useLibraryData();
 
-// The open song lives in the URL query ("?song=12") like the filters do, so the
-// browser history restores it and going back returns to the song list.
 const route = useRoute();
 const router = useRouter();
 
-/** True when a `?song=...` query parameter is present in the URL (valid or invalid). */
-const hasSongParamInUrl = computed(() => hasQueryParam(route.query.song));
+/** The editor is open for a song that does not exist yet. */
+const isCreatingSong = ref(props.standaloneCreate);
 
-/** Id of the song the URL opens; null while the song list is shown or when param is invalid. */
-const songIdInUrl = computed(() => parsePositiveIntQueryParam(route.query.song));
-
-/** The open song, resolved against the loaded library data. */
-const openSong = computed(() => songs.value.find(song => song.id === songIdInUrl.value) ?? null);
-
-/** True when the URL targets a song that does not exist (invalid ID or absent after library load). */
-const isSongNotFound = computed(() => {
-  if (!hasSongParamInUrl.value || openSong.value) return false;
-  if (songIdInUrl.value === null) return true;
-  return hasLoaded.value && !isLoading.value && !fileError.value;
+const {
+  importInput,
+  importPrefill,
+  importedFile,
+  importedNextcloudNode,
+  clearImportState,
+  startImport,
+  startImportNextcloud,
+  handleImportFile,
+} = useSongImport({
+  onSongReady: () => openNewSong(),
 });
 
-const duplicateSourceId = computed(() => parsePositiveIntQueryParam(route.query.duplicate));
-const duplicateSourceSong = computed(() =>
-  props.standaloneCreate && duplicateSourceId.value !== null
-    ? songs.value.find(song => song.id === duplicateSourceId.value) ?? null
-    : null,
-);
-
-/** The URL asks for the editor of the open song ("?song=12&edit=1"). */
-const isEditInUrl = computed(() => route.query.edit !== undefined && route.query.edit !== null);
-
-/** The URL asks for the PDF modifier view ("?song=12&modifyPdf=1"). */
-const isModifyPdfInUrl = computed(() => route.query.modifyPdf !== undefined && route.query.modifyPdf !== null);
-
-const headerTitle = computed(() => {
-  if (props.standaloneCreate) {
-    return duplicateSourceSong.value
-      ? t('sheetmusic', 'Duplicate: {title}', { title: duplicateSourceSong.value.title }, { escape: false })
-      : t('sheetmusic', 'Create Song');
-  }
-  if (isSongNotFound.value) {
-    return t('sheetmusic', 'Song not found');
-  }
-  if (songIdInUrl.value !== null) {
-    if (isModifyPdfInUrl.value) {
-      return openSong.value?.title
-        ? t('sheetmusic', 'Modify PDF: {title}', { title: openSong.value.title }, { escape: false })
-        : t('sheetmusic', 'Modify PDF');
-    }
-    if (isEditInUrl.value) {
-      return openSong.value?.title
-        ? t('sheetmusic', 'Edit: {title}', { title: openSong.value.title }, { escape: false })
-        : t('sheetmusic', 'Edit song');
-    }
-    return openSong.value?.title ?? t('sheetmusic', 'Songs');
-  }
-  return t('sheetmusic', 'Songs');
+const {
+  hasSongParamInUrl,
+  songIdInUrl,
+  openSong,
+  isSongNotFound,
+  duplicateSourceSong,
+  isEditInUrl,
+  isModifyPdfInUrl,
+  isViewingSong,
+  headerTitle,
+  queryWithoutOpenSong,
+  openSongView,
+  openSongEdit,
+  openModifyPdf,
+  closeModifyPdf,
+  handlePdfModifierSaved,
+  goBackToSongs,
+  openNewSong,
+  startNewSong,
+  duplicateSong,
+  handleSaved,
+  handleDeleted,
+} = useSongsViewNavigation({
+  route,
+  router,
+  getSelectedLibrary: () => props.selectedLibrary,
+  getStandaloneCreate: () => props.standaloneCreate,
+  songs,
+  isLoading,
+  hasLoaded,
+  fileError,
+  isCreatingSong,
+  clearImportState,
+  handleLibraryDataUpdate,
+  loadLibraryData,
 });
 
 const entityListsProps = computed(() => ({
@@ -587,124 +569,31 @@ const entityListsProps = computed(() => ({
 const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, filterSongs, clearFilters, applySmartCollection, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
   useSongFilters(() => entityListsProps.value);
 
-const userSmartCollections = ref<SmartCollection[]>([]);
-const lastPracticedBySongId = ref<Map<number, number>>(new Map());
-const lastOpenedBySongId = ref<Map<number, number>>(new Map());
-const isSmartEditorOpen = ref(false);
-const isSmartPerformanceOpen = ref(false);
-const editingSmartCollection = ref<SmartCollection | null>(null);
-
-const smartPerformanceItems = computed<SetlistItem[]>(() => {
-  if (!isSmartPerformanceOpen.value) return [];
-  return sortedSongs.value.map((song, idx) => ({
-    id: song.id,
-    setlistId: 0,
-    songId: song.id,
-    position: idx,
-    songTitle: song.title,
-    duration: song.duration ?? null,
-  }));
+const {
+  lastPracticedBySongId,
+  lastOpenedBySongId,
+  isSmartEditorOpen,
+  isSmartPerformanceOpen,
+  editingSmartCollection,
+  smartPerformanceItems,
+  allSmartCollections,
+  activeSmartCollection,
+  canSaveCurrentPreset,
+  openNewSmartCollection,
+  openEditSmartCollection,
+  handleSaveSmartCollection,
+  handleDeleteSmartCollection,
+  handleSaveFilterPreset,
+  recordSongOpened,
+} = useSmartCollectionsState({
+  getLibraryId: () => props.selectedLibrary,
+  hasSongParamInUrl,
+  openSong,
+  activeSmartCollectionId,
+  getSortedSongs: () => sortedSongs.value,
+  getRouteQuery: () => route.query,
+  applySmartCollection,
 });
-
-watch([() => props.selectedLibrary, hasSongParamInUrl], ([libId, viewingSong]) => {
-  userSmartCollections.value = loadSmartCollections(libId);
-  lastOpenedBySongId.value = loadLastOpenedMap(libId);
-  if (!viewingSong) {
-    lastPracticedBySongId.value = getLastPracticedMap(libId);
-    if (libId > 0) {
-      void fetchSmartCollections(libId).then((loaded) => {
-        if (props.selectedLibrary === libId) {
-          userSmartCollections.value = loaded;
-        }
-      });
-      void fetchPracticeData(libId).then(() => {
-        if (props.selectedLibrary === libId) {
-          lastPracticedBySongId.value = getLastPracticedMap(libId);
-        }
-      });
-      void fetchRecentlyOpened(libId).then((loaded) => {
-        if (props.selectedLibrary === libId) {
-          lastOpenedBySongId.value = loaded;
-        }
-      });
-    }
-  }
-}, { immediate: true });
-
-watch(
-  () => openSong.value?.id,
-  (songId) => {
-    if (songId && props.selectedLibrary > 0) {
-      const libId = props.selectedLibrary;
-      void persistSongOpened(libId, songId).then((updated) => {
-        if (props.selectedLibrary === libId) {
-          lastOpenedBySongId.value = updated;
-        }
-      });
-    }
-  },
-  { immediate: true },
-);
-
-const allSmartCollections = computed(() => [
-  ...BUILT_IN_SMART_COLLECTIONS,
-  ...userSmartCollections.value,
-]);
-
-const activeSmartCollection = computed(() =>
-  allSmartCollections.value.find((c) => c.id === activeSmartCollectionId.value) ?? null,
-);
-
-const canSaveCurrentPreset = computed(() =>
-  Object.keys(extractFilterQuerySnapshot(route.query)).length > 0,
-);
-
-function openNewSmartCollection() {
-  editingSmartCollection.value = null;
-  isSmartEditorOpen.value = true;
-}
-
-function openEditSmartCollection(col: SmartCollection) {
-  editingSmartCollection.value = col;
-  isSmartEditorOpen.value = true;
-}
-
-function handleSaveSmartCollection(saved: SmartCollection) {
-  const existingIdx = userSmartCollections.value.findIndex((c) => c.id === saved.id);
-  const next = existingIdx >= 0
-    ? userSmartCollections.value.map((c, idx) => (idx === existingIdx ? saved : c))
-    : [...userSmartCollections.value, saved];
-  userSmartCollections.value = next;
-  void persistSmartCollection(props.selectedLibrary, saved);
-  isSmartEditorOpen.value = false;
-  editingSmartCollection.value = null;
-  applySmartCollection(saved);
-}
-
-function handleDeleteSmartCollection(id: string) {
-  const next = userSmartCollections.value.filter((c) => c.id !== id);
-  userSmartCollections.value = next;
-  void removeSmartCollection(props.selectedLibrary, id);
-  if (activeSmartCollectionId.value === id) {
-    applySmartCollection(null);
-  }
-}
-
-function handleSaveFilterPreset(name: string) {
-  const snapshot = extractFilterQuerySnapshot(route.query);
-  if (Object.keys(snapshot).length === 0) return;
-  const activeRules = activeSmartCollection.value?.rules ?? [];
-  const preset: SmartCollection = {
-    id: `preset-${Date.now()}`,
-    name,
-    matchMode: activeSmartCollection.value?.matchMode ?? 'all',
-    rules: activeRules.map((r) => ({ ...r })),
-    filterQuery: snapshot,
-  };
-  userSmartCollections.value = [...userSmartCollections.value, preset];
-  void persistSmartCollection(props.selectedLibrary, preset);
-  applySmartCollection(preset);
-}
 
 const { selectedSongIds, selectedCount, toggleSelect, selectAll, clearSelection } = useSongSelection();
 const isSelectionMode = ref(false);
@@ -833,22 +722,6 @@ function handleBatchDeleted(data: LibraryData | undefined, payload: number[] | n
   }
 }
 
-/** The editor is open for a song that does not exist yet. */
-const isCreatingSong = ref(props.standaloneCreate);
-
-const {
-  importInput,
-  importPrefill,
-  importedFile,
-  importedNextcloudNode,
-  clearImportState,
-  startImport,
-  startImportNextcloud,
-  handleImportFile,
-} = useSongImport({
-  onSongReady: openNewSong,
-});
-
 // Computed filtered list
 const filteredSongs = computed(() => filterBySmartCollection(
   filterSongs(songs.value),
@@ -901,20 +774,6 @@ watch(() => props.standaloneCreate, (standaloneCreate) => {
   isCreatingSong.value = standaloneCreate;
 }, { immediate: true });
 
-/**
- * View a song full screen. It becomes one history entry - the filters of the list
- * stay in the URL - so the browser back button returns to the song list as well.
- */
-function openSongView(song: Song) {
-  // Opening a song leaves the editor for a new song behind, like pressing Cancel.
-  isCreatingSong.value = false;
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'songs' },
-    query: { ...queryWithoutOpenSong(), song: String(song.id) },
-  });
-}
-
 function handleSongRowClick(song: Song) {
   if (songClickMode.value === 'player') {
     openSongPlay(song);
@@ -942,149 +801,7 @@ const playingSongItems = computed<SetlistItem[]>(() =>
 function openSongPlay(song: Song) {
   isCreatingSong.value = false;
   playingSong.value = song;
-  if (props.selectedLibrary > 0) {
-    const libId = props.selectedLibrary;
-    void persistSongOpened(libId, song.id).then((updated) => {
-      if (props.selectedLibrary === libId) {
-        lastOpenedBySongId.value = updated;
-      }
-    });
-  }
-}
-
-/** Edit a song right away: the URL opens its editor instead of the song view. */
-function openSongEdit(song: Song) {
-  isCreatingSong.value = false;
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'songs' },
-    query: { ...queryWithoutOpenSong(), song: String(song.id), edit: '1' },
-  });
-}
-
-/** Open the PDF modifier for a song. */
-function openModifyPdf(song: Song, fileId?: string | number, mode?: string, fullscreen?: boolean) {
-  isCreatingSong.value = false;
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'songs' },
-    query: {
-      ...queryWithoutOpenSong(),
-      song: String(song.id),
-      modifyPdf: '1',
-      ...(fileId ? { fileId: String(fileId) } : {}),
-      ...(mode ? { pdfMode: mode } : {}),
-      ...(fullscreen ? { fullscreen: '1' } : {}),
-    },
-  });
-}
-
-function isEditorFullscreenActive(): boolean {
-  return (typeof document !== 'undefined' && (
-    Boolean(document.fullscreenElement)
-    || document.body.classList.contains('sheetmusic-fullscreen-active')
-  )) || route.query.fullscreen === '1';
-}
-
-function returnToSongFromModifier(songId: number, fullscreen: boolean) {
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'songs' },
-    query: {
-      ...queryWithoutOpenSong(),
-      song: String(songId),
-      ...(fullscreen ? { fullscreen: '1' } : {}),
-    },
-  });
-}
-
-/** Close the PDF modifier and return to viewing the song. */
-function closeModifyPdf() {
-  if (!openSong.value) {
-    goBackToSongs();
-    return;
-  }
-  returnToSongFromModifier(openSong.value.id, isEditorFullscreenActive());
-}
-
-function handlePdfModifierSaved(data: LibraryData, songId?: number) {
-  const fullscreen = isEditorFullscreenActive();
-  handleLibraryDataUpdate(data);
-  if (!songId) {
-    goBackToSongs();
-    return;
-  }
-  const targetSong = songs.value.find(s => s.id === songId)
-    ?? data.songs?.find(s => s.id === songId);
-  if (targetSong && !fullscreen) {
-    openSongView(targetSong);
-    return;
-  }
-  returnToSongFromModifier(songId, fullscreen);
-}
-
-const isViewingSong = computed(() =>
-  songIdInUrl.value !== null && !isEditInUrl.value && !isModifyPdfInUrl.value,
-)
-
-/** The query without the open song and its edit flag; the filters stay. */
-function queryWithoutOpenSong() {
-  const query = { ...route.query };
-  delete query.song;
-  delete query.edit;
-  delete query.duplicate;
-  delete query.modifyPdf;
-  delete query.fileId;
-  delete query.pdfMode;
-  delete query.fullscreen;
-  delete query.play;
-  return query;
-}
-
-/** Return to the song list, which the URL keeps exactly as it was. */
-function goBackToSongs() {
-  if (props.standaloneCreate) {
-    router.push({
-      name: 'LibraryView',
-      params: { library: props.selectedLibrary, view: 'songs' },
-      query: queryWithoutOpenSong(),
-    });
-    return;
-  }
-
-  if (window.history.state?.back) {
-    router.back();
-  } else {
-    // A shared URL opened the song directly, so the list is entered anew.
-    router.push({ query: queryWithoutOpenSong() });
-  }
-}
-
-/** Open the editor for a song that does not exist yet. Cancelling leaves no trace. */
-function startNewSong() {
-  clearImportState();
-  openNewSong();
-}
-
-/** Open the create editor. */
-function openNewSong() {
-  isCreatingSong.value = true;
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'new-song' },
-    query: queryWithoutOpenSong(),
-  });
-}
-
-/** Open the new-song editor prefilled with the selected song, without its attached files. */
-function duplicateSong(song: Song) {
-  isCreatingSong.value = true;
-  clearImportState();
-  router.push({
-    name: 'LibraryView',
-    params: { library: props.selectedLibrary, view: 'new-song' },
-    query: { ...queryWithoutOpenSong(), duplicate: String(song.id) },
-  });
+  recordSongOpened(song.id);
 }
 
 /** Leaving the create editor drops whatever an import staged for it. */
@@ -1093,64 +810,6 @@ watch(isCreatingSong, (creating) => {
     clearImportState();
   }
 });
-
-/** The editor saved: refresh the library data and show the song that was saved. */
-function handleSaved(data: LibraryData, songId?: number) {
-  const wasCreatingSong = isCreatingSong.value;
-  isCreatingSong.value = false;
-  handleLibraryDataUpdate(data);
-
-  if (songId === undefined) {
-    if (wasCreatingSong) {
-      router.push({
-        name: 'LibraryView',
-        params: { library: props.selectedLibrary, view: 'songs' },
-        query: queryWithoutOpenSong(),
-      });
-    }
-    return;
-  }
-  const saved = songs.value.find(song => song.id === songId);
-  if (!saved) {
-    if (wasCreatingSong) {
-      router.push({
-        name: 'LibraryView',
-        params: { library: props.selectedLibrary, view: 'songs' },
-        query: queryWithoutOpenSong(),
-      });
-    }
-    return;
-  }
-  if (songIdInUrl.value === saved.id) {
-    // Saving the open song keeps it open and only drops the edit flag. Replacing
-    // keeps the history clean: going back should leave the song, not re-open the
-    // editor.
-    router.replace({ query: { ...queryWithoutOpenSong(), song: String(saved.id) } });
-  } else {
-    openSongView(saved);
-  }
-}
-
-/**
- * The song was deleted. The refreshed data no longer contains it, so the URL has to
- * drop it explicitly: it would otherwise keep the removed song open.
- */
-async function handleDeleted(data: LibraryData | undefined, songId: number) {
-  const deletedSong = songs.value.find(s => s.id === songId);
-  const songTitle = deletedSong?.title ?? openSong.value?.title;
-  if (data) {
-    handleLibraryDataUpdate(data);
-  } else {
-    // The response carried no data, e.g. because it was empty; ask the server instead.
-    await loadLibraryData(props.selectedLibrary);
-  }
-  if (songTitle) {
-    showSuccess(t('sheetmusic', 'Song "{title}" deleted successfully.', { title: songTitle }, { escape: false }));
-  } else {
-    showSuccess(t('sheetmusic', 'Song deleted successfully.'));
-  }
-  if (songIdInUrl.value === songId) goBackToSongs();
-}
 </script>
 
 <style module>
@@ -1212,33 +871,6 @@ async function handleDeleted(data: LibraryData | undefined, songId: number) {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.voicePill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-background-hover);
-  font-size: 0.82rem;
-}
-
-.voicePillLabel {
-  color: var(--color-text-maxcontrast);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.voicePillSelect {
-  height: 28px;
-  border: none;
-  background: transparent;
-  color: var(--color-main-text);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .songLoadingState {
