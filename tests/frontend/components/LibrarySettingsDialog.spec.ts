@@ -1,5 +1,6 @@
 import axios from '@nextcloud/axios'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LibrarySettingsDialog from '../../../src/components/LibrarySettingsDialog.vue'
 import type { Library } from '../../../src/types/library'
@@ -29,77 +30,13 @@ vi.mock('@nextcloud/l10n', async (importOriginal) => {
 	}
 })
 
-vi.mock('@nextcloud/vue/components/NcDialog', () => ({
-	default: {
-		name: 'NcDialog',
-		props: ['name', 'size'],
-		emits: ['close'],
-		template: `
-			<div role="dialog" :aria-label="name">
-				<slot />
-				<div class="actions">
-					<slot name="actions" />
-				</div>
-			</div>
-		`,
+const mountOptions = {
+	global: {
+		stubs: {
+			teleport: true,
+		},
 	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		emits: ['click'],
-		template: '<button type="button" @click="$emit(\'click\')"><slot /></button>',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcCheckboxRadioSwitch', () => ({
-	default: {
-		name: 'NcCheckboxRadioSwitch',
-		props: ['modelValue', 'type', 'disabled'],
-		emits: ['update:modelValue'],
-		template: `
-			<label>
-				<input type="checkbox"
-					:checked="modelValue"
-					:disabled="disabled"
-					@change="$emit('update:modelValue', $event.target.checked)" />
-				<slot />
-			</label>
-		`,
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcLoadingIcon', () => ({
-	default: {
-		name: 'NcLoadingIcon',
-		template: '<span class="loading-icon" />',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcProgressBar', () => ({
-	default: {
-		name: 'NcProgressBar',
-		props: ['value', 'size', 'showValue'],
-		template: '<progress :value="value" max="100" />',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcSelect', () => ({
-	default: {
-		name: 'NcSelect',
-		props: ['modelValue', 'options', 'disabled'],
-		emits: ['update:modelValue'],
-		template: `
-			<select
-				:value="modelValue ? modelValue.id : ''"
-				:disabled="disabled"
-				@change="$emit('update:modelValue', options ? options.find(o => o.id === $event.target.value) : null)">
-				<option v-for="opt in options" :key="opt.id" :value="opt.id">{{ opt.label }}</option>
-			</select>
-		`,
-	},
-}))
+}
 
 describe('LibrarySettingsDialog.vue', () => {
 	const mockLibraries: Library[] = [
@@ -122,6 +59,7 @@ describe('LibrarySettingsDialog.vue', () => {
 
 	it('renders dialog with settings enabled for library 1', () => {
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -137,6 +75,7 @@ describe('LibrarySettingsDialog.vue', () => {
 
 	it('renders dialog with settings disabled for library 2', () => {
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 2,
 				libraries: mockLibraries,
@@ -162,6 +101,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -190,6 +130,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -224,6 +165,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -250,6 +192,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		vi.mocked(axios.put).mockRejectedValueOnce(new Error('Network error'))
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -267,13 +210,14 @@ describe('LibrarySettingsDialog.vue', () => {
 
 	it('emits close when close button is clicked', async () => {
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
 			},
 		})
 
-		const closeButton = wrapper.find('.actions button')
+		const closeButton = wrapper.findAll('button').find(b => b.text().trim() === 'Close')!
 		await closeButton.trigger('click')
 
 		expect(wrapper.emitted('close')).toBeTruthy()
@@ -291,14 +235,17 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
 			},
 		})
 
-		const select = wrapper.find('select')
-		await select.setValue('artist')
+		const select = wrapper.findComponent(NcSelect)
+		const options = select.props('options') as Array<{ id: string; label: string }>
+		select.vm.$emit('update:modelValue', options.find(o => o.id === 'artist'))
+		await flushPromises()
 
 		expect(axios.put).toHaveBeenCalledWith(
 			'/ocs/v2.php/apps/sheetmusic/api/libraries/1/settings',
@@ -325,14 +272,17 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
 			},
 		})
 
-		const select = wrapper.find('select')
-		await select.setValue('disabled')
+		const select = wrapper.findComponent(NcSelect)
+		const options = select.props('options') as Array<{ id: string; label: string }>
+		select.vm.$emit('update:modelValue', options.find(o => o.id === 'disabled'))
+		await flushPromises()
 
 		expect(axios.put).toHaveBeenCalledWith(
 			'/ocs/v2.php/apps/sheetmusic/api/libraries/1/settings',
@@ -348,6 +298,7 @@ describe('LibrarySettingsDialog.vue', () => {
 
 	it('toggles naming rule help explanation box', async () => {
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -369,6 +320,7 @@ describe('LibrarySettingsDialog.vue', () => {
 
 	it('emits open-sublibraries when manage sub-libraries button is clicked', async () => {
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -386,6 +338,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		document.body.innerHTML = '<div id="sheetmusic" data-app-version="0.0.3-rc6" data-release-date="2026-11-17" data-asset-version="18ef4f34a72c"></div>'
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -404,6 +357,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		document.body.innerHTML = '<div id="sheetmusic" data-app-version="0.0.3-rc6" data-release-date="2026-11-17" data-asset-version="18ef4f34a72c"></div>'
 
 		const wrapper = mount(LibrarySettingsDialog, {
+			...mountOptions,
 			props: {
 				selectedLibrary: -1,
 				libraries: [],

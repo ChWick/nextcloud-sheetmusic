@@ -1,13 +1,19 @@
 import axios from '@nextcloud/axios'
 import { mount } from '@vue/test-utils'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SublibrariesView from '../../../src/components/SublibrariesView.vue'
 import type { Library, Sublibrary } from '../../../src/types/library'
 
 const mockRouter = { push: vi.fn() }
-vi.mock('vue-router', () => ({
-	useRouter: () => mockRouter,
-}))
+vi.mock('vue-router', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('vue-router')>()
+	return {
+		...actual,
+		useRouter: () => mockRouter,
+	}
+})
 
 vi.mock('@nextcloud/axios', () => ({
 	default: {
@@ -73,84 +79,13 @@ vi.mock('../../../src/composables/useLibraryData', () => ({
 	}),
 }))
 
-vi.mock('@nextcloud/vue/components/NcDialog', () => ({
-	default: {
-		name: 'NcDialog',
-		props: ['name', 'size'],
-		emits: ['close'],
-		template: `
-			<div role="dialog" :aria-label="name">
-				<slot />
-				<div class="actions">
-					<slot name="actions" />
-				</div>
-			</div>
-		`,
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		emits: ['click'],
-		template: '<button type="button" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcTextField', () => ({
-	default: {
-		name: 'NcTextField',
-		props: ['modelValue', 'value', 'label', 'placeholder'],
-		emits: ['update:modelValue', 'update:model-value'],
-		template: `
-			<div class="nc-text-field">
-				<label>{{ label }}</label>
-				<input
-					:value="modelValue !== undefined ? modelValue : value"
-					:placeholder="placeholder"
-					@input="$emit('update:modelValue', $event.target.value); $emit('update:model-value', $event.target.value)" />
-			</div>
-		`,
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcSelect', () => ({
-	default: {
-		name: 'NcSelect',
-		props: ['modelValue', 'options', 'label', 'reduce', 'inputLabel', 'clearable', 'multiple'],
-		emits: ['update:modelValue'],
-		template: `
-			<div class="nc-select" :data-multiple="multiple">
-				<label>{{ inputLabel }}</label>
-				<select
-					:multiple="multiple"
-					:value="modelValue"
-					@change="handleChange($event)">
-					<option v-for="opt in options" :key="opt.id" :value="reduce ? reduce(opt) : opt">
-						{{ opt[label || 'label'] }}
-					</option>
-				</select>
-			</div>
-		`,
-		methods: {
-			handleChange(event: any) {
-				if (this.multiple) {
-					const selected = Array.from(event.target.selectedOptions).map((o: any) => o.value)
-					this.$emit('update:modelValue', selected)
-				} else {
-					this.$emit('update:modelValue', event.target.value)
-				}
-			},
+const mountOptions = {
+	global: {
+		stubs: {
+			teleport: true,
 		},
 	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcLoadingIcon', () => ({
-	default: {
-		name: 'NcLoadingIcon',
-		template: '<span class="loading-icon" />',
-	},
-}))
+}
 
 describe('SublibrariesView.vue', () => {
 	const mockLibraries: Library[] = [
@@ -198,6 +133,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -222,6 +158,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -258,6 +195,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -285,6 +223,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -330,6 +269,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -347,28 +287,29 @@ describe('SublibrariesView.vue', () => {
 		expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
 
 		// Verify select options have real labels, not "undefined"
-		const selectOptions = wrapper.findAll('.nc-select option')
-		expect(selectOptions.length).toBeGreaterThan(0)
-		for (const opt of selectOptions) {
-			expect(opt.text().trim()).not.toBe('undefined')
-			expect(opt.text().trim()).not.toBe('')
+		const selects = wrapper.findAllComponents(NcSelect)
+		const fieldSelectOptions = selects[0].props('options') as Array<{ id: string; label: string }>
+		expect(fieldSelectOptions.length).toBeGreaterThan(0)
+		for (const opt of fieldSelectOptions) {
+			expect(String(opt.label).trim()).not.toBe('undefined')
+			expect(String(opt.label).trim()).not.toBe('')
 		}
-		expect(selectOptions[0].text().trim()).toBe('Voice')
+		expect(fieldSelectOptions[0].label.trim()).toBe('Voice')
 
 		// Fill name input
-		const inputs = wrapper.findAll('input')
-		await inputs[0].setValue('Piano Music')
+		const textFields = wrapper.findAllComponents(NcTextField)
+		await textFields[0].find('input').setValue('Piano Music')
 
 		// Verify resulting path preview updates dynamically
 		expect(wrapper.text()).toContain('Resulting WebDAV folder path for MobileSheets:')
 		expect(wrapper.text()).toContain('/Noten/SubLibraries/piano-music')
 
 		// Select values from multi-select dropdown
-		const selects = wrapper.findAll('select')
-		await selects[1].setValue(['Klavier'])
+		selects[1].vm.$emit('update:modelValue', ['Klavier'])
+		await wrapper.vm.$nextTick()
 
 		// Click save button
-		const saveBtn = wrapper.findAll('.actions button').find(b => b.text().includes('Create Sub-Library'))
+		const saveBtn = wrapper.findAll('button').find(b => b.text().includes('Create Sub-Library'))
 		expect(saveBtn).toBeDefined()
 		await saveBtn!.trigger('click')
 
@@ -411,6 +352,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -428,14 +370,15 @@ describe('SublibrariesView.vue', () => {
 		expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
 
 		// Modify values input
-		const inputs = wrapper.findAll('input')
-		await inputs[0].setValue('Updated Organ Works')
+		const textFields = wrapper.findAllComponents(NcTextField)
+		await textFields[0].find('input').setValue('Updated Organ Works')
 
-		const selects = wrapper.findAll('select')
-		await selects[1].setValue(['Orgel', 'Klavier'])
+		const selects = wrapper.findAllComponents(NcSelect)
+		selects[1].vm.$emit('update:modelValue', ['Orgel', 'Klavier'])
+		await wrapper.vm.$nextTick()
 
 		// Click save button
-		const saveBtn = wrapper.findAll('.actions button').find(b => b.text().includes('Save Changes'))
+		const saveBtn = wrapper.findAll('button').find(b => b.text().includes('Save Changes'))
 		expect(saveBtn).toBeDefined()
 		await saveBtn!.trigger('click')
 
@@ -472,6 +415,7 @@ describe('SublibrariesView.vue', () => {
 		} as any)
 
 		const wrapper = mount(SublibrariesView, {
+			...mountOptions,
 			props: {
 				selectedLibrary: 1,
 				libraries: mockLibraries,
@@ -486,7 +430,7 @@ describe('SublibrariesView.vue', () => {
 		await deleteBtn.trigger('click')
 
 		// Confirm delete in dialog
-		const confirmBtn = wrapper.findAll('.actions button').find(b => b.text().includes('Delete Sub-Library'))
+		const confirmBtn = wrapper.findAll('button').find(b => b.text().includes('Delete Sub-Library'))
 		expect(confirmBtn).toBeDefined()
 		await confirmBtn!.trigger('click')
 
