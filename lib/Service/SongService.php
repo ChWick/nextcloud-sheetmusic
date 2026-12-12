@@ -40,6 +40,7 @@ class SongService {
 		private ?InternalSongAttributeMapper $internalSongAttributeMapper = null,
 		private ?SongClusterService $songClusterService = null,
 		private ?SongMergeService $songMergeService = null,
+		private ?SongBatchService $songBatchService = null,
 	) {
 	}
 
@@ -61,6 +62,20 @@ class SongService {
 			$this->libraryMapper,
 			$this->logger,
 			$this->libraryIntegrityService,
+		);
+	}
+
+	private function batchService(): SongBatchService {
+		return $this->songBatchService ??= new SongBatchService(
+			$this->libraryService,
+			$this->songFileService,
+			$this->internalSongMapper,
+			$this->internalSongFileMapper,
+			$this->libraryMapper,
+			$this->rootFolder,
+			$this->logger,
+			$this->songHistoryService,
+			$this->internalSongBookmarkMapper,
 		);
 	}
 
@@ -355,83 +370,39 @@ class SongService {
 		?array $scalars = null,
 		?string $progressId = null,
 	): ?LibraryData {
-		if (empty($songIds)) {
-			return null;
-		}
-
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		$entityMap = $this->buildEntityMap(
+			$composers,
+			$books,
+			$collections,
+			$artists,
+			$genres,
+			$keys,
+			$customGroups,
+			$years,
+			$signatures,
+			$sourceTypes,
+			$instruments,
+			$arrangers,
+		);
+		$targetLibraryId = $this->batchService()->batchUpdateSongs(
+			$user,
+			$libraryId,
+			$songIds,
+			$entityMap,
+			$scalars,
+			$progressId,
+			fn (InternalSong $song, string $uid) => $this->recordInitialHistoryIfMissing($song, $uid),
+			fn (int $sid, array $map) => $this->setSongEntities($sid, $map),
+			fn (IUser $u, int $sid, int $tLibId, ?bool $autoPaths, ?string $preset, ?Folder $folder) => $this->syncSongFilesAfterUpdate($u, $sid, $tLibId, $autoPaths, $preset, $folder),
+		);
 		if ($targetLibraryId === null) {
 			return null;
 		}
-		$total = count($songIds);
+		$data = $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 		if ($progressId !== null) {
-			$this->libraryService->startProgress($progressId, 'Updating songs…');
+			$this->libraryService->completeProgress($progressId, 'Batch update complete');
 		}
-
-		try {
-			['autoPaths' => $autoPaths, 'preset' => $preset, 'targetFolder' => $targetFolder] = $this->songFileService->resolveSyncContext($user, $targetLibraryId);
-
-			foreach (array_values($songIds) as $index => $songId) {
-				$current = $index + 1;
-				$sid = (int)$songId;
-				$song = $this->internalSongMapper->findById($sid);
-				if ($song === null || $song->libraryId !== $targetLibraryId) {
-					continue;
-				}
-				if ($progressId !== null) {
-					$detail = $song->title !== ''
-						? "Updating song $current of $total: {$song->title}"
-						: "Updating song $current of $total";
-					$this->libraryService->updateProgress($progressId, 'batch-update', $current, $total, $detail);
-				}
-				$this->recordInitialHistoryIfMissing($song, $user->getUID());
-				$this->setSongEntities($sid, $this->buildEntityMap(
-					$composers,
-					$books,
-					$collections,
-					$artists,
-					$genres,
-					$keys,
-					$customGroups,
-					$years,
-					$signatures,
-					$sourceTypes,
-					$instruments,
-					$arrangers,
-				));
-				$song = $this->internalSongMapper->findById($sid);
-				if ($song !== null) {
-					if (!empty($scalars)) {
-						$this->applyBatchScalarUpdates($song, $scalars);
-					}
-					$song->updatedAt = time();
-					$this->internalSongMapper->update($song);
-					$this->songHistoryService?->recordSnapshot($song, InternalSongHistory::ACTION_UPDATED, $user->getUID());
-				}
-				$this->syncSongFilesAfterUpdate($user, $sid, $targetLibraryId, $autoPaths, $preset, $targetFolder);
-			}
-			$this->libraryMapper->touch($targetLibraryId);
-			if ($progressId !== null) {
-				$this->libraryService->updateProgress($progressId, 'finalizing', $total, $total, 'Finalizing…');
-			}
-
-			$data = $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
-			if ($progressId !== null) {
-				$this->libraryService->completeProgress($progressId, 'Batch update complete');
-			}
-
-			return $data;
-		} catch (\Throwable $e) {
-			if ($progressId !== null) {
-				$this->libraryService->failProgress($progressId, $e->getMessage());
-			}
-			$this->logger->error('Could not batch update songs in SheetMusic library', [
-				'exception' => $e,
-				'libraryId' => $libraryId,
-				'songIds' => $songIds,
-			]);
-			throw $e;
-		}
+		return $data;
 	}
 
 	/**
@@ -511,40 +482,6 @@ class SongService {
 		$this->songFileService->syncMultipleSongFiles($user, $songIds, $targetLibraryId);
 	}
 
-	/**
-	 * Apply scalar field updates from a batch update payload onto an InternalSong.
-	 *
-	 * @param array<string, mixed> $scalars
-	 */
-	private function applyBatchScalarUpdates(InternalSong $song, array $scalars): void {
-		$stringMap = [
-			'opus' => 'opus',
-			'catalogNumber' => 'catalogNumber',
-			'songNumber' => 'songNumber',
-			'keywords' => 'keywords',
-			'custom' => 'notes',
-		];
-		foreach ($stringMap as $payloadKey => $prop) {
-			if (array_key_exists($payloadKey, $scalars)) {
-				$trimmed = trim((string)($scalars[$payloadKey] ?? ''));
-				$song->{$prop} = $trimmed !== '' ? $trimmed : null;
-			}
-		}
-
-		$intMap = [
-			'stars' => 'rating',
-			'difficulty' => 'difficulty',
-			'duration' => 'duration',
-		];
-		foreach ($intMap as $payloadKey => $prop) {
-			if (array_key_exists($payloadKey, $scalars)) {
-				$raw = $scalars[$payloadKey];
-				$val = ($raw !== null && $raw !== '') ? (int)$raw : 0;
-				$song->{$prop} = $val > 0 ? $val : null;
-			}
-		}
-	}
-
 	public function deleteSong(IUser $user, int $songId, int $libraryId, bool $deleteFiles = true): ?LibraryData {
 		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
 		if ($targetLibraryId === null) {
@@ -559,67 +496,13 @@ class SongService {
 
 	/**
 	 * @param list<int> $songIds
-	 * @return array<string, mixed>|null
 	 */
 	public function batchDeleteSongs(IUser $user, int $libraryId, array $songIds, bool $deleteFiles = true): ?LibraryData {
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		$targetLibraryId = $this->batchService()->batchDeleteSongs($user, $libraryId, $songIds, $deleteFiles);
 		if ($targetLibraryId === null) {
 			return null;
 		}
-		if ($songIds === []) {
-			return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
-		}
-
-		try {
-			if ($deleteFiles) {
-				$userFolder = $this->rootFolder->getUserFolder($user->getUID());
-				foreach ($songIds as $songId) {
-					$songId = (int)$songId;
-					$songRecord = $this->internalSongMapper->findById($songId);
-					$files = $this->internalSongFileMapper->findAllForSong($songId);
-					foreach ($files as $file) {
-						try {
-							$nodes = $userFolder->getById($file->fileId);
-							if (!empty($nodes)) {
-								$nodes[0]->delete();
-							}
-						} catch (\Throwable) {
-						}
-					}
-					if ($songRecord !== null && $songRecord->folderId !== null && $songRecord->folderId > 0) {
-						try {
-							$fNodes = $userFolder->getById($songRecord->folderId);
-							if (!empty($fNodes) && $fNodes[0] instanceof Folder && count($fNodes[0]->getDirectoryListing()) === 0) {
-								$fNodes[0]->delete();
-							}
-						} catch (\Throwable) {
-						}
-					}
-				}
-			}
-			foreach ($songIds as $songId) {
-				$songId = (int)$songId;
-				$song = $this->internalSongMapper->findById($songId);
-				if ($song !== null) {
-					$this->songHistoryService?->recordSnapshot($song, InternalSongHistory::ACTION_DELETED, $user->getUID());
-				}
-				$this->internalSongFileMapper->deleteAllForSong($songId);
-				$this->internalSongBookmarkMapper?->deleteForSong($songId);
-				$this->internalSongMapper->cleanupDeletedSongData($targetLibraryId, $songId);
-				$this->internalSongMapper->delete($songId);
-			}
-			$this->libraryMapper->touch($targetLibraryId);
-
-			return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
-		} catch (\Throwable $e) {
-			$this->logger->error('Could not batch delete songs from SheetMusic library', [
-				'exception' => $e,
-				'libraryId' => $libraryId,
-				'songIds' => $songIds,
-			]);
-
-			throw $e;
-		}
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
 	/**
