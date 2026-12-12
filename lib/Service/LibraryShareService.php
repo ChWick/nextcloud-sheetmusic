@@ -39,7 +39,19 @@ class LibraryShareService {
 		private ?IURLGenerator $urlGenerator = null,
 		private ?LoggerInterface $logger = null,
 		private ?SublibraryMapper $sublibraryMapper = null,
+		private ?LibraryShareManagementService $shareManagementService = null,
 	) {
+	}
+
+	private function shareManagement(): LibraryShareManagementService {
+		return $this->shareManagementService ??= new LibraryShareManagementService(
+			$this->libraryMapper,
+			$this->shareManager,
+			$this->userManager,
+			$this->urlGenerator,
+			$this->logger,
+			$this->sublibraryMapper,
+		);
 	}
 
 	public function ensureSublibraryFolderId(InternalSublibrary $sublib, ?InternalLibrary $library = null): ?int {
@@ -674,37 +686,11 @@ class LibraryShareService {
 	 * @return list<array<string, mixed>>
 	 */
 	public function getShares(int $libraryId, string $userId): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		if ($this->shareManager === null) {
-			return [];
-		}
-
-		$node = $this->getLibraryFolderNode($lib);
-		if ($node === null) {
-			return [];
-		}
-
-		$shares = [];
-		foreach ([IShare::TYPE_USER, IShare::TYPE_GROUP, IShare::TYPE_LINK] as $type) {
-			try {
-				$found = $this->shareManager->getSharesBy($userId, $type, $node, false, -1);
-				foreach ($found as $s) {
-					$shares[] = $this->formatShare($s);
-				}
-			} catch (\Throwable $e) {
-				$this->logger?->warning('Failed to query shares for library: ' . $e->getMessage(), [
-					'exception' => $e,
-					'libraryId' => $libraryId,
-					'type' => $type,
-				]);
-			}
-		}
-
-		return $shares;
+		return $this->shareManagement()->getShares(
+			$libraryId,
+			$userId,
+			fn (InternalLibrary $lib): ?Folder => $this->getLibraryFolderNode($lib),
+		);
 	}
 
 	/**
@@ -712,49 +698,16 @@ class LibraryShareService {
 	 *
 	 * @return array{
 	 *     library: array{id: int, name: string, path: string, shares: list<array<string, mixed>>},
-	 *     sublibraries: list<array{id: int, name: string, slug: string, filterRules: array<string, mixed>, shares: list<array<string, mixed>>}>
+	 *     sublibraries: list<array{id: int, name: string, slug: string, filters: array<string, mixed>, shares: list<array<string, mixed>>}>
 	 * }
 	 */
 	public function getAllSharesOverview(int $libraryId, string $userId): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		$mainShares = $this->getShares($libraryId, $userId);
-		$sublibrariesData = [];
-
-		if ($this->sublibraryMapper !== null) {
-			$sublibs = $this->sublibraryMapper->findAllForLibrary($libraryId);
-			foreach ($sublibs as $sub) {
-				$subShares = [];
-				try {
-					$subShares = $this->getSublibraryShares($libraryId, (int)$sub->id, $userId);
-				} catch (\Throwable $e) {
-					$this->logger?->warning('Failed to get sublibrary shares for overview: ' . $e->getMessage());
-				}
-				$sublibrariesData[] = [
-					'id' => (int)$sub->id,
-					'name' => $sub->name,
-					'slug' => $sub->slug,
-					'filters' => $sub->filters,
-					'shares' => $subShares,
-				];
-			}
-		}
-
-		$folderPath = $lib->folderPath();
-		$libName = $folderPath !== '' ? basename($folderPath) : basename(trim($lib->path, '/'));
-
-		return [
-			'library' => [
-				'id' => $libraryId,
-				'name' => $libName,
-				'path' => $lib->path,
-				'shares' => $mainShares,
-			],
-			'sublibraries' => $sublibrariesData,
-		];
+		return $this->shareManagement()->getAllSharesOverview(
+			$libraryId,
+			$userId,
+			fn (InternalLibrary $lib): ?Folder => $this->getLibraryFolderNode($lib),
+			fn (InternalSublibrary $sub, InternalLibrary $lib): ?Folder => $this->getSublibraryFolderNode($sub, $lib),
+		);
 	}
 
 	/**
@@ -768,86 +721,26 @@ class LibraryShareService {
 		string $permission,
 		?string $password = null,
 	): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		if ($this->shareManager === null) {
-			throw new \RuntimeException('Nextcloud ShareManager is not available');
-		}
-
-		$node = $this->getLibraryFolderNode($lib);
-		if ($node === null) {
-			throw new \InvalidArgumentException('Library folder node not found');
-		}
-
-		$perms = ($permission === 'write')
-			? (Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE | Constants::PERMISSION_CREATE | Constants::PERMISSION_DELETE)
-			: Constants::PERMISSION_READ;
-
-		$share = $this->shareManager->newShare();
-		$share->setNode($node);
-		$share->setShareType($shareType);
-		$share->setSharedBy($userId);
-
-		if ($shareType !== IShare::TYPE_LINK) {
-			$share->setSharedWith($shareWith);
-		}
-		if ($password !== null && trim($password) !== '') {
-			$share->setPassword(trim($password));
-		}
-		$share->setPermissions($perms);
-
-		$created = $this->shareManager->createShare($share);
-		return $this->formatShare($created);
+		return $this->shareManagement()->createShare(
+			$libraryId,
+			$userId,
+			$shareType,
+			$shareWith,
+			$permission,
+			$password,
+			fn (InternalLibrary $lib): ?Folder => $this->getLibraryFolderNode($lib),
+		);
 	}
 
 	/**
 	 * @return array<string, mixed>
 	 */
 	public function updateShare(int $libraryId, string $userId, int|string $shareId, string $permission): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		if ($this->shareManager === null) {
-			throw new \RuntimeException('Nextcloud ShareManager is not available');
-		}
-
-		$fullId = str_contains((string)$shareId, ':') ? (string)$shareId : 'ocinternal:' . $shareId;
-		$share = $this->shareManager->getShareById($fullId);
-		if ($share->getSharedBy() !== $userId) {
-			throw new SecurityException('You do not have permission to modify this share');
-		}
-
-		$perms = ($permission === 'write')
-			? (Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE | Constants::PERMISSION_CREATE | Constants::PERMISSION_DELETE)
-			: Constants::PERMISSION_READ;
-
-		$share->setPermissions($perms);
-		$updated = $this->shareManager->updateShare($share);
-		return $this->formatShare($updated);
+		return $this->shareManagement()->updateShare($libraryId, $userId, $shareId, $permission);
 	}
 
 	public function deleteShare(int $libraryId, string $userId, int|string $shareId): void {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		if ($this->shareManager === null) {
-			throw new \RuntimeException('Nextcloud ShareManager is not available');
-		}
-
-		$fullId = str_contains((string)$shareId, ':') ? (string)$shareId : 'ocinternal:' . $shareId;
-		$share = $this->shareManager->getShareById($fullId);
-		if ($share->getSharedBy() !== $userId) {
-			throw new SecurityException('You do not have permission to delete this share');
-		}
-
-		$this->shareManager->deleteShare($share);
+		$this->shareManagement()->deleteShare($libraryId, $userId, $shareId);
 	}
 
 	/**
@@ -913,42 +806,12 @@ class LibraryShareService {
 	 * @return list<array<string, mixed>>
 	 */
 	public function getSublibraryShares(int $libraryId, int $sublibraryId, string $userId): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		$sublib = $this->sublibraryMapper?->findById($sublibraryId);
-		if ($sublib === null || (int)$sublib->libraryId !== $libraryId) {
-			throw new \InvalidArgumentException('Sublibrary not found');
-		}
-
-		if ($this->shareManager === null) {
-			return [];
-		}
-
-		$node = $this->getSublibraryFolderNode($sublib, $lib);
-		if ($node === null) {
-			return [];
-		}
-
-		$shares = [];
-		foreach ([IShare::TYPE_USER, IShare::TYPE_GROUP, IShare::TYPE_LINK] as $type) {
-			try {
-				$found = $this->shareManager->getSharesBy($userId, $type, $node, false, -1);
-				foreach ($found as $s) {
-					$shares[] = $this->formatShare($s);
-				}
-			} catch (\Throwable $e) {
-				$this->logger?->warning('Failed to query shares for sublibrary: ' . $e->getMessage(), [
-					'exception' => $e,
-					'sublibraryId' => $sublibraryId,
-					'type' => $type,
-				]);
-			}
-		}
-
-		return $shares;
+		return $this->shareManagement()->getSublibraryShares(
+			$libraryId,
+			$sublibraryId,
+			$userId,
+			fn (InternalSublibrary $sub, InternalLibrary $lib): ?Folder => $this->getSublibraryFolderNode($sub, $lib),
+		);
 	}
 
 	/**
@@ -963,44 +826,16 @@ class LibraryShareService {
 		string $permission,
 		?string $password = null,
 	): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		$sublib = $this->sublibraryMapper?->findById($sublibraryId);
-		if ($sublib === null || (int)$sublib->libraryId !== $libraryId) {
-			throw new \InvalidArgumentException('Sublibrary not found');
-		}
-
-		if ($this->shareManager === null) {
-			throw new \RuntimeException('Nextcloud ShareManager is not available');
-		}
-
-		$node = $this->getSublibraryFolderNode($sublib, $lib);
-		if ($node === null) {
-			throw new \InvalidArgumentException('Sublibrary folder node not found');
-		}
-
-		$perms = ($permission === 'write')
-			? (Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE | Constants::PERMISSION_CREATE | Constants::PERMISSION_DELETE)
-			: Constants::PERMISSION_READ;
-
-		$share = $this->shareManager->newShare();
-		$share->setNode($node);
-		$share->setShareType($shareType);
-		$share->setSharedBy($userId);
-
-		if ($shareType !== IShare::TYPE_LINK) {
-			$share->setSharedWith($shareWith);
-		}
-		if ($password !== null && trim($password) !== '') {
-			$share->setPassword(trim($password));
-		}
-		$share->setPermissions($perms);
-
-		$created = $this->shareManager->createShare($share);
-		return $this->formatShare($created);
+		return $this->shareManagement()->createSublibraryShare(
+			$libraryId,
+			$sublibraryId,
+			$userId,
+			$shareType,
+			$shareWith,
+			$permission,
+			$password,
+			fn (InternalSublibrary $sub, InternalLibrary $lib): ?Folder => $this->getSublibraryFolderNode($sub, $lib),
+		);
 	}
 
 	/**
@@ -1013,17 +848,7 @@ class LibraryShareService {
 		int|string $shareId,
 		string $permission,
 	): array {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		$sublib = $this->sublibraryMapper?->findById($sublibraryId);
-		if ($sublib === null || (int)$sublib->libraryId !== $libraryId) {
-			throw new \InvalidArgumentException('Sublibrary not found');
-		}
-
-		return $this->updateShare($libraryId, $userId, $shareId, $permission);
+		return $this->shareManagement()->updateSublibraryShare($libraryId, $sublibraryId, $userId, $shareId, $permission);
 	}
 
 	public function deleteSublibraryShare(
@@ -1032,17 +857,7 @@ class LibraryShareService {
 		string $userId,
 		int|string $shareId,
 	): void {
-		$lib = $this->libraryMapper->findById($libraryId);
-		if ($lib === null || $lib->userId !== $userId) {
-			throw new SecurityException('Only the library owner can manage shares');
-		}
-
-		$sublib = $this->sublibraryMapper?->findById($sublibraryId);
-		if ($sublib === null || (int)$sublib->libraryId !== $libraryId) {
-			throw new \InvalidArgumentException('Sublibrary not found');
-		}
-
-		$this->deleteShare($libraryId, $userId, $shareId);
+		$this->shareManagement()->deleteSublibraryShare($libraryId, $sublibraryId, $userId, $shareId);
 	}
 
 	private function getLibraryFolderNode(InternalLibrary $lib): ?Folder {
@@ -1061,46 +876,6 @@ class LibraryShareService {
 			// Ignore
 		}
 		return null;
-	}
-
-	/**
-	 * @return array<string, mixed>
-	 */
-	private function formatShare(IShare $s): array {
-		$canWrite = ($s->getPermissions() & Constants::PERMISSION_UPDATE) !== 0
-			|| ($s->getPermissions() & Constants::PERMISSION_CREATE) !== 0;
-
-		$token = $s->getToken();
-		$publicUrl = null;
-		$webdavUrl = null;
-		if ($token !== null && $token !== '') {
-			if ($this->urlGenerator !== null) {
-				$publicUrl = $this->urlGenerator->getAbsoluteURL('/s/' . $token);
-				$webdavUrl = $this->urlGenerator->getAbsoluteURL('/public.php/dav/files/' . $token);
-			}
-		}
-
-		$shareWith = $s->getSharedWith();
-		$shareWithDisplayName = $shareWith;
-		if ($s->getShareType() === IShare::TYPE_USER && $shareWith !== '' && $this->userManager !== null) {
-			$u = $this->userManager->get($shareWith);
-			if ($u !== null) {
-				$shareWithDisplayName = $u->getDisplayName();
-			}
-		}
-
-		return [
-			'id' => $s->getId(),
-			'fullId' => $s->getFullId(),
-			'shareType' => $s->getShareType(),
-			'shareWith' => $shareWith,
-			'shareWithDisplayName' => $shareWithDisplayName,
-			'permission' => $canWrite ? 'write' : 'read',
-			'canWrite' => $canWrite,
-			'token' => $token,
-			'publicUrl' => $publicUrl,
-			'webdavUrl' => $webdavUrl,
-		];
 	}
 
 	private function getDisplayName(string $userId): string {
