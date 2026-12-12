@@ -16,6 +16,7 @@ import { fetchUncachedBinaryFile } from '../../utils/file-binary'
 import { describeRequestFailure } from '../../utils/api'
 
 import SongPdfHeader from './SongPdfHeader.vue'
+import ConfirmDeleteDialog from '../ConfirmDeleteDialog.vue'
 import SongPdfToolbar from './SongPdfToolbar.vue'
 import SongPdfSaveProgress from './SongPdfSaveProgress.vue'
 import SongPdfLoadingState from './SongPdfLoadingState.vue'
@@ -689,15 +690,34 @@ function selectAllPages() {
 	selectedPages.value = Array.from({ length: totalPages.value }, (_, i) => i + 1)
 }
 
-function confirmDiscard(message: string): boolean {
-	if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-		return window.confirm(message)
-	}
-	return true
+const isDiscardConfirmOpen = ref(false)
+const discardConfirmMessage = ref('')
+const pendingDiscardAction = ref<(() => void) | null>(null)
+
+function requestDiscardConfirm(message: string, onConfirm: () => void) {
+	discardConfirmMessage.value = message
+	pendingDiscardAction.value = onConfirm
+	isDiscardConfirmOpen.value = true
+}
+
+function handleConfirmDiscard() {
+	const action = pendingDiscardAction.value
+	isDiscardConfirmOpen.value = false
+	pendingDiscardAction.value = null
+	action?.()
+}
+
+function handleCancelDiscard() {
+	isDiscardConfirmOpen.value = false
+	pendingDiscardAction.value = null
 }
 
 function handleCancel() {
-	if (hasAnyChange.value && !confirmDiscard(t('sheetmusic', 'You have unsaved PDF changes. Discard all changes and leave?'))) {
+	if (hasAnyChange.value) {
+		requestDiscardConfirm(
+			t('sheetmusic', 'You have unsaved PDF changes. Discard all changes and leave?'),
+			() => finishAndReturn(() => emit('cancel')),
+		)
 		return
 	}
 	finishAndReturn(() => emit('cancel'))
@@ -705,10 +725,10 @@ function handleCancel() {
 
 function handleDiscardAllEdits() {
 	if (!hasAnyChange.value) return
-	if (!confirmDiscard(t('sheetmusic', 'Discard all unsaved rotations, crops, enhancements, and deletions?'))) {
-		return
-	}
-	resetAllCurrentEdits()
+	requestDiscardConfirm(
+		t('sheetmusic', 'Discard all unsaved rotations, crops, enhancements, and deletions?'),
+		() => resetAllCurrentEdits(),
+	)
 }
 
 // Page Zoom Lightbox Modal state (reuses SongPageOrderZoomModal)
@@ -1012,6 +1032,16 @@ watch(() => targetFile.value?.path, () => {
 			:library-id="libraryId"
 			:pdf="activePdfDoc"
 			@saved="handlePageOrderSaved" />
+
+		<!-- Discard Unsaved Changes Confirmation -->
+		<ConfirmDeleteDialog
+			:open="isDiscardConfirmOpen"
+			:title="t('sheetmusic', 'Discard unsaved changes?')"
+			:confirm-label="t('sheetmusic', 'Discard')"
+			@close="handleCancelDiscard"
+			@confirm="handleConfirmDiscard">
+			<p>{{ discardConfirmMessage }}</p>
+		</ConfirmDeleteDialog>
 
 		<!-- Merge PDFs Modal -->
 		<SongPdfMergeModal
