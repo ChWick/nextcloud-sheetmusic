@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcModal from '@nextcloud/vue/components/NcModal'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutlineIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import type { Song } from '../../types/song'
@@ -52,6 +53,26 @@ const ruleTypeOptions: Array<{ value: SmartRuleType; label: () => string; kind: 
 	{ value: 'has-bookmarks', label: () => t('sheetmusic', 'Has bookmarks / movements'), kind: 'none' },
 	{ value: 'missing-files', label: () => t('sheetmusic', 'Missing score files'), kind: 'none' },
 ]
+
+const matchModeOptions = computed<Array<{ value: SmartMatchMode; label: string }>>(() => [
+	{ value: 'all', label: t('sheetmusic', 'Match all rules (AND)') },
+	{ value: 'any', label: t('sheetmusic', 'Match any rule (OR)') },
+])
+
+const selectedMatchModeOption = computed({
+	get: () => matchModeOptions.value.find((o) => o.value === matchMode.value) ?? matchModeOptions.value[0],
+	set: (option: { value: SmartMatchMode; label: string } | null) => {
+		if (option) matchMode.value = option.value
+	},
+})
+
+const ruleTypeSelectOptions = computed(() =>
+	ruleTypeOptions.map((o) => ({ value: o.value, label: o.label() })),
+)
+
+function getRuleTypeSelectOption(type: SmartRuleType) {
+	return ruleTypeSelectOptions.value.find((o) => o.value === type) ?? ruleTypeSelectOptions.value[0]
+}
 
 function getRuleMeta(type: SmartRuleType) {
 	return ruleTypeOptions.find((o) => o.value === type) ?? ruleTypeOptions[0]
@@ -138,16 +159,17 @@ function submit() {
 					:class="$style.input">
 			</label>
 
-			<label :class="$style.field">
+			<div :class="$style.field">
 				<span :class="$style.label">{{ t('sheetmusic', 'Match mode') }}</span>
-				<select
-					v-model="matchMode"
-					data-test="smart-collection-match-mode"
-					:class="$style.select">
-					<option value="all">{{ t('sheetmusic', 'Match all rules (AND)') }}</option>
-					<option value="any">{{ t('sheetmusic', 'Match any rule (OR)') }}</option>
-				</select>
-			</label>
+				<NcSelect
+					v-model="selectedMatchModeOption"
+					:options="matchModeOptions"
+					label="label"
+					:clearable="false"
+					:searchable="false"
+					:input-label="t('sheetmusic', 'Match mode')"
+					data-test="smart-collection-match-mode" />
+			</div>
 
 			<div :class="$style.rulesBlock">
 				<div :class="$style.rulesHeader">
@@ -170,18 +192,16 @@ function submit() {
 					:key="idx"
 					:class="$style.ruleRow"
 					:data-test="`smart-rule-row-${idx}`">
-					<select
-						:value="rule.type"
-						:class="$style.select"
+					<NcSelect
+						:model-value="getRuleTypeSelectOption(rule.type)"
+						:options="ruleTypeSelectOptions"
+						label="label"
+						:clearable="false"
+						:searchable="false"
+						:input-label="t('sheetmusic', 'Rule type')"
+						:class="$style.ruleSelect"
 						:data-test="`smart-rule-type-${idx}`"
-						@change="onRuleTypeChange(idx, ($event.target as HTMLSelectElement).value as SmartRuleType)">
-						<option
-							v-for="opt in ruleTypeOptions"
-							:key="opt.value"
-							:value="opt.value">
-							{{ opt.label() }}
-						</option>
-					</select>
+						@update:model-value="(opt: { value: SmartRuleType; label: string } | null) => opt && onRuleTypeChange(idx, opt.value)" />
 
 					<input
 						v-if="getRuleMeta(rule.type).kind === 'number'"
@@ -254,7 +274,6 @@ function submit() {
 }
 
 .input,
-.select,
 .numInput {
 	padding: 8px 10px;
 	border: 1px solid var(--color-border-dark);
@@ -287,7 +306,7 @@ function submit() {
 	gap: 8px;
 }
 
-.ruleRow .select {
+.ruleRow .ruleSelect {
 	flex: 1;
 	min-width: 0;
 }
