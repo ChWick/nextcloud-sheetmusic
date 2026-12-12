@@ -86,6 +86,7 @@
           @toggle-draft="handleToggleSetlistDraft"
           @update-reference-book="handleUpdateReferenceBook"
           @export-pdf="handleExportSetlistPdf"
+          @export-booklet="isBookletExportOpen = true"
           @export-spreadsheet="handleExportSetlistSpreadsheet" />
 
         <SetlistFilesSection
@@ -214,6 +215,18 @@
     :can-write="canWrite"
     @updated-library="handleLibraryDataUpdate"
     @close="isPerformanceMode = false" />
+
+  <PdfExportDialog
+    :open="isBookletExportOpen"
+    mode="setlist"
+    :setlist-title="selectedSetlist?.name ?? ''"
+    :setlist-items="selectedSetlistItems"
+    :songs-by-id="songsByIdMap"
+    :breaks="selectedSetlistBreaks"
+    :plan="selectedConcertPlan"
+    :voices="voices"
+    :active-voice-id="activeVoiceId"
+    @close="isBookletExportOpen = false" />
 </template>
 
 <script setup lang="ts">
@@ -233,6 +246,7 @@ import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import { getSetlistFileContentUrl, updateSetlistMeta } from '../api/setlists'
 import SetlistItemsTable from './setlists/SetlistItemsTable.vue'
 import NameInputDialog from './NameInputDialog.vue'
+import PdfExportDialog from './PdfExportDialog.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import AddSetlistItemDialog from './setlists/AddSetlistItemDialog.vue'
 import SetlistPerformanceViewer from './setlists/SetlistPerformanceViewer.vue'
@@ -322,6 +336,8 @@ const displayedSetlistItems = computed(() => {
 const isUploadingFile = ref(false)
 const fileUploadError = ref('')
 const previewingFile = ref<SetlistFile | null>(null)
+const isBookletExportOpen = ref(false)
+const songsByIdMap = computed(() => new Map(songs.value.map((s) => [s.id, s])))
 
 const {
   previewSong,

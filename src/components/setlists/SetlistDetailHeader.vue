@@ -125,6 +125,17 @@
           <FilePdfBoxIcon v-else :size="20" />
         </template>
       </ResponsiveNcButton>
+      <ResponsiveNcButton
+        v-if="itemCount > 0"
+        variant="tertiary"
+        collapse-at="container-560"
+        :label="t('sheetmusic', 'Export Booklet')"
+        data-test="setlist-export-booklet-btn"
+        @click="emit('export-booklet')">
+        <template #icon>
+          <BookOpenPageVariantOutlineIcon :size="20" />
+        </template>
+      </ResponsiveNcButton>
       <NcActions
         v-if="itemCount > 0"
         :aria-label="t('sheetmusic', 'Export setlist spreadsheet')"
@@ -196,6 +207,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { Book } from '../../types/song'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import ViewportPopover from '../ViewportPopover.vue'
+import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import CloudCheckOutline from 'vue-material-design-icons/CloudCheckOutline.vue'
 import CloudDownloadOutline from 'vue-material-design-icons/CloudDownloadOutline.vue'
 import EyeOffOutlineIcon from 'vue-material-design-icons/EyeOffOutline.vue'
@@ -263,6 +275,7 @@ const emit = defineEmits<{
   'toggle-draft': []
   'update-reference-book': [bookId: number | null]
   'export-pdf': []
+  'export-booklet': []
   'export-spreadsheet': [format: 'xlsx' | 'csv']
 }>()
 

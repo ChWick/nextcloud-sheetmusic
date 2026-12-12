@@ -74,6 +74,7 @@
       @save-create="createSongEditorRef?.saveSong(true)"
       @open-history="openSong && (isHistoryModalOpen = true)"
       @add-to-setlist="songViewerRef?.openAddToSetlist()"
+      @export-pdf="songViewerRef?.openExportPdf()"
       @duplicate="openSong && duplicateSong(openSong)"
       @edit="openSong && openSongEdit(openSong)"
       @delete-view="songViewerRef?.promptDelete()" />

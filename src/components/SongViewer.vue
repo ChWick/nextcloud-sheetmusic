@@ -50,6 +50,7 @@ import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
 import DeleteSongDialog from './DeleteSongDialog.vue'
+import PdfExportDialog from './PdfExportDialog.vue'
 import AddToSetlistDialog from './setlists/AddToSetlistDialog.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
@@ -471,16 +472,22 @@ const previewDialogFileUrl = computed(() => {
 
 const isAddToSetlistOpen = ref(false)
 const addToSetlistBookmark = ref<import('../types/song').Bookmark | null>(null)
+const isExportPdfOpen = ref(false)
 
 function openAddToSetlist(bookmark: import('../types/song').Bookmark | null = null) {
 	addToSetlistBookmark.value = bookmark
 	isAddToSetlistOpen.value = true
 }
 
+function openExportPdf() {
+	isExportPdfOpen.value = true
+}
+
 defineExpose({
 	openInExternalViewer,
 	openVersionsModal,
 	openAddToSetlist,
+	openExportPdf,
 	promptDelete: () => { isDeleteDialogOpen.value = true },
 	startEditing: () => { isEditing.value = true },
 	startPerformanceMode,
@@ -857,6 +864,14 @@ defineExpose({
 			:can-write="canWrite"
 			@updated="handleUpdated"
 			@close="isBookmarksDialogOpen = false" />
+
+		<PdfExportDialog
+			:open="isExportPdfOpen"
+			mode="song"
+			:song="song ?? null"
+			:initial-file-id="selectedFile?.id ?? null"
+			:active-voice-id="activeVoiceId"
+			@close="isExportPdfOpen = false" />
 	</div>
 </template>
 

@@ -55,27 +55,37 @@
   </template>
   <template v-else-if="!standaloneCreate && !isEditInUrl && !isModifyPdfInUrl">
     <NcActions
-      v-if="canWrite"
+      v-if="canWrite || hasExportablePdf"
       :aria-label="t('sheetmusic', 'More song actions')">
-      <NcActionButton v-if="openSong" :close-after-click="true" data-test="song-add-to-setlist-action" @click="$emit('addToSetlist')">
+      <NcActionButton
+        v-if="hasExportablePdf"
+        :close-after-click="true"
+        data-test="song-export-pdf-action"
+        @click="$emit('exportPdf')">
+        <template #icon>
+          <PrinterIcon :size="20" />
+        </template>
+        {{ t('sheetmusic', 'Export / Print PDF') }}
+      </NcActionButton>
+      <NcActionButton v-if="canWrite && openSong" :close-after-click="true" data-test="song-add-to-setlist-action" @click="$emit('addToSetlist')">
         <template #icon>
           <PlaylistPlusIcon :size="20" />
         </template>
         {{ t('sheetmusic', 'Add to setlist') }}
       </NcActionButton>
-      <NcActionButton v-if="openSong" :close-after-click="true" @click="$emit('openHistory')">
+      <NcActionButton v-if="canWrite && openSong" :close-after-click="true" @click="$emit('openHistory')">
         <template #icon>
           <History :size="20" />
         </template>
         {{ t('sheetmusic', 'Song history & revisions') }}
       </NcActionButton>
-      <NcActionButton v-if="openSong" :close-after-click="true" @click="$emit('duplicate')">
+      <NcActionButton v-if="canWrite && openSong" :close-after-click="true" @click="$emit('duplicate')">
         <template #icon>
           <ContentCopyIcon :size="20" />
         </template>
         {{ t('sheetmusic', 'Duplicate song') }}
       </NcActionButton>
-      <NcActionButton :close-after-click="true" @click="$emit('deleteView')">
+      <NcActionButton v-if="canWrite" :close-after-click="true" @click="$emit('deleteView')">
         <template #icon>
           <DeleteIcon :size="20" />
         </template>
@@ -86,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
@@ -97,7 +108,9 @@ import History from 'vue-material-design-icons/History.vue'
 import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
+import PrinterIcon from 'vue-material-design-icons/Printer.vue'
 import type { Song } from '../../types/song'
+import { getPdfFiles } from '../../utils/file'
 
 const props = withDefaults(defineProps<{
 	isEditInUrl: boolean
@@ -109,6 +122,8 @@ const props = withDefaults(defineProps<{
 	canWrite: true,
 })
 
+const hasExportablePdf = computed(() => Boolean(props.openSong && getPdfFiles(props.openSong.files).length > 0))
+
 defineEmits<{
 	deleteEdit: []
 	openHistory: []
@@ -117,6 +132,7 @@ defineEmits<{
 	saveCreate: []
 	duplicate: []
 	addToSetlist: []
+	exportPdf: []
 	edit: []
 	deleteView: []
 }>()
