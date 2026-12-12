@@ -1,3 +1,4 @@
+import { isReactive } from 'vue'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { useLibraryData } from '../../../src/composables/useLibraryData'
 import axios from '@nextcloud/axios'
@@ -109,5 +110,21 @@ describe('useLibraryData composable', () => {
 
 		expect(songs.value).toEqual([{ id: 5, title: 'Gloria' }])
 		expect(voices.value).toEqual([{ id: 1, name: 'Soprano' }])
+	})
+
+	it('stores library arrays in shallowRef so nested song objects are not deeply Proxy-wrapped', () => {
+		const { songs, composers, handleLibraryDataUpdate } = useLibraryData()
+		const rawSong = { id: 99, title: 'Messiah', files: [{ id: 1, path: 'messiah.pdf' }] }
+		const rawComposer = { id: 7, name: 'G. F. Handel' }
+
+		handleLibraryDataUpdate({
+			songs: [rawSong],
+			composers: [rawComposer],
+		} as any)
+
+		expect(isReactive(songs.value)).toBe(false)
+		expect(isReactive(songs.value[0])).toBe(false)
+		expect(songs.value[0]).toBe(rawSong)
+		expect(isReactive(composers.value[0])).toBe(false)
 	})
 })

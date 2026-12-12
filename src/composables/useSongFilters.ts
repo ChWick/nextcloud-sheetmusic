@@ -202,8 +202,20 @@ export function useSongFilters(options: () => FilterOptions) {
 		return [...new Set(ids)]
 	}
 
+	/** Pre-parsed Set of active filter IDs per entity type for O(1) chip/row lookups. */
+	const activeIdsByEntity = computed<Map<EntityType, Set<number>>>(() => {
+		const map = new Map<EntityType, Set<number>>()
+		for (const entityType of FILTER_TYPES) {
+			const ids = idsOf(entityType)
+			if (ids.length > 0) {
+				map.set(entityType, new Set(ids))
+			}
+		}
+		return map
+	})
+
 	function isFiltered(entityType: EntityType, id: number): boolean {
-		return idsOf(entityType).includes(id)
+		return activeIdsByEntity.value.get(entityType)?.has(id) ?? false
 	}
 
 	function toggleFilter(entityType: EntityType, entity: FilterEntity): void {
@@ -289,7 +301,7 @@ export function useSongFilters(options: () => FilterOptions) {
 		|| withoutFilesFilterOf()
 		|| sublibraryValuesOf().length > 0
 		|| Boolean(activeSmartCollectionId.value)
-		|| FILTER_TYPES.some(entityType => idsOf(entityType).length > 0)
+		|| activeIdsByEntity.value.size > 0
 	)
 
 	function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, selectedIds: Set<number>): boolean {
@@ -310,13 +322,14 @@ export function useSongFilters(options: () => FilterOptions) {
 		const titleQuery = normalizeSearchString(titleFilterOf())
 		const requireNoFiles = withoutFilesFilterOf()
 		const activeSubs = selectedSublibraries.value
+		const activeMap = activeIdsByEntity.value
 		const activeFilters = ENTITY_COLUMNS
 			.map((col) => ({
 				entityType: col.entityType,
 				getItems: col.getItems,
-				ids: new Set(idsOf(col.entityType)),
+				ids: activeMap.get(col.entityType),
 			}))
-			.filter(f => f.ids.size > 0)
+			.filter((f): f is { entityType: EntityType; getItems: (song: Song) => any[]; ids: Set<number> } => Boolean(f.ids && f.ids.size > 0))
 
 		const needsSearchIndex = Boolean(titleQuery) || activeFilters.some(f => f.entityType === 'books')
 		const searchIndex = needsSearchIndex ? getSongSearchIndex(songs) : null

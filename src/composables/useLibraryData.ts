@@ -5,23 +5,23 @@ import { OCS_JSON_HEADERS, ocsGet } from '../api/ocs'
 import { showError } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import { describeRequestFailure } from '../utils/api'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 export function useLibraryData() {
-	const songs = ref<Song[]>([])
-	const composers = ref<Composer[]>([])
-	const books = ref<Book[]>([])
-	const collections = ref<Collection[]>([])
-	const artists = ref<Artist[]>([])
-	const genres = ref<Genre[]>([])
-	const keys = ref<Key[]>([])
-	const customGroups = ref<CustomGroup[]>([])
-	const years = ref<Year[]>([])
-	const signatures = ref<Signature[]>([])
-	const sourceTypes = ref<SourceType[]>([])
-	const voices = ref<Voice[]>([])
-	const arrangers = ref<Arranger[]>([])
-	const sublibraries = ref<Sublibrary[]>([])
+	const songs = shallowRef<Song[]>([])
+	const composers = shallowRef<Composer[]>([])
+	const books = shallowRef<Book[]>([])
+	const collections = shallowRef<Collection[]>([])
+	const artists = shallowRef<Artist[]>([])
+	const genres = shallowRef<Genre[]>([])
+	const keys = shallowRef<Key[]>([])
+	const customGroups = shallowRef<CustomGroup[]>([])
+	const years = shallowRef<Year[]>([])
+	const signatures = shallowRef<Signature[]>([])
+	const sourceTypes = shallowRef<SourceType[]>([])
+	const voices = shallowRef<Voice[]>([])
+	const arrangers = shallowRef<Arranger[]>([])
+	const sublibraries = shallowRef<Sublibrary[]>([])
 	const fileError = ref('')
 	const isLoading = ref(false)
 	const hasLoaded = ref(false)
