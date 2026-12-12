@@ -1028,7 +1028,13 @@ class SongFileService {
 	 * @param list<int> $songIds
 	 */
 	public function syncMultipleSongFiles(IUser $user, array $songIds, int $targetLibraryId): void {
-		$this->syncService()->syncMultipleSongFiles($user, $songIds, $targetLibraryId);
+		if ($songIds === []) {
+			return;
+		}
+		['autoPaths' => $autoPaths, 'preset' => $preset, 'targetFolder' => $targetFolder] = $this->resolveSyncContext($user, $targetLibraryId);
+		foreach ($songIds as $songId) {
+			$this->syncSongFiles($user, (int)$songId, $targetLibraryId, $autoPaths, $preset, $targetFolder);
+		}
 	}
 
 	/**
@@ -1043,7 +1049,15 @@ class SongFileService {
 		?string $preset = null,
 		?Folder $targetFolder = null,
 	): void {
-		$this->syncService()->syncSongFiles($user, $songId, $targetLibraryId, $autoPaths, $preset, $targetFolder);
+		$resolvedSong = $this->syncService()->regenerateSongFilePathsIfEnabled(
+			$user,
+			$songId,
+			$targetLibraryId,
+			$autoPaths,
+			$preset,
+			$targetFolder,
+		);
+		$this->syncSongFileMetadata($user, '', $songId, $targetLibraryId, $resolvedSong);
 	}
 
 	private function regenerateSongFilePathsIfEnabled(
