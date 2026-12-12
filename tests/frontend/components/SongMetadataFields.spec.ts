@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import { describe, expect, it, vi } from 'vitest'
 import SongMetadataFields from '../../../src/components/song-editor/SongMetadataFields.vue'
 
@@ -6,20 +7,6 @@ vi.mock('@nextcloud/l10n', () => ({
 	translate: (_app: string, text: string) => text,
 	getLanguage: () => 'en',
 	isRTL: () => false,
-}))
-
-vi.mock('@nextcloud/vue/components/NcSelect', () => ({
-	default: {
-		template: '<button :data-label="inputLabel" @click="$emit(\'update:modelValue\', [createOption(\'New tag\')])">{{ inputLabel }}</button>',
-		props: ['inputLabel', 'createOption', 'options', 'label', 'trackBy'],
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcTextField', () => ({
-	default: {
-		template: '<input :id="id" :aria-label="label" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-		props: ['id', 'label', 'modelValue', 'placeholder', 'type'],
-	},
 }))
 
 describe('SongMetadataFields.vue', () => {
@@ -68,7 +55,7 @@ describe('SongMetadataFields.vue', () => {
 			props,
 		})
 
-		expect(wrapper.findAll('button[data-label]').map(button => button.text())).toEqual([
+		expect(wrapper.findAllComponents(NcSelect).map(select => select.props('inputLabel'))).toEqual([
 			'Composers',
 			'Add book',
 			'Collections',
@@ -106,7 +93,10 @@ describe('SongMetadataFields.vue', () => {
 			props,
 		})
 
-		await wrapper.find('button[data-label="Composers"]').trigger('click')
+		const composersSelect = wrapper.findAllComponents(NcSelect).find(select => select.props('inputLabel') === 'Composers')!
+		const createOption = composersSelect.props('createOption') as (label: string) => unknown
+		composersSelect.vm.$emit('update:modelValue', [createOption('New tag')])
+		await wrapper.vm.$nextTick()
 
 		expect(props.createComposerTag).toHaveBeenCalledWith('New tag')
 		expect(wrapper.emitted('update:selectedComposers')).toEqual([[[{ name: 'New tag' }]]])

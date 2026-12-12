@@ -1,4 +1,5 @@
 import axios from '@nextcloud/axios'
+import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ShareTargetDialog from '../../../src/components/ShareTargetDialog.vue'
@@ -17,35 +18,13 @@ vi.mock('@nextcloud/dialogs', () => ({
 	showSuccess: (...args: unknown[]) => mockShowSuccess(...args),
 }))
 
-vi.mock('@nextcloud/vue', () => ({
-	NcDialog: {
-		name: 'NcDialog',
-		props: ['name', 'size'],
-		template: '<div class="nc-dialog"><slot /></div>',
+const mountOptions = {
+	global: {
+		stubs: {
+			teleport: true,
+		},
 	},
-	NcButton: {
-		name: 'NcButton',
-		props: ['variant', 'disabled'],
-		emits: ['click'],
-		template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
-	},
-	NcCheckboxRadioSwitch: {
-		name: 'NcCheckboxRadioSwitch',
-		props: ['modelValue', 'value', 'type', 'name'],
-		emits: ['update:modelValue'],
-		template: '<label><input :type="type || \'radio\'" :name="name" :value="value" :checked="modelValue === value" @change="$emit(\'update:modelValue\', value)" /><slot /></label>',
-	},
-	NcTextField: {
-		name: 'NcTextField',
-		props: ['modelValue', 'label', 'placeholder', 'disabled', 'required'],
-		emits: ['update:modelValue'],
-		template: '<input :aria-label="label" :value="modelValue" :disabled="disabled" @input="$emit(\'update:modelValue\', $event.target.value)" />',
-	},
-	NcLoadingIcon: {
-		name: 'NcLoadingIcon',
-		template: '<span class="nc-loading" />',
-	},
-}))
+}
 
 const singleLibrary = [
 	{ id: 1, path: '/Music', canWrite: true, isShared: false },
@@ -105,6 +84,7 @@ describe('ShareTargetDialog.vue', () => {
 
 	it('displays library paths on step 1, preselects single library, and creates a new song', async () => {
 		const wrapper = mount(ShareTargetDialog, {
+			...mountOptions,
 			props: {
 				open: true,
 				files: [sharedPdf],
@@ -123,7 +103,7 @@ describe('ShareTargetDialog.vue', () => {
 		// Step 2 -> Step 3 (new-song is default)
 		await findButton(wrapper, 'Next').trigger('click')
 
-		const titleInput = wrapper.find('input[aria-label="Song title"]')
+		const titleInput = wrapper.findComponent(NcTextField).find('input')
 		expect((titleInput.element as HTMLInputElement).value).toBe('Clair de Lune')
 
 		await findButton(wrapper, 'Import').trigger('click')
@@ -144,6 +124,7 @@ describe('ShareTargetDialog.vue', () => {
 
 	it('filters and adds the shared file to an existing song in the chosen library', async () => {
 		const wrapper = mount(ShareTargetDialog, {
+			...mountOptions,
 			props: {
 				open: true,
 				files: [sharedPdf],
@@ -163,7 +144,7 @@ describe('ShareTargetDialog.vue', () => {
 		await flushPromises()
 
 		// Filter songs on Step 3
-		const filterInput = wrapper.find('input[aria-label="Filter songs"]')
+		const filterInput = wrapper.findComponent(NcTextField).find('input')
 		await filterInput.setValue('Another')
 		const options = wrapper.findAll('button[role="option"]')
 		expect(options).toHaveLength(1)
@@ -187,6 +168,7 @@ describe('ShareTargetDialog.vue', () => {
 			type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 		})
 		const wrapper = mount(ShareTargetDialog, {
+			...mountOptions,
 			props: {
 				open: true,
 				files: [docxFile],
@@ -223,6 +205,7 @@ describe('ShareTargetDialog.vue', () => {
 			type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 		})
 		const wrapper = mount(ShareTargetDialog, {
+			...mountOptions,
 			props: {
 				open: true,
 				files: [docxFile],
@@ -236,7 +219,7 @@ describe('ShareTargetDialog.vue', () => {
 		await wrapper.find('input[value="new-setlist"]').setValue(true)
 		await findButton(wrapper, 'Next').trigger('click')
 
-		const nameInput = wrapper.find('input[aria-label="Setlist name"]')
+		const nameInput = wrapper.findComponent(NcTextField).find('input')
 		expect((nameInput.element as HTMLInputElement).value).toBe('Order of Service')
 
 		await findButton(wrapper, 'Import').trigger('click')

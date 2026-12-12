@@ -1,5 +1,7 @@
 import axios from '@nextcloud/axios'
 import { mount } from '@vue/test-utils'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ShareDialog from '../../../src/components/ShareDialog.vue'
 import type { Sublibrary } from '../../../src/types/library'
@@ -34,46 +36,13 @@ vi.mock('@nextcloud/l10n', async (importOriginal) => {
 	}
 })
 
-vi.mock('@nextcloud/vue/components/NcDialog', () => ({
-	default: {
-		name: 'NcDialog',
-		props: ['name', 'size'],
-		emits: ['close'],
-		template: `
-			<div role="dialog" :aria-label="name">
-				<h2>{{ name }}</h2>
-				<slot />
-				<div class="actions">
-					<slot name="actions" />
-				</div>
-			</div>
-		`,
+const mountOptions = {
+	global: {
+		stubs: {
+			teleport: true,
+		},
 	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcButton', () => ({
-	default: {
-		name: 'NcButton',
-		emits: ['click'],
-		template: '<button type="button" @click="$emit(\'click\')"><slot /></button>',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcLoadingIcon', () => ({
-	default: {
-		name: 'NcLoadingIcon',
-		template: '<span class="loading-icon" />',
-	},
-}))
-
-vi.mock('@nextcloud/vue/components/NcSelectUsers', () => ({
-	default: {
-		name: 'NcSelectUsers',
-		props: ['modelValue', 'options', 'loading'],
-		emits: ['search', 'update:modelValue'],
-		template: '<div class="nc-select-users" />',
-	},
-}))
+}
 
 describe('ShareDialog.vue', () => {
 	const mockSublibrary: Sublibrary = {
@@ -134,6 +103,7 @@ describe('ShareDialog.vue', () => {
 
 	it('renders dialog and loads full library shares when no sublibrary is passed', async () => {
 		const wrapper = mount(ShareDialog, {
+			...mountOptions,
 			props: {
 				libraryId: 1,
 				libraryName: 'Choir Noten',
@@ -154,6 +124,7 @@ describe('ShareDialog.vue', () => {
 
 	it('renders dialog and loads sub-library shares when sublibrary prop is passed', async () => {
 		const wrapper = mount(ShareDialog, {
+			...mountOptions,
 			props: {
 				libraryId: 1,
 				libraryName: 'Choir Noten',
@@ -176,6 +147,7 @@ describe('ShareDialog.vue', () => {
 		vi.mocked(axios.delete).mockResolvedValue({} as any)
 
 		const wrapper = mount(ShareDialog, {
+			...mountOptions,
 			props: {
 				libraryId: 1,
 				libraryName: 'Choir Noten',
@@ -186,7 +158,7 @@ describe('ShareDialog.vue', () => {
 			expect(wrapper.text()).toContain('Alice Wonderland')
 		})
 
-		const deleteButtons = wrapper.findAllComponents({ name: 'NcButton' }).filter(b => b.attributes('title') === 'Revoke share')
+		const deleteButtons = wrapper.findAllComponents(NcButton).filter(b => b.attributes('title') === 'Revoke share')
 		expect(deleteButtons.length).toBeGreaterThan(0)
 		await deleteButtons[0].trigger('click')
 
@@ -230,6 +202,7 @@ describe('ShareDialog.vue', () => {
 		})
 
 		const wrapper = mount(ShareDialog, {
+			...mountOptions,
 			props: {
 				libraryId: 1,
 				libraryName: 'Choir Noten',
@@ -238,7 +211,7 @@ describe('ShareDialog.vue', () => {
 		})
 
 		await vi.waitFor(() => {
-			const selectUsers = wrapper.findComponent({ name: 'NcSelectUsers' })
+			const selectUsers = wrapper.findComponent(NcSelectUsers)
 			expect(selectUsers.exists()).toBe(true)
 			const options = selectUsers.props('options') as any[]
 			expect(options.length).toBe(2)

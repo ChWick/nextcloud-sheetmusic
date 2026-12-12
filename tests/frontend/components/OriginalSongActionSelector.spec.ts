@@ -1,21 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import OriginalSongActionSelector from '../../../src/components/song-pdf/OriginalSongActionSelector.vue'
-
-vi.mock('@nextcloud/vue/components/NcPopover', () => ({
-	default: {
-		name: 'NcPopover',
-		props: ['triggers', 'placement'],
-		template: `
-			<div class="nc-popover-mock">
-				<slot name="trigger" />
-				<div class="nc-popover-content-mock">
-					<slot />
-				</div>
-			</div>
-		`,
-	},
-}))
 
 describe('OriginalSongActionSelector.vue', () => {
 	it('renders four options and indicates active option', () => {
@@ -60,6 +45,13 @@ describe('OriginalSongActionSelector.vue', () => {
 				modelValue: 'keep',
 				attachedFilesCount: 1,
 				canRemovePages: false,
+			},
+			global: {
+				stubs: {
+					NcPopover: {
+						template: '<div><slot name="trigger" /><slot /></div>',
+					},
+				},
 			},
 		})
 
