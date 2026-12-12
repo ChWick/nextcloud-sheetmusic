@@ -1496,32 +1496,42 @@ describe('SongPdfModifier.vue (Real PDF parsing & operations)', () => {
 	})
 
 	it('confirms before discarding unsaved edits on Cancel', async () => {
-		const confirmMock = vi.fn().mockReturnValue(false)
-		vi.stubGlobal('confirm', confirmMock)
-		try {
-			const wrapper = mount(SongPdfModifier, {
-				props: {
-					song: mockSong,
-					libraryId: 1,
-				},
-			})
+		const wrapper = mount(SongPdfModifier, {
+			props: {
+				song: mockSong,
+				libraryId: 1,
+			},
+			global: {
+				stubs: { teleport: true },
+			},
+		})
 
-			await flushPromises()
+		await flushPromises()
 
-			const rotateAllCw = wrapper.findAll('button').find((b) => b.text().includes('Rotate All 90° CW'))
-			await rotateAllCw?.trigger('click')
+		const rotateAllCw = wrapper.findAll('button').find((b) => b.text().includes('Rotate All 90° CW'))
+		await rotateAllCw?.trigger('click')
 
-			const cancelBtn = wrapper.findAll('button').find((b) => b.text().includes('Cancel'))
-			await cancelBtn?.trigger('click')
-			expect(confirmMock).toHaveBeenCalledTimes(1)
-			expect(wrapper.emitted('cancel')).toBeFalsy()
+		const cancelBtn = wrapper.findAll('button').find((b) => b.text().includes('Cancel'))
+		await cancelBtn?.trigger('click')
 
-			confirmMock.mockReturnValue(true)
-			await cancelBtn?.trigger('click')
-			expect(wrapper.emitted('cancel')).toBeTruthy()
-		} finally {
-			vi.unstubAllGlobals()
-		}
+		const confirmDialog = wrapper.findComponent({ name: 'ConfirmDeleteDialog' })
+		expect(confirmDialog.exists()).toBe(true)
+		expect(confirmDialog.props('open')).toBe(true)
+		expect(wrapper.emitted('cancel')).toBeFalsy()
+
+		// Dismissing confirmation keeps the user in the editor
+		confirmDialog.vm.$emit('close')
+		await flushPromises()
+		expect(confirmDialog.props('open')).toBe(false)
+		expect(wrapper.emitted('cancel')).toBeFalsy()
+
+		// Confirming discard emits cancel
+		await cancelBtn?.trigger('click')
+		expect(confirmDialog.props('open')).toBe(true)
+		confirmDialog.vm.$emit('confirm')
+		await flushPromises()
+		expect(wrapper.emitted('cancel')).toBeTruthy()
+		wrapper.unmount()
 	})
 
 	it('places all pages onto blank A4 portrait pages via Fit to Page modal and saves real PDF', async () => {
