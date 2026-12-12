@@ -8,10 +8,14 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FilterOffIcon from 'vue-material-design-icons/FilterOff.vue'
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch, type ComputedRef } from 'vue'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { noneEntryOf } from '../composables/useSongFilters'
 import { useCtrlKey } from '../composables/useCtrlKey'
+import {
+	filterAndCapSelectOptions,
+	LARGE_FILTER_OPTION_THRESHOLD,
+} from '../utils/filter-options'
 
 const { isCtrlPressed } = useCtrlKey()
 
@@ -97,6 +101,39 @@ const emit = defineEmits<{
 	'clear': []
 }>()
 
+const SEARCH_DEBOUNCE_MS = 180
+const localSearchTitle = ref(props.searchTitle)
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+watch(() => props.searchTitle, (next) => {
+	if (next !== localSearchTitle.value) {
+		localSearchTitle.value = next
+	}
+})
+
+function onSearchTitleInput(val: string) {
+	localSearchTitle.value = val
+	if (searchDebounceTimer !== null) {
+		clearTimeout(searchDebounceTimer)
+		searchDebounceTimer = null
+	}
+	if (!val || !val.trim()) {
+		emit('update:searchTitle', val)
+		return
+	}
+	searchDebounceTimer = setTimeout(() => {
+		searchDebounceTimer = null
+		emit('update:searchTitle', localSearchTitle.value)
+	}, SEARCH_DEBOUNCE_MS)
+}
+
+onUnmounted(() => {
+	if (searchDebounceTimer !== null) {
+		clearTimeout(searchDebounceTimer)
+		searchDebounceTimer = null
+	}
+})
+
 const withoutFilesModel = computed({
 	get: () => props.withoutFiles,
 	set: (val: boolean) => emit('update:withoutFiles', val),
@@ -117,45 +154,76 @@ const SELECTED_PROP_BY_ENTITY: Record<SongEntityProp, keyof typeof props> = {
 	arrangers: 'selectedArrangers',
 }
 
-const filterFields = computed(() =>
-	ENTITY_COLUMNS.map((col) => {
-		const selectedKey = SELECTED_PROP_BY_ENTITY[col.songProp]
-		return {
-			key: col.songProp,
-			selected: (props[selectedKey] ?? []) as FilterEntity[],
-			options: [noneEntryOf(col.entityType), ...((props[col.songProp] ?? []) as FilterEntity[])],
-			placeholder: col.filterPlaceholder(),
-			inputLabel: col.pluralLabel(),
-			label: col.nameKey,
-			onUpdate: (val: FilterEntity[]) => (emit as any)(`update:${selectedKey}`, val),
-		}
-	}),
-)
+// Memoize per-entity base options independently so changing one filter never
+// recreates the options arrays of the other 11 NcSelect dropdowns.
+const baseOptionsByKey: Record<SongEntityProp, ComputedRef<FilterEntity[]>> = {} as Record<SongEntityProp, ComputedRef<FilterEntity[]>>
+const updateHandlerByKey: Record<SongEntityProp, (val: FilterEntity[]) => void> = {} as Record<SongEntityProp, (val: FilterEntity[]) => void>
+const dropdownSearchByKey = reactive<Record<string, string>>({})
 
-const PRIMARY_FILTER_KEYS = new Set(['composers', 'voices', 'genres', 'books'])
+for (const col of ENTITY_COLUMNS) {
+	const selectedKey = SELECTED_PROP_BY_ENTITY[col.songProp]
+	const noneEntry = noneEntryOf(col.entityType)
+	baseOptionsByKey[col.songProp] = computed(() => [
+		noneEntry,
+		...((props[col.songProp] ?? []) as FilterEntity[]),
+	])
+	updateHandlerByKey[col.songProp] = (val: FilterEntity[]) => (emit as any)(`update:${selectedKey}`, val)
+}
+
+function onDropdownSearch(key: string, query: string) {
+	dropdownSearchByKey[key] = query ?? ''
+}
+
+function getFieldSelected(key: SongEntityProp): FilterEntity[] {
+	return (props[SELECTED_PROP_BY_ENTITY[key]] ?? []) as FilterEntity[]
+}
+
+function isLargeOptionList(key: SongEntityProp): boolean {
+	return baseOptionsByKey[key].value.length > LARGE_FILTER_OPTION_THRESHOLD
+}
+
+function getDisplayOptions(key: SongEntityProp, labelKey: string): FilterEntity[] {
+	const all = baseOptionsByKey[key].value
+	if (all.length <= LARGE_FILTER_OPTION_THRESHOLD) {
+		return all
+	}
+	return filterAndCapSelectOptions(
+		all,
+		getFieldSelected(key),
+		labelKey,
+		dropdownSearchByKey[key] ?? '',
+	)
+}
+
+const PRIMARY_FILTER_KEYS = new Set<SongEntityProp>(['composers', 'voices', 'genres', 'books'])
 const showMoreFilters = ref(false)
 
-const visibleFilterFields = computed(() => {
-	if (showMoreFilters.value) return filterFields.value
-	return filterFields.value.filter(
-		(f) => PRIMARY_FILTER_KEYS.has(f.key) || f.selected.length > 0,
+const visibleColumns = computed(() => {
+	if (showMoreFilters.value) return ENTITY_COLUMNS
+	return ENTITY_COLUMNS.filter(
+		(col) => PRIMARY_FILTER_KEYS.has(col.songProp) || getFieldSelected(col.songProp).length > 0,
 	)
 })
 
 const hiddenFilterCount = computed(() => {
-	return filterFields.value.length - visibleFilterFields.value.length + (showMoreFilters.value || props.withoutFiles ? 0 : 1)
+	return ENTITY_COLUMNS.length - visibleColumns.value.length + (showMoreFilters.value || props.withoutFiles ? 0 : 1)
 })
 
 const hasActiveFilters = computed(() => {
 	return (
-		Boolean(props.searchTitle?.trim())
+		Boolean(localSearchTitle.value?.trim())
 		|| props.withoutFiles
 		|| (props.selectedSublibraries && props.selectedSublibraries.length > 0)
-		|| filterFields.value.some((f) => f.selected.length > 0)
+		|| ENTITY_COLUMNS.some((col) => getFieldSelected(col.songProp).length > 0)
 	)
 })
 
 function clearAllFilters() {
+	if (searchDebounceTimer !== null) {
+		clearTimeout(searchDebounceTimer)
+		searchDebounceTimer = null
+	}
+	localSearchTitle.value = ''
 	// One atomic action: the views drop every selection in a single URL change, so
 	// the browser history gets one entry instead of one per filter.
 	emit('clear')
@@ -166,11 +234,11 @@ function clearAllFilters() {
 	<div :class="$style.filterBar" role="region" :aria-label="t('sheetmusic', 'Song filters')">
 		<div :class="$style.filterGroup">
 			<NcTextField
-				:model-value="searchTitle"
+				:model-value="localSearchTitle"
 				:placeholder="t('sheetmusic', 'Search by title…')"
 				:label="t('sheetmusic', 'Search title')"
 				:class="$style.input"
-				@update:model-value="emit('update:searchTitle', $event)" />
+				@update:model-value="onSearchTitleInput" />
 		</div>
 
 		<div v-if="showMoreFilters || withoutFiles" :class="[$style.filterGroup, $style.checkboxGroup]">
@@ -195,18 +263,20 @@ function clearAllFilters() {
 				@update:model-value="emit('update:selectedSublibraries', $event)" />
 		</div>
 
-		<div v-for="field in visibleFilterFields" :key="field.key" :class="$style.filterGroup">
+		<div v-for="col in visibleColumns" :key="col.songProp" :class="$style.filterGroup">
 			<NcSelect
-				:model-value="field.selected"
-				:options="field.options"
+				:model-value="getFieldSelected(col.songProp)"
+				:options="getDisplayOptions(col.songProp, col.nameKey)"
+				:filterable="!isLargeOptionList(col.songProp)"
 				:multiple="true"
 				:keep-open="isCtrlPressed"
-				:placeholder="field.placeholder"
-				:input-label="field.inputLabel"
-				:label="field.label"
+				:placeholder="col.filterPlaceholder()"
+				:input-label="col.pluralLabel()"
+				:label="col.nameKey"
 				track-by="id"
 				:class="$style.select"
-				@update:model-value="field.onUpdate($event)" />
+				@search="(q: string) => onDropdownSearch(col.songProp, q)"
+				@update:model-value="updateHandlerByKey[col.songProp]($event)" />
 		</div>
 
 		<div :class="$style.actions">

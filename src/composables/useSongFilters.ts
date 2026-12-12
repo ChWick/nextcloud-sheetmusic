@@ -103,6 +103,42 @@ export function resetFilterBarState(options?: { isMobile?: boolean }): void {
 	}
 }
 
+interface IndexedSongSearch {
+	titleNorm: string
+	catalogNorm: string
+	effectiveBooks: Book[]
+	bookSearchNorms: string[]
+}
+
+const songSearchIndexCache = new WeakMap<Song[], Map<number, IndexedSongSearch>>()
+
+function getSongSearchIndex(songs: Song[]): Map<number, IndexedSongSearch> {
+	const cached = songSearchIndexCache.get(songs)
+	if (cached) return cached
+
+	const songsById = new Map(songs.map(s => [s.id, s]))
+	const index = new Map<number, IndexedSongSearch>()
+	for (const song of songs) {
+		const effectiveBooks = getEffectiveBooks(song, songsById)
+		const bookSearchNorms: string[] = []
+		for (const b of effectiveBooks) {
+			const num = b.songNumber?.trim() ?? ''
+			if (num) {
+				bookSearchNorms.push(normalizeSearchString(num))
+				bookSearchNorms.push(normalizeSearchString(`${b.title} ${num}`))
+			}
+		}
+		index.set(song.id, {
+			titleNorm: normalizeSearchString(song.title),
+			catalogNorm: song.catalogNumber ? normalizeSearchString(song.catalogNumber) : '',
+			effectiveBooks,
+			bookSearchNorms,
+		})
+	}
+	songSearchIndexCache.set(songs, index)
+	return index
+}
+
 /**
  * The state of the song filter bar, read from and written to the URL query
  * ("…?composers=3&books=7"), so the browser history restores it: going back undoes
@@ -210,14 +246,27 @@ export function useSongFilters(options: () => FilterOptions) {
 		return [...new Set(values.flatMap(value => String(value).split(',')).map(s => s.trim().toLowerCase()).filter(Boolean))]
 	}
 
+	let cachedSubKey = ''
+	let cachedSubAvailable: Sublibrary[] | undefined
+	let cachedSubResult: Sublibrary[] = []
+
 	const selectedSublibraries = computed<Sublibrary[]>({
 		get: () => {
 			const vals = sublibraryValuesOf()
-			if (vals.length === 0) return []
 			const available = options().sublibraries ?? []
-			return available.filter(sub =>
-				vals.includes(String(sub.id)) || (sub.slug && vals.includes(sub.slug.toLowerCase()))
-			)
+			const key = vals.join(',')
+			if (key === cachedSubKey && available === cachedSubAvailable) {
+				return cachedSubResult
+			}
+			const next = vals.length === 0
+				? []
+				: available.filter(sub =>
+					vals.includes(String(sub.id)) || (sub.slug && vals.includes(sub.slug.toLowerCase())),
+				)
+			cachedSubKey = key
+			cachedSubAvailable = available
+			cachedSubResult = next
+			return next
 		},
 		set: (value: Sublibrary[]) => {
 			const query: LocationQueryRaw = { ...route.query }
@@ -261,7 +310,6 @@ export function useSongFilters(options: () => FilterOptions) {
 		const titleQuery = normalizeSearchString(titleFilterOf())
 		const requireNoFiles = withoutFilesFilterOf()
 		const activeSubs = selectedSublibraries.value
-		const songsById = new Map(songs.map(s => [s.id, s]))
 		const activeFilters = ENTITY_COLUMNS
 			.map((col) => ({
 				entityType: col.entityType,
@@ -270,18 +318,18 @@ export function useSongFilters(options: () => FilterOptions) {
 			}))
 			.filter(f => f.ids.size > 0)
 
+		const needsSearchIndex = Boolean(titleQuery) || activeFilters.some(f => f.entityType === 'books')
+		const searchIndex = needsSearchIndex ? getSongSearchIndex(songs) : null
+
 		return songs.filter(song => {
 			if (titleQuery) {
-				const matchesTitle = normalizeSearchString(song.title).includes(titleQuery)
-				const effectiveBooks = getEffectiveBooks(song, songsById)
-				const matchesBookRef = effectiveBooks.some(b => {
-					const num = b.songNumber?.trim() ?? ''
-					if (!num) return false
-					return normalizeSearchString(num).includes(titleQuery)
-						|| normalizeSearchString(`${b.title} ${num}`).includes(titleQuery)
-				})
-				const matchesCatalog = song.catalogNumber
-					? normalizeSearchString(song.catalogNumber).includes(titleQuery)
+				const indexed = searchIndex!.get(song.id)
+				const matchesTitle = indexed ? indexed.titleNorm.includes(titleQuery) : normalizeSearchString(song.title).includes(titleQuery)
+				const matchesBookRef = indexed
+					? indexed.bookSearchNorms.some(norm => norm.includes(titleQuery))
+					: false
+				const matchesCatalog = indexed
+					? Boolean(indexed.catalogNorm && indexed.catalogNorm.includes(titleQuery))
 					: false
 				if (!matchesTitle && !matchesBookRef && !matchesCatalog) {
 					return false
@@ -298,7 +346,7 @@ export function useSongFilters(options: () => FilterOptions) {
 			}
 			for (const { entityType, getItems, ids } of activeFilters) {
 				const items = entityType === 'books'
-					? getEffectiveBooks(song, songsById)
+					? (searchIndex!.get(song.id)?.effectiveBooks ?? song.books)
 					: getItems(song)
 				if (!matchesCategory(items, ids)) {
 					return false
@@ -349,8 +397,26 @@ export function useSongFilters(options: () => FilterOptions) {
 	}
 
 	function createSelectedComputed<T extends FilterEntity>(entityType: EntityType) {
+		const col = ENTITY_COLUMNS.find((c) => c.entityType === entityType)
+		let lastIdsKey = ''
+		let lastEntriesRef: FilterEntity[] | undefined
+		let lastResult: T[] = []
+
 		return computed({
-			get: () => selectedOf(entityType) as T[],
+			get: () => {
+				const ids = idsOf(entityType)
+				const idsKey = ids.join(',')
+				const opts = options()
+				const entries = ((opts[entityType] ?? (col ? opts[col.songProp] : [])) ?? []) as FilterEntity[]
+				if (idsKey === lastIdsKey && entries === lastEntriesRef) {
+					return lastResult
+				}
+				const next = selectedOf(entityType) as T[]
+				lastIdsKey = idsKey
+				lastEntriesRef = entries
+				lastResult = next
+				return next
+			},
 			set: (value: T[]) => selectIds(entityType, value.map(entry => entry.id)),
 		})
 	}

@@ -348,4 +348,46 @@ describe('useSongFilters composable with unassigned matching', () => {
 			expect(mockRouter.push).toHaveBeenCalledWith({ query: {} })
 		})
 	})
+
+	describe('reference stability and search indexing', () => {
+		it('keeps unchanged selected entity arrays referentially stable across unrelated query updates', () => {
+			const stableComposers = [{ id: 1, name: 'Bach' }, { id: 2, name: 'Mozart' }]
+			const stableBooks = [{ id: 10, title: 'Classics Vol 1' }]
+			const stableOpts = () => ({
+				composers: stableComposers,
+				books: stableBooks,
+				collections: [],
+				artists: [],
+				genres: [],
+				keys: [],
+			})
+
+			mockRoute.query = { books: '10' }
+			const { selectedBooks, selectedComposers } = useSongFilters(stableOpts)
+			const initialBooks = selectedBooks.value
+			expect(initialBooks).toEqual([stableBooks[0]])
+
+			// Mutate only composers in the URL query
+			mockRoute.query = { books: '10', composers: '1' }
+			expect(selectedComposers.value).toEqual([stableComposers[0]])
+			expect(selectedBooks.value).toBe(initialBooks)
+		})
+
+		it('reuses cached search index accurately across repeated filterSongs calls', () => {
+			const librarySongs = [
+				{ id: 1, title: 'Für Elise', catalogNumber: 'WoO 59', books: [{ id: 10, title: 'Piano Book', songNumber: '12' }] },
+				{ id: 2, title: 'Moonlight Sonata', catalogNumber: 'Op. 27', books: [{ id: 11, title: 'Sonatas', songNumber: '3' }] },
+			] as any[]
+			const { filterSongs } = useSongFilters(options)
+
+			mockRoute.query = { title: 'fur elise' }
+			expect(filterSongs(librarySongs).map(s => s.id)).toEqual([1])
+
+			mockRoute.query = { title: 'piano book 12' }
+			expect(filterSongs(librarySongs).map(s => s.id)).toEqual([1])
+
+			mockRoute.query = { title: 'op. 27' }
+			expect(filterSongs(librarySongs).map(s => s.id)).toEqual([2])
+		})
+	})
 })

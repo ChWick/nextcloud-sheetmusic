@@ -89,4 +89,71 @@ describe('SongFilterBar.vue', () => {
 		const expandedSelects = wrapper.findAllComponents({ name: 'NcSelect' })
 		expect(expandedSelects.some(s => s.props('inputLabel') === 'Arrangers')).toBe(true)
 	})
+
+	it('preserves options array references for unchanged dropdowns when another filter changes', async () => {
+		const composers = [{ id: 1, name: 'Bach' }, { id: 2, name: 'Mozart' }]
+		const books = [{ id: 10, title: 'Real Book' }]
+		const wrapper = mount(SongFilterBar, {
+			props: {
+				composers,
+				books,
+				selectedComposers: [],
+				selectedBooks: [],
+			},
+		})
+
+		const getBooksOptions = () =>
+			wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === 'Books')?.props('options')
+
+		const initialBooksOptions = getBooksOptions()
+		await wrapper.setProps({ selectedComposers: [composers[0]] })
+		expect(getBooksOptions()).toBe(initialBooksOptions)
+	})
+
+	it('debounces rapid title search updates and flushes immediately when cleared', async () => {
+		vi.useFakeTimers()
+		try {
+			const wrapper = mount(SongFilterBar, {
+				props: { searchTitle: '' },
+			})
+
+			const textField = wrapper.findComponent({ name: 'NcTextField' })
+			await textField.vm.$emit('update:modelValue', 'b')
+			await textField.vm.$emit('update:modelValue', 'ba')
+			await textField.vm.$emit('update:modelValue', 'bach')
+
+			expect(wrapper.emitted('update:searchTitle')).toBeUndefined()
+
+			vi.advanceTimersByTime(180)
+			expect(wrapper.emitted('update:searchTitle')).toEqual([['bach']])
+
+			// Clearing emits immediately without waiting for debounce
+			await textField.vm.$emit('update:modelValue', '')
+			expect(wrapper.emitted('update:searchTitle')).toEqual([['bach'], ['']])
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('caps rendered options for large entity lists and filters via search event', async () => {
+		const manyComposers = Array.from({ length: 220 }, (_, i) => ({
+			id: i + 1,
+			name: i === 205 ? 'Antonio Vivaldi' : `Composer ${i + 1}`,
+		}))
+
+		const wrapper = mount(SongFilterBar, {
+			props: {
+				composers: manyComposers,
+				selectedComposers: [],
+			},
+		})
+
+		const composerSelect = wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === 'Composers')!
+		expect(composerSelect.props('filterable')).toBe(false)
+		expect((composerSelect.props('options') as unknown[]).length).toBe(100)
+
+		await composerSelect.vm.$emit('search', 'vivaldi')
+		const narrowed = composerSelect.props('options') as Array<{ id: number; name: string }>
+		expect(narrowed.map(c => c.name)).toEqual(['Antonio Vivaldi'])
+	})
 })
