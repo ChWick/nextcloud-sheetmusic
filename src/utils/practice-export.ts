@@ -4,6 +4,7 @@
  */
 
 import type { Song } from '../types/song'
+import { sanitizeFileStem, triggerBlobDownload } from './browser-download'
 import {
 	formatPracticeDuration,
 	type PracticeSession,
@@ -109,11 +110,7 @@ export function buildPracticeExportFilename(
 	nowMs = Date.now(),
 ): string {
 	const datePart = new Date(nowMs).toISOString().slice(0, 10)
-	const slug = (scopeLabel ?? '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-		.slice(0, 40)
+	const slug = sanitizeFileStem(scopeLabel ?? '', '').slice(0, 40)
 	return slug
 		? `practice-log-${slug}-${datePart}.${format}`
 		: `practice-log-${datePart}.${format}`
@@ -135,19 +132,10 @@ export function downloadPracticeExport(
 	songs: Song[] = [],
 	scopeLabel?: string | null,
 ): void {
-	if (typeof document === 'undefined' || typeof URL === 'undefined') return
 	const content = format === 'csv'
 		? serializePracticeSessionsCsv(sessions, songs)
 		: serializePracticeDataJson(data, sessions, songs)
 	const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
-	const blobParts = format === 'csv' ? ['\uFEFF', content] : [content]
-	const blob = new Blob(blobParts, { type: mime })
-	const url = URL.createObjectURL(blob)
-	const link = document.createElement('a')
-	link.href = url
-	link.download = buildPracticeExportFilename(format, scopeLabel)
-	document.body.appendChild(link)
-	link.click()
-	document.body.removeChild(link)
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
+	const blobParts: BlobPart[] = format === 'csv' ? ['\uFEFF', content] : [content]
+	triggerBlobDownload(blobParts, buildPracticeExportFilename(format, scopeLabel), mime)
 }

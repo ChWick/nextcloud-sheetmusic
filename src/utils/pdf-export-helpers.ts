@@ -4,6 +4,7 @@
  */
 
 import type { Song } from '../types/song'
+import { sanitizeFileStem, triggerBlobDownload } from './browser-download'
 
 export const A4_WIDTH = 595.28
 export const A4_HEIGHT = 841.89
@@ -64,11 +65,7 @@ export function formatSongKeys(song?: Song | null): string {
  * @param fallback Fallback stem when title has no alphanumeric characters
  */
 export function sanitizePdfFilename(name: string, fallback = 'sheet-music'): string {
-	const cleaned = (name || fallback)
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '')
-	return `${cleaned || fallback}.pdf`
+	return `${sanitizeFileStem(name, fallback)}.pdf`
 }
 
 /**
@@ -78,15 +75,8 @@ export function sanitizePdfFilename(name: string, fallback = 'sheet-music'): str
  * @param filename Target download filename
  */
 export function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
-	const blob = new Blob([bytes.slice().buffer], { type: 'application/pdf' })
-	const url = URL.createObjectURL(blob)
-	const anchor = document.createElement('a')
-	anchor.href = url
-	anchor.download = filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`
-	document.body.appendChild(anchor)
-	anchor.click()
-	document.body.removeChild(anchor)
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
+	const safeFilename = filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`
+	triggerBlobDownload(bytes, safeFilename, 'application/pdf')
 }
 
 /**

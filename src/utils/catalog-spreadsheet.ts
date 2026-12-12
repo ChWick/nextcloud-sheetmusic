@@ -4,6 +4,7 @@
  */
 
 import type { SetlistItem, Song } from '../types/song'
+import { sanitizeFileStem, triggerBlobDownload } from './browser-download'
 import { formatStageDuration } from './setlist-timing'
 
 export interface ProgramExportRow {
@@ -103,23 +104,6 @@ export function buildLibraryCatalogRows(songs: Song[]): ProgramExportRow[] {
 			'Duration (s)': dur > 0 ? dur : '',
 		}
 	})
-}
-
-function triggerBlobDownload(bytes: Uint8Array | string, filename: string, mimeType: string): void {
-	const blobPart = typeof bytes === 'string' ? bytes : bytes.slice().buffer
-	const blob = new Blob([blobPart], { type: mimeType })
-	const url = URL.createObjectURL(blob)
-	const a = document.createElement('a')
-	a.href = url
-	a.download = filename
-	document.body.appendChild(a)
-	a.click()
-	document.body.removeChild(a)
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-function sanitizeFileStem(name: string, fallback: string): string {
-	return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback
 }
 
 /**
