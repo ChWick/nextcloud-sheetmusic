@@ -37,7 +37,8 @@ describe('VoiceMixerPopover & Hardware Web MIDI helpers', () => {
 		await wrapper.find('[data-test="mixer-solo-stem-2"]').trigger('click')
 		expect(wrapper.emitted('toggleChannelSolo')?.[0]).toEqual(['stem-2'])
 
-		await wrapper.find('[data-test="mixer-source-select"]').setValue('2')
+		const sourceSelect = wrapper.findComponent({ name: 'NcSelect' })
+		await sourceSelect.vm.$emit('update:modelValue', { key: '2', label: 'MIDI' })
 		expect(wrapper.emitted('selectSource')?.[0]).toEqual(['2'])
 	})
 

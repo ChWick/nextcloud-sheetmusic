@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import type { PlaybackMixerChannel, PlaybackSourceOption } from '../../composables/useSongPlayback'
 import type { Voice } from '../../types/song'
 
@@ -31,6 +33,19 @@ const emit = defineEmits<{
 	assignFileVoice: [fileId: number, voiceId: number | null]
 }>()
 
+const selectedSourceOption = computed(() =>
+	props.sources.find((s) => s.key === props.selectedSourceKey) ?? props.sources[0] ?? null,
+)
+
+const voiceAssignOptions = computed(() => [
+	{ id: null as number | null, name: t('sheetmusic', 'Global (All Voices)') },
+	...props.voices.map((v) => ({ id: v.id as number | null, name: v.name })),
+])
+
+function getVoiceAssignOption(voiceId?: number) {
+	return voiceAssignOptions.value.find((o) => o.id === (voiceId ?? null)) ?? voiceAssignOptions.value[0]
+}
+
 function voiceLabelForIds(ids: number[]): string {
 	if (!ids || ids.length === 0) return ''
 	const map = new Map(props.voices.map((v) => [v.id, v.name]))
@@ -41,16 +56,17 @@ function voiceLabelForIds(ids: number[]): string {
 <template>
 	<div :class="$style.mixerPane" data-test="voice-mixer-popover">
 		<div v-if="sources.length > 1" :class="$style.section">
-			<label :class="$style.sectionLabel">{{ t('sheetmusic', 'Playback source') }}</label>
-			<select
-				:value="selectedSourceKey"
+			<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Playback source') }}</span>
+			<NcSelect
+				:model-value="selectedSourceOption"
+				:options="sources"
+				label="label"
+				:clearable="false"
+				:searchable="false"
+				:input-label="t('sheetmusic', 'Playback source')"
 				:class="$style.sourceSelect"
 				data-test="mixer-source-select"
-				@change="emit('selectSource', ($event.target as HTMLSelectElement).value)">
-				<option v-for="src in sources" :key="src.key" :value="src.key">
-					{{ src.label }}
-				</option>
-			</select>
+				@update:model-value="(opt: PlaybackSourceOption | null) => opt && emit('selectSource', opt.key)" />
 		</div>
 
 		<div v-if="engineKind === 'audio'" :class="$style.section">
@@ -109,15 +125,16 @@ function voiceLabelForIds(ids: number[]): string {
 							</span>
 							<span v-else-if="ch.sublabel" :class="$style.subBadge">{{ ch.sublabel }}</span>
 						</div>
-						<select
+						<NcSelect
 							v-if="canWrite && ch.fileId && voices.length > 0"
-							:value="ch.voiceIds[0] ?? ''"
+							:model-value="getVoiceAssignOption(ch.voiceIds[0])"
+							:options="voiceAssignOptions"
+							label="name"
+							:clearable="false"
+							:searchable="false"
+							:input-label="t('sheetmusic', 'Assign voice')"
 							:class="$style.voiceAssignSelect"
-							:aria-label="t('sheetmusic', 'Assign voice')"
-							@change="emit('assignFileVoice', ch.fileId, ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)">
-							<option value="">{{ t('sheetmusic', 'Global (All Voices)') }}</option>
-							<option v-for="v in voices" :key="v.id" :value="v.id">{{ v.name }}</option>
-						</select>
+							@update:model-value="(opt: { id: number | null } | null) => ch.fileId && emit('assignFileVoice', ch.fileId, opt?.id ?? null)" />
 					</div>
 
 					<div :class="$style.channelControls">

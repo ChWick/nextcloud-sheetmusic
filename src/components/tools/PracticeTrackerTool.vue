@@ -7,6 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import PlaylistMusicOutlineIcon from 'vue-material-design-icons/PlaylistMusicOutline.vue'
 import { fetchSetlist, fetchSetlists } from '../../api/setlists'
 import { fetchPracticeData, persistPracticeGoals, removePracticeSession } from '../../api/practiceAndSmartCollections'
@@ -38,6 +39,15 @@ const { songs, loadLibraryData } = useLibraryData()
 const practiceData = ref<PracticeStoreData>(loadPracticeData(props.selectedLibrary))
 const setlists = ref<Setlist[]>([])
 const selectedSetlistId = ref<number>(0)
+
+const setlistScopeOptions = computed(() => [
+	{ id: 0, label: t('sheetmusic', 'All practiced pieces') },
+	...setlists.value.map((sl) => ({ id: sl.id, label: sl.name })),
+])
+
+const selectedSetlistScopeOption = computed(() =>
+	setlistScopeOptions.value.find((o) => o.id === selectedSetlistId.value) ?? setlistScopeOptions.value[0],
+)
 
 async function loadSetlistsWithItems(libraryId: number) {
 	if (!libraryId || libraryId <= 0) {
@@ -199,18 +209,19 @@ function openSong(songId: number) {
 <template>
 	<div :class="$style.wrap" data-test="practice-tracker-tool">
 		<div :class="$style.scopeBar">
-			<label :class="$style.scopeLabel">
+			<div :class="$style.scopeLabel">
 				<span>{{ t('sheetmusic', 'Focus setlist') }}</span>
-				<select
-					v-model.number="selectedSetlistId"
+				<NcSelect
+					:model-value="selectedSetlistScopeOption"
+					:options="setlistScopeOptions"
+					label="label"
+					:clearable="false"
+					:searchable="false"
+					:input-label="t('sheetmusic', 'Focus setlist')"
 					:class="$style.select"
-					data-test="practice-setlist-scope">
-					<option :value="0">{{ t('sheetmusic', 'All practiced pieces') }}</option>
-					<option v-for="sl in setlists" :key="sl.id" :value="sl.id">
-						{{ sl.name }}
-					</option>
-				</select>
-			</label>
+					data-test="practice-setlist-scope"
+					@update:model-value="(opt: { id: number } | null) => { selectedSetlistId = opt?.id ?? 0 }" />
+			</div>
 			<span :class="$style.hint">
 				{{ t('sheetmusic', 'Tip: Open any song and click the Practice icon to run a timer for that piece.') }}
 			</span>
