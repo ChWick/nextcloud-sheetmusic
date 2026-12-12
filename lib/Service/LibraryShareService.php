@@ -13,8 +13,6 @@ use OCA\SheetMusic\Db\InternalLibrary;
 use OCA\SheetMusic\Db\InternalSublibrary;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Db\SublibraryMapper;
-use OCA\SheetMusic\Exception\SecurityException;
-use OCP\Constants;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IURLGenerator;
