@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import { loadPdfJsDocument, releaseChildCanvases } from '../utils/pdfjs'
-import { createPdfDocCache, scheduleIdleTask } from '../utils/pdf-doc-cache'
-import { isPdfFile as checkIsPdfFile, openFileExternally } from '../utils/file'
-import { classifyPreviewFileKind, requiresBinaryPreload } from '../utils/file-preview-kind'
+import { releaseChildCanvases } from '../utils/pdfjs'
+import { openFileExternally } from '../utils/file'
+import { classifyPreviewFileKind } from '../utils/file-preview-kind'
 import ArrowULeftTopIcon from 'vue-material-design-icons/ArrowULeftTop.vue'
 import FilePreviewerToolbar from './file-preview/FilePreviewerToolbar.vue'
 import NonPdfPreviewPane from './file-preview/NonPdfPreviewPane.vue'
-import type { XlsxSheet } from './file-preview/XlsxPreviewPane.vue'
 import { useAnnotationOverlayHost } from '../composables/useAnnotationOverlayHost'
+import { useFilePreviewLoader } from '../composables/useFilePreviewLoader'
 import { useFilePreviewZoom } from '../composables/useFilePreviewZoom'
 import { useLinkJumpNavigation } from '../composables/useLinkJumpNavigation'
 import { usePdfPageNavigation } from '../composables/usePdfPageNavigation'
@@ -18,8 +17,6 @@ import { usePdfResizeObserver } from '../composables/usePdfResizeObserver'
 import { usePdfStageRenderer } from '../composables/usePdfStageRenderer'
 import { usePdfTouchZoom } from '../composables/usePdfTouchZoom'
 import { useStylusSettings } from '../composables/useStylusSettings'
-import { fetchCachedBinaryFile, preloadCachedBinaryFile } from '../utils/file-binary'
-import { inspectPdfDocumentResolutions, type PdfPageResolutionSummary } from './song-pdf/pdf-enhance-engine'
 import { parsePageOrder } from '../utils/page-order'
 import type { SheetAnnotation } from '../types/annotation'
 import type { Bookmark } from '../types/song'
@@ -140,79 +137,13 @@ const emit = defineEmits<{
 
 const pdfContainer = ref<HTMLElement>()
 const pdfStage = ref<HTMLElement>()
-const docxBinary = shallowRef<Uint8Array | null>(null)
-const xlsxSheets = ref<XlsxSheet[]>([])
-const textContent = ref('')
-const notationBinary = shallowRef<Uint8Array | null>(null)
-const midiBinary = shallowRef<Uint8Array | null>(null)
-const isLoading = ref(false)
-const isTransitionLoading = ref(false)
-const errorMessage = ref('')
-let currentLoadId = 0
-let transitionSpinnerTimer: ReturnType<typeof setTimeout> | null = null
-let nextPdfPrewarmCancel: (() => void) | null = null
-let isUnmounted = false
-
-const TRANSITION_SPINNER_DELAY_MS = 180
-const pdfDocCache = createPdfDocCache(3)
-
 const loadedPdf = shallowRef<any>(null)
 const totalPages = ref(1)
 const currentPage = ref(1)
-const fileSizeBytes = ref<number | null>(null)
-const pageResolutions = ref<PdfPageResolutionSummary[]>([])
-
-function clearTransitionSpinnerTimer() {
-	if (transitionSpinnerTimer) {
-		clearTimeout(transitionSpinnerTimer)
-		transitionSpinnerTimer = null
-	}
-}
-
-function cancelNextPdfPrewarm() {
-	if (nextPdfPrewarmCancel) {
-		nextPdfPrewarmCancel()
-		nextPdfPrewarmCancel = null
-	}
-}
-
-function cachePdfDoc(path: string, doc: any) {
-	pdfDocCache.set(path, doc, [props.filePath, props.nextFilePath])
-}
-
-function scheduleNextPdfPrewarm() {
-	cancelNextPdfPrewarm()
-	const nextPath = props.nextFilePath
-	if (!nextPath || !checkIsPdfFile(nextPath.split('?')[0].toLowerCase()) || pdfDocCache.has(nextPath)) {
-		return
-	}
-	nextPdfPrewarmCancel = scheduleIdleTask(() => {
-		nextPdfPrewarmCancel = null
-		void (async () => {
-			if (isUnmounted || props.nextFilePath !== nextPath || pdfDocCache.has(nextPath)) return
-			const bytes = await preloadCachedBinaryFile(nextPath, {
-				cache: props.binaryCache ?? defaultFileBinaryCache,
-				requirePdfHeader: true,
-			})
-			if (!bytes || isUnmounted || props.nextFilePath !== nextPath || pdfDocCache.has(nextPath)) return
-			try {
-				const doc = await loadPdfJsDocument(bytes.slice())
-				cachePdfDoc(nextPath, doc)
-			} catch {
-				// Best-effort background pre-warm
-			}
-		})()
-	})
-}
 
 const previewFileKind = computed(() => classifyPreviewFileKind(props.filePath, props.fileName))
 const isPdfFile = computed(() => previewFileKind.value === 'pdf')
 const isImageFile = computed(() => previewFileKind.value === 'image')
-const isDocxFile = computed(() => previewFileKind.value === 'docx')
-const isXlsxFile = computed(() => previewFileKind.value === 'xlsx')
-const isTextScoreFile = computed(() => previewFileKind.value === 'text')
-const isNotationFile = computed(() => previewFileKind.value === 'notation')
-const isMidiFile = computed(() => previewFileKind.value === 'midi')
 
 const {
 	zoomMode,
@@ -321,13 +252,6 @@ function openInExternalViewer() {
 	openFileExternally(props.filePath)
 }
 
-async function fetchBinaryData(cacheKey: string, loadId: number): Promise<Uint8Array | null> {
-	return fetchCachedBinaryFile(cacheKey, {
-		cache: props.binaryCache ?? defaultFileBinaryCache,
-		isStale: () => loadId !== currentLoadId,
-	})
-}
-
 const {
 	cleanupObserver,
 	cancelIdleCropPrefetch,
@@ -361,221 +285,57 @@ const {
 	getFileId: () => props.fileId,
 	getNextFileId: () => props.nextFileId,
 	resolveAutoLayoutForPage,
-	getCachedPdfDoc: (path) => pdfDocCache.get(path),
-	cachePdfDoc,
-	fetchBinaryForNextFile: (path) => fetchBinaryData(path, currentLoadId),
+	getCachedPdfDoc: (path) => getCachedPdfDoc(path),
+	cachePdfDoc: (path, doc) => cachePdfDoc(path, doc),
+	fetchBinaryForNextFile: (path) => fetchBinaryData(path),
 	mountAnnotationOverlay,
 	unmountAnnotationOverlay,
 	unmountAnnotationOverlays,
 })
 
-function hasRenderedPdfStage(): boolean {
-	return Boolean(pdfStage.value && pdfStage.value.childElementCount > 0 && !errorMessage.value)
-}
-
-async function loadAndRenderFile() {
-	const loadId = ++currentLoadId
-	const targetFilePath = props.filePath
-	clearTransitionSpinnerTimer()
-	cancelNextPdfPrewarm()
-
-	const preservePreviousPdfStage = Boolean(targetFilePath) && isPdfFile.value && hasRenderedPdfStage()
-
-	if (!preservePreviousPdfStage) {
-		errorMessage.value = ''
-		loadedPdf.value = null
-		totalPages.value = 1
-		currentPage.value = 1
-		rotation.value = 0
-		fileSizeBytes.value = null
-		pageResolutions.value = []
-		docxBinary.value = null
-		xlsxSheets.value = []
-		textContent.value = ''
-		notationBinary.value = null
-		midiBinary.value = null
-
-		await nextTick()
-		if (loadId !== currentLoadId) return
-		clearRenderedStages()
-	}
-
-	if (!targetFilePath) {
-		isLoading.value = false
-		isTransitionLoading.value = false
-		errorMessage.value = t('sheetmusic', 'Missing file: The file does not exist on the file system.')
-		return
-	}
-
-	if (!requiresBinaryPreload(previewFileKind.value)) {
-		isLoading.value = false
-		isTransitionLoading.value = false
-		return
-	}
-
-	if (preservePreviousPdfStage) {
-		isTransitionLoading.value = false
-		transitionSpinnerTimer = setTimeout(() => {
-			if (loadId === currentLoadId) {
-				isTransitionLoading.value = true
-			}
-		}, TRANSITION_SPINNER_DELAY_MS)
-	} else {
-		isLoading.value = true
-	}
-
-	try {
-		if (!isPdfFile.value) {
-			const binaryData = await fetchBinaryData(targetFilePath, loadId)
-			if (loadId !== currentLoadId) return
-
-			fileSizeBytes.value = typeof binaryData?.byteLength === 'number' ? binaryData.byteLength : null
-
-			if (isDocxFile.value) {
-				if (!binaryData) {
-					errorMessage.value = t('sheetmusic', 'Failed to load document.')
-					return
-				}
-				docxBinary.value = binaryData
-				return
-			}
-
-			if (isXlsxFile.value) {
-				if (!binaryData) {
-					errorMessage.value = t('sheetmusic', 'Failed to load spreadsheet.')
-					return
-				}
-				const XLSX = await import('xlsx')
-				if (loadId !== currentLoadId) return
-				const workbook = XLSX.read(binaryData, { type: 'array' })
-				xlsxSheets.value = workbook.SheetNames.map((name) => ({
-					name,
-					html: XLSX.utils.sheet_to_html(workbook.Sheets[name], { editable: false }),
-				}))
-				return
-			}
-
-			if (isTextScoreFile.value) {
-				if (!binaryData) {
-					errorMessage.value = t('sheetmusic', 'Failed to load lead sheet.')
-					return
-				}
-				textContent.value = new TextDecoder('utf-8').decode(binaryData)
-				return
-			}
-
-			if (isNotationFile.value) {
-				if (!binaryData) {
-					errorMessage.value = t('sheetmusic', 'Failed to load notation file.')
-					return
-				}
-				notationBinary.value = binaryData
-				return
-			}
-
-			if (isMidiFile.value) {
-				if (!binaryData) {
-					errorMessage.value = t('sheetmusic', 'Failed to load MIDI file.')
-					return
-				}
-				midiBinary.value = binaryData
-				return
-			}
-		}
-
-		const cache = props.binaryCache ?? defaultFileBinaryCache
-		let pdf = pdfDocCache.get(targetFilePath)
-		let binaryData: Uint8Array | null = cache.get(targetFilePath)
-
-		if (!pdf) {
-			binaryData = await fetchBinaryData(targetFilePath, loadId)
-			if (loadId !== currentLoadId) return
-			pdf = await loadPdfJsDocument(binaryData ? binaryData.slice() : binaryData)
-			if (loadId !== currentLoadId) {
-				cachePdfDoc(targetFilePath, pdf)
-				return
-			}
-			cachePdfDoc(targetFilePath, pdf)
-		}
-
-		fileSizeBytes.value = typeof binaryData?.byteLength === 'number' ? binaryData.byteLength : null
-		errorMessage.value = ''
-		rotation.value = 0
-		pageResolutions.value = []
-		loadedPdf.value = pdf
-		const ordered = parsePageOrder(props.pageOrder, pdf.numPages)
-		totalPages.value = ordered.length
-
-		if (props.startAtEnd && totalPages.value > 0) {
-			currentPage.value = totalPages.value
-		} else {
-			currentPage.value = props.targetPage && props.targetPage >= 1
-				? Math.min(props.targetPage, totalPages.value)
-				: 1
-		}
-
-		if (!preservePreviousPdfStage) {
-			isLoading.value = false
-			await nextTick()
-			if (loadId !== currentLoadId) return
-			syncObservedSize()
-		}
-
-		// If the document is large (>30 pages) and caller didn't specify a paged/auto layout, default to single page
-		if (pdf.numPages > 30 && props.initialPageLayout === 'continuous') {
-			pageLayout.value = 'single'
-		} else if (autoLayout.value) {
-			pageLayout.value = await resolveAutoLayoutForPage(currentPage.value)
-			if (loadId !== currentLoadId) return
-		}
-
-		if (props.startAtEnd) {
-			doubleSpread.value = getLastDoubleSpread(effectiveDoubleTotalPages.value, doublePageTurnMode.value)
-		} else if (props.interleavedStart) {
-			doubleSpread.value = getInterleavedStartDoubleSpread(effectiveDoubleTotalPages.value, doublePageTurnMode.value)
-		} else {
-			doubleSpread.value = effectiveDoubleTotalPages.value > 1
-				? getDoubleSpreadForPage(currentPage.value, effectiveDoubleTotalPages.value, doublePageTurnMode.value)
-				: getInitialDoubleSpread(effectiveDoubleTotalPages.value)
-		}
-
-		await renderCurrentView(() => resetPan())
-		if (loadId !== currentLoadId) return
-
-		// Collect page resolution summaries in the background so initial page paint is never delayed
-		void inspectPdfDocumentResolutions(pdf, 25)
-			.then((summaries) => {
-				if (loadId === currentLoadId && loadedPdf.value === pdf) {
-					pageResolutions.value = summaries
-				}
-			})
-			.catch(() => {
-				// Ignore resolution inspection errors on mock or malformed PDFs
-			})
-
-		scheduleNextPdfPrewarm()
-	} catch (error: any) {
-		console.error('Failed to load or render PDF:', error)
-		if (loadId === currentLoadId) {
-			if (preservePreviousPdfStage) {
-				loadedPdf.value = null
-				clearRenderedStages()
-			}
-			const status = error?.response?.status ?? error?.status
-			if (status === 404) {
-				errorMessage.value = t('sheetmusic', 'Missing file: The file does not exist on the file system.')
-			} else {
-				errorMessage.value = t('sheetmusic', 'Could not load the selected file.')
-			}
-		}
-	} finally {
-		if (loadId === currentLoadId) {
-			clearTransitionSpinnerTimer()
-			isLoading.value = false
-			isTransitionLoading.value = false
-		}
-	}
-}
+const {
+	docxBinary,
+	xlsxSheets,
+	textContent,
+	notationBinary,
+	midiBinary,
+	isLoading,
+	isTransitionLoading,
+	errorMessage,
+	fileSizeBytes,
+	pageResolutions,
+	getCachedPdfDoc,
+	cachePdfDoc,
+	fetchBinaryData,
+	scheduleNextPdfPrewarm,
+	loadAndRenderFile,
+	disposeLoader,
+} = useFilePreviewLoader({
+	getFilePath: () => props.filePath,
+	getNextFilePath: () => props.nextFilePath,
+	getBinaryCache: () => props.binaryCache,
+	getPageOrder: () => props.pageOrder,
+	getInitialPageLayout: () => props.initialPageLayout,
+	getStartAtEnd: () => props.startAtEnd,
+	getTargetPage: () => props.targetPage,
+	getInterleavedStart: () => props.interleavedStart,
+	previewFileKind,
+	pdfStage,
+	loadedPdf,
+	totalPages,
+	currentPage,
+	rotation,
+	autoLayout,
+	pageLayout,
+	doublePageTurnMode,
+	doubleSpread,
+	effectiveDoubleTotalPages,
+	resolveAutoLayoutForPage,
+	clearRenderedStages,
+	renderCurrentView,
+	resetPan: () => resetPan(),
+	syncObservedSize: () => syncObservedSize(),
+})
 
 function handleImageError() {
 	errorMessage.value = t('sheetmusic', 'Missing file: The file does not exist on the file system.')
@@ -595,15 +355,11 @@ const { syncObservedSize } = usePdfResizeObserver({
 })
 
 onUnmounted(() => {
-	isUnmounted = true
-	clearTransitionSpinnerTimer()
-	cancelNextPdfPrewarm()
 	cancelIdleCropPrefetch()
 	unmountAnnotationOverlays()
 	cleanupObserver()
 	releaseChildCanvases(pdfStage.value)
-	pdfDocCache.destroyAll(loadedPdf.value)
-	loadedPdf.value = null
+	disposeLoader()
 })
 
 watch(() => [props.filePath, props.fileName] as const, loadAndRenderFile, { immediate: true })
