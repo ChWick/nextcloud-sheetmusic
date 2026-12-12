@@ -38,7 +38,30 @@ class SongService {
 		private ?LibraryShareService $libraryShareService = null,
 		private ?SublibraryService $sublibraryService = null,
 		private ?InternalSongAttributeMapper $internalSongAttributeMapper = null,
+		private ?SongClusterService $songClusterService = null,
+		private ?SongMergeService $songMergeService = null,
 	) {
+	}
+
+	private function clusterService(): SongClusterService {
+		return $this->songClusterService ??= new SongClusterService(
+			$this->libraryService,
+			$this->internalSongMapper,
+			$this->internalSongFileMapper,
+			$this->libraryMapper,
+			$this->internalSongBookmarkMapper,
+		);
+	}
+
+	private function mergeService(): SongMergeService {
+		return $this->songMergeService ??= new SongMergeService(
+			$this->libraryService,
+			$this->songFileService,
+			$this->internalSongMapper,
+			$this->libraryMapper,
+			$this->logger,
+			$this->libraryIntegrityService,
+		);
 	}
 
 	public function getSongs(IUser $user, int $libraryId): ?LibraryData {
@@ -629,30 +652,19 @@ class SongService {
 	 * } $merged
 	 */
 	public function mergeSong(IUser $user, int $libraryId, int $keepId, int $droppedId, array $merged): ?LibraryData {
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		$targetLibraryId = $this->mergeService()->mergeSong(
+			$user,
+			$libraryId,
+			$keepId,
+			$droppedId,
+			$merged,
+			fn (IUser $u, int $libId, array $data) => $this->updateSongFromData($u, $libId, $data),
+			fn (IUser $u, int $sId, int $tLibId) => $this->syncSongFilesAfterUpdate($u, $sId, $tLibId),
+		);
 		if ($targetLibraryId === null) {
 			return null;
 		}
-		try {
-			$this->internalSongMapper->mergeSongs($targetLibraryId, $keepId, $droppedId);
-			if (!empty($merged['title'])) {
-				$this->updateSongFromData($user, $libraryId, ['id' => $keepId] + $merged);
-			} else {
-				$this->syncSongFilesAfterUpdate($user, $keepId, $targetLibraryId);
-			}
-			$this->libraryMapper->touch($targetLibraryId);
-
-			return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
-		} catch (\Throwable $e) {
-			$this->logger->error('Could not merge songs in SheetMusic library', [
-				'exception' => $e,
-				'libraryId' => $libraryId,
-				'keepId' => $keepId,
-				'droppedId' => $droppedId,
-			]);
-
-			throw $e;
-		}
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
 	private function applySongMetadata(
@@ -691,56 +703,17 @@ class SongService {
 	 * that no duplicate physical paths or naming rule conflicts remain between them.
 	 */
 	public function resolveBothSongs(IUser $user, int $libraryId, array $songAData, array $songBData): LibraryData|array|null {
-		$songAId = (int)($songAData['id'] ?? 0);
-		$songBId = (int)($songBData['id'] ?? 0);
-		if ($songAId <= 0 || $songBId <= 0) {
-			return ['error' => 'Invalid song IDs provided for conflict resolution.'];
+		$error = $this->mergeService()->resolveBothSongs(
+			$user,
+			$libraryId,
+			$songAData,
+			$songBData,
+			fn (IUser $u, int $libId, array $data) => $this->updateSongFromData($u, $libId, $data),
+		);
+		if ($error !== null) {
+			return $error;
 		}
-
-		try {
-			// 1. Detach files requested for Song A & B
-			$this->detachRequestedFiles($user, $libraryId, $songAId, $songAData);
-			$this->detachRequestedFiles($user, $libraryId, $songBId, $songBData);
-
-			// 2. Update Song A & B metadata
-			$this->updateSongFromData($user, $libraryId, $songAData);
-			$this->updateSongFromData($user, $libraryId, $songBData);
-
-			// 3. Server-side audit check: Verify that no duplicate file path issues remain between song A & song B
-			if ($this->libraryIntegrityService !== null) {
-				$issues = $this->libraryIntegrityService->checkIntegrity($libraryId, $user->getUID());
-				foreach ($issues as $issue) {
-					if ($issue->type === IntegrityIssue::TYPE_DUPLICATE_FILE_PATH) {
-						$issueSongIds = $issue->details['songIds'] ?? [];
-						if (in_array($songAId, $issueSongIds, true) && in_array($songBId, $issueSongIds, true)) {
-							return ['error' => 'Conflict cannot be resolved: Song A and Song B still share the same physical file or path in storage. Adapt titles or detach shared files.'];
-						}
-					}
-				}
-			}
-
-			return $this->getSongs($user, $libraryId);
-		} catch (\Throwable $e) {
-			$this->logger->error('Could not resolve both songs in SheetMusic library', [
-				'exception' => $e,
-				'libraryId' => $libraryId,
-				'songAId' => $songAId,
-				'songBId' => $songBId,
-			]);
-
-			throw $e;
-		}
-	}
-
-	/**
-	 * @param array<string, mixed> $songData
-	 */
-	private function detachRequestedFiles(IUser $user, int $libraryId, int $songId, array $songData): void {
-		if (!empty($songData['detachFileIds']) && is_array($songData['detachFileIds'])) {
-			foreach ($songData['detachFileIds'] as $fileId) {
-				$this->songFileService->deleteSongFile($user, $libraryId, $songId, (int)$fileId);
-			}
-		}
+		return $this->getSongs($user, $libraryId);
 	}
 
 	/**
@@ -924,28 +897,8 @@ class SongService {
 		int $relatedSongId,
 		?string $clusterId = null,
 	): ?LibraryData {
-		if ($songId <= 0 || $relatedSongId <= 0 || $songId === $relatedSongId) {
-			return null;
-		}
-
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
-		if ($targetLibraryId === null) {
-			return null;
-		}
-
-		$songA = $this->internalSongMapper->findById($songId);
-		$songB = $this->internalSongMapper->findById($relatedSongId);
-		if ($songA === null || $songB === null
-			|| $songA->libraryId !== $targetLibraryId || $songB->libraryId !== $targetLibraryId
-			|| $songA->deletedAt !== null || $songB->deletedAt !== null
-		) {
-			return null;
-		}
-
-		$this->internalSongMapper->linkSongsInCluster($targetLibraryId, $songId, $relatedSongId, $clusterId);
-		$this->libraryMapper->touch($targetLibraryId);
-
-		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+		$targetLibraryId = $this->clusterService()->linkRelatedSongs($user, $libraryId, $songId, $relatedSongId, $clusterId);
+		return $targetLibraryId !== null ? $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId) : null;
 	}
 
 	/**
@@ -959,32 +912,8 @@ class SongService {
 		array $songIds,
 		?string $clusterId = null,
 	): ?LibraryData {
-		$resolvedCluster = ($clusterId !== null && trim($clusterId) !== '') ? trim($clusterId) : null;
-		$uniqueIds = array_values(array_unique(array_filter(
-			array_map(static fn ($id): int => (int)$id, $songIds),
-			static fn (int $id): bool => $id > 0,
-		)));
-		$minRequired = $resolvedCluster === null ? 2 : 1;
-		if (count($uniqueIds) < $minRequired) {
-			return null;
-		}
-
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
-		if ($targetLibraryId === null) {
-			return null;
-		}
-
-		foreach ($uniqueIds as $songId) {
-			$song = $this->internalSongMapper->findById($songId);
-			if ($song === null || $song->libraryId !== $targetLibraryId || $song->deletedAt !== null) {
-				return null;
-			}
-		}
-
-		$this->internalSongMapper->addSongsToCluster($targetLibraryId, $uniqueIds, $resolvedCluster);
-		$this->libraryMapper->touch($targetLibraryId);
-
-		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+		$targetLibraryId = $this->clusterService()->batchClusterSongs($user, $libraryId, $songIds, $clusterId);
+		return $targetLibraryId !== null ? $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId) : null;
 	}
 
 	public function unlinkRelatedSongs(
@@ -994,24 +923,8 @@ class SongService {
 		int $relatedSongId,
 		?string $clusterId = null,
 	): ?LibraryData {
-		if ($songId <= 0 || $relatedSongId <= 0) {
-			return null;
-		}
-
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
-		if ($targetLibraryId === null) {
-			return null;
-		}
-
-		$songA = $this->internalSongMapper->findById($songId);
-		if ($songA === null || $songA->libraryId !== $targetLibraryId || $songA->deletedAt !== null) {
-			return null;
-		}
-
-		$this->internalSongMapper->unlinkSongsInCluster($songId, $relatedSongId, $clusterId);
-		$this->libraryMapper->touch($targetLibraryId);
-
-		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+		$targetLibraryId = $this->clusterService()->unlinkRelatedSongs($user, $libraryId, $songId, $relatedSongId, $clusterId);
+		return $targetLibraryId !== null ? $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId) : null;
 	}
 
 	public function setBookmarkPageForFile(
@@ -1023,30 +936,16 @@ class SongService {
 		?int $pageNum,
 		?int $endPage = null,
 	): ?LibraryData {
-		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
-		if ($targetLibraryId === null || $this->internalSongBookmarkMapper === null) {
-			return null;
-		}
-
-		$song = $this->internalSongMapper->findById($songId);
-		if ($song === null || $song->libraryId !== $targetLibraryId) {
-			return null;
-		}
-
-		$bookmark = $this->internalSongBookmarkMapper->findById($bookmarkId);
-		if ($bookmark === null || $bookmark->songId !== $songId) {
-			return null;
-		}
-
-		$file = $this->internalSongFileMapper->findById($songFileId);
-		if ($file === null || $file->songId !== $songId) {
-			return null;
-		}
-
-		$this->internalSongBookmarkMapper->setBookmarkPageForFile($bookmarkId, $songFileId, $pageNum, $endPage);
-		$this->libraryMapper->touch($targetLibraryId);
-
-		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+		$targetLibraryId = $this->clusterService()->setBookmarkPageForFile(
+			$user,
+			$libraryId,
+			$songId,
+			$bookmarkId,
+			$songFileId,
+			$pageNum,
+			$endPage,
+		);
+		return $targetLibraryId !== null ? $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId) : null;
 	}
 
 	private function getLibraryDataForResponse(IUser $user, int $libraryId, int $targetLibraryId): LibraryData {
