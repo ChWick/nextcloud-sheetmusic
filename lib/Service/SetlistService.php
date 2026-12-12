@@ -41,6 +41,7 @@ class SetlistService {
 		private ?SublibraryService $sublibraryService = null,
 		private ?EntityMetadataStore $entityMetadataStore = null,
 		private ?SetlistFileService $setlistFileService = null,
+		private ?SetlistQueryService $setlistQueryService = null,
 	) {
 	}
 
@@ -54,18 +55,14 @@ class SetlistService {
 		);
 	}
 
-	/**
-	 * @return array<int, bool>|null
-	 */
-	private function resolveSublibrarySongFilter(int $libraryId): ?array {
-		if ($this->sublibraryService === null || $libraryId < LibraryShareService::SUBLIBRARY_ID_OFFSET) {
-			return null;
-		}
-		$sub = $this->sublibraryService->getSublibrary($libraryId - LibraryShareService::SUBLIBRARY_ID_OFFSET);
-		if ($sub === null) {
-			return null;
-		}
-		return $this->sublibraryService->getMatchingSongIds($sub);
+	private function queryService(): SetlistQueryService {
+		return $this->setlistQueryService ??= new SetlistQueryService(
+			$this->internalEntityMapper,
+			$this->internalSetlistItemMapper,
+			$this->internalSetlistFileMapper,
+			$this->sublibraryService,
+			$this->entityMetadataStore,
+		);
 	}
 
 	/**
@@ -79,104 +76,14 @@ class SetlistService {
 		$canWrite = $this->libraryService === null
 			|| $this->libraryService->canWriteLibrary($user->getUID(), $library);
 
-		$targetLibraryId = $this->resolveTargetLibraryId($libraryId);
-		$setlists = $this->internalEntityMapper->findAllForLibrary($targetLibraryId, 'setlist', includeDeleted: false);
-		if (empty($setlists)) {
-			return [];
-		}
-
-		$metaMap = $this->entityMetadataStore?->getSetlistMetaMap($targetLibraryId) ?? [];
-		$setlistIds = array_map(fn ($s) => (int)$s->id, $setlists);
-		$counts = $this->internalSetlistItemMapper->getItemCountForSetlists($setlistIds);
-		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
-		if ($allowedSongs !== null) {
-			$groupedItems = $this->internalSetlistItemMapper->findForSetlists($setlistIds);
-			$counts = [];
-			foreach ($setlistIds as $sid) {
-				$filtered = array_filter(
-					$groupedItems[$sid] ?? [],
-					static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
-				);
-				$counts[$sid] = count($filtered);
-			}
-		}
-		$fileCounts = $this->internalSetlistFileMapper?->getFileCountForSetlists($setlistIds) ?? [];
-
-		$result = [];
-		foreach ($setlists as $s) {
-			$id = (int)$s->id;
-			$meta = $metaMap[$id] ?? ['isDraft' => false, 'referenceBookId' => null];
-			if ($meta['isDraft'] && !$canWrite) {
-				continue;
-			}
-			$result[] = [
-				'id' => $id,
-				'uuid' => $s->uuid,
-				'name' => $s->name,
-				'sortBy' => $s->sortBy,
-				'ascending' => $s->ascending,
-				'isDraft' => $meta['isDraft'],
-				'referenceBookId' => $meta['referenceBookId'],
-				'itemCount' => $counts[$id] ?? 0,
-				'fileCount' => $fileCounts[$id] ?? 0,
-				'createdAt' => $s->createdAt,
-				'updatedAt' => $s->updatedAt,
-			];
-		}
-
-		return $result;
+		return $this->queryService()->listSetlists($libraryId, $this->resolveTargetLibraryId($libraryId), $canWrite);
 	}
 
 	/**
 	 * @return list<array<string, mixed>>
 	 */
 	public function getSetlistsForPublicToken(int $libraryId): array {
-		$targetLibraryId = $this->resolveTargetLibraryId($libraryId);
-		$setlists = $this->internalEntityMapper->findAllForLibrary($targetLibraryId, 'setlist', includeDeleted: false);
-		if (empty($setlists)) {
-			return [];
-		}
-
-		$metaMap = $this->entityMetadataStore?->getSetlistMetaMap($targetLibraryId) ?? [];
-		$setlistIds = array_map(fn ($s) => (int)$s->id, $setlists);
-		$counts = $this->internalSetlistItemMapper->getItemCountForSetlists($setlistIds);
-		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
-		if ($allowedSongs !== null) {
-			$groupedItems = $this->internalSetlistItemMapper->findForSetlists($setlistIds);
-			$counts = [];
-			foreach ($setlistIds as $sid) {
-				$filtered = array_filter(
-					$groupedItems[$sid] ?? [],
-					static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
-				);
-				$counts[$sid] = count($filtered);
-			}
-		}
-		$fileCounts = $this->internalSetlistFileMapper?->getFileCountForSetlists($setlistIds) ?? [];
-
-		$result = [];
-		foreach ($setlists as $s) {
-			$id = (int)$s->id;
-			$meta = $metaMap[$id] ?? ['isDraft' => false, 'referenceBookId' => null];
-			if ($meta['isDraft']) {
-				continue;
-			}
-			$result[] = [
-				'id' => $id,
-				'uuid' => $s->uuid,
-				'name' => $s->name,
-				'sortBy' => $s->sortBy,
-				'ascending' => $s->ascending,
-				'isDraft' => false,
-				'referenceBookId' => $meta['referenceBookId'],
-				'itemCount' => $counts[$id] ?? 0,
-				'fileCount' => $fileCounts[$id] ?? 0,
-				'createdAt' => $s->createdAt,
-				'updatedAt' => $s->updatedAt,
-			];
-		}
-
-		return $result;
+		return $this->queryService()->listSetlists($libraryId, $this->resolveTargetLibraryId($libraryId), false);
 	}
 
 	/**
@@ -187,35 +94,8 @@ class SetlistService {
 		if ($setlist === null) {
 			return null;
 		}
-		$targetLibraryId = $this->resolveTargetLibraryId($libraryId);
-		$meta = $this->entityMetadataStore?->getSetlistMeta($targetLibraryId, $id) ?? ['isDraft' => false, 'referenceBookId' => null];
-		if ($meta['isDraft']) {
-			return null;
-		}
 
-		$items = $this->internalSetlistItemMapper->findForSetlist($id);
-		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
-		if ($allowedSongs !== null) {
-			$items = array_values(array_filter(
-				$items,
-				static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
-			));
-		}
-		$files = $this->internalSetlistFileMapper?->findForSetlist($id) ?? [];
-
-		return [
-			'id' => $setlist->id,
-			'uuid' => $setlist->uuid,
-			'name' => $setlist->name,
-			'sortBy' => $setlist->sortBy,
-			'ascending' => $setlist->ascending,
-			'isDraft' => false,
-			'referenceBookId' => $meta['referenceBookId'],
-			'items' => $items,
-			'files' => $files,
-			'createdAt' => $setlist->createdAt,
-			'updatedAt' => $setlist->updatedAt,
-		];
+		return $this->queryService()->getSetlistDetail($setlist, $libraryId, $this->resolveTargetLibraryId($libraryId), $id, false);
 	}
 
 	/**
@@ -233,35 +113,8 @@ class SetlistService {
 		if ($setlist === null) {
 			return null;
 		}
-		$targetLibraryId = $this->resolveTargetLibraryId($libraryId);
-		$meta = $this->entityMetadataStore?->getSetlistMeta($targetLibraryId, $id) ?? ['isDraft' => false, 'referenceBookId' => null];
-		if ($meta['isDraft'] && !$canWrite) {
-			return null;
-		}
 
-		$items = $this->internalSetlistItemMapper->findForSetlist($id);
-		$allowedSongs = $this->resolveSublibrarySongFilter($libraryId);
-		if ($allowedSongs !== null) {
-			$items = array_values(array_filter(
-				$items,
-				static fn (InternalSetlistItem $it): bool => isset($allowedSongs[$it->songId]),
-			));
-		}
-		$files = $this->internalSetlistFileMapper?->findForSetlist($id) ?? [];
-
-		return [
-			'id' => $setlist->id,
-			'uuid' => $setlist->uuid,
-			'name' => $setlist->name,
-			'sortBy' => $setlist->sortBy,
-			'ascending' => $setlist->ascending,
-			'isDraft' => $meta['isDraft'],
-			'referenceBookId' => $meta['referenceBookId'],
-			'items' => $items,
-			'files' => $files,
-			'createdAt' => $setlist->createdAt,
-			'updatedAt' => $setlist->updatedAt,
-		];
+		return $this->queryService()->getSetlistDetail($setlist, $libraryId, $this->resolveTargetLibraryId($libraryId), $id, $canWrite);
 	}
 
 	/**
