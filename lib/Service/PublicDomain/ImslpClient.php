@@ -196,6 +196,83 @@ class ImslpClient {
 	}
 
 	/**
+	 * Resolve an IMSLP URL (including Special:ReverseLookup/<id> or /wiki/<Page_Title>)
+	 * into full work details with metadata, editions, and preview thumbnails.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function resolveFromUrl(string $url): ?array {
+		$trimmed = trim($url);
+		$parts = parse_url($trimmed);
+		if (!is_array($parts)) {
+			return null;
+		}
+		$host = strtolower((string)($parts['host'] ?? ''));
+		if ($host !== 'imslp.org' && $host !== 'www.imslp.org') {
+			return null;
+		}
+		$path = (string)($parts['path'] ?? '');
+		if (!str_starts_with($path, '/wiki/')) {
+			return null;
+		}
+
+		$wikiTarget = substr($path, strlen('/wiki/'));
+		if (preg_match('#^Special:ReverseLookup/(\d+)#i', $wikiTarget, $m) === 1) {
+			$resolvedPage = $this->resolveReverseLookupId($m[1]);
+			if ($resolvedPage === null) {
+				return null;
+			}
+			return $this->getWorkDetails($resolvedPage);
+		}
+
+		$pageTitle = str_replace('_', ' ', rawurldecode($wikiTarget));
+		if (trim($pageTitle) === '') {
+			return null;
+		}
+		return $this->getWorkDetails($pageTitle);
+	}
+
+	private function resolveReverseLookupId(string $id): ?string {
+		$lookupUrl = self::WIKI_BASE . 'Special:ReverseLookup/' . $id;
+		try {
+			$client = $this->clientService->newClient();
+			$response = $client->get($lookupUrl, [
+				'timeout' => 15,
+				'allow_redirects' => false,
+				'headers' => [
+					'User-Agent' => self::USER_AGENT,
+				],
+			]);
+			$location = (string)($response->getHeader('Location') ?? '');
+			if ($location === '') {
+				return null;
+			}
+			return self::extractPageTitleFromLocation($location);
+		} catch (\Throwable $e) {
+			$this->logger->warning('IMSLP ReverseLookup resolution failed', [
+				'id' => $id,
+				'error' => $e->getMessage(),
+			]);
+			return null;
+		}
+	}
+
+	public static function extractPageTitleFromLocation(string $location): ?string {
+		$normalized = str_starts_with($location, '//') ? 'https:' . $location : $location;
+		$parts = parse_url($normalized);
+		if (!is_array($parts)) {
+			return null;
+		}
+		$path = (string)($parts['path'] ?? '');
+		if (!str_starts_with($path, '/wiki/')) {
+			return null;
+		}
+		$rawTitle = substr($path, strlen('/wiki/'));
+		$decoded = trim(str_replace('_', ' ', rawurldecode($rawTitle)));
+		return $decoded !== '' ? $decoded : null;
+	}
+
+	/**
 	 * Fetch detailed work metadata and edition listings for an IMSLP work page.
 	 *
 	 * @return array<string, mixed>|null

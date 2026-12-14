@@ -427,8 +427,8 @@ watch(() => props.open, (isOpen) => {
 				<form :class="$style.searchForm" @submit.prevent="runSearch">
 					<NcTextField
 						v-model="query"
-						:label="t('sheetmusic', 'Search by work title or composer…')"
-						:placeholder="t('sheetmusic', 'e.g. Beethoven Sonata, Bach Prelude, Chopin Nocturne')"
+						:label="t('sheetmusic', 'Search by title, composer, or paste an IMSLP / Mutopia link…')"
+						:placeholder="t('sheetmusic', 'e.g. Beethoven Piano Sonata or https://imslp.org/wiki/Special:ReverseLookup/725667')"
 						:class="$style.searchInput"
 						data-test="pd-search-input" />
 					<NcButton

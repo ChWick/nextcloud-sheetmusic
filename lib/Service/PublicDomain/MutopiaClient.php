@@ -35,6 +35,50 @@ class MutopiaClient {
 	}
 
 	/**
+	 * Resolve a Mutopia piece-info URL (e.g. https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1211).
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function resolveFromUrl(string $url): ?array {
+		$parts = parse_url(trim($url));
+		if (!is_array($parts)) {
+			return null;
+		}
+		$host = strtolower((string)($parts['host'] ?? ''));
+		if ($host !== 'mutopiaproject.org' && $host !== 'www.mutopiaproject.org') {
+			return null;
+		}
+		$queryStr = (string)($parts['query'] ?? '');
+		parse_str($queryStr, $q);
+		$pieceId = is_string($q['id'] ?? null) ? trim($q['id']) : '';
+		if ($pieceId === '' || !ctype_digit($pieceId)) {
+			return null;
+		}
+
+		$lookupUrl = self::SEARCH_URL . '?' . http_build_query([
+			'id' => $pieceId,
+			'preview' => '0',
+		]);
+
+		try {
+			$client = $this->clientService->newClient();
+			$response = $client->get($lookupUrl, [
+				'timeout' => 15,
+				'headers' => [
+					'User-Agent' => self::USER_AGENT,
+				],
+			]);
+			if ($response->getStatusCode() >= 400) {
+				return null;
+			}
+			$items = $this->parseSearchHtml($response->getBody(), 1);
+			return $items[0] ?? null;
+		} catch (\Throwable) {
+			return null;
+		}
+	}
+
+	/**
 	 * Search Mutopia Project for public-domain works matching the query.
 	 *
 	 * @return array<int, array<string, mixed>>

@@ -188,4 +188,11 @@ WIKI;
 		], $previews['pdfThumbs']);
 		$this->assertSame(['https://imslp.org/images/lilypond/abc123.png'], $previews['incipits']);
 	}
+
+	public function testExtractPageTitleFromReverseLookupLocation(): void {
+		$title = ImslpClient::extractPageTitleFromLocation(
+			'//imslp.org/wiki/Piano_Sonata_No.1,_Op.2_No.1_(Beethoven,_Ludwig_van)#IMSLP725667'
+		);
+		$this->assertSame('Piano Sonata No.1, Op.2 No.1 (Beethoven, Ludwig van)', $title);
+	}
 }

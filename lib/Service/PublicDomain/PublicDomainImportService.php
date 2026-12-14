@@ -60,6 +60,19 @@ class PublicDomainImportService {
 			];
 		}
 
+		// Direct URL resolution (e.g. https://imslp.org/wiki/Special:ReverseLookup/725667 or Mutopia piece-info URL)
+		if (preg_match('#^https?://#i', $trimmedQuery) === 1) {
+			$resolved = $this->imslpClient->resolveFromUrl($trimmedQuery)
+				?? $this->mutopiaClient->resolveFromUrl($trimmedQuery);
+			return [
+				'results' => $resolved !== null ? [$resolved] : [],
+				'source' => $resolved !== null ? (string)$resolved['source'] : $normalizedSource,
+				'query' => $trimmedQuery,
+				'hasMore' => false,
+				'nextStartAt' => 0,
+			];
+		}
+
 		$results = [];
 		$hasMore = false;
 		$nextStartAt = $safeStartAt;
