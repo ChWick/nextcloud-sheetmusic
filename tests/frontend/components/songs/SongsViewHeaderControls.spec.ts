@@ -28,9 +28,6 @@ describe('SongsViewHeaderControls.vue', () => {
 		await wrapper.find('[data-test="toggle-selection-mode-btn"]').trigger('click')
 		expect(wrapper.emitted('toggle-selection-mode')).toHaveLength(1)
 
-		await wrapper.find('[data-test="public-domain-import-open-btn"] button').trigger('click')
-		expect(wrapper.emitted('open-public-domain-import')).toHaveLength(1)
-
 		await wrapper.find('[data-test="catalog-import-open-btn"] button').trigger('click')
 		expect(wrapper.emitted('open-catalog-import')).toHaveLength(1)
 
@@ -49,7 +46,6 @@ describe('SongsViewHeaderControls.vue', () => {
 			},
 		})
 
-		expect(wrapper.find('[data-test="public-domain-import-open-btn"]').exists()).toBe(false)
 		expect(wrapper.find('[data-test="catalog-import-open-btn"]').exists()).toBe(false)
 		expect(wrapper.find('[data-test="catalog-export-xlsx-btn"]').exists()).toBe(false)
 		expect(wrapper.find('[data-test="catalog-export-csv-btn"]').exists()).toBe(false)

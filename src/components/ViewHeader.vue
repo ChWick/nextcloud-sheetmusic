@@ -23,7 +23,7 @@
         </template>
       </NcButton>
       <NcActions
-        v-if="createLabel || importLabel || importNextcloudLabel"
+        v-if="createLabel || importLabel || importNextcloudLabel || importPublicDomainLabel"
         :name="t('sheetmusic', 'Add or import song')"
         :aria-label="t('sheetmusic', 'Add or import song')">
         <template #icon>
@@ -47,6 +47,16 @@
           </template>
           {{ importNextcloudLabel }}
         </NcActionButton>
+        <NcActionButton
+          v-if="importPublicDomainLabel"
+          :close-after-click="true"
+          data-test="view-header-import-public-domain"
+          @click="emit('import-public-domain')">
+          <template #icon>
+            <WebIcon :size="20" />
+          </template>
+          {{ importPublicDomainLabel }}
+        </NcActionButton>
       </NcActions>
     </div>
   </header>
@@ -61,6 +71,7 @@ import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import UploadIcon from 'vue-material-design-icons/Upload.vue'
 import FolderIcon from 'vue-material-design-icons/Folder.vue'
+import WebIcon from 'vue-material-design-icons/Web.vue'
 import FilterVariantIcon from 'vue-material-design-icons/FilterVariant.vue'
 
 defineProps<{
@@ -76,6 +87,8 @@ defineProps<{
   importLabel?: string
   /** Label of the view's import from Nextcloud button; the button is hidden when unset. */
   importNextcloudLabel?: string
+  /** Label of the view's public-domain search/import button (IMSLP / Mutopia); hidden when unset. */
+  importPublicDomainLabel?: string
   /** Whether the filter bar is shown; the toggle is hidden when unset. */
   filterBarVisible?: boolean
   /** Explicit control to show or hide the filter toggle button. */
@@ -91,6 +104,8 @@ const emit = defineEmits<{
   import: []
   /** The view's import from Nextcloud button was pressed. */
   'import-nextcloud': []
+  /** The view's public-domain search/import button was pressed. */
+  'import-public-domain': []
   /** The filter bar should be shown or hidden. */
   'toggle-filters': []
 }>()

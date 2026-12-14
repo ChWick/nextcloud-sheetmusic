@@ -6,12 +6,14 @@
     :create-label="!hasSongParamInUrl && !standaloneCreate && canWrite ? t('sheetmusic', 'New song') : undefined"
     :import-label="!hasSongParamInUrl && !standaloneCreate && canWrite ? t('sheetmusic', 'Import') : undefined"
     :import-nextcloud-label="!hasSongParamInUrl && !standaloneCreate && canWrite ? t('sheetmusic', 'Import from Nextcloud') : undefined"
+    :import-public-domain-label="!hasSongParamInUrl && !standaloneCreate && canWrite ? t('sheetmusic', 'Search IMSLP / Mutopia') : undefined"
     :filter-bar-visible="!hasSongParamInUrl && !standaloneCreate ? filterBarVisible : undefined"
     :show-filter-toggle="!hasSongParamInUrl && !standaloneCreate"
     @back="goBackToSongs"
     @create="startNewSong"
     @import="startImport"
     @import-nextcloud="startImportNextcloud"
+    @import-public-domain="isPublicDomainImportOpen = true"
     @toggle-filters="toggleFilterBar">
     <SongsViewHeaderControls
       v-if="!hasSongParamInUrl && !standaloneCreate"
@@ -26,7 +28,6 @@
       v-model:group-related-songs="groupRelatedSongs"
       @toggle-selection-mode="toggleSelectionMode"
       @open-catalog-import="isCatalogImportOpen = true"
-      @open-public-domain-import="isPublicDomainImportOpen = true"
       @export-catalog="handleExportCatalog" />
     <SongViewHeaderButtons
       v-else
