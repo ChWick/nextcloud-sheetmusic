@@ -6,6 +6,7 @@ import {
 	buildRehearsalTakeFilename,
 	pickSupportedRecordingMimeType,
 } from '../utils/audio-recorder'
+import { fixWebmBlobDuration } from '../utils/webm-duration-fix'
 
 export type AudioRecorderState = 'idle' | 'recording' | 'paused' | 'recorded'
 
@@ -171,18 +172,34 @@ export function useAudioRecorder() {
 		}
 
 		recorder.onstop = () => {
+			const recordedDurationMs = Math.max(0, Math.round(elapsedSeconds.value * 1000))
 			stopTimer()
 			stopMediaStream()
 			const finalMime = recorder?.mimeType || recordedMimeType.value || 'audio/webm'
 			recordedMimeType.value = finalMime
-			const blob = new Blob(chunks, { type: finalMime })
-			recordedBlob.value = blob
-			revokePreviewUrl()
-			if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-				previewUrl.value = URL.createObjectURL(blob)
-			}
-			state.value = 'recorded'
+			const rawBlob = new Blob(chunks, { type: finalMime })
 			recorder = null
+
+			const finalizeBlob = (blob: Blob) => {
+				recordedBlob.value = blob
+				revokePreviewUrl()
+				if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+					previewUrl.value = URL.createObjectURL(blob)
+				}
+				state.value = 'recorded'
+			}
+
+			if (finalMime.toLowerCase().includes('webm') && recordedDurationMs > 0) {
+				// Synchronously set initial state so UI reacts immediately, then swap in patched WebM blob
+				finalizeBlob(rawBlob)
+				void fixWebmBlobDuration(rawBlob, recordedDurationMs).then((patched) => {
+					if (patched !== rawBlob && state.value === 'recorded') {
+						finalizeBlob(patched)
+					}
+				})
+			} else {
+				finalizeBlob(rawBlob)
+			}
 		}
 
 		setupAnalyser(mediaStream)
