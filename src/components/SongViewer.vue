@@ -29,6 +29,7 @@ import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
+import MicrophoneIcon from 'vue-material-design-icons/Microphone.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -45,6 +46,7 @@ import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
+import AudioRecorderPanel from './player/AudioRecorderPanel.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
@@ -541,6 +543,15 @@ defineExpose({
 						</span>
 						<div v-if="canWrite && !isEditing" :class="$style.cardHeaderActions">
 							<button
+								v-if="libraryId > 0"
+								type="button"
+								:class="$style.textLinkBtn"
+								data-test="song-hub-record-button"
+								@click="isAudioPlayerOpen = true">
+								<MicrophoneIcon :size="14" />
+								{{ t('sheetmusic', 'Record Take') }}
+							</button>
+							<button
 								type="button"
 								:class="$style.textLinkBtn"
 								data-test="song-hub-edit-button"
@@ -576,13 +587,14 @@ defineExpose({
 					@updated="handleUpdated" />
 
 				<NcDialog
-					v-if="isAudioPlayerOpen && playback.hasPlayback.value"
-					:name="t('sheetmusic', 'Audio & MIDI Player')"
+					v-if="isAudioPlayerOpen && (playback.hasPlayback.value || (canWrite && libraryId > 0))"
+					:name="t('sheetmusic', 'Audio, MIDI & Recorder')"
 					size="normal"
 					@close="closeAudioPlayer"
 					@closing="closeAudioPlayer">
 					<div :class="$style.audioDialogBody">
 						<PlayerPlaybackBar
+							v-if="playback.hasPlayback.value"
 							v-bind="playbackBarProps"
 							@toggle-play="playback.togglePlay()"
 							@stop="playback.stop()"
@@ -605,6 +617,14 @@ defineExpose({
 							@mark-page-turn-cue="audioPageTurnSync.markCurrentPage()"
 							@remove-page-turn-cue="audioPageTurnSync.removeCue($event)"
 							@clear-page-turn-cues="audioPageTurnSync.clearCues()" />
+						<AudioRecorderPanel
+							v-if="canWrite && libraryId > 0 && song"
+							:library-id="libraryId"
+							:song-id="song.id"
+							:song-title="song.title"
+							:active-voice-id="activeVoiceId"
+							:active-voice-name="activeVoiceName"
+							@saved="handleUpdated" />
 					</div>
 				</NcDialog>
 

@@ -611,11 +611,11 @@ watch(currentIndex, () => {
 				@resume-auto-hide="resumeHudAutoHide">
 				<template #tools>
 					<NcButton
-						v-if="playback.hasPlayback.value"
+						v-if="playback.hasPlayback.value || (canWrite && libraryId > 0 && (currentSong?.id ?? 0) > 0)"
 						:variant="isAudioPlayerOpen || playback.isPlaying.value ? 'primary' : 'tertiary'"
 						:aria-pressed="isAudioPlayerOpen"
-						:title="t('sheetmusic', 'Audio & MIDI Player')"
-						:aria-label="t('sheetmusic', 'Audio & MIDI Player')"
+						:title="t('sheetmusic', 'Audio, MIDI & Recorder')"
+						:aria-label="t('sheetmusic', 'Audio, MIDI & Recorder')"
 						data-test="performance-audio-toggle"
 						@click="isAudioPlayerOpen = !isAudioPlayerOpen">
 						<template #icon><MusicNoteOutlineIcon :size="20" /></template>
@@ -731,17 +731,21 @@ watch(currentIndex, () => {
 					:signature-name="currentSong?.signatures?.[0]?.name ?? null" />
 
 				<ScorePlayerAudioDialog
-					:open="isAudioPlayerOpen && playback.hasPlayback.value && !isConcertMode"
+					:open="isAudioPlayerOpen && (playback.hasPlayback.value || (canWrite && libraryId > 0 && (currentSong?.id ?? 0) > 0)) && !isConcertMode"
 					:playback="playback"
 					:page-sync="audioPageTurnSync"
 					:current-page="previewerRef?.currentPage ?? 1"
 					:total-pages="totalPages"
+					:library-id="libraryId"
+					:song-id="currentSong?.id ?? 0"
+					:song-title="currentSongTitle"
 					:active-voice-id="activeVoiceId"
 					:active-voice-name="activeVoiceName"
 					:voices="allVoices"
 					:can-write="canWrite"
 					@close="isAudioPlayerOpen = false"
 					@assign-file-voice="handleAssignPlaybackFileVoice"
+					@updated-library="emit('updated-library', $event)"
 					@update:popover-open="isPlaybackPopoverOpen = $event"
 					@pause-auto-hide="pauseHudAutoHide"
 					@resume-auto-hide="resumeHudAutoHide" />
