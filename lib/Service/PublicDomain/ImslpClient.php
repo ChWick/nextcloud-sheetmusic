@@ -33,7 +33,8 @@ class ImslpClient {
 	}
 
 	/**
-	 * Search IMSLP works by title (and fall back to composer category lookup).
+	 * Search IMSLP works by title, composer category, or combined "Composer + Work keywords"
+	 * queries (e.g. "Beethoven Piano Sonata" or "Chopin Nocturne").
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -45,34 +46,75 @@ class ImslpClient {
 
 		$titles = [];
 		$seen = [];
-
-		// 1. Direct work-title opensearch (namespace 0)
-		$directTitles = $this->openSearch($trimmed, 0, $limit);
-		foreach ($directTitles as $pageTitle) {
+		$addTitle = static function (string $pageTitle) use (&$titles, &$seen): void {
 			$norm = strtolower($pageTitle);
 			if (!isset($seen[$norm])) {
 				$seen[$norm] = true;
 				$titles[] = $pageTitle;
 			}
+		};
+
+		$words = preg_split('/\s+/', $trimmed) ?: [];
+		$words = array_values(array_filter($words, static fn (string $w): bool => $w !== ''));
+
+		// 1. Composer + work keyword search (e.g. "Beethoven Piano Sonata", "Bach Prelude", "Sonata Beethoven")
+		if (count($words) >= 2) {
+			$candidates = [
+				['token' => $words[0], 'rest' => array_slice($words, 1)],
+				['token' => $words[count($words) - 1], 'rest' => array_slice($words, 0, -1)],
+			];
+			foreach ($candidates as $candidate) {
+				$composerToken = $candidate['token'];
+				if (strlen($composerToken) < 3) {
+					continue;
+				}
+				$categories = $this->openSearch($composerToken, 14, 5);
+				$matchedCat = $this->pickBestComposerCategory($categories, $composerToken);
+				if ($matchedCat === null) {
+					continue;
+				}
+
+				$members = $this->fetchCategoryMembers($matchedCat, 500);
+				$filterTerms = $this->normalizeFilterTerms($candidate['rest']);
+				$matchedMembers = [];
+				foreach ($members as $memberTitle) {
+					if ($this->matchesAllTerms($memberTitle, $filterTerms)) {
+						$matchedMembers[] = $memberTitle;
+					}
+				}
+				usort($matchedMembers, 'strnatcasecmp');
+				foreach ($matchedMembers as $m) {
+					$addTitle($m);
+					if (count($titles) >= $limit) {
+						break 2;
+					}
+				}
+			}
 		}
 
-		// 2. If few direct matches, also check composer categories (namespace 14)
+		// 2. Direct work-title prefix opensearch (namespace 0)
 		if (count($titles) < $limit) {
-			$categories = $this->openSearch($trimmed, 14, 3);
-			foreach ($categories as $catTitle) {
+			$directTitles = $this->openSearch($trimmed, 0, $limit);
+			foreach ($directTitles as $pageTitle) {
+				// Skip bare composer/disambiguation pages without "(Composer)" when searching works
+				if (!str_contains($pageTitle, '(') && count($directTitles) > 1) {
+					continue;
+				}
+				$addTitle($pageTitle);
 				if (count($titles) >= $limit) {
 					break;
 				}
-				if (!str_starts_with($catTitle, 'Category:') || !str_contains($catTitle, ',')) {
-					continue;
-				}
-				$members = $this->fetchCategoryMembers($catTitle, $limit - count($titles));
+			}
+		}
+
+		// 3. Single-word composer category fallback (e.g. "Beethoven", "Chopin")
+		if (count($titles) < $limit && count($words) === 1) {
+			$categories = $this->openSearch($trimmed, 14, 5);
+			$matchedCat = $this->pickBestComposerCategory($categories, $trimmed);
+			if ($matchedCat !== null) {
+				$members = $this->fetchCategoryMembers($matchedCat, $limit - count($titles));
 				foreach ($members as $memberTitle) {
-					$norm = strtolower($memberTitle);
-					if (!isset($seen[$norm])) {
-						$seen[$norm] = true;
-						$titles[] = $memberTitle;
-					}
+					$addTitle($memberTitle);
 					if (count($titles) >= $limit) {
 						break;
 					}
@@ -86,6 +128,71 @@ class ImslpClient {
 		}
 
 		return $results;
+	}
+
+	/**
+	 * Pick the most relevant composer category (e.g. "Category:Beethoven, Ludwig van")
+	 * from IMSLP namespace-14 opensearch results.
+	 *
+	 * @param array<int, string> $categories
+	 */
+	private function pickBestComposerCategory(array $categories, string $token): ?string {
+		$lowerToken = strtolower($token);
+		$fallback = null;
+		foreach ($categories as $cat) {
+			if (!str_starts_with($cat, 'Category:') || !str_contains($cat, ',')) {
+				continue;
+			}
+			$afterPrefix = strtolower(substr($cat, strlen('Category:')));
+			if (str_starts_with($afterPrefix, $lowerToken . ',')) {
+				// Prefer famous/standard composer entry (e.g. "Beethoven, Ludwig van") if multiple match
+				if ($fallback === null || str_contains($afterPrefix, 'ludwig van') || str_contains($afterPrefix, 'johann sebastian') || str_contains($afterPrefix, 'wolfgang amadeus') || str_contains($afterPrefix, 'frédéric')) {
+					$fallback = $cat;
+				}
+			} elseif ($fallback === null) {
+				$fallback = $cat;
+			}
+		}
+		return $fallback;
+	}
+
+	/**
+	 * Normalize filter keywords (lowercased, stripping simple trailing plural "s"
+	 * so "Sonatas" matches "Sonata" and "Nocturnes" matches "Nocturne").
+	 *
+	 * @param array<int, string> $words
+	 * @return array<int, string>
+	 */
+	private function normalizeFilterTerms(array $words): array {
+		$stopWords = ['for', 'in', 'the', 'of', 'by', 'and', 'a', 'an'];
+		$terms = [];
+		foreach ($words as $w) {
+			$clean = strtolower(trim($w, " \t\n\r\0\x0B,.;:()"));
+			if ($clean === '' || in_array($clean, $stopWords, true)) {
+				continue;
+			}
+			if (strlen($clean) > 4 && str_ends_with($clean, 's') && !str_ends_with($clean, 'ss')) {
+				$clean = substr($clean, 0, -1);
+			}
+			$terms[] = $clean;
+		}
+		return $terms;
+	}
+
+	/**
+	 * @param array<int, string> $terms
+	 */
+	private function matchesAllTerms(string $title, array $terms): bool {
+		if (empty($terms)) {
+			return true;
+		}
+		$haystack = strtolower($title);
+		foreach ($terms as $term) {
+			if (!str_contains($haystack, $term)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -277,7 +384,7 @@ class ImslpClient {
 			'list' => 'categorymembers',
 			'cmtitle' => $categoryTitle,
 			'cmnamespace' => '0',
-			'cmlimit' => (string)max(1, min(30, $limit)),
+			'cmlimit' => (string)max(1, min(500, $limit)),
 			'format' => 'json',
 		]);
 

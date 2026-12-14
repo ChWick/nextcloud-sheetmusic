@@ -102,6 +102,43 @@ WIKI;
 		$this->assertSame('Ludwig van Beethoven', $results[1]['composer']);
 	}
 
+	public function testSearchSupportsComposerPlusWorkKeywordsAndPluralNormalization(): void {
+		$client = $this->createClient(function (string $url): array {
+			if (str_contains($url, 'action=opensearch') && str_contains($url, 'namespace=14') && str_contains($url, 'search=Beethoven')) {
+				return [
+					'status' => 200,
+					'body' => json_encode([
+						'Beethoven',
+						['Category:Beethoven, Kaspar Anton Karl van', 'Category:Beethoven, Ludwig van'],
+					]),
+				];
+			}
+			if (str_contains($url, 'list=categorymembers') && str_contains($url, 'Ludwig')) {
+				return [
+					'status' => 200,
+					'body' => json_encode([
+						'query' => [
+							'categorymembers' => [
+								['title' => 'Piano Sonata No.10, Op.14 No.2 (Beethoven, Ludwig van)'],
+								['title' => 'Symphony No.5, Op.67 (Beethoven, Ludwig van)'],
+								['title' => 'Piano Sonata No.2, Op.2 No.2 (Beethoven, Ludwig van)'],
+								['title' => 'Piano Sonata No.1, Op.2 No.1 (Beethoven, Ludwig van)'],
+							],
+						],
+					]),
+				];
+			}
+			return ['status' => 200, 'body' => json_encode(['', []])];
+		});
+
+		$results = $client->search('Beethoven Piano Sonatas', 10);
+		$this->assertCount(3, $results);
+		// Natural numeric order: No.1, No.2, No.10
+		$this->assertSame('Piano Sonata No.1, Op.2 No.1', $results[0]['title']);
+		$this->assertSame('Piano Sonata No.2, Op.2 No.2', $results[1]['title']);
+		$this->assertSame('Piano Sonata No.10, Op.14 No.2', $results[2]['title']);
+	}
+
 	public function testGetWorkDetailsParsesWikitextMetadataAndEditions(): void {
 		$client = $this->createClient(function (string $url): array {
 			if (str_contains($url, 'prop=revisions')) {
