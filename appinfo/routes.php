@@ -529,5 +529,21 @@ return [
 			'verb' => 'POST',
 			'requirements' => ['id' => '\d+'],
 		],
+		[
+			'name' => 'PublicDomain#search',
+			'url' => '/api/public-domain/search',
+			'verb' => 'GET',
+		],
+		[
+			'name' => 'PublicDomain#getImslpWork',
+			'url' => '/api/public-domain/imslp-work',
+			'verb' => 'GET',
+		],
+		[
+			'name' => 'PublicDomain#importScore',
+			'url' => '/api/libraries/{libraryId}/public-domain/import',
+			'verb' => 'POST',
+			'requirements' => ['libraryId' => '\d+'],
+		],
 	],
 ];

@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\SheetMusic\Tests\Unit\Service\PublicDomain;
+
+use OCA\SheetMusic\Service\PublicDomain\ImslpClient;
+use OCP\Http\Client\IClient;
+use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+class ImslpClientTest extends TestCase {
+	private const SAMPLE_WIKITEXT = <<<'WIKI'
+{{#fte:imslppage
+| *****FILES***** =
+====Complete====
+{{#fte:imslpfile
+|File Name 1=PMLP1458-Beethoven_sonata.pdf
+|File Description 1=Complete Score
+|Image Type=Normal Scan
+|Copyright=Public Domain
+}}
+| *****WORK INFO*****
+|Work Title=Piano Sonata No.14
+|Alternative Title=Moonlight Sonata
+|Opus/Catalogue Number=Op.27 No.2
+|Key={{Key|c#}}
+|Year/Date of Composition=1802
+|Piece Style=Classical
+|Instrumentation=Piano
+}}
+WIKI;
+
+	private function createClient(callable $responder): ImslpClient {
+		$httpClient = $this->createMock(IClient::class);
+		$httpClient->method('get')->willReturnCallback(function (string $url) use ($responder): IResponse {
+			$spec = $responder($url);
+			$response = $this->createMock(IResponse::class);
+			$response->method('getStatusCode')->willReturn($spec['status'] ?? 200);
+			$response->method('getBody')->willReturn($spec['body'] ?? '');
+			return $response;
+		});
+
+		$clientService = $this->createMock(IClientService::class);
+		$clientService->method('newClient')->willReturn($httpClient);
+
+		return new ImslpClient($clientService, new NullLogger());
+	}
+
+	public function testSearchCombinesDirectOpensearchAndComposerCategoryFallback(): void {
+		$client = $this->createClient(function (string $url): array {
+			if (str_contains($url, 'action=opensearch') && str_contains($url, 'namespace=0')) {
+				return [
+					'status' => 200,
+					'body' => json_encode([
+						'Beethoven',
+						['Piano Sonata No.14, Op.27 No.2 (Beethoven, Ludwig van)'],
+					]),
+				];
+			}
+			if (str_contains($url, 'action=opensearch') && str_contains($url, 'namespace=14')) {
+				return [
+					'status' => 200,
+					'body' => json_encode([
+						'Beethoven',
+						['Category:Beethoven, Ludwig van'],
+					]),
+				];
+			}
+			if (str_contains($url, 'list=categorymembers')) {
+				return [
+					'status' => 200,
+					'body' => json_encode([
+						'query' => [
+							'categorymembers' => [
+								['title' => 'Symphony No.5, Op.67 (Beethoven, Ludwig van)'],
+							],
+						],
+					]),
+				];
+			}
+			return ['status' => 404, 'body' => ''];
+		});
+
+		$results = $client->search('Beethoven', 5);
+		$this->assertCount(2, $results);
+
+		$this->assertSame('imslp', $results[0]['source']);
+		$this->assertSame('Piano Sonata No.14, Op.27 No.2', $results[0]['title']);
+		$this->assertSame('Ludwig van Beethoven', $results[0]['composer']);
+		$this->assertSame('Op.27 No.2', $results[0]['opus']);
+		$this->assertFalse($results[0]['directDownloadSupported']);
+
+		$this->assertSame('Symphony No.5, Op.67', $results[1]['title']);
+		$this->assertSame('Ludwig van Beethoven', $results[1]['composer']);
+	}
+
+	public function testGetWorkDetailsParsesWikitextMetadataAndEditions(): void {
+		$client = $this->createClient(function (string $url): array {
+			if (str_contains($url, 'prop=revisions')) {
+				return [
+					'status' => 200,
+					'body' => json_encode([
+						'query' => [
+							'pages' => [
+								'12345' => [
+									'title' => 'Piano Sonata No.14, Op.27 No.2 (Beethoven, Ludwig van)',
+									'revisions' => [
+										['*' => self::SAMPLE_WIKITEXT],
+									],
+								],
+							],
+						],
+					]),
+				];
+			}
+			return ['status' => 404, 'body' => ''];
+		});
+
+		$details = $client->getWorkDetails('Piano Sonata No.14, Op.27 No.2 (Beethoven, Ludwig van)');
+		$this->assertNotNull($details);
+		$this->assertSame('Piano Sonata No.14', $details['title']);
+		$this->assertSame('Moonlight Sonata', $details['alternativeTitle']);
+		$this->assertSame('Ludwig van Beethoven', $details['composer']);
+		$this->assertSame('Op.27 No.2', $details['opus']);
+		$this->assertSame('C# minor', $details['key']);
+		$this->assertSame('1802', $details['year']);
+		$this->assertSame('Classical', $details['genre']);
+		$this->assertSame('Piano', $details['instrumentation']);
+		$this->assertCount(1, $details['editions']);
+		$this->assertSame('PMLP1458-Beethoven_sonata.pdf', $details['editions'][0]['fileName']);
+	}
+}
