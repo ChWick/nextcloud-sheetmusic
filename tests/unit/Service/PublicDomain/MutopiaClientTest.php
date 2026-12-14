@@ -121,6 +121,16 @@ HTML;
 		$this->assertFalse(MutopiaClient::isAllowedDownloadUrl(
 			'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/score.ly'
 		));
+
+		$this->assertTrue(MutopiaClient::isAllowedAssetUrl(
+			'https://cdn.imslp.org/images/thumb/pdfs/07/ecd4da88d740bfafb7c56cce9938dda0d9684602.png'
+		));
+		$this->assertTrue(MutopiaClient::isAllowedAssetUrl(
+			'https://imslp.org/images/lilypond/a2c6d2b70b8de63b128449a827541188.png'
+		));
+		$this->assertFalse(MutopiaClient::isAllowedAssetUrl(
+			'https://cdn.imslp.org/images/thumb/pdfs/07/bad.pdf'
+		));
 	}
 
 	public function testDownloadFileValidatesPdfMagicBytes(): void {

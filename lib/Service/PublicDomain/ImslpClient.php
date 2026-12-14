@@ -236,7 +236,24 @@ class ImslpClient {
 			}
 			$resolvedTitle = is_string($page['title'] ?? null) ? $page['title'] : $trimmed;
 			$wikitext = (string)($page['revisions'][0]['*'] ?? '');
-			return $this->parseWorkWikitext($resolvedTitle, $wikitext);
+			$details = $this->parseWorkWikitext($resolvedTitle, $wikitext);
+
+			$previews = $this->fetchWorkPreviewImages($resolvedTitle);
+			if (!empty($previews['pdfThumbs'])) {
+				$details['previewUrl'] = $previews['pdfThumbs'][0];
+				if (isset($details['editions']) && is_array($details['editions'])) {
+					foreach ($details['editions'] as $idx => &$edition) {
+						if (isset($previews['pdfThumbs'][$idx])) {
+							$edition['previewUrl'] = $previews['pdfThumbs'][$idx];
+						}
+					}
+					unset($edition);
+				}
+			} elseif (!empty($previews['incipits'])) {
+				$details['previewUrl'] = $previews['incipits'][0];
+			}
+
+			return $details;
 		} catch (\Throwable $e) {
 			$this->logger->warning('IMSLP work details request failed', [
 				'pageTitle' => $trimmed,
@@ -335,6 +352,67 @@ class ImslpClient {
 			}
 		}
 		return $raw;
+	}
+
+	/**
+	 * Fetch public PDF thumbnail and LilyPond incipit PNG URLs from IMSLP's parsed work page.
+	 *
+	 * @return array{pdfThumbs: array<int, string>, incipits: array<int, string>}
+	 */
+	private function fetchWorkPreviewImages(string $pageTitle): array {
+		$url = self::API_URL . '?' . http_build_query([
+			'action' => 'parse',
+			'page' => $pageTitle,
+			'prop' => 'text',
+			'format' => 'json',
+		]);
+
+		try {
+			$client = $this->clientService->newClient();
+			$response = $client->get($url, [
+				'timeout' => 15,
+				'headers' => [
+					'User-Agent' => self::USER_AGENT,
+				],
+			]);
+			if ($response->getStatusCode() >= 400) {
+				return ['pdfThumbs' => [], 'incipits' => []];
+			}
+			$decoded = json_decode($response->getBody(), true);
+			$html = (string)($decoded['parse']['text']['*'] ?? '');
+			return $this->extractPreviewUrlsFromHtml($html);
+		} catch (\Throwable) {
+			return ['pdfThumbs' => [], 'incipits' => []];
+		}
+	}
+
+	/**
+	 * @return array{pdfThumbs: array<int, string>, incipits: array<int, string>}
+	 */
+	public function extractPreviewUrlsFromHtml(string $html): array {
+		$pdfThumbs = [];
+		$incipits = [];
+		if ($html === '') {
+			return ['pdfThumbs' => [], 'incipits' => []];
+		}
+
+		if (preg_match_all('/<img[^>]+src="([^"]+)"/i', $html, $matches) !== false) {
+			foreach ($matches[1] as $src) {
+				if (str_contains($src, 'cdn.imslp.org/images/thumb/pdfs/') && str_ends_with(strtolower($src), '.png')) {
+					$normalized = str_starts_with($src, '//') ? 'https:' . $src : $src;
+					if (!in_array($normalized, $pdfThumbs, true)) {
+						$pdfThumbs[] = $normalized;
+					}
+				} elseif (str_starts_with($src, '/images/lilypond/') && str_ends_with(strtolower($src), '.png')) {
+					$normalized = 'https://imslp.org' . $src;
+					if (!in_array($normalized, $incipits, true)) {
+						$incipits[] = $normalized;
+					}
+				}
+			}
+		}
+
+		return ['pdfThumbs' => $pdfThumbs, 'incipits' => $incipits];
 	}
 
 	/**

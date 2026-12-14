@@ -174,4 +174,18 @@ WIKI;
 		$this->assertCount(1, $details['editions']);
 		$this->assertSame('PMLP1458-Beethoven_sonata.pdf', $details['editions'][0]['fileName']);
 	}
+
+	public function testExtractPreviewUrlsFromHtmlFindsCdnPdfThumbsAndLilypondIncipits(): void {
+		$client = $this->createClient(static fn (): array => ['status' => 200, 'body' => '']);
+		$html = '<img src="/images/lilypond/abc123.png" />'
+			. '<img src="//cdn.imslp.org/images/thumb/pdfs/07/deadbeef.png" />'
+			. '<img src="//cdn.imslp.org/images/thumb/pdfs/f8/cafebabe.png" />';
+
+		$previews = $client->extractPreviewUrlsFromHtml($html);
+		$this->assertSame([
+			'https://cdn.imslp.org/images/thumb/pdfs/07/deadbeef.png',
+			'https://cdn.imslp.org/images/thumb/pdfs/f8/cafebabe.png',
+		], $previews['pdfThumbs']);
+		$this->assertSame(['https://imslp.org/images/lilypond/abc123.png'], $previews['incipits']);
+	}
 }

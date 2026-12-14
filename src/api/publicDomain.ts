@@ -17,6 +17,7 @@ export interface ImslpEditionSummary {
 	description: string
 	copyright: string
 	imageType: string
+	previewUrl?: string
 }
 
 export interface PublicDomainSearchResult {

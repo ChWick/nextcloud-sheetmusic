@@ -20,6 +20,11 @@ class MutopiaClient {
 	private const SEARCH_URL = 'https://www.mutopiaproject.org/cgibin/make-table.cgi';
 	private const PIECE_INFO_BASE = 'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=';
 	private const ALLOWED_DOWNLOAD_PREFIX = 'https://www.mutopiaproject.org/ftp/';
+	private const ALLOWED_PREVIEW_PREFIXES = [
+		'https://www.mutopiaproject.org/ftp/',
+		'https://cdn.imslp.org/images/thumb/pdfs/',
+		'https://imslp.org/images/lilypond/',
+	];
 	private const USER_AGENT = 'NextcloudSheetmusic/0.2.3 (+https://github.com/ChWick/nextcloud-sheetmusic)';
 	private const MAX_DOWNLOAD_BYTES = 52428800; // 50 MB
 
@@ -161,17 +166,25 @@ class MutopiaClient {
 	}
 
 	/**
-	 * Validate that an asset URL points strictly to Mutopia's HTTPS FTP mirror (PDF, MIDI, or PNG preview).
+	 * Validate that an asset URL points strictly to an allowed public-domain preview or download host.
 	 */
 	public static function isAllowedAssetUrl(string $url): bool {
-		if (!self::isBaseAllowedMutopiaUrl($url)) {
+		if (str_contains($url, '..') || str_contains($url, '\\') || preg_match('/\s/', $url) === 1) {
 			return false;
 		}
 		$lower = strtolower($url);
-		return str_ends_with($lower, '.pdf')
-			|| str_ends_with($lower, '.mid')
-			|| str_ends_with($lower, '.midi')
-			|| str_ends_with($lower, '.png');
+		if (str_starts_with($url, self::ALLOWED_DOWNLOAD_PREFIX)) {
+			return str_ends_with($lower, '.pdf')
+				|| str_ends_with($lower, '.mid')
+				|| str_ends_with($lower, '.midi')
+				|| str_ends_with($lower, '.png');
+		}
+		foreach (self::ALLOWED_PREVIEW_PREFIXES as $prefix) {
+			if (str_starts_with($url, $prefix) && str_ends_with($lower, '.png')) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static function isBaseAllowedMutopiaUrl(string $url): bool {

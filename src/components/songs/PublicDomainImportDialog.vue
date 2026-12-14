@@ -56,6 +56,7 @@ const isLoadingDetails = ref(false)
 const isImporting = ref(false)
 const importProgressText = ref('')
 const previewLoadFailed = ref(false)
+const activePreviewOverride = ref<string | null>(null)
 
 // Editable metadata form for single-item import
 const editTitle = ref('')
@@ -73,8 +74,9 @@ const selectedResult = computed<PublicDomainSearchResult | null>(() => {
 })
 
 const selectedPreviewUrl = computed(() => {
-	if (!selectedResult.value?.previewUrl) return ''
-	return getPublicDomainAssetUrl(selectedResult.value.previewUrl)
+	const raw = activePreviewOverride.value || selectedResult.value?.previewUrl || ''
+	if (!raw) return ''
+	return getPublicDomainAssetUrl(raw)
 })
 
 const checkedResults = computed<PublicDomainSearchResult[]>(() =>
@@ -91,6 +93,7 @@ function getResultKey(item: PublicDomainSearchResult): string {
 
 function hydrateFormFromResult(item: PublicDomainSearchResult) {
 	previewLoadFailed.value = false
+	activePreviewOverride.value = null
 	editTitle.value = item.title
 	editComposer.value = item.composer
 	editOpus.value = item.opus
@@ -682,14 +685,23 @@ watch(() => props.open, (isOpen) => {
 							</p>
 							<div v-if="selectedResult.editions && selectedResult.editions.length > 0" :class="$style.editionsList">
 								<span :class="$style.sectionLabel">
-									{{ t('sheetmusic', 'Available IMSLP editions ({count})', { count: selectedResult.editions.length }) }}
+									{{ t('sheetmusic', 'Available IMSLP editions ({count}) — click an edition to preview', { count: selectedResult.editions.length }) }}
 								</span>
-								<ul :class="$style.editionsUl">
-									<li v-for="ed in selectedResult.editions.slice(0, 6)" :key="ed.fileName">
-										{{ ed.description }}
+								<div :class="$style.editionButtons">
+									<button
+										v-for="ed in selectedResult.editions.slice(0, 8)"
+										:key="ed.fileName"
+										type="button"
+										:disabled="!ed.previewUrl"
+										:class="[
+											$style.editionBtn,
+											ed.previewUrl && (activePreviewOverride === ed.previewUrl || (!activePreviewOverride && selectedResult.previewUrl === ed.previewUrl)) && $style.editionBtnActive,
+										]"
+										@click="ed.previewUrl && (previewLoadFailed = false, activePreviewOverride = ed.previewUrl)">
+										<span>{{ ed.description }}</span>
 										<span v-if="ed.copyright" :class="$style.editionMeta">({{ ed.copyright }})</span>
-									</li>
-								</ul>
+									</button>
+								</div>
 							</div>
 						</div>
 					</div>
@@ -1058,6 +1070,42 @@ watch(() => props.open, (isOpen) => {
 	padding-left: 18px;
 	font-size: 12px;
 	color: var(--color-main-text);
+}
+
+.editionButtons {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.editionBtn {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	text-align: left;
+	padding: 5px 8px;
+	border-radius: var(--border-radius);
+	border: 1px solid var(--color-border);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.editionBtn:hover:not(:disabled) {
+	border-color: var(--color-primary-element);
+}
+
+.editionBtn:disabled {
+	cursor: default;
+	opacity: 0.8;
+}
+
+.editionBtnActive {
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	border-color: var(--color-primary-element);
 }
 
 .editionMeta {
