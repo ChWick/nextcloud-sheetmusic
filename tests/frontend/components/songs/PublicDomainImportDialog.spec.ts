@@ -1,4 +1,5 @@
 import { config, flushPromises, mount } from '@vue/test-utils'
+import { PDFDocument } from 'pdf-lib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PublicDomainImportDialog from '../../../../src/components/songs/PublicDomainImportDialog.vue'
 import type { PublicDomainSearchResult } from '../../../../src/api/publicDomain'
@@ -18,6 +19,8 @@ const {
 	mockSearch,
 	mockFetchImslpWork,
 	mockImportScore,
+	mockFetchAssetBytes,
+	mockUploadSongFile,
 	mockShowSuccess,
 	mockShowError,
 	mockShowWarning,
@@ -25,6 +28,8 @@ const {
 	mockSearch: vi.fn(),
 	mockFetchImslpWork: vi.fn(),
 	mockImportScore: vi.fn(),
+	mockFetchAssetBytes: vi.fn(),
+	mockUploadSongFile: vi.fn(),
 	mockShowSuccess: vi.fn(),
 	mockShowError: vi.fn(),
 	mockShowWarning: vi.fn(),
@@ -34,6 +39,12 @@ vi.mock('../../../../src/api/publicDomain', () => ({
 	searchPublicDomainScores: mockSearch,
 	fetchImslpWorkDetails: mockFetchImslpWork,
 	importPublicDomainScore: mockImportScore,
+	fetchPublicDomainAssetBytes: mockFetchAssetBytes,
+	getPublicDomainAssetUrl: (url: string) => `/apps/sheetmusic/public-domain/asset?url=${encodeURIComponent(url)}`,
+}))
+
+vi.mock('../../../../src/api/songFiles', () => ({
+	uploadSongFile: mockUploadSongFile,
 }))
 
 vi.mock('@nextcloud/dialogs', () => ({
@@ -42,7 +53,15 @@ vi.mock('@nextcloud/dialogs', () => ({
 	showWarning: mockShowWarning,
 }))
 
-const mutopiaResult: PublicDomainSearchResult = {
+async function createPdfBytes(pages: number): Promise<Uint8Array> {
+	const doc = await PDFDocument.create()
+	for (let i = 0; i < pages; i++) {
+		doc.addPage([200, 300])
+	}
+	return doc.save()
+}
+
+const mutopiaResult1: PublicDomainSearchResult = {
 	source: 'mutopia',
 	externalId: '1211',
 	title: 'Sonata No. 1 (1st Movement: Allegro)',
@@ -55,20 +74,35 @@ const mutopiaResult: PublicDomainSearchResult = {
 	publisher: 'Breitkopf',
 	license: 'Public Domain',
 	sourceUrl: 'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1211',
-	previewUrl: '',
+	previewUrl: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-1-preview.png',
 	directDownloadSupported: true,
 	files: [
 		{
 			label: 'A4 PDF',
-			url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-a4.pdf',
+			url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-1-a4.pdf',
 			format: 'pdf',
 			paperSize: 'a4',
 		},
 		{
 			label: 'MIDI',
-			url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB.mid',
+			url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-1.mid',
 			format: 'midi',
 			paperSize: '',
+		},
+	],
+}
+
+const mutopiaResult2: PublicDomainSearchResult = {
+	...mutopiaResult1,
+	externalId: '2070',
+	title: 'Sonata No. 1 (2nd Movement: Adagio)',
+	previewUrl: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-2-preview.png',
+	files: [
+		{
+			label: 'A4 PDF',
+			url: 'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-2-a4.pdf',
+			format: 'pdf',
+			paperSize: 'a4',
 		},
 	],
 }
@@ -97,11 +131,13 @@ describe('PublicDomainImportDialog', () => {
 		vi.clearAllMocks()
 	})
 
-	it('searches catalogs, pre-fills Mutopia metadata with A4 PDF selected, and imports into library', async () => {
+	it('searches catalogs, shows engraving preview, pre-fills Mutopia metadata, and imports into library', async () => {
 		mockSearch.mockResolvedValue({
-			results: [mutopiaResult],
+			results: [mutopiaResult1],
 			source: 'all',
 			query: 'Beethoven',
+			hasMore: false,
+			nextStartAt: 1,
 		})
 		mockImportScore.mockResolvedValue({
 			libraryData: { songs: [{ id: 77, title: 'Sonata No. 1 (1st Movement: Allegro)' }] },
@@ -119,9 +155,9 @@ describe('PublicDomainImportDialog', () => {
 		await wrapper.find('form').trigger('submit')
 		await flushPromises()
 
-		expect(mockSearch).toHaveBeenCalledWith('Beethoven', 'all', 18)
+		expect(mockSearch).toHaveBeenCalledWith('Beethoven', 'all', 20, 0)
 		expect(wrapper.find('[data-test="pd-result-mutopia-1211"]').exists()).toBe(true)
-		expect(wrapper.find('[data-test="pd-details-pane"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="pd-engraving-preview"] img').attributes('src')).toContain('LVB-1-preview.png')
 		expect(wrapper.find('[data-test="pd-file-toggle-pdf-a4"]').exists()).toBe(true)
 
 		await wrapper.find('[data-test="pd-import-submit"]').trigger('click')
@@ -131,7 +167,7 @@ describe('PublicDomainImportDialog', () => {
 			source: 'mutopia',
 			title: 'Sonata No. 1 (1st Movement: Allegro)',
 			composer: 'L. V. Beethoven',
-			fileUrls: ['https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-a4.pdf'],
+			fileUrls: ['https://www.mutopiaproject.org/ftp/BeethovenLv/O2/LVB-1-a4.pdf'],
 		}))
 		expect(mockShowSuccess).toHaveBeenCalledTimes(1)
 		expect(wrapper.emitted('imported')).toEqual([
@@ -140,11 +176,73 @@ describe('PublicDomainImportDialog', () => {
 		expect(wrapper.emitted('close')).toHaveLength(1)
 	})
 
+	it('merges selected movements into 1 song with per-movement bookmarks when grouped by work', async () => {
+		const pdf1 = await createPdfBytes(2)
+		const pdf2 = await createPdfBytes(3)
+		mockSearch.mockResolvedValue({
+			results: [mutopiaResult1, mutopiaResult2],
+			source: 'mutopia',
+			query: 'Beethoven Sonata',
+			hasMore: true,
+			nextStartAt: 2,
+		})
+		mockFetchAssetBytes.mockImplementation(async (url: string) =>
+			url.includes('LVB-1') ? pdf1 : pdf2,
+		)
+		mockImportScore.mockResolvedValue({
+			libraryData: { songs: [{ id: 88, title: 'Sonata No. 1' }] },
+			createdSongId: 88,
+			downloadedFiles: 0,
+			warnings: [],
+		})
+		mockUploadSongFile.mockResolvedValue({
+			data: { ocs: { data: { songs: [{ id: 88, title: 'Sonata No. 1' }] } } },
+		})
+
+		const wrapper = mount(PublicDomainImportDialog, {
+			props: { open: true, libraryId: 3 },
+		})
+
+		await wrapper.find('[data-test="pd-search-input"]').setValue('Beethoven Sonata')
+		await wrapper.find('form').trigger('submit')
+		await flushPromises()
+
+		expect(wrapper.find('[data-test="pd-load-more"]').exists()).toBe(true)
+
+		await wrapper.find('[data-test="pd-select-all"]').trigger('click')
+		await flushPromises()
+
+		expect(wrapper.find('[data-test="pd-batch-pane"]').exists()).toBe(true)
+		expect(wrapper.text()).toContain('2 movements merged with bookmarks')
+
+		await wrapper.find('[data-test="pd-import-submit"]').trigger('click')
+		await flushPromises()
+
+		expect(mockImportScore).toHaveBeenCalledWith(3, expect.objectContaining({
+			title: 'Sonata No. 1',
+			opus: 'Op. 2, No. 1',
+			fileUrls: [],
+			bookmarks: [
+				{ name: '1st Movement: Allegro', pageNum: 1, endPage: 2 },
+				{ name: '2nd Movement: Adagio', pageNum: 3, endPage: 5 },
+			],
+		}))
+		expect(mockUploadSongFile).toHaveBeenCalledWith(
+			3,
+			88,
+			expect.any(File),
+			{ pageCount: 5, category: 'score' },
+		)
+		expect(wrapper.emitted('imported')).toHaveLength(1)
+	})
+
 	it('hydrates IMSLP work details when selecting an IMSLP search result', async () => {
 		mockSearch.mockResolvedValue({
 			results: [imslpResult],
 			source: 'imslp',
 			query: 'Moonlight',
+			hasMore: false,
+			nextStartAt: 0,
 		})
 		mockFetchImslpWork.mockResolvedValue({
 			...imslpResult,

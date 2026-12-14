@@ -12,13 +12,21 @@ import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import {
 	fetchImslpWorkDetails,
+	fetchPublicDomainAssetBytes,
+	getPublicDomainAssetUrl,
 	importPublicDomainScore,
 	searchPublicDomainScores,
 	type PublicDomainSearchResult,
 	type PublicDomainSource,
 } from '../../api/publicDomain'
+import { uploadSongFile } from '../../api/songFiles'
 import type { LibraryData } from '../../types/song'
 import { describeRequestFailure } from '../../utils/api'
+import {
+	groupResultsByWork,
+	mergeMovementPdfsWithBookmarks,
+	pickPreferredPdfFile,
+} from '../../utils/public-domain-grouping'
 
 const props = defineProps<{
 	open: boolean
@@ -33,15 +41,23 @@ const emit = defineEmits<{
 const query = ref('')
 const source = ref<PublicDomainSource>('all')
 const isSearching = ref(false)
+const isLoadingMore = ref(false)
 const hasSearched = ref(false)
+const hasMore = ref(false)
+const nextStartAt = ref(0)
 const searchError = ref('')
 const results = ref<PublicDomainSearchResult[]>([])
 
 const selectedKey = ref<string | null>(null)
+const checkedKeys = ref<Set<string>>(new Set())
+const groupByWork = ref(true)
+const paperPreference = ref<'a4' | 'letter'>('a4')
 const isLoadingDetails = ref(false)
 const isImporting = ref(false)
+const importProgressText = ref('')
+const previewLoadFailed = ref(false)
 
-// Editable metadata form for the selected work
+// Editable metadata form for single-item import
 const editTitle = ref('')
 const editComposer = ref('')
 const editOpus = ref('')
@@ -56,11 +72,25 @@ const selectedResult = computed<PublicDomainSearchResult | null>(() => {
 	return results.value.find((r) => getResultKey(r) === selectedKey.value) ?? null
 })
 
+const selectedPreviewUrl = computed(() => {
+	if (!selectedResult.value?.previewUrl) return ''
+	return getPublicDomainAssetUrl(selectedResult.value.previewUrl)
+})
+
+const checkedResults = computed<PublicDomainSearchResult[]>(() =>
+	results.value.filter((r) => checkedKeys.value.has(getResultKey(r))),
+)
+
+const isBatchMode = computed(() => checkedResults.value.length > 1)
+
+const groupedBatchWorks = computed(() => groupResultsByWork(checkedResults.value))
+
 function getResultKey(item: PublicDomainSearchResult): string {
 	return `${item.source}:${item.externalId}`
 }
 
 function hydrateFormFromResult(item: PublicDomainSearchResult) {
+	previewLoadFailed.value = false
 	editTitle.value = item.title
 	editComposer.value = item.composer
 	editOpus.value = item.opus
@@ -70,10 +100,8 @@ function hydrateFormFromResult(item: PublicDomainSearchResult) {
 	editPublisher.value = item.publisher
 
 	if (item.files.length > 0) {
-		// Default to A4 PDF (or first PDF) so users get 1-click import out of the box
-		const a4 = item.files.find((f) => f.format === 'pdf' && f.paperSize === 'a4')
-		const firstPdf = a4 ?? item.files.find((f) => f.format === 'pdf') ?? item.files[0]
-		selectedFileUrls.value = firstPdf ? [firstPdf.url] : []
+		const preferred = pickPreferredPdfFile(item.files, paperPreference.value) ?? item.files[0]
+		selectedFileUrls.value = preferred ? [preferred.url] : []
 	} else {
 		selectedFileUrls.value = []
 	}
@@ -87,10 +115,15 @@ async function runSearch() {
 	hasSearched.value = true
 	searchError.value = ''
 	selectedKey.value = null
+	checkedKeys.value = new Set()
+	hasMore.value = false
+	nextStartAt.value = 0
 
 	try {
-		const res = await searchPublicDomainScores(trimmed, source.value, 18)
+		const res = await searchPublicDomainScores(trimmed, source.value, 20, 0)
 		results.value = res.results
+		hasMore.value = res.hasMore
+		nextStartAt.value = res.nextStartAt
 		if (res.results.length > 0) {
 			await selectResult(res.results[0])
 		}
@@ -99,6 +132,25 @@ async function runSearch() {
 		results.value = []
 	} finally {
 		isSearching.value = false
+	}
+}
+
+async function loadMoreResults() {
+	const trimmed = query.value.trim()
+	if (!trimmed || !hasMore.value || isLoadingMore.value) return
+
+	isLoadingMore.value = true
+	try {
+		const res = await searchPublicDomainScores(trimmed, source.value, 20, nextStartAt.value)
+		const existing = new Set(results.value.map((r) => getResultKey(r)))
+		const fresh = res.results.filter((r) => !existing.has(getResultKey(r)))
+		results.value = [...results.value, ...fresh]
+		hasMore.value = res.hasMore
+		nextStartAt.value = res.nextStartAt
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to load more results.')))
+	} finally {
+		isLoadingMore.value = false
 	}
 }
 
@@ -128,6 +180,25 @@ async function selectResult(item: PublicDomainSearchResult) {
 	}
 }
 
+function toggleChecked(item: PublicDomainSearchResult, checked: boolean) {
+	const next = new Set(checkedKeys.value)
+	const key = getResultKey(item)
+	if (checked) {
+		next.add(key)
+	} else {
+		next.delete(key)
+	}
+	checkedKeys.value = next
+}
+
+function selectAllResults() {
+	checkedKeys.value = new Set(results.value.map((r) => getResultKey(r)))
+}
+
+function clearSelection() {
+	checkedKeys.value = new Set()
+}
+
 function toggleFileUrl(url: string, checked: boolean) {
 	const next = new Set(selectedFileUrls.value)
 	if (checked) {
@@ -138,9 +209,145 @@ function toggleFileUrl(url: string, checked: boolean) {
 	selectedFileUrls.value = Array.from(next)
 }
 
+async function handleBatchImport() {
+	isImporting.value = true
+	importProgressText.value = ''
+	let latestLibraryData: LibraryData | null = null
+	let lastCreatedSongId = 0
+	let importedSongs = 0
+	let totalBookmarks = 0
+
+	try {
+		if (groupByWork.value) {
+			const groups = groupedBatchWorks.value
+			for (let i = 0; i < groups.length; i++) {
+				const group = groups[i]
+				importProgressText.value = t('sheetmusic', 'Importing {current}/{total}: {title}…', {
+					current: i + 1,
+					total: groups.length,
+					title: group.workTitle,
+				}, { escape: false })
+
+				const pdfMovements = group.items
+					.map((entry) => {
+						const pdf = pickPreferredPdfFile(entry.result.files, paperPreference.value)
+						return pdf ? { label: entry.movementLabel, pdfUrl: pdf.url } : null
+					})
+					.filter((x): x is { label: string; pdfUrl: string } => x !== null)
+
+				if (pdfMovements.length > 1) {
+					const merged = await mergeMovementPdfsWithBookmarks(
+						group.workTitle,
+						pdfMovements,
+						fetchPublicDomainAssetBytes,
+					)
+					const created = await importPublicDomainScore(props.libraryId, {
+						source: group.source,
+						title: group.workTitle,
+						composer: group.composer,
+						opus: group.opus,
+						key: group.key,
+						year: group.year,
+						genre: group.genre,
+						publisher: group.publisher,
+						license: group.license,
+						sourceUrl: group.sourceUrl,
+						fileUrls: [],
+						bookmarks: merged.bookmarks,
+					})
+					const pdfFile = new File(
+						[merged.mergedBytes as Uint8Array<ArrayBuffer>],
+						merged.fileName,
+						{ type: 'application/pdf' },
+					)
+					const uploadRes = await uploadSongFile(props.libraryId, created.createdSongId, pdfFile, {
+						pageCount: merged.totalPages,
+						category: 'score',
+					})
+					latestLibraryData = (uploadRes.data?.ocs?.data ?? created.libraryData) as LibraryData
+					lastCreatedSongId = created.createdSongId
+					importedSongs++
+					totalBookmarks += merged.bookmarks.length
+				} else {
+					const single = group.items[0].result
+					const pdf = pickPreferredPdfFile(single.files, paperPreference.value)
+					const res = await importPublicDomainScore(props.libraryId, {
+						source: single.source,
+						title: group.workTitle,
+						composer: single.composer,
+						opus: single.opus,
+						key: single.key,
+						year: single.year,
+						genre: single.genre,
+						publisher: single.publisher,
+						license: single.license,
+						sourceUrl: single.sourceUrl,
+						fileUrls: single.directDownloadSupported && pdf ? [pdf.url] : [],
+					})
+					latestLibraryData = res.libraryData
+					lastCreatedSongId = res.createdSongId
+					importedSongs++
+				}
+			}
+		} else {
+			const items = checkedResults.value
+			for (let i = 0; i < items.length; i++) {
+				const item = items[i]
+				importProgressText.value = t('sheetmusic', 'Importing {current}/{total}: {title}…', {
+					current: i + 1,
+					total: items.length,
+					title: item.title,
+				}, { escape: false })
+				const pdf = pickPreferredPdfFile(item.files, paperPreference.value)
+				const res = await importPublicDomainScore(props.libraryId, {
+					source: item.source,
+					title: item.title,
+					composer: item.composer,
+					opus: item.opus,
+					key: item.key,
+					year: item.year,
+					genre: item.genre,
+					publisher: item.publisher,
+					license: item.license,
+					sourceUrl: item.sourceUrl,
+					fileUrls: item.directDownloadSupported && pdf ? [pdf.url] : [],
+				})
+				latestLibraryData = res.libraryData
+				lastCreatedSongId = res.createdSongId
+				importedSongs++
+			}
+		}
+
+		if (latestLibraryData) {
+			const msg = totalBookmarks > 0
+				? t('sheetmusic', 'Imported {songs} song(s) with {bookmarks} movement bookmark(s).', {
+					songs: importedSongs,
+					bookmarks: totalBookmarks,
+				})
+				: t('sheetmusic', 'Imported {songs} song(s) into your library.', {
+					songs: importedSongs,
+				})
+			showSuccess(msg)
+			emit('imported', latestLibraryData, lastCreatedSongId)
+			emit('close')
+		}
+	} catch (err) {
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to import selected scores.')))
+	} finally {
+		isImporting.value = false
+		importProgressText.value = ''
+	}
+}
+
 async function handleImport() {
+	if (isImporting.value) return
+	if (isBatchMode.value) {
+		await handleBatchImport()
+		return
+	}
+
 	const item = selectedResult.value
-	if (!item || !editTitle.value.trim() || isImporting.value) return
+	if (!item || !editTitle.value.trim()) return
 
 	isImporting.value = true
 	try {
@@ -183,6 +390,7 @@ async function handleImport() {
 watch(() => props.open, (isOpen) => {
 	if (!isOpen) {
 		searchError.value = ''
+		importProgressText.value = ''
 	}
 }, { immediate: true })
 </script>
@@ -240,47 +448,159 @@ watch(() => props.open, (isOpen) => {
 
 			<div :class="$style.splitPane">
 				<div :class="$style.resultsPane">
+					<div v-if="results.length > 0" :class="$style.selectionToolbar">
+						<span :class="$style.selectionCount">
+							{{ t('sheetmusic', '{count} results', { count: results.length }) }}
+							<template v-if="checkedKeys.size > 0">
+								· {{ t('sheetmusic', '{selected} selected', { selected: checkedKeys.size }) }}
+							</template>
+						</span>
+						<div :class="$style.selectionBtns">
+							<NcButton size="small" variant="tertiary" data-test="pd-select-all" @click="selectAllResults">
+								{{ t('sheetmusic', 'Select all') }}
+							</NcButton>
+							<NcButton
+								v-if="checkedKeys.size > 0"
+								size="small"
+								variant="tertiary"
+								data-test="pd-clear-selection"
+								@click="clearSelection">
+								{{ t('sheetmusic', 'Clear') }}
+							</NcButton>
+						</div>
+					</div>
+
 					<div v-if="isSearching" :class="$style.emptyState">
 						<NcLoadingIcon :size="28" />
 						<span>{{ t('sheetmusic', 'Searching public-domain catalogs…') }}</span>
 					</div>
 					<div v-else-if="!hasSearched" :class="$style.emptyState">
-						{{ t('sheetmusic', 'Search Mutopia Project for 1-click PDF & MIDI import, or IMSLP for metadata & edition lookup.') }}
+						{{ t('sheetmusic', 'Search Mutopia Project for 1-click PDF & MIDI import (with engraving previews and multi-movement merging), or IMSLP for metadata & edition lookup.') }}
 					</div>
 					<div v-else-if="results.length === 0" :class="$style.emptyState" data-test="pd-no-results">
 						{{ t('sheetmusic', 'No matching public-domain scores found.') }}
 					</div>
 					<div v-else :class="$style.resultsList" data-test="pd-results-list">
-						<button
+						<div
 							v-for="item in results"
 							:key="getResultKey(item)"
-							type="button"
 							:class="[$style.resultRow, selectedKey === getResultKey(item) && $style.resultRowActive]"
 							:data-test="`pd-result-${item.source}-${item.externalId}`"
 							@click="selectResult(item)">
-							<div :class="$style.resultHeader">
-								<span :class="$style.resultTitle">{{ item.title }}</span>
-								<span :class="[$style.sourceBadge, item.source === 'mutopia' ? $style.badgeMutopia : $style.badgeImslp]">
-									{{ item.source === 'mutopia' ? 'Mutopia' : 'IMSLP' }}
-								</span>
+							<div :class="$style.resultCheck" @click.stop>
+								<NcCheckboxRadioSwitch
+									:model-value="checkedKeys.has(getResultKey(item))"
+									:aria-label="t('sheetmusic', 'Select {title}', { title: item.title })"
+									:data-test="`pd-check-${item.source}-${item.externalId}`"
+									@update:model-value="toggleChecked(item, Boolean($event))" />
 							</div>
-							<div :class="$style.resultMeta">
-								<span v-if="item.composer">{{ item.composer }}</span>
-								<span v-if="item.opus">· {{ item.opus }}</span>
-								<span v-if="item.instrumentation">· {{ item.instrumentation }}</span>
-								<span v-if="item.year">· {{ item.year }}</span>
+							<div :class="$style.resultMain">
+								<div :class="$style.resultHeader">
+									<span :class="$style.resultTitle">{{ item.title }}</span>
+									<span :class="[$style.sourceBadge, item.source === 'mutopia' ? $style.badgeMutopia : $style.badgeImslp]">
+										{{ item.source === 'mutopia' ? 'Mutopia' : 'IMSLP' }}
+									</span>
+								</div>
+								<div :class="$style.resultMeta">
+									<span v-if="item.composer">{{ item.composer }}</span>
+									<span v-if="item.opus">· {{ item.opus }}</span>
+									<span v-if="item.instrumentation">· {{ item.instrumentation }}</span>
+									<span v-if="item.year">· {{ item.year }}</span>
+								</div>
 							</div>
-						</button>
+						</div>
+
+						<NcButton
+							v-if="hasMore"
+							variant="secondary"
+							size="small"
+							:disabled="isLoadingMore"
+							:class="$style.loadMoreBtn"
+							data-test="pd-load-more"
+							@click="loadMoreResults">
+							<template v-if="isLoadingMore" #icon>
+								<NcLoadingIcon :size="16" />
+							</template>
+							{{ isLoadingMore ? t('sheetmusic', 'Loading more…') : t('sheetmusic', 'Load more results') }}
+						</NcButton>
 					</div>
 				</div>
 
 				<div :class="$style.detailsPane">
-					<div v-if="!selectedResult" :class="$style.emptyState">
-						{{ t('sheetmusic', 'Select a score to review metadata and import options.') }}
+					<!-- Batch Import Mode (2+ results checked) -->
+					<div v-if="isBatchMode" :class="$style.detailsForm" data-test="pd-batch-pane">
+						<div :class="$style.detailsHeader">
+							<h3 :class="$style.detailsTitle">
+								{{ t('sheetmusic', 'Batch Import ({count} selected)', { count: checkedResults.length }) }}
+							</h3>
+						</div>
+
+						<div :class="$style.filesSection">
+							<NcCheckboxRadioSwitch
+								:model-value="groupByWork"
+								data-test="pd-group-by-work"
+								@update:model-value="groupByWork = Boolean($event)">
+								{{ t('sheetmusic', 'Group movements by work (1 merged PDF per song + bookmark per movement)') }}
+							</NcCheckboxRadioSwitch>
+
+							<div :class="$style.paperRow">
+								<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Preferred paper size:') }}</span>
+								<NcButton
+									size="small"
+									:variant="paperPreference === 'a4' ? 'primary' : 'tertiary'"
+									data-test="pd-paper-a4"
+									@click="paperPreference = 'a4'">
+									A4
+								</NcButton>
+								<NcButton
+									size="small"
+									:variant="paperPreference === 'letter' ? 'primary' : 'tertiary'"
+									data-test="pd-paper-letter"
+									@click="paperPreference = 'letter'">
+									US Letter
+								</NcButton>
+							</div>
+						</div>
+
+						<div v-if="groupByWork" :class="$style.batchPreviewList" data-test="pd-batch-groups">
+							<span :class="$style.sectionLabel">
+								{{ t('sheetmusic', 'Songs to create ({count}):', { count: groupedBatchWorks.length }) }}
+							</span>
+							<div
+								v-for="group in groupedBatchWorks"
+								:key="group.groupKey"
+								:class="$style.batchGroupCard">
+								<div :class="$style.batchGroupHeader">
+									<strong>{{ group.workTitle }}</strong>
+									<span v-if="group.opus" :class="$style.editionMeta">{{ group.opus }}</span>
+								</div>
+								<div :class="$style.editionMeta">
+									{{ group.composer }}
+									<template v-if="group.items.length > 1">
+										· {{ t('sheetmusic', '{count} movements merged with bookmarks', { count: group.items.length }) }}
+									</template>
+								</div>
+								<ul v-if="group.items.length > 1" :class="$style.editionsUl">
+									<li v-for="mvt in group.items" :key="getResultKey(mvt.result)">
+										{{ mvt.movementLabel }}
+									</li>
+								</ul>
+							</div>
+						</div>
+
+						<div v-if="importProgressText" :class="$style.loadingInline" data-test="pd-import-progress">
+							<NcLoadingIcon :size="18" />
+							<span>{{ importProgressText }}</span>
+						</div>
+					</div>
+
+					<!-- Single Score Preview & Metadata Mode -->
+					<div v-else-if="!selectedResult" :class="$style.emptyState">
+						{{ t('sheetmusic', 'Select a score to preview its engraving style and review import metadata.') }}
 					</div>
 					<div v-else :class="$style.detailsForm" data-test="pd-details-pane">
 						<div :class="$style.detailsHeader">
-							<h3 :class="$style.detailsTitle">{{ t('sheetmusic', 'Import Metadata') }}</h3>
+							<h3 :class="$style.detailsTitle">{{ t('sheetmusic', 'Preview & Import Metadata') }}</h3>
 							<a
 								v-if="selectedResult.sourceUrl"
 								:href="selectedResult.sourceUrl"
@@ -291,6 +611,18 @@ watch(() => props.open, (isOpen) => {
 								<OpenInNewIcon :size="15" />
 								{{ selectedResult.source === 'imslp' ? t('sheetmusic', 'Open on IMSLP') : t('sheetmusic', 'Open on Mutopia') }}
 							</a>
+						</div>
+
+						<!-- Engraving Style Preview (Mutopia PNG) -->
+						<div v-if="selectedPreviewUrl && !previewLoadFailed" :class="$style.previewCard" data-test="pd-engraving-preview">
+							<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Engraving preview') }}</span>
+							<div :class="$style.previewCanvas">
+								<img
+									:src="selectedPreviewUrl"
+									:alt="t('sheetmusic', 'Engraving preview for {title}', { title: selectedResult.title })"
+									:class="$style.previewImage"
+									@error="previewLoadFailed = true">
+							</div>
 						</div>
 
 						<div v-if="isLoadingDetails" :class="$style.loadingInline">
@@ -371,14 +703,25 @@ watch(() => props.open, (isOpen) => {
 			</NcButton>
 			<NcButton
 				variant="primary"
-				:disabled="!selectedResult || !editTitle.trim() || isImporting"
+				:disabled="isImporting || (isBatchMode ? checkedResults.length === 0 : (!selectedResult || !editTitle.trim()))"
 				data-test="pd-import-submit"
 				@click="handleImport">
 				<template #icon>
 					<NcLoadingIcon v-if="isImporting" :size="18" />
 					<DownloadIcon v-else :size="18" />
 				</template>
-				{{ isImporting ? t('sheetmusic', 'Importing…') : t('sheetmusic', 'Import into Library') }}
+				<template v-if="isImporting">
+					{{ t('sheetmusic', 'Importing…') }}
+				</template>
+				<template v-else-if="isBatchMode && groupByWork">
+					{{ t('sheetmusic', 'Import {count} Work(s) with Bookmarks', { count: groupedBatchWorks.length }) }}
+				</template>
+				<template v-else-if="isBatchMode">
+					{{ t('sheetmusic', 'Import {count} Songs', { count: checkedResults.length }) }}
+				</template>
+				<template v-else>
+					{{ t('sheetmusic', 'Import into Library') }}
+				</template>
 			</NcButton>
 		</template>
 	</NcDialog>
@@ -389,7 +732,7 @@ watch(() => props.open, (isOpen) => {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	min-height: 420px;
+	min-height: 440px;
 }
 
 .searchControls {
@@ -427,10 +770,10 @@ watch(() => props.open, (isOpen) => {
 
 .splitPane {
 	display: grid;
-	grid-template-columns: minmax(260px, 1fr) minmax(300px, 1.15fr);
+	grid-template-columns: minmax(270px, 1fr) minmax(320px, 1.2fr);
 	gap: 14px;
-	min-height: 340px;
-	max-height: 58vh;
+	min-height: 360px;
+	max-height: 60vh;
 }
 
 .resultsPane,
@@ -442,6 +785,27 @@ watch(() => props.open, (isOpen) => {
 	padding: 10px;
 	display: flex;
 	flex-direction: column;
+	gap: 8px;
+}
+
+.selectionToolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.selectionCount {
+	font-size: 12px;
+	color: var(--color-text-maxcontrast);
+}
+
+.selectionBtns {
+	display: flex;
+	align-items: center;
+	gap: 4px;
 }
 
 .emptyState {
@@ -465,8 +829,8 @@ watch(() => props.open, (isOpen) => {
 
 .resultRow {
 	display: flex;
-	flex-direction: column;
-	gap: 4px;
+	align-items: flex-start;
+	gap: 8px;
 	text-align: left;
 	padding: 8px 10px;
 	border-radius: var(--border-radius);
@@ -485,6 +849,19 @@ watch(() => props.open, (isOpen) => {
 	background: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
 	border-color: var(--color-primary-element);
+}
+
+.resultCheck {
+	flex-shrink: 0;
+	padding-top: 1px;
+}
+
+.resultMain {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
 }
 
 .resultHeader {
@@ -526,6 +903,11 @@ watch(() => props.open, (isOpen) => {
 	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 
+.loadMoreBtn {
+	align-self: center;
+	margin-top: 6px;
+}
+
 .detailsForm {
 	display: flex;
 	flex-direction: column;
@@ -559,6 +941,29 @@ watch(() => props.open, (isOpen) => {
 	text-decoration: underline;
 }
 
+.previewCard {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.previewCanvas {
+	padding: 8px;
+	border-radius: var(--border-radius);
+	border: 1px solid var(--color-border);
+	background: #fff;
+	display: flex;
+	justify-content: center;
+	overflow: hidden;
+}
+
+.previewImage {
+	display: block;
+	max-width: 100%;
+	max-height: 180px;
+	object-fit: contain;
+}
+
 .loadingInline {
 	display: flex;
 	align-items: center;
@@ -581,11 +986,42 @@ watch(() => props.open, (isOpen) => {
 .imslpNotice {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 	padding: 10px;
 	border-radius: var(--border-radius);
 	border: 1px solid var(--color-border);
 	background: var(--color-background-hover);
+}
+
+.paperRow {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.batchPreviewList {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.batchGroupCard {
+	padding: 8px 10px;
+	border-radius: var(--border-radius);
+	border: 1px solid var(--color-border);
+	background: var(--color-background-hover);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 12px;
+}
+
+.batchGroupHeader {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
 }
 
 .sectionLabel {

@@ -35,7 +35,7 @@ describe('publicDomain API client', () => {
 
 		const res = await searchPublicDomainScores('Beethoven', 'mutopia', 10)
 		expect(mockApiGet).toHaveBeenCalledWith('/api/public-domain/search', {
-			queryParams: { query: 'Beethoven', source: 'mutopia', limit: 10 },
+			queryParams: { query: 'Beethoven', source: 'mutopia', limit: 10, startAt: 0 },
 		})
 		expect(res.results).toHaveLength(1)
 		expect(res.results[0].title).toBe('Sonata No. 1')
