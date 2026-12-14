@@ -4,6 +4,7 @@ import { fetchCachedBinaryFile } from '../utils/file-binary'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { getFileName, isMidiFile } from '../utils/file'
 import { AudioStemEngine, type AudioStemDescriptor, type AudioStemEngineSnapshot } from '../utils/audio-stem-engine'
+import { clampPitchSemitones } from '../utils/audio-pitch-shifter'
 import { MidiPlayerEngine, type MidiEngineSnapshot } from '../utils/midi-player-engine'
 import { isEffectivelyOffline } from './useOnlineStatus'
 import { formatFileVoicesLabel, resolveSongPlaybackFiles } from './useActiveVoicePreference'
@@ -75,6 +76,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 	const currentTime = ref(0)
 	const duration = ref(0)
 	const playbackRate = ref(1.0)
+	const pitchSemitones = ref(0)
 	const bpm = ref<number | null>(null)
 	const stereoBalance = ref(0)
 	const loopA = ref<number | null>(null)
@@ -105,6 +107,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 		currentTime.value = snap.currentTime
 		duration.value = snap.duration
 		playbackRate.value = snap.playbackRate
+		pitchSemitones.value = snap.pitchSemitones
 		bpm.value = snap.bpm
 		loopA.value = snap.loopA
 		loopB.value = snap.loopB
@@ -129,6 +132,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 		currentTime.value = snap.currentTime
 		duration.value = snap.duration
 		playbackRate.value = snap.playbackRate
+		pitchSemitones.value = snap.pitchSemitones
 		bpm.value = null
 		stereoBalance.value = snap.stereoBalance
 		loopA.value = snap.loopA
@@ -214,6 +218,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 				if (!bytes || reqId !== loadRequestId) return false
 				midiEngine.loadMidiBytes(bytes, voicesCatalog.value)
 				midiEngine.setPlaybackRate(playbackRate.value)
+				midiEngine.setPitchSemitones(pitchSemitones.value)
 				midiEngine.setLoop(loopA.value, loopB.value, loopEnabled.value)
 				if (playAlongMuteMyVoice.value && activeVoiceId.value) {
 					midiEngine.applyPlayAlongMuteForVoice(activeVoiceId.value, true)
@@ -239,6 +244,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 				}
 				audioEngine.loadTracks(descriptors)
 				audioEngine.setPlaybackRate(Math.max(0.5, Math.min(1.5, playbackRate.value)))
+				audioEngine.setPitchSemitones(pitchSemitones.value)
 				audioEngine.setStereoBalance(stereoBalance.value)
 				audioEngine.setLoop(loopA.value, loopB.value, loopEnabled.value)
 				if (playAlongMuteMyVoice.value && activeVoiceId.value) {
@@ -325,6 +331,16 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 			midiEngine.setPlaybackRate(rate)
 		} else if (activeEngineKind.value === 'audio') {
 			audioEngine.setPlaybackRate(rate)
+		}
+	}
+
+	function setPitchSemitones(semitones: number): void {
+		const clamped = clampPitchSemitones(semitones)
+		pitchSemitones.value = clamped
+		if (activeEngineKind.value === 'midi') {
+			midiEngine.setPitchSemitones(clamped)
+		} else if (activeEngineKind.value === 'audio') {
+			audioEngine.setPitchSemitones(clamped)
 		}
 	}
 
@@ -422,6 +438,9 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 			loopA.value = null
 			loopB.value = null
 			loopEnabled.value = false
+			pitchSemitones.value = 0
+			midiEngine.setPitchSemitones(0)
+			audioEngine.setPitchSemitones(0)
 			selectedSourceKey.value = pickDefaultSourceKey()
 		},
 		{ immediate: true },
@@ -472,6 +491,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 		currentTime,
 		duration,
 		playbackRate,
+		pitchSemitones,
 		bpm,
 		stereoBalance,
 		loopA,
@@ -488,6 +508,7 @@ export function useSongPlayback(options: UseSongPlaybackOptions) {
 		togglePlay,
 		seek,
 		setPlaybackRate,
+		setPitchSemitones,
 		setStereoBalance,
 		markLoopA,
 		markLoopB,

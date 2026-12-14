@@ -36,6 +36,7 @@ import { fetchSongAnnotations } from '../api/annotations'
 import { updateSongFileMeta } from '../api/songFiles'
 import { resolveSongScoreFile, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
 import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
+import { useAudioPageTurnSync } from '../composables/useAudioPageTurnSync'
 import { useSongPlayback } from '../composables/useSongPlayback'
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar'
 import { useWebMidi } from '../composables/useWebMidi'
@@ -228,6 +229,25 @@ const playback = useSongPlayback({
 	voicesCatalog: () => catalogVoices.value,
 })
 
+const previewSidebarRef = ref<InstanceType<typeof SongFilePreviewSidebar> | null>(null)
+
+const audioPageTurnSync = useAudioPageTurnSync({
+	song: () => props.song,
+	libraryId: () => props.libraryId,
+	canWrite: () => props.canWrite,
+	sourceKey: () => playback.selectedSourceKey.value,
+	currentTime: () => playback.currentTime.value,
+	isPlaying: () => playback.isPlaying.value,
+	currentPage: () => previewSidebarRef.value?.currentPage ?? 1,
+	totalPages: () => previewSidebarRef.value?.totalPages ?? 1,
+	goToPage: (page) => {
+		previewSidebarRef.value?.goToPage(page)
+	},
+	onLibraryUpdated: (data) => {
+		handleUpdated(data)
+	},
+})
+
 const webMidi = useWebMidi()
 
 function startPerformanceMode(explicitFile?: SongFile | null, pageNum?: number, startPractice = false) {
@@ -390,6 +410,7 @@ const playbackBarProps = computed(() => ({
 	currentTime: playback.currentTime.value,
 	duration: playback.duration.value,
 	playbackRate: playback.playbackRate.value,
+	pitchSemitones: playback.pitchSemitones.value,
 	bpm: playback.bpm.value,
 	stereoBalance: playback.stereoBalance.value,
 	loopA: playback.loopA.value,
@@ -405,6 +426,12 @@ const playbackBarProps = computed(() => ({
 	voices: catalogVoices.value,
 	canWrite: props.canWrite,
 	dockedInStage: false,
+	supportsPageSync: Boolean(previewDialogFile.value && !activeRelatedSong.value && !isSidebarPreviewAudio.value && (previewSidebarRef.value?.totalPages ?? 1) > 1),
+	pageSyncEnabled: audioPageTurnSync.enabled.value,
+	pageSyncRecording: audioPageTurnSync.isRecording.value,
+	pageSyncCues: audioPageTurnSync.cues.value,
+	currentPage: previewSidebarRef.value?.currentPage ?? 1,
+	totalPages: previewSidebarRef.value?.totalPages ?? 1,
 }))
 
 const isSidebarPreviewAudio = computed(() => (
@@ -561,6 +588,7 @@ defineExpose({
 							@stop="playback.stop()"
 							@seek="playback.seek($event)"
 							@update:playback-rate="playback.setPlaybackRate($event)"
+							@update:pitch-semitones="playback.setPitchSemitones($event)"
 							@update:stereo-balance="playback.setStereoBalance($event)"
 							@mark-loop-a="playback.markLoopA()"
 							@mark-loop-b="playback.markLoopB()"
@@ -571,7 +599,12 @@ defineExpose({
 							@toggle-channel-mute="playback.toggleChannelMute($event)"
 							@toggle-channel-solo="playback.toggleChannelSolo($event)"
 							@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-							@assign-file-voice="handleAssignPlaybackFileVoice" />
+							@assign-file-voice="handleAssignPlaybackFileVoice"
+							@toggle-page-sync="audioPageTurnSync.toggleEnabled()"
+							@toggle-page-sync-record="audioPageTurnSync.toggleRecording()"
+							@mark-page-turn-cue="audioPageTurnSync.markCurrentPage()"
+							@remove-page-turn-cue="audioPageTurnSync.removeCue($event)"
+							@clear-page-turn-cues="audioPageTurnSync.clearCues()" />
 					</div>
 				</NcDialog>
 
@@ -644,6 +677,7 @@ defineExpose({
 			</div>
 
 			<SongFilePreviewSidebar
+				ref="previewSidebarRef"
 				:open="Boolean(activeRelatedSong)"
 				:file="activeRelatedSong ? relatedPreview.previewFile.value : previewDialogFile"
 				:file-url="activeRelatedSong ? relatedPreview.previewFileUrl.value : previewDialogFileUrl"
@@ -689,6 +723,7 @@ defineExpose({
 							@stop="playback.stop()"
 							@seek="playback.seek($event)"
 							@update:playback-rate="playback.setPlaybackRate($event)"
+							@update:pitch-semitones="playback.setPitchSemitones($event)"
 							@update:stereo-balance="playback.setStereoBalance($event)"
 							@mark-loop-a="playback.markLoopA()"
 							@mark-loop-b="playback.markLoopB()"
@@ -699,7 +734,12 @@ defineExpose({
 							@toggle-channel-mute="playback.toggleChannelMute($event)"
 							@toggle-channel-solo="playback.toggleChannelSolo($event)"
 							@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-							@assign-file-voice="handleAssignPlaybackFileVoice" />
+							@assign-file-voice="handleAssignPlaybackFileVoice"
+							@toggle-page-sync="audioPageTurnSync.toggleEnabled()"
+							@toggle-page-sync-record="audioPageTurnSync.toggleRecording()"
+							@mark-page-turn-cue="audioPageTurnSync.markCurrentPage()"
+							@remove-page-turn-cue="audioPageTurnSync.removeCue($event)"
+							@clear-page-turn-cues="audioPageTurnSync.clearCues()" />
 					</div>
 				</template>
 			</SongFilePreviewSidebar>

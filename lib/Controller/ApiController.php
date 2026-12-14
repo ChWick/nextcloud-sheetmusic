@@ -514,6 +514,17 @@ class ApiController extends OCSController {
 
 	#[NoAdminRequired]
 	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/audio-cues')]
+	public function updateAudioPageTurnCues(
+		int $id,
+		?int $libraryId = null,
+		mixed $audioPageTurnCues = null,
+	): DataResponse {
+		return $this->songController->updateAudioPageTurnCues($id, $libraryId, $audioPageTurnCues);
+	}
+
+	#[NoAdminRequired]
+	#[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 	#[ApiRoute(verb: 'POST', url: '/api/composers')]
 	public function createComposer(?int $libraryId = null, ?string $name = null): DataResponse {
 		return $this->entityController->createComposer($libraryId, $name);

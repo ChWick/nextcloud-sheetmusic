@@ -2,12 +2,16 @@
 import { translate as t } from '@nextcloud/l10n'
 import DraggableFloatingDialog from '../DraggableFloatingDialog.vue'
 import PlayerPlaybackBar from './PlayerPlaybackBar.vue'
+import type { useAudioPageTurnSync } from '../../composables/useAudioPageTurnSync'
 import type { useSongPlayback } from '../../composables/useSongPlayback'
 import type { Voice } from '../../types/song'
 
 defineProps<{
 	open: boolean
 	playback: ReturnType<typeof useSongPlayback>
+	pageSync?: ReturnType<typeof useAudioPageTurnSync> | null
+	currentPage?: number
+	totalPages?: number
 	activeVoiceId: number | null
 	activeVoiceName: string | null
 	voices: Voice[]
@@ -39,6 +43,7 @@ const emit = defineEmits<{
 			:current-time="playback.currentTime.value"
 			:duration="playback.duration.value"
 			:playback-rate="playback.playbackRate.value"
+			:pitch-semitones="playback.pitchSemitones?.value ?? 0"
 			:bpm="playback.bpm.value"
 			:stereo-balance="playback.stereoBalance.value"
 			:loop-a="playback.loopA.value"
@@ -54,10 +59,17 @@ const emit = defineEmits<{
 			:voices="voices"
 			:can-write="canWrite"
 			:docked-in-stage="false"
+			:supports-page-sync="Boolean(pageSync) && (totalPages ?? 1) > 1"
+			:page-sync-enabled="pageSync?.enabled.value ?? true"
+			:page-sync-recording="pageSync?.isRecording.value ?? false"
+			:page-sync-cues="pageSync?.cues.value ?? []"
+			:current-page="currentPage ?? 1"
+			:total-pages="totalPages ?? 1"
 			@toggle-play="playback.togglePlay()"
 			@stop="playback.stop()"
 			@seek="playback.seek($event)"
 			@update:playback-rate="playback.setPlaybackRate($event)"
+			@update:pitch-semitones="playback.setPitchSemitones($event)"
 			@update:stereo-balance="playback.setStereoBalance($event)"
 			@mark-loop-a="playback.markLoopA()"
 			@mark-loop-b="playback.markLoopB()"
@@ -69,6 +81,11 @@ const emit = defineEmits<{
 			@toggle-channel-solo="playback.toggleChannelSolo($event)"
 			@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
 			@assign-file-voice="(fileId, voiceId) => emit('assign-file-voice', fileId, voiceId)"
+			@toggle-page-sync="pageSync?.toggleEnabled()"
+			@toggle-page-sync-record="pageSync?.toggleRecording()"
+			@mark-page-turn-cue="pageSync?.markCurrentPage()"
+			@remove-page-turn-cue="pageSync?.removeCue($event)"
+			@clear-page-turn-cues="pageSync?.clearCues()"
 			@update:popover-open="emit('update:popover-open', $event)"
 			@pause-auto-hide="emit('pause-auto-hide')"
 			@resume-auto-hide="emit('resume-auto-hide')" />

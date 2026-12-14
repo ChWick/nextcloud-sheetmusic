@@ -100,6 +100,12 @@ function startResize(event: PointerEvent) {
 onUnmounted(() => {
 	cleanupResize?.()
 })
+
+defineExpose({
+	currentPage: computed(() => previewerRef.value?.currentPage ?? 1),
+	totalPages: computed(() => previewerRef.value?.totalPages ?? 1),
+	goToPage: (page: number) => previewerRef.value?.goToPage(page),
+})
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 import { ensureAudioContextRunning, getSharedAudioContext } from './audio-engine'
+import { clampPitchSemitones, WebAudioPitchShifter } from './audio-pitch-shifter'
 
 export interface AudioStemDescriptor {
 	id: string
@@ -22,6 +23,7 @@ export interface AudioStemEngineSnapshot {
 	currentTime: number
 	duration: number
 	playbackRate: number
+	pitchSemitones: number
 	stereoBalance: number // -1 (Left only) .. 0 (Both) .. +1 (Right only)
 	loopA: number | null
 	loopB: number | null
@@ -47,10 +49,12 @@ export class AudioStemEngine {
 	private isReady = false
 	private duration = 0
 	private playbackRate = 1.0
+	private pitchSemitones = 0
 	private stereoBalance = 0
 	private loopA: number | null = null
 	private loopB: number | null = null
 	private loopEnabled = false
+	private pitchShifter: WebAudioPitchShifter | null = null
 	private syncTimerId: ReturnType<typeof setInterval> | null = null
 	private onUpdate?: (snapshot: AudioStemEngineSnapshot) => void
 
@@ -120,6 +124,7 @@ export class AudioStemEngine {
 			currentTime: leader ? leader.currentTime : 0,
 			duration: this.duration,
 			playbackRate: this.playbackRate,
+			pitchSemitones: this.pitchSemitones,
 			stereoBalance: this.stereoBalance,
 			loopA: this.loopA,
 			loopB: this.loopB,
@@ -189,6 +194,16 @@ export class AudioStemEngine {
 		this.emit()
 	}
 
+	setPitchSemitones(semitones: number): void {
+		const clamped = clampPitchSemitones(semitones)
+		this.pitchSemitones = clamped
+		if (clamped !== 0) {
+			this.ensureWebAudioRouting()
+		}
+		this.pitchShifter?.setPitchSemitones(clamped)
+		this.emit()
+	}
+
 	/**
 	 * Set split-stereo L/R karaoke balance:
 	 * -1 = Left channel only, 0 = Full stereo, +1 = Right channel only.
@@ -252,6 +267,8 @@ export class AudioStemEngine {
 
 	destroy(): void {
 		this.destroyTracks()
+		this.pitchShifter?.destroy()
+		this.pitchShifter = null
 	}
 
 	private tick(): void {
@@ -301,6 +318,23 @@ export class AudioStemEngine {
 		const ctx = getSharedAudioContext()
 		if (!ctx || typeof ctx.createMediaElementSource !== 'function') return
 
+		if (
+			!this.pitchShifter
+			&& typeof ctx.createDelay === 'function'
+			&& typeof ctx.createBuffer === 'function'
+			&& typeof ctx.createBufferSource === 'function'
+		) {
+			try {
+				this.pitchShifter = new WebAudioPitchShifter(ctx)
+				this.pitchShifter.output.connect(ctx.destination)
+				this.pitchShifter.setPitchSemitones(this.pitchSemitones)
+			} catch {
+				this.pitchShifter = null
+			}
+		}
+
+		const destinationNode: AudioNode = this.pitchShifter ? this.pitchShifter.input : ctx.destination
+
 		for (const tr of this.tracks) {
 			if (tr.sourceNode) continue
 			try {
@@ -315,17 +349,9 @@ export class AudioStemEngine {
 				splitter.connect(leftGain, 0)
 				splitter.connect(rightGain, 1)
 				leftGain.connect(merger, 0, 0)
-				leftGain.connect(merger, 0, 1)
-				rightGain.connect(merger, 0, 0)
-				rightGain.connect(merger, 0, 1)
-				// Wait: preserve stereo when centered while allowing L-only or R-only isolation:
-				// Disconnect cross-feed and wire L->0, R->1 when balance === 0, or blend cleanly:
-				leftGain.disconnect()
-				rightGain.disconnect()
-				leftGain.connect(merger, 0, 0)
 				rightGain.connect(merger, 0, 1)
 				merger.connect(masterGain)
-				masterGain.connect(ctx.destination)
+				masterGain.connect(destinationNode)
 
 				tr.sourceNode = src
 				tr.leftGain = leftGain

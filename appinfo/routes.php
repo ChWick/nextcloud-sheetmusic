@@ -146,6 +146,11 @@ return [
 			'verb' => 'POST',
 		],
 		[
+			'name' => 'Api#updateAudioPageTurnCues',
+			'url' => '/api/songs/{id}/audio-cues',
+			'verb' => 'POST',
+		],
+		[
 			'name' => 'SongFile#saveFileCropBoxes',
 			'url' => '/api/files/{fileId}/crop-boxes',
 			'verb' => 'POST',

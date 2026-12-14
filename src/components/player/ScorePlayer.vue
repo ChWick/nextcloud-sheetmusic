@@ -31,6 +31,7 @@ import { usePitchPipe } from '../../composables/usePitchPipe'
 import { useScorePlayerControls } from '../../composables/useScorePlayerControls'
 import { useScorePlayerPlaylist } from '../../composables/useScorePlayerPlaylist'
 import { useScorePlayerSettings } from '../../composables/useScorePlayerSettings'
+import { useAudioPageTurnSync } from '../../composables/useAudioPageTurnSync'
 import { useSongPlayback } from '../../composables/useSongPlayback'
 import { useWakeLock } from '../../composables/useWakeLock'
 import {
@@ -308,6 +309,23 @@ const playback = useSongPlayback({
 	song: () => currentSong.value,
 	activeVoiceId: () => activeVoiceId.value,
 	voicesCatalog: () => allVoices.value,
+})
+
+const audioPageTurnSync = useAudioPageTurnSync({
+	song: () => currentSong.value,
+	libraryId: () => props.libraryId,
+	canWrite: () => props.canWrite,
+	sourceKey: () => playback.selectedSourceKey.value,
+	currentTime: () => playback.currentTime.value,
+	isPlaying: () => playback.isPlaying.value,
+	currentPage: () => previewerRef.value?.currentPage ?? 1,
+	totalPages: () => previewerRef.value?.totalPages ?? 1,
+	goToPage: (page) => {
+		previewerRef.value?.goToPage(page)
+	},
+	onLibraryUpdated: (data) => {
+		emit('updated-library', data)
+	},
 })
 
 watch(isAudioPlayerOpen, (open) => {
@@ -715,6 +733,9 @@ watch(currentIndex, () => {
 				<ScorePlayerAudioDialog
 					:open="isAudioPlayerOpen && playback.hasPlayback.value && !isConcertMode"
 					:playback="playback"
+					:page-sync="audioPageTurnSync"
+					:current-page="previewerRef?.currentPage ?? 1"
+					:total-pages="totalPages"
 					:active-voice-id="activeVoiceId"
 					:active-voice-name="activeVoiceName"
 					:voices="allVoices"

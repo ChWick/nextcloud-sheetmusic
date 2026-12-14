@@ -1,4 +1,4 @@
-import type { AudioRole, FileCategory, LibraryData } from '../types/song'
+import type { AudioPageTurnCuesMap, AudioRole, FileCategory, LibraryData } from '../types/song'
 import { apiPost } from './client'
 
 export interface UploadSongFileOptions {
@@ -160,6 +160,27 @@ export async function setSongBookmarkFilePage(
 		},
 		{
 			pathParams: { id: songId, bookmarkId },
+		},
+	)
+	return (response?.data?.ocs?.data ?? response) as LibraryData
+}
+
+/**
+ * Persists audio-synced page-turn cue timestamps per audio source on a song.
+ */
+export async function updateSongAudioPageTurnCues(
+	libraryId: number,
+	songId: number,
+	audioPageTurnCues: AudioPageTurnCuesMap,
+): Promise<LibraryData> {
+	const response = await (apiPost as any)(
+		'/api/songs/{id}/audio-cues',
+		{
+			libraryId,
+			audioPageTurnCues,
+		},
+		{
+			pathParams: { id: songId },
 		},
 	)
 	return (response?.data?.ocs?.data ?? response) as LibraryData

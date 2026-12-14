@@ -1027,6 +1027,9 @@ class InternalSongMapper {
 			referenceAudioLinks: \OCA\SheetMusic\Util\SongReferenceLinks::decodeJson(
 				$attributes[\OCA\SheetMusic\Util\SongReferenceLinks::ATTR_REFERENCE_AUDIO_LINKS] ?? null,
 			),
+			audioPageTurnCues: \OCA\SheetMusic\Util\SongAudioPageTurnCues::decodeJson(
+				$attributes[\OCA\SheetMusic\Util\SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES] ?? null,
+			),
 		);
 	}
 

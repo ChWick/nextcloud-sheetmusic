@@ -15,6 +15,7 @@ use OCA\SheetMusic\Db\InternalSongHistory;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Util\SongAudioPageTurnCues;
 use OCA\SheetMusic\Util\SongReferenceLinks;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -829,6 +830,40 @@ class SongService {
 			$endPage,
 		);
 		return $targetLibraryId !== null ? $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId) : null;
+	}
+
+	/**
+	 * Persist audio-synced page-turn cue maps for a song.
+	 *
+	 * @param array<mixed> $audioPageTurnCues
+	 */
+	public function updateAudioPageTurnCues(
+		IUser $user,
+		int $libraryId,
+		int $songId,
+		array $audioPageTurnCues,
+	): ?LibraryData {
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null || $this->internalSongAttributeMapper === null) {
+			return null;
+		}
+		$song = $this->internalSongMapper->findById($songId);
+		if ($song === null || $song->libraryId !== $targetLibraryId) {
+			return null;
+		}
+
+		$sanitized = SongAudioPageTurnCues::sanitizeMap($audioPageTurnCues);
+		if ($sanitized === []) {
+			$this->internalSongAttributeMapper->removeAttribute($songId, SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES);
+		} else {
+			$this->internalSongAttributeMapper->setAttribute(
+				$songId,
+				SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES,
+				json_encode($sanitized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+			);
+		}
+
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
 	private function getLibraryDataForResponse(IUser $user, int $libraryId, int $targetLibraryId): LibraryData {

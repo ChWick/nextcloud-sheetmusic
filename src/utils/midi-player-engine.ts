@@ -1,6 +1,7 @@
 import { Midi } from '@tonejs/midi'
 import type { Voice } from '../types/song'
 import { ensureAudioContextRunning, getSharedAudioContext } from './audio-engine'
+import { clampPitchSemitones } from './audio-pitch-shifter'
 
 export interface MidiTrackChannelState {
 	id: string
@@ -31,6 +32,7 @@ export interface MidiEngineSnapshot {
 	currentTime: number
 	duration: number
 	playbackRate: number
+	pitchSemitones: number
 	bpm: number
 	loopA: number | null
 	loopB: number | null
@@ -66,6 +68,7 @@ export class MidiPlayerEngine {
 	private duration = 0
 	private baseBpm = 120
 	private playbackRate = 1.0
+	private pitchSemitones = 0
 	private isPlaying = false
 	private songPositionSec = 0
 	private lastTickContextTime = 0
@@ -142,6 +145,7 @@ export class MidiPlayerEngine {
 			currentTime: this.songPositionSec,
 			duration: this.duration,
 			playbackRate: this.playbackRate,
+			pitchSemitones: this.pitchSemitones,
 			bpm: Math.round(this.baseBpm * this.playbackRate),
 			loopA: this.loopA,
 			loopB: this.loopB,
@@ -200,6 +204,15 @@ export class MidiPlayerEngine {
 		const clamped = Math.max(0.25, Math.min(2.0, Number.isFinite(rate) ? rate : 1.0))
 		if (Math.abs(clamped - this.playbackRate) < 0.005) return
 		this.playbackRate = clamped
+		this.silenceActiveVoices()
+		this.scheduledUpToSongSec = this.songPositionSec
+		this.emit()
+	}
+
+	setPitchSemitones(semitones: number): void {
+		const clamped = clampPitchSemitones(semitones)
+		if (clamped === this.pitchSemitones) return
+		this.pitchSemitones = clamped
 		this.silenceActiveVoices()
 		this.scheduledUpToSongSec = this.songPositionSec
 		this.emit()
@@ -314,7 +327,8 @@ export class MidiPlayerEngine {
 			if (note.isPercussion) {
 				this.triggerPercussion(ctx, startCtxTime, note.midi, gainScale)
 			} else {
-				this.triggerPitchedNote(ctx, startCtxTime, durWallSec, note.midi, note.program, gainScale)
+				const transposedMidi = Math.max(0, Math.min(127, note.midi + this.pitchSemitones))
+				this.triggerPitchedNote(ctx, startCtxTime, durWallSec, transposedMidi, note.program, gainScale)
 			}
 		}
 

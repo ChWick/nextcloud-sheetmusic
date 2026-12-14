@@ -70,4 +70,70 @@ describe('PlayerPlaybackBar A-B loop dropdown', () => {
 
 		wrapper.unmount()
 	})
+
+	it('opens pitch shift popover and emits semitone updates', async () => {
+		const wrapper = mount(PlayerPlaybackBar, {
+			props: { ...baseProps, pitchSemitones: 0 },
+			attachTo: document.body,
+		})
+
+		const pitchBtn = wrapper.get('[data-test="playback-pitch-btn"]')
+		expect(pitchBtn.text()).toContain('0 st')
+		await pitchBtn.trigger('click')
+
+		const popover = document.body.querySelector('[data-test="playback-pitch-popover"]') as HTMLElement
+		expect(popover).not.toBeNull()
+
+		const upBtn = popover.querySelector('[data-test="playback-pitch-up"]') as HTMLButtonElement
+		upBtn.click()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.emitted('update:pitchSemitones')?.[0]).toEqual([1])
+
+		const presetBtn = popover.querySelector('[data-test="playback-pitch-preset--2"]') as HTMLButtonElement
+		presetBtn.click()
+		await wrapper.vm.$nextTick()
+		expect(wrapper.emitted('update:pitchSemitones')?.[1]).toEqual([-2])
+
+		wrapper.unmount()
+	})
+
+	it('renders audio-synced page-turn popover and emits sync actions when supported', async () => {
+		const wrapper = mount(PlayerPlaybackBar, {
+			props: {
+				...baseProps,
+				canWrite: true,
+				supportsPageSync: true,
+				pageSyncEnabled: true,
+				pageSyncRecording: false,
+				pageSyncCues: [{ time: 24, page: 2 }],
+				currentPage: 2,
+				totalPages: 4,
+			},
+			attachTo: document.body,
+		})
+
+		const syncBtn = wrapper.get('[data-test="playback-page-sync-btn"]')
+		expect(syncBtn.text()).toContain('Sync (1)')
+		await syncBtn.trigger('click')
+
+		const popover = document.body.querySelector('[data-test="playback-page-sync-popover"]') as HTMLElement
+		expect(popover).not.toBeNull()
+
+		;(popover.querySelector('[data-test="playback-page-sync-toggle"]') as HTMLButtonElement).click()
+		;(popover.querySelector('[data-test="playback-page-sync-record"]') as HTMLButtonElement).click()
+		;(popover.querySelector('[data-test="playback-page-sync-mark"]') as HTMLButtonElement).click()
+		;(popover.querySelector('[data-test="playback-page-sync-cue-0"]') as HTMLButtonElement).click()
+		;(popover.querySelector('[data-test="playback-page-sync-remove-0"]') as HTMLButtonElement).click()
+		;(popover.querySelector('[data-test="playback-page-sync-clear"]') as HTMLButtonElement).click()
+		await wrapper.vm.$nextTick()
+
+		expect(wrapper.emitted('togglePageSync')).toHaveLength(1)
+		expect(wrapper.emitted('togglePageSyncRecord')).toHaveLength(1)
+		expect(wrapper.emitted('markPageTurnCue')).toHaveLength(1)
+		expect(wrapper.emitted('seek')?.[0]).toEqual([24])
+		expect(wrapper.emitted('removePageTurnCue')?.[0]).toEqual([0])
+		expect(wrapper.emitted('clearPageTurnCues')).toHaveLength(1)
+
+		wrapper.unmount()
+	})
 })

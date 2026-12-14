@@ -725,4 +725,40 @@ class SongController extends OCSController {
 
 		return new DataResponse($data, Http::STATUS_OK);
 	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/songs/{id}/audio-cues')]
+	public function updateAudioPageTurnCues(
+		int $id,
+		?int $libraryId = null,
+		mixed $audioPageTurnCues = null,
+	): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$libraryId = $this->resolveLibraryId($libraryId);
+		if ($id <= 0 || $libraryId === null || $libraryId <= 0) {
+			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$raw = $audioPageTurnCues ?? $this->request->getParam('audioPageTurnCues');
+		if (is_string($raw)) {
+			$trimmed = trim($raw);
+			$decoded = $trimmed === '' ? [] : json_decode($trimmed, true);
+			$cuesMap = is_array($decoded) ? $decoded : [];
+		} elseif (is_array($raw)) {
+			$cuesMap = $raw;
+		} else {
+			$cuesMap = [];
+		}
+
+		$data = $this->songService->updateAudioPageTurnCues($user, $libraryId, $id, $cuesMap);
+		if ($data === null) {
+			return new DataResponse(['error' => 'Song or library not found.'], Http::STATUS_NOT_FOUND);
+		}
+
+		return new DataResponse($data, Http::STATUS_OK);
+	}
 }

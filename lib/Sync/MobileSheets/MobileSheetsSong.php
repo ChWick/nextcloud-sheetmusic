@@ -66,6 +66,7 @@ class MobileSheetsSong {
 		public readonly string $proId = '',
 		public readonly string $medleyContents = '',
 		public readonly array $referenceAudioLinks = [],
+		public readonly array $audioPageTurnCues = [],
 	) {
 	}
 }

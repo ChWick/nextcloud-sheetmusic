@@ -100,6 +100,13 @@ export interface ReferenceAudioLink {
 	comment?: string
 }
 
+export interface AudioPageTurnCue {
+	time: number
+	page: number
+}
+
+export type AudioPageTurnCuesMap = Record<string, AudioPageTurnCue[]>
+
 export type Song = components['schemas']['Song'] & SongEntityLists & {
 	bookmarks?: Bookmark[]
 	audioFiles?: AudioFile[]
@@ -120,6 +127,7 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	proId?: string
 	medleyContents?: string
 	referenceAudioLinks?: ReferenceAudioLink[]
+	audioPageTurnCues?: AudioPageTurnCuesMap
 }
 export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
 	songs: Song[]
