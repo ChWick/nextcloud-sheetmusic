@@ -167,7 +167,7 @@ WIKI;
 		$this->assertSame('Moonlight Sonata', $details['alternativeTitle']);
 		$this->assertSame('Ludwig van Beethoven', $details['composer']);
 		$this->assertSame('Op.27 No.2', $details['opus']);
-		$this->assertSame('C# minor', $details['key']);
+		$this->assertSame('C#m', $details['key']);
 		$this->assertSame('1802', $details['year']);
 		$this->assertSame('Classical', $details['genre']);
 		$this->assertSame('Piano', $details['instrumentation']);

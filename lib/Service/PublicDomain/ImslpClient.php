@@ -755,19 +755,8 @@ class ImslpClient {
 	}
 
 	private function normalizeImslpKey(string $raw): string {
-		$trimmed = trim($raw);
-		if ($trimmed === '') {
-			return '';
-		}
-		if (preg_match('/\{\{(?:Key|K)\|([^}|]+)\}\}/i', $trimmed, $m) === 1) {
-			$token = trim($m[1]);
-			if ($token !== '') {
-				$isMinor = ctype_lower($token[0]);
-				$note = strtoupper($token[0]) . substr($token, 1);
-				return $note . ($isMinor ? ' minor' : ' major');
-			}
-		}
-		return $this->cleanWikiValue($trimmed);
+		$normalized = MusicalKeyNormalizer::normalize($raw);
+		return $normalized !== '' ? $normalized : $this->cleanWikiValue($raw);
 	}
 
 	private function cleanWikiValue(string $raw): string {

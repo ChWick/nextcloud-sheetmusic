@@ -150,7 +150,7 @@ class PublicDomainImportService {
 		$source = strtolower(trim((string)($payload['source'] ?? 'mutopia')));
 		$composer = trim((string)($payload['composer'] ?? ''));
 		$opus = trim((string)($payload['opus'] ?? ''));
-		$key = trim((string)($payload['key'] ?? ''));
+		$key = MusicalKeyNormalizer::normalize((string)($payload['key'] ?? ''));
 		$year = trim((string)($payload['year'] ?? ''));
 		$genre = trim((string)($payload['genre'] ?? ''));
 		$publisher = trim((string)($payload['publisher'] ?? ''));
