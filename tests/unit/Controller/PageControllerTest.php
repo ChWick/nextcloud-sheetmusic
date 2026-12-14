@@ -33,6 +33,9 @@ final class PageControllerTest extends TestCase {
 		self::assertSame($expectedMeta['buildDate'] ?? '', $params['buildDate'] ?? null);
 		self::assertSame('no-cache, no-store, must-revalidate', $headers['Cache-Control'] ?? null);
 		self::assertStringContainsString("microphone 'self'", $response->getFeaturePolicy()->buildPolicy());
+		$cspHeader = $response->getContentSecurityPolicy()->buildPolicy();
+		self::assertStringContainsString('media-src', $cspHeader);
+		self::assertMatchesRegularExpression('/media-src[^;]*\bblob:/', $cspHeader);
 	}
 
 	public function testAppVersionReturnsMetadataWithNoStoreHeader(): void {

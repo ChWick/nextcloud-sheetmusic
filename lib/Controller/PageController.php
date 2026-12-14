@@ -65,6 +65,7 @@ class PageController extends Controller {
 		$csp->addAllowedScriptDomain('\'unsafe-eval\'');
 		$csp->addAllowedWorkerSrcDomain('\'self\'');
 		$csp->addAllowedWorkerSrcDomain('blob:');
+		$csp->addAllowedMediaDomain('blob:');
 		$response->setContentSecurityPolicy($csp);
 		$featurePolicy = new FeaturePolicy();
 		$featurePolicy->addAllowedMicrophoneDomain('\'self\'');
