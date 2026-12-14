@@ -10,6 +10,8 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import DownloadIcon from 'vue-material-design-icons/Download.vue'
 import MagnifyIcon from 'vue-material-design-icons/Magnify.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
+import UploadIcon from 'vue-material-design-icons/Upload.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
 import {
 	fetchImslpWorkDetails,
 	fetchPublicDomainAssetBytes,
@@ -57,6 +59,10 @@ const isImporting = ref(false)
 const importProgressText = ref('')
 const previewLoadFailed = ref(false)
 const activePreviewOverride = ref<string | null>(null)
+const activeImslpEditionId = ref<string | null>(null)
+const stagedImslpFiles = ref<File[]>([])
+const isDropzoneActive = ref(false)
+const imslpFileInputRef = ref<HTMLInputElement | null>(null)
 
 // Editable metadata form for single-item import
 const editTitle = ref('')
@@ -79,6 +85,22 @@ const selectedPreviewUrl = computed(() => {
 	return getPublicDomainAssetUrl(raw)
 })
 
+const selectedImslpEdition = computed(() => {
+	const item = selectedResult.value
+	if (!item || item.source !== 'imslp' || !item.editions?.length) return null
+	const targetId = activeImslpEditionId.value ?? item.selectedEditionId ?? null
+	if (targetId) {
+		const found = item.editions.find((e) => e.imslpId === targetId)
+		if (found) return found
+	}
+	return item.editions[0] ?? null
+})
+
+const directImslpDownloadUrl = computed(() => {
+	const id = selectedImslpEdition.value?.imslpId
+	return id ? `https://imslp.org/wiki/Special:ImagefromIndex/${id}` : ''
+})
+
 const checkedResults = computed<PublicDomainSearchResult[]>(() =>
 	results.value.filter((r) => checkedKeys.value.has(getResultKey(r))),
 )
@@ -93,9 +115,12 @@ function getResultKey(item: PublicDomainSearchResult): string {
 
 function hydrateFormFromResult(item: PublicDomainSearchResult) {
 	previewLoadFailed.value = false
+	stagedImslpFiles.value = []
+	isDropzoneActive.value = false
 	const preselectedEdition = item.selectedEditionId
 		? item.editions?.find((e) => e.imslpId === item.selectedEditionId)
-		: undefined
+		: item.editions?.[0]
+	activeImslpEditionId.value = preselectedEdition?.imslpId ?? null
 	activePreviewOverride.value = preselectedEdition?.previewUrl ?? null
 	editTitle.value = item.title ?? ''
 	editComposer.value = item.composer ?? ''
@@ -213,6 +238,38 @@ function toggleFileUrl(url: string, checked: boolean) {
 		next.delete(url)
 	}
 	selectedFileUrls.value = Array.from(next)
+}
+
+function selectImslpEdition(ed: { imslpId?: string; previewUrl?: string }) {
+	activeImslpEditionId.value = ed.imslpId ?? null
+	if (ed.previewUrl) {
+		previewLoadFailed.value = false
+		activePreviewOverride.value = ed.previewUrl
+	}
+}
+
+function addStagedImslpFiles(fileList: FileList | File[] | null) {
+	if (!fileList) return
+	const incoming = Array.from(fileList).filter((f) =>
+		f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
+	)
+	if (incoming.length === 0) return
+	stagedImslpFiles.value = [...stagedImslpFiles.value, ...incoming]
+}
+
+function handleImslpFileInputChange(event: Event) {
+	const input = event.target as HTMLInputElement
+	addStagedImslpFiles(input.files)
+	input.value = ''
+}
+
+function handleImslpDrop(event: DragEvent) {
+	isDropzoneActive.value = false
+	addStagedImslpFiles(event.dataTransfer?.files ?? null)
+}
+
+function removeStagedImslpFile(index: number) {
+	stagedImslpFiles.value = stagedImslpFiles.value.filter((_, i) => i !== index)
 }
 
 async function handleBatchImport() {
@@ -371,21 +428,34 @@ async function handleImport() {
 			fileUrls: item.directDownloadSupported ? selectedFileUrls.value : [],
 		})
 
+		let finalLibraryData = res.libraryData
+		let attachedCount = res.downloadedFiles
+
+		if (item.source === 'imslp' && stagedImslpFiles.value.length > 0) {
+			for (const file of stagedImslpFiles.value) {
+				const uploadRes = await uploadSongFile(props.libraryId, res.createdSongId, file, {
+					category: 'score',
+				})
+				finalLibraryData = (uploadRes?.data?.ocs?.data ?? finalLibraryData) as LibraryData
+				attachedCount++
+			}
+		}
+
 		if (Array.isArray(res?.warnings) && res.warnings.length > 0) {
 			showWarning(res.warnings[0])
 		}
 
 		const importedTitle = String(editTitle.value ?? '').trim()
-		const msg = res.downloadedFiles > 0
+		const msg = attachedCount > 0
 			? t('sheetmusic', 'Imported "{title}" with {count} file(s).', {
 				title: importedTitle,
-				count: res.downloadedFiles,
+				count: attachedCount,
 			}, { escape: false })
 			: t('sheetmusic', 'Imported "{title}" with pre-filled metadata.', {
 				title: importedTitle,
 			}, { escape: false })
 		showSuccess(msg)
-		emit('imported', res.libraryData, res.createdSongId)
+		emit('imported', finalLibraryData, res.createdSongId)
 		emit('close')
 	} catch (err) {
 		console.error('Public-domain import failed:', err)
@@ -685,9 +755,55 @@ watch(() => props.open, (isOpen) => {
 						</div>
 
 						<div v-else-if="selectedResult.source === 'imslp'" :class="$style.imslpNotice">
-							<p :class="$style.imslpNoticeText">
-								{{ t('sheetmusic', 'Importing creates the song with pre-filled metadata and an IMSLP reference link. Use "Open on IMSLP" to download the PDF in your browser and upload it to the song.') }}
-							</p>
+							<div v-if="directImslpDownloadUrl" :class="$style.imslpDownloadBar">
+								<a
+									:href="directImslpDownloadUrl"
+									target="_blank"
+									rel="noopener noreferrer"
+									:class="$style.directDownloadLink"
+									data-test="pd-imslp-direct-download">
+									<OpenInNewIcon :size="15" />
+									{{ t('sheetmusic', 'Download edition #{id} PDF from IMSLP', { id: selectedImslpEdition?.imslpId }) }}
+								</a>
+							</div>
+
+							<div
+								:class="[$style.imslpDropzone, isDropzoneActive && $style.imslpDropzoneActive]"
+								data-test="pd-imslp-dropzone"
+								@dragover.prevent="isDropzoneActive = true"
+								@dragleave.prevent="isDropzoneActive = false"
+								@drop.prevent="handleImslpDrop"
+								@click="imslpFileInputRef?.click()">
+								<input
+									ref="imslpFileInputRef"
+									type="file"
+									accept=".pdf,application/pdf"
+									multiple
+									hidden
+									data-test="pd-imslp-file-input"
+									@change="handleImslpFileInputChange">
+								<UploadIcon :size="18" />
+								<span>
+									{{ t('sheetmusic', 'Drop downloaded PDF here (or click to choose) to attach on import') }}
+								</span>
+							</div>
+
+							<div v-if="stagedImslpFiles.length > 0" :class="$style.stagedFilesList" data-test="pd-imslp-staged-files">
+								<div
+									v-for="(file, idx) in stagedImslpFiles"
+									:key="`${file.name}-${idx}`"
+									:class="$style.stagedFileChip">
+									<span :class="$style.stagedFileName">{{ file.name }}</span>
+									<button
+										type="button"
+										:class="$style.stagedFileRemove"
+										:aria-label="t('sheetmusic', 'Remove {name}', { name: file.name })"
+										@click.stop="removeStagedImslpFile(idx)">
+										<CloseIcon :size="14" />
+									</button>
+								</div>
+							</div>
+
 							<div v-if="selectedResult.editions && selectedResult.editions.length > 0" :class="$style.editionsList">
 								<span :class="$style.sectionLabel">
 									{{ t('sheetmusic', 'Available IMSLP editions ({count}) — click an edition to preview', { count: selectedResult.editions.length }) }}
@@ -697,12 +813,11 @@ watch(() => props.open, (isOpen) => {
 										v-for="ed in selectedResult.editions.slice(0, 8)"
 										:key="ed.fileName"
 										type="button"
-										:disabled="!ed.previewUrl"
 										:class="[
 											$style.editionBtn,
-											ed.previewUrl && (activePreviewOverride === ed.previewUrl || (!activePreviewOverride && selectedResult.previewUrl === ed.previewUrl)) && $style.editionBtnActive,
+											(selectedImslpEdition?.fileName === ed.fileName) && $style.editionBtnActive,
 										]"
-										@click="ed.previewUrl && (previewLoadFailed = false, activePreviewOverride = ed.previewUrl)">
+										@click="selectImslpEdition(ed)">
 										<span>
 											{{ ed.description }}
 											<template v-if="ed.imslpId"> · #{{ ed.imslpId }}</template>
@@ -1064,6 +1179,86 @@ watch(() => props.open, (isOpen) => {
 	font-size: 12px;
 	line-height: 1.45;
 	color: var(--color-text-maxcontrast);
+}
+
+.imslpDownloadBar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.directDownloadLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	border-radius: var(--border-radius-pill, 999px);
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
+	font-size: 12px;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.directDownloadLink:hover {
+	opacity: 0.92;
+}
+
+.imslpDropzone {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1.5px dashed var(--color-border-dark);
+	border-radius: var(--border-radius);
+	background: var(--color-main-background);
+	color: var(--color-text-maxcontrast);
+	font-size: 12px;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.imslpDropzone:hover,
+.imslpDropzoneActive {
+	border-color: var(--color-primary-element);
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+}
+
+.stagedFilesList {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.stagedFileChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	border: 1px solid var(--color-primary-element);
+	font-size: 12px;
+}
+
+.stagedFileName {
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.stagedFileRemove {
+	display: inline-flex;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
 }
 
 .editionsList {

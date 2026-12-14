@@ -236,7 +236,7 @@ describe('PublicDomainImportDialog', () => {
 		expect(wrapper.emitted('imported')).toHaveLength(1)
 	})
 
-	it('hydrates IMSLP work details when selecting an IMSLP search result', async () => {
+	it('hydrates IMSLP work details, shows direct edition download link, and uploads staged PDF on import', async () => {
 		mockSearch.mockResolvedValue({
 			results: [imslpResult],
 			source: 'imslp',
@@ -247,17 +247,28 @@ describe('PublicDomainImportDialog', () => {
 		mockFetchImslpWork.mockResolvedValue({
 			...imslpResult,
 			title: 'Piano Sonata No.14',
-			key: 'C# minor',
+			key: 'C#m',
 			year: '1802',
 			genre: 'Classical',
+			selectedEditionId: '725667',
 			editions: [
 				{
 					fileName: 'PMLP1458-Beethoven_sonata.pdf',
 					description: 'Complete Score',
 					copyright: 'Public Domain',
 					imageType: 'Normal Scan',
+					imslpId: '725667',
 				},
 			],
+		})
+		mockImportScore.mockResolvedValue({
+			libraryData: { songs: [{ id: 91, title: 'Piano Sonata No.14' }] },
+			createdSongId: 91,
+			downloadedFiles: 0,
+			warnings: [],
+		})
+		mockUploadSongFile.mockResolvedValue({
+			data: { ocs: { data: { songs: [{ id: 91, title: 'Piano Sonata No.14' }] } } },
 		})
 
 		const wrapper = mount(PublicDomainImportDialog, {
@@ -272,5 +283,21 @@ describe('PublicDomainImportDialog', () => {
 		expect(mockFetchImslpWork).toHaveBeenCalledWith(imslpResult.pageTitle)
 		expect(wrapper.text()).toContain('Complete Score')
 		expect(wrapper.find('[data-test="pd-open-source-link"]').attributes('href')).toBe(imslpResult.sourceUrl)
+		expect(wrapper.find('[data-test="pd-imslp-direct-download"]').attributes('href')).toBe(
+			'https://imslp.org/wiki/Special:ImagefromIndex/725667',
+		)
+
+		// Stage a downloaded PDF via drop onto the inline dropzone
+		const pdfFile = new File(['%PDF-1.4'], 'beethoven-sonata.pdf', { type: 'application/pdf' })
+		await wrapper.find('[data-test="pd-imslp-dropzone"]').trigger('drop', {
+			dataTransfer: { files: [pdfFile] },
+		})
+		expect(wrapper.find('[data-test="pd-imslp-staged-files"]').text()).toContain('beethoven-sonata.pdf')
+
+		await wrapper.find('[data-test="pd-import-submit"]').trigger('click')
+		await flushPromises()
+
+		expect(mockUploadSongFile).toHaveBeenCalledWith(3, 91, pdfFile, { category: 'score' })
+		expect(wrapper.emitted('imported')).toHaveLength(1)
 	})
 })
