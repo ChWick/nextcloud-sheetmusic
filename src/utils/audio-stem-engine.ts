@@ -92,46 +92,14 @@ export class AudioStemEngine {
 				masterGain: null,
 			}
 
-			const updateDurationFromAudio = () => {
-				if (Number.isFinite(audio.duration) && audio.duration > this.duration) {
-					this.duration = audio.duration
-				}
-			}
-
-			let probedInfinityDuration = false
-
 			audio.addEventListener('loadedmetadata', () => {
 				loadedCount++
-				updateDurationFromAudio()
-				// Chromium reports `Infinity` for WebM files without an EBML Duration header.
-				// Seeking far past the end forces Chromium to resolve the true duration.
-				if (!probedInfinityDuration && audio.duration === Number.POSITIVE_INFINITY) {
-					probedInfinityDuration = true
-					const onResolved = () => {
-						audio.removeEventListener('timeupdate', onResolved)
-						updateDurationFromAudio()
-						try {
-							audio.currentTime = 0
-						} catch {
-							// Ignore
-						}
-						this.emit()
-					}
-					audio.addEventListener('timeupdate', onResolved)
-					try {
-						audio.currentTime = 1e7
-					} catch {
-						audio.removeEventListener('timeupdate', onResolved)
-					}
+				if (Number.isFinite(audio.duration) && audio.duration > this.duration) {
+					this.duration = audio.duration
 				}
 				if (loadedCount >= descriptors.length) {
 					this.isReady = true
 				}
-				this.emit()
-			})
-
-			audio.addEventListener('durationchange', () => {
-				updateDurationFromAudio()
 				this.emit()
 			})
 

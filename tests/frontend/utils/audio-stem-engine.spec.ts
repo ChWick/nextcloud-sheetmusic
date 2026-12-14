@@ -209,24 +209,4 @@ describe('AudioStemEngine (fake clock)', () => {
 
 		engine.destroy()
 	})
-
-	it('resolves Infinity duration on WebM tracks via seek-to-end probe and durationchange', () => {
-		const engine = new AudioStemEngine()
-		engine.loadTracks([
-			{ id: 'stem-1', label: 'Take.webm', url: '/take.webm', voiceIds: [] },
-		])
-		createdAudios[0].duration = Number.POSITIVE_INFINITY
-		createdAudios[0].emit('loadedmetadata')
-
-		// Engine probes by seeking far forward
-		expect(createdAudios[0].currentTime).toBe(1e7)
-
-		// Browser resolves real duration and fires timeupdate
-		createdAudios[0].duration = 12.5
-		createdAudios[0].emit('timeupdate')
-		expect(engine.getSnapshot().duration).toBe(12.5)
-		expect(createdAudios[0].currentTime).toBe(0)
-
-		engine.destroy()
-	})
 })
