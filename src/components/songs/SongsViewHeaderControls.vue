@@ -24,6 +24,7 @@ defineProps<{
 const emit = defineEmits<{
 	'toggle-selection-mode': []
 	'open-catalog-import': []
+	'open-public-domain-import': []
 	'export-catalog': [format: 'xlsx' | 'csv']
 	'update:visibleColumns': [cols: string[]]
 	'update:sortKey': [key: SortKey]
@@ -53,6 +54,13 @@ const emit = defineEmits<{
 			<template #icon>
 				<FileExcelOutlineIcon :size="20" />
 			</template>
+			<NcActionButton
+				v-if="canWrite"
+				:close-after-click="true"
+				data-test="public-domain-import-open-btn"
+				@click="emit('open-public-domain-import')">
+				{{ t('sheetmusic', 'Search public-domain scores (IMSLP / Mutopia)') }}
+			</NcActionButton>
 			<NcActionButton
 				v-if="canWrite"
 				:close-after-click="true"

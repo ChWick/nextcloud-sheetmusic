@@ -34,6 +34,7 @@ describe('SongsViewModals.vue', () => {
 				lastPracticedBySongId: new Map(),
 				lastOpenedBySongId: new Map(),
 				isCatalogImportOpen: false,
+				isPublicDomainImportOpen: false,
 				playingSong: null,
 				playingSongItems: [],
 				isSmartPerformanceOpen: false,

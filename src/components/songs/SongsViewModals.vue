@@ -5,6 +5,7 @@ import type { LibraryData, SetlistItem, Song, Voice } from '../../types/song'
 import type { SmartCollection } from '../../utils/smart-collections'
 
 const CatalogImportDialog = defineAsyncComponent(() => import('./CatalogImportDialog.vue'))
+const PublicDomainImportDialog = defineAsyncComponent(() => import('./PublicDomainImportDialog.vue'))
 const BatchClusterSongsDialog = defineAsyncComponent(() => import('./BatchClusterSongsDialog.vue'))
 const BatchSongEditorDialog = defineAsyncComponent(() => import('../song-editor/BatchSongEditorDialog.vue'))
 const BatchDeleteSongsDialog = defineAsyncComponent(() => import('../BatchDeleteSongsDialog.vue'))
@@ -43,6 +44,7 @@ defineProps<{
 	lastPracticedBySongId: Map<number, number>
 	lastOpenedBySongId: Map<number, number>
 	isCatalogImportOpen: boolean
+	isPublicDomainImportOpen: boolean
 	playingSong: Song | null
 	playingSongItems: SetlistItem[]
 	isSmartPerformanceOpen: boolean
@@ -67,6 +69,8 @@ const emit = defineEmits<{
 	'close-smart-editor': []
 	'save-smart-collection': [col: SmartCollection]
 	'close-catalog-import': []
+	'close-public-domain-import': []
+	'public-domain-imported': [data: LibraryData, createdSongId: number]
 	'close-playing-song': []
 	'close-smart-performance': []
 }>()
@@ -146,6 +150,13 @@ const emit = defineEmits<{
 		:arrangers="entityListsProps.arrangers"
 		@imported="emit('library-data-update', $event)"
 		@close="emit('close-catalog-import')" />
+
+	<PublicDomainImportDialog
+		v-if="isPublicDomainImportOpen"
+		:open="isPublicDomainImportOpen"
+		:library-id="selectedLibrary"
+		@imported="(data, songId) => emit('public-domain-imported', data, songId)"
+		@close="emit('close-public-domain-import')" />
 
 	<SetlistPerformanceViewer
 		v-if="playingSong"

@@ -26,6 +26,7 @@
       v-model:group-related-songs="groupRelatedSongs"
       @toggle-selection-mode="toggleSelectionMode"
       @open-catalog-import="isCatalogImportOpen = true"
+      @open-public-domain-import="isPublicDomainImportOpen = true"
       @export-catalog="handleExportCatalog" />
     <SongViewHeaderButtons
       v-else
@@ -284,6 +285,7 @@
     :last-practiced-by-song-id="lastPracticedBySongId"
     :last-opened-by-song-id="lastOpenedBySongId"
     :is-catalog-import-open="isCatalogImportOpen"
+    :is-public-domain-import-open="isPublicDomainImportOpen"
     :playing-song="playingSong"
     :playing-song-items="playingSongItems"
     :is-smart-performance-open="isSmartPerformanceOpen"
@@ -300,6 +302,8 @@
     @close-smart-editor="isSmartEditorOpen = false"
     @save-smart-collection="handleSaveSmartCollection"
     @close-catalog-import="isCatalogImportOpen = false"
+    @close-public-domain-import="isPublicDomainImportOpen = false"
+    @public-domain-imported="handlePublicDomainImported"
     @close-playing-song="playingSong = null"
     @close-smart-performance="isSmartPerformanceOpen = false" />
 </template>
@@ -578,6 +582,15 @@ const currentLibraryData = computed<LibraryData>(() => ({
 
 const isHistoryModalOpen = ref(false);
 const isCatalogImportOpen = ref(false);
+const isPublicDomainImportOpen = ref(false);
+
+function handlePublicDomainImported(data: LibraryData, createdSongId: number) {
+  handleLibraryDataUpdate(data);
+  const created = data.songs?.find((s) => s.id === createdSongId);
+  if (created) {
+    handleSelectSong(created);
+  }
+}
 
 async function handleExportCatalog(format: 'xlsx' | 'csv') {
   await downloadLibrarySpreadsheet(sortedSongs.value, 'sheetmusic-catalog', format);
