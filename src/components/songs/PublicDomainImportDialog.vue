@@ -772,8 +772,9 @@ watch(() => props.open, (isOpen) => {
 	display: grid;
 	grid-template-columns: minmax(270px, 1fr) minmax(320px, 1.2fr);
 	gap: 14px;
+	height: min(62vh, 560px);
 	min-height: 360px;
-	max-height: 60vh;
+	overflow: hidden;
 }
 
 .resultsPane,
@@ -781,6 +782,8 @@ watch(() => props.open, (isOpen) => {
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
 	background: var(--color-main-background);
+	height: 100%;
+	min-height: 0;
 	overflow-y: auto;
 	padding: 10px;
 	display: flex;
@@ -1064,7 +1067,14 @@ watch(() => props.open, (isOpen) => {
 @media (max-width: 768px) {
 	.splitPane {
 		grid-template-columns: 1fr;
-		max-height: none;
+		height: auto;
+		overflow: visible;
+	}
+
+	.resultsPane,
+	.detailsPane {
+		height: auto;
+		max-height: 45vh;
 	}
 }
 </style>
