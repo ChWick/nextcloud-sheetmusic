@@ -8,6 +8,13 @@ declare(strict_types=1);
  */
 
 return [
+	'routes' => [
+		[
+			'name' => 'PublicDomainAsset#getAsset',
+			'url' => '/public-domain/asset',
+			'verb' => 'GET',
+		],
+	],
 	'ocs' => [
 		[
 			'name' => 'Api#getSongs',

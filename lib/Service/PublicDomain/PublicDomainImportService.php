@@ -39,41 +39,72 @@ class PublicDomainImportService {
 	/**
 	 * Search one or both public-domain catalogs.
 	 *
-	 * @return array{results: array<int, array<string, mixed>>, source: string, query: string}
+	 * @return array{results: array<int, array<string, mixed>>, source: string, query: string, hasMore: bool, nextStartAt: int}
 	 */
-	public function search(string $source, string $query, int $limit = 15): array {
+	public function search(string $source, string $query, int $limit = 15, int $startAt = 0): array {
 		$normalizedSource = strtolower(trim($source));
 		if (!in_array($normalizedSource, ['all', 'mutopia', 'imslp'], true)) {
 			$normalizedSource = 'all';
 		}
 		$trimmedQuery = trim($query);
-		$clampedLimit = max(1, min(30, $limit));
+		$clampedLimit = max(1, min(40, $limit));
+		$safeStartAt = max(0, $startAt);
 
 		if ($trimmedQuery === '') {
 			return [
 				'results' => [],
 				'source' => $normalizedSource,
 				'query' => '',
+				'hasMore' => false,
+				'nextStartAt' => 0,
 			];
 		}
 
 		$results = [];
+		$hasMore = false;
+		$nextStartAt = $safeStartAt;
+
 		if ($normalizedSource === 'mutopia') {
-			$results = $this->mutopiaClient->search($trimmedQuery, $clampedLimit);
+			$page = $this->mutopiaClient->searchPage($trimmedQuery, $clampedLimit, $safeStartAt);
+			$results = $page['results'];
+			$hasMore = $page['hasMore'];
+			$nextStartAt = $page['nextStartAt'];
 		} elseif ($normalizedSource === 'imslp') {
-			$results = $this->imslpClient->search($trimmedQuery, $clampedLimit);
+			$results = $safeStartAt === 0 ? $this->imslpClient->search($trimmedQuery, $clampedLimit) : [];
 		} else {
-			$half = max(1, (int)ceil($clampedLimit / 2));
-			$mutopiaResults = $this->mutopiaClient->search($trimmedQuery, $half);
-			$imslpResults = $this->imslpClient->search($trimmedQuery, $clampedLimit - count($mutopiaResults));
-			$results = array_merge($mutopiaResults, $imslpResults);
+			if ($safeStartAt > 0) {
+				$page = $this->mutopiaClient->searchPage($trimmedQuery, $clampedLimit, $safeStartAt);
+				$results = $page['results'];
+				$hasMore = $page['hasMore'];
+				$nextStartAt = $page['nextStartAt'];
+			} else {
+				$mutopiaQuota = max(10, (int)ceil($clampedLimit * 0.65));
+				$page = $this->mutopiaClient->searchPage($trimmedQuery, $mutopiaQuota, 0);
+				$mutopiaResults = $page['results'];
+				$hasMore = $page['hasMore'];
+				$nextStartAt = $page['nextStartAt'];
+				$imslpQuota = max(1, $clampedLimit - count($mutopiaResults));
+				$imslpResults = $this->imslpClient->search($trimmedQuery, $imslpQuota);
+				$results = array_merge($mutopiaResults, $imslpResults);
+			}
 		}
 
 		return [
 			'results' => $results,
 			'source' => $normalizedSource,
 			'query' => $trimmedQuery,
+			'hasMore' => $hasMore,
+			'nextStartAt' => $nextStartAt,
 		];
+	}
+
+	/**
+	 * Fetch a validated Mutopia preview image, PDF, or MIDI asset for proxying.
+	 *
+	 * @return array{bytes: string, fileName: string, mimeType: string}
+	 */
+	public function fetchAsset(string $url): array {
+		return $this->mutopiaClient->downloadAsset($url);
 	}
 
 	/**
@@ -113,6 +144,7 @@ class PublicDomainImportService {
 		$license = trim((string)($payload['license'] ?? ''));
 		$sourceUrl = trim((string)($payload['sourceUrl'] ?? ''));
 		$fileUrls = is_array($payload['fileUrls'] ?? null) ? $payload['fileUrls'] : [];
+		$bookmarks = is_array($payload['bookmarks'] ?? null) ? $payload['bookmarks'] : [];
 
 		$composerIds = $composer !== '' ? [$this->findOrCreateEntity($user, $libraryId, $targetLibraryId, 'composer', $composer)] : [];
 		$genreIds = $genre !== '' ? [$this->findOrCreateEntity($user, $libraryId, $targetLibraryId, 'genre', $genre)] : [];
@@ -147,6 +179,7 @@ class PublicDomainImportService {
 			keyIds: array_values(array_filter($keyIds)),
 			yearIds: array_values(array_filter($yearIds)),
 			custom: $customNote,
+			bookmarks: $bookmarks,
 			opus: $opus,
 			publisher: $publisher !== '' ? $publisher : null,
 			referenceAudioLinks: !empty($referenceLinks) ? $referenceLinks : null,

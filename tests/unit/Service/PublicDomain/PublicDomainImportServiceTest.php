@@ -30,9 +30,13 @@ class PublicDomainImportServiceTest extends TestCase {
 	public function testSearchAggregatesMutopiaAndImslpWhenSourceIsAll(): void {
 		$mutopia = $this->createMock(MutopiaClient::class);
 		$mutopia->expects($this->once())
-			->method('search')
-			->with('Bach', 5)
-			->willReturn([['source' => 'mutopia', 'title' => 'Prelude in C']]);
+			->method('searchPage')
+			->with('Bach', 10, 0)
+			->willReturn([
+				'results' => [['source' => 'mutopia', 'title' => 'Prelude in C']],
+				'hasMore' => true,
+				'nextStartAt' => 1,
+			]);
 
 		$imslp = $this->createMock(ImslpClient::class);
 		$imslp->expects($this->once())
@@ -54,6 +58,8 @@ class PublicDomainImportServiceTest extends TestCase {
 		$result = $service->search('all', 'Bach', 10);
 		$this->assertSame('all', $result['source']);
 		$this->assertSame('Bach', $result['query']);
+		$this->assertTrue($result['hasMore']);
+		$this->assertSame(1, $result['nextStartAt']);
 		$this->assertCount(2, $result['results']);
 	}
 

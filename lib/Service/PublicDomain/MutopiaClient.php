@@ -34,46 +34,81 @@ class MutopiaClient {
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
-	public function search(string $query, int $limit = 15): array {
+	public function search(string $query, int $limit = 15, int $startAt = 0): array {
+		return $this->searchPage($query, $limit, $startAt)['results'];
+	}
+
+	/**
+	 * Search Mutopia Project with pagination metadata (`hasMore`, `nextStartAt`).
+	 *
+	 * @return array{results: array<int, array<string, mixed>>, hasMore: bool, nextStartAt: int}
+	 */
+	public function searchPage(string $query, int $limit = 15, int $startAt = 0): array {
 		$trimmed = trim($query);
 		if ($trimmed === '') {
-			return [];
+			return ['results' => [], 'hasMore' => false, 'nextStartAt' => 0];
 		}
 
-		$url = self::SEARCH_URL . '?' . http_build_query([
-			'searchingfor' => $trimmed,
-			'Composer' => '',
-			'Instrument' => '',
-			'Style' => '',
-			'collection' => '',
-			'id' => '',
-			'solo' => '',
-			'recent' => '',
-			'timelength' => '1',
-			'timeunit' => 'week',
-			'lilyversion' => '',
-			'preview' => '0',
-		]);
+		$results = [];
+		$offset = max(0, $startAt);
+		$hasMore = false;
+		$maxPages = max(1, min(4, (int)ceil($limit / 10)));
 
-		try {
-			$client = $this->clientService->newClient();
-			$response = $client->get($url, [
-				'timeout' => 15,
-				'headers' => [
-					'User-Agent' => self::USER_AGENT,
-				],
+		for ($page = 0; $page < $maxPages && count($results) < $limit; $page++) {
+			$url = self::SEARCH_URL . '?' . http_build_query([
+				'searchingfor' => $trimmed,
+				'Composer' => '',
+				'Instrument' => '',
+				'Style' => '',
+				'collection' => '',
+				'id' => '',
+				'solo' => '',
+				'recent' => '',
+				'timelength' => '1',
+				'timeunit' => 'week',
+				'lilyversion' => '',
+				'preview' => '0',
+				'startat' => (string)$offset,
 			]);
-			if ($response->getStatusCode() >= 400) {
-				return [];
+
+			try {
+				$client = $this->clientService->newClient();
+				$response = $client->get($url, [
+					'timeout' => 15,
+					'headers' => [
+						'User-Agent' => self::USER_AGENT,
+					],
+				]);
+				if ($response->getStatusCode() >= 400) {
+					break;
+				}
+				$body = $response->getBody();
+				$pageItems = $this->parseSearchHtml($body, $limit - count($results));
+				$results = array_merge($results, $pageItems);
+				$hasMore = $this->hasNextPage($body);
+				$offset += count($pageItems);
+				if (!$hasMore || empty($pageItems)) {
+					break;
+				}
+			} catch (\Throwable $e) {
+				$this->logger->warning('Mutopia search request failed', [
+					'query' => $trimmed,
+					'startAt' => $offset,
+					'error' => $e->getMessage(),
+				]);
+				break;
 			}
-			return $this->parseSearchHtml($response->getBody(), $limit);
-		} catch (\Throwable $e) {
-			$this->logger->warning('Mutopia search request failed', [
-				'query' => $trimmed,
-				'error' => $e->getMessage(),
-			]);
-			return [];
 		}
+
+		return [
+			'results' => $results,
+			'hasMore' => $hasMore,
+			'nextStartAt' => $offset,
+		];
+	}
+
+	private function hasNextPage(string $html): bool {
+		return preg_match('/startat=\d+[^>]*>\s*Next\b/i', $html) === 1;
 	}
 
 	/**
@@ -115,17 +150,35 @@ class MutopiaClient {
 	}
 
 	/**
-	 * Validate that a download URL points strictly to Mutopia's HTTPS FTP mirror.
+	 * Validate that a download URL points strictly to Mutopia's HTTPS FTP mirror (PDF or MIDI).
 	 */
 	public static function isAllowedDownloadUrl(string $url): bool {
-		if (!str_starts_with($url, self::ALLOWED_DOWNLOAD_PREFIX)) {
-			return false;
-		}
-		if (str_contains($url, '..') || str_contains($url, '\\') || preg_match('/\s/', $url) === 1) {
+		if (!self::isBaseAllowedMutopiaUrl($url)) {
 			return false;
 		}
 		$lower = strtolower($url);
 		return str_ends_with($lower, '.pdf') || str_ends_with($lower, '.mid') || str_ends_with($lower, '.midi');
+	}
+
+	/**
+	 * Validate that an asset URL points strictly to Mutopia's HTTPS FTP mirror (PDF, MIDI, or PNG preview).
+	 */
+	public static function isAllowedAssetUrl(string $url): bool {
+		if (!self::isBaseAllowedMutopiaUrl($url)) {
+			return false;
+		}
+		$lower = strtolower($url);
+		return str_ends_with($lower, '.pdf')
+			|| str_ends_with($lower, '.mid')
+			|| str_ends_with($lower, '.midi')
+			|| str_ends_with($lower, '.png');
+	}
+
+	private static function isBaseAllowedMutopiaUrl(string $url): bool {
+		if (!str_starts_with($url, self::ALLOWED_DOWNLOAD_PREFIX)) {
+			return false;
+		}
+		return !str_contains($url, '..') && !str_contains($url, '\\') && preg_match('/\s/', $url) !== 1;
 	}
 
 	/**
@@ -136,6 +189,18 @@ class MutopiaClient {
 	public function downloadFile(string $url): array {
 		if (!self::isAllowedDownloadUrl($url)) {
 			throw new \InvalidArgumentException('Unsupported or disallowed Mutopia download URL.');
+		}
+		return $this->downloadAsset($url);
+	}
+
+	/**
+	 * Download a validated PDF, MIDI, or PNG preview asset from Mutopia Project.
+	 *
+	 * @return array{bytes: string, fileName: string, mimeType: string}
+	 */
+	public function downloadAsset(string $url): array {
+		if (!self::isAllowedAssetUrl($url)) {
+			throw new \InvalidArgumentException('Unsupported or disallowed Mutopia asset URL.');
 		}
 
 		$client = $this->clientService->newClient();
@@ -158,15 +223,21 @@ class MutopiaClient {
 		$fileName = basename($path) ?: 'mutopia-score.pdf';
 		$lower = strtolower($fileName);
 		$isPdf = str_ends_with($lower, '.pdf');
+		$isPng = str_ends_with($lower, '.png');
 
 		if ($isPdf && !str_starts_with($bytes, '%PDF-')) {
 			throw new \RuntimeException('Downloaded Mutopia asset is not a valid PDF document.');
 		}
+		if ($isPng && !str_starts_with($bytes, "\x89PNG")) {
+			throw new \RuntimeException('Downloaded Mutopia preview is not a valid PNG image.');
+		}
+
+		$mimeType = $isPdf ? 'application/pdf' : ($isPng ? 'image/png' : 'audio/midi');
 
 		return [
 			'bytes' => $bytes,
 			'fileName' => $fileName,
-			'mimeType' => $isPdf ? 'application/pdf' : 'audio/midi',
+			'mimeType' => $mimeType,
 		];
 	}
 

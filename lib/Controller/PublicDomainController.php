@@ -36,12 +36,13 @@ class PublicDomainController extends OCSController {
 		string $query = '',
 		string $source = 'all',
 		int $limit = 15,
+		int $startAt = 0,
 	): DataResponse {
 		if ($this->userSession->getUser() === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
 		}
 
-		$result = $this->importService->search($source, $query, $limit);
+		$result = $this->importService->search($source, $query, $limit, $startAt);
 		return new DataResponse($result);
 	}
 
@@ -82,6 +83,7 @@ class PublicDomainController extends OCSController {
 			'license' => $this->request->getParam('license', ''),
 			'sourceUrl' => $this->request->getParam('sourceUrl', ''),
 			'fileUrls' => $this->request->getParam('fileUrls', []),
+			'bookmarks' => $this->request->getParam('bookmarks', []),
 		];
 
 		try {

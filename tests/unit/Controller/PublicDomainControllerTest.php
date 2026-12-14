@@ -41,8 +41,8 @@ class PublicDomainControllerTest extends TestCase {
 		$importService = $this->createMock(PublicDomainImportService::class);
 		$importService->expects($this->once())
 			->method('search')
-			->with('mutopia', 'Mozart', 12)
-			->willReturn(['results' => [], 'source' => 'mutopia', 'query' => 'Mozart']);
+			->with('mutopia', 'Mozart', 12, 0)
+			->willReturn(['results' => [], 'source' => 'mutopia', 'query' => 'Mozart', 'hasMore' => false, 'nextStartAt' => 0]);
 
 		$controller = new PublicDomainController(
 			'sheetmusic',
