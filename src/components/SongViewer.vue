@@ -3,6 +3,7 @@ import type {
 	Arranger,
 	Artist,
 	Book,
+	Bookmark,
 	Collection,
 	Composer,
 	CustomGroup,
@@ -19,55 +20,42 @@ import type {
 } from '../types/song'
 
 import { translate as t } from '@nextcloud/l10n'
-import NcActionButton from '@nextcloud/vue/components/NcActionButton'
-import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
-import BookmarkOutlineIcon from 'vue-material-design-icons/BookmarkOutline.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
-import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
+import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
-import PlayIcon from 'vue-material-design-icons/Play.vue'
-import PlaylistPlusIcon from 'vue-material-design-icons/PlaylistPlus.vue'
-import SchoolOutlineIcon from 'vue-material-design-icons/SchoolOutline.vue'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchSongAnnotations } from '../api/annotations'
 import { updateSongFileMeta } from '../api/songFiles'
-import { formatFileVoicesLabel, resolveSongScoreFile, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
+import { resolveSongScoreFile, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
 import { usePracticeSessionTracker } from '../composables/usePracticeSessionTracker'
 import { useSongPlayback } from '../composables/useSongPlayback'
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar'
 import { useWebMidi } from '../composables/useWebMidi'
 import type { SheetAnnotation } from '../types/annotation'
-import { getFileName, getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
 import { resolveBookmarkForFile } from '../utils/bookmarks'
+import { getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
-import DeleteSongDialog from './DeleteSongDialog.vue'
-import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
-import SongEditor from './SongEditor.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
+import SongBookmarksCard from './song-viewer/SongBookmarksCard.vue'
 import SongCommentsCard from './song-viewer/SongCommentsCard.vue'
+import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
 import SongReferenceLinksCard from './song-viewer/SongReferenceLinksCard.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
+import SongViewerModals from './song-viewer/SongViewerModals.vue'
 import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
-
-const PdfExportDialog = defineAsyncComponent(() => import('./PdfExportDialog.vue'))
-const AddToSetlistDialog = defineAsyncComponent(() => import('./setlists/AddToSetlistDialog.vue'))
-const SetlistPerformanceViewer = defineAsyncComponent(() => import('./setlists/SetlistPerformanceViewer.vue'))
-const SongInspectorDrawer = defineAsyncComponent(() => import('./song-editor/SongInspectorDrawer.vue'))
-const SongPdfMergeModal = defineAsyncComponent(() => import('./song-pdf/SongPdfMergeModal.vue'))
-const SongPdfVersionsModal = defineAsyncComponent(() => import('./song-pdf/SongPdfVersionsModal.vue'))
-const SongBookmarksDialog = defineAsyncComponent(() => import('./song-viewer/SongBookmarksDialog.vue'))
+import SongEditor from './SongEditor.vue'
 import { extractEntityLists } from './songs/song-view-columns'
 
 const props = withDefaults(
@@ -158,6 +146,8 @@ const activeRelatedSong = computed<Song | null>(() => {
 	return props.allSongs.find((s) => s.id === target.id) ?? target
 })
 
+const entityListsProps = computed(() => extractEntityLists(props))
+
 const clusterLibraryData = computed<Partial<LibraryData>>(() => ({
 	...entityListsProps.value,
 	songs: props.allSongs,
@@ -201,10 +191,9 @@ usePracticeSessionTracker({
 	songTitle: computed(() => props.song?.title ?? ''),
 })
 
-const entityListsProps = computed(() => extractEntityLists(props))
 const songBookmarks = computed(() => props.song?.bookmarks ?? [])
 const songFiles = computed(() => props.song?.files ?? [])
-const songScoreFiles = computed(() => songFiles.value.filter((f) => isScorePlayableFile(f)))
+const playableScoreFiles = computed(() => songFiles.value.filter((f) => isScorePlayableFile(f)))
 const songPdfFiles = computed(() => getPdfFiles(songFiles.value))
 
 const selectedFile = computed<SongFile | null>(() => {
@@ -217,17 +206,7 @@ const selectedFile = computed<SongFile | null>(() => {
 	return resolveSongScoreFile(props.song, activeVoiceId.value) ?? files[0] ?? null
 })
 
-const resolvedSongBookmarks = computed(() =>
-	songBookmarks.value.map((bm) => ({
-		bookmark: bm,
-		resolved: resolveBookmarkForFile(bm, selectedFile.value?.id, songScoreFiles.value.length),
-	})),
-)
-
-const selectedScorePartLabel = computed(() => {
-	if (!selectedFile.value || songScoreFiles.value.length <= 1) return ''
-	return formatFileVoicesLabel(selectedFile.value, catalogVoices.value)
-})
+const pageParam = route?.query?.page
 const initialPage = typeof pageParam === 'string' ? parseInt(pageParam, 10) : undefined
 const activeBookmarkPage = ref<number | undefined>(initialPage)
 
@@ -260,11 +239,6 @@ function startPerformanceMode(explicitFile?: SongFile | null, pageNum?: number, 
 	performanceStartPage.value = pageNum ?? activeBookmarkPage.value ?? 1
 	autoStartPractice.value = startPractice
 	isPerformanceMode.value = true
-}
-
-function jumpToBookmarkInPlayer(pageNum: number) {
-	activeBookmarkPage.value = pageNum
-	startPerformanceMode(selectedFile.value, pageNum)
 }
 
 function selectFile(fileId: string) {
@@ -318,6 +292,9 @@ function openInExternalViewer() {
 	}
 }
 
+const isBookmarksDialogOpen = ref(false)
+const bookmarksDialogFileId = ref<number | string | null>(null)
+
 watch(
 	() => props.song?.id,
 	(newSongId, previousSongId) => {
@@ -368,9 +345,6 @@ function openPdfModifier(mode?: string, explicitFileId?: number) {
 	emit('modify-pdf', props.song, explicitFileId ?? selectedFile.value?.id, mode)
 }
 
-const isBookmarksDialogOpen = ref(false)
-const bookmarksDialogFileId = ref<number | string | null>(null)
-
 function openBookmarksEditor(fileId?: number | string | null) {
 	if (!props.song) return
 	bookmarksDialogFileId.value = fileId ?? selectedFile.value?.id ?? null
@@ -407,20 +381,6 @@ const sidebarBookmarks = computed(() => {
 		resolved: resolveBookmarkForFile(bm, file.id, playableScoreFiles.value.length),
 	}))
 })
-
-const playableScoreFiles = computed(() => songFiles.value.filter((f) => isScorePlayableFile(f)))
-
-function getBookmarkVoiceTargets(bm: { name: string; pageNum: number; filePages?: Record<string, number> }) {
-	return playableScoreFiles.value.map((file) => {
-		const voiceLabel = formatFileVoicesLabel(file, catalogVoices.value)
-		const resolved = resolveBookmarkForFile(bm as any, file.id, playableScoreFiles.value.length)
-		return {
-			file,
-			label: voiceLabel ? `${voiceLabel} · ${getFileName(file.path)}` : getFileName(file.path),
-			pageNum: resolved.pageNum,
-		}
-	})
-}
 
 const playbackBarProps = computed(() => ({
 	visible: true,
@@ -472,16 +432,27 @@ const previewDialogFileUrl = computed(() => {
 })
 
 const isAddToSetlistOpen = ref(false)
-const addToSetlistBookmark = ref<import('../types/song').Bookmark | null>(null)
+const addToSetlistBookmark = ref<Bookmark | null>(null)
 const isExportPdfOpen = ref(false)
 
-function openAddToSetlist(bookmark: import('../types/song').Bookmark | null = null) {
+function openAddToSetlist(bookmark: Bookmark | null = null) {
 	addToSetlistBookmark.value = bookmark
 	isAddToSetlistOpen.value = true
 }
 
 function openExportPdf() {
 	isExportPdfOpen.value = true
+}
+
+function handleOpenInspectorFromPerformance(song: Song) {
+	inspectorInitialTab.value = 'info'
+	isInspectorOpen.value = true
+	emit('open-inspector', song)
+}
+
+function handleClosePerformance() {
+	isPerformanceMode.value = false
+	autoStartPractice.value = false
 }
 
 defineExpose({
@@ -535,206 +506,141 @@ defineExpose({
 		<!-- Clean Vertical SongView Hub + Docked Right Preview Sidebar -->
 		<div v-else :class="$style.hubWithSidebar">
 			<div :class="$style.hubBody" data-test="song-hub-dashboard">
-			<div :class="$style.sideCard" data-test="hub-metadata-card">
-				<div :class="$style.sideCardHeader">
-					<span :class="$style.sideCardTitle">
-						<InformationOutlineIcon :size="18" />
-						{{ t('sheetmusic', 'Metadata') }}
-					</span>
-					<div v-if="canWrite && !isEditing" :class="$style.cardHeaderActions">
-						<button
-							type="button"
-							:class="$style.textLinkBtn"
-							data-test="song-hub-edit-button"
-							@click="isEditing = true">
-							<PencilIcon :size="14" />
-							{{ t('sheetmusic', 'Edit') }}
-						</button>
+				<div :class="$style.sideCard" data-test="hub-metadata-card">
+					<div :class="$style.sideCardHeader">
+						<span :class="$style.sideCardTitle">
+							<InformationOutlineIcon :size="18" />
+							{{ t('sheetmusic', 'Metadata') }}
+						</span>
+						<div v-if="canWrite && !isEditing" :class="$style.cardHeaderActions">
+							<button
+								type="button"
+								:class="$style.textLinkBtn"
+								data-test="song-hub-edit-button"
+								@click="isEditing = true">
+								<PencilIcon :size="14" />
+								{{ t('sheetmusic', 'Edit') }}
+							</button>
+						</div>
+					</div>
+					<SongEditor
+						v-if="isEditing"
+						:song="song"
+						:all-songs="allSongs"
+						:library-id="libraryId"
+						:metadata-only="true"
+						v-bind="entityListsProps"
+						@saved="handleSaved"
+						@updated="handleUpdated"
+						@cancel="isEditing = false" />
+					<div v-else :class="$style.heroMetaBlock">
+						<SongViewerMetadata :song="song" :all-songs="allSongs" />
 					</div>
 				</div>
-				<SongEditor
-					v-if="isEditing"
+
+				<!-- Related Songs Card -->
+				<SongRelatedSongsCard
 					:song="song"
 					:all-songs="allSongs"
 					:library-id="libraryId"
-					:metadata-only="true"
-					v-bind="entityListsProps"
-					@saved="handleSaved"
-					@updated="handleUpdated"
-					@cancel="isEditing = false" />
-				<div v-else :class="$style.heroMetaBlock">
-					<SongViewerMetadata :song="song" :all-songs="allSongs" />
-				</div>
-			</div>
+					:active-song-id="activeRelatedSong?.id ?? null"
+					:can-write="canWrite"
+					@select-song="openRelatedSongPreview"
+					@updated="handleUpdated" />
 
-			<!-- Related Songs Card -->
-			<SongRelatedSongsCard
-				:song="song"
-				:all-songs="allSongs"
-				:library-id="libraryId"
-				:active-song-id="activeRelatedSong?.id ?? null"
-				:can-write="canWrite"
-				@select-song="openRelatedSongPreview"
-				@updated="handleUpdated" />
-
-			<NcDialog
-				v-if="isAudioPlayerOpen && playback.hasPlayback.value"
-				:name="t('sheetmusic', 'Audio & MIDI Player')"
-				size="normal"
-				@close="closeAudioPlayer"
-				@closing="closeAudioPlayer">
-				<div :class="$style.audioDialogBody">
-					<PlayerPlaybackBar
-						v-bind="playbackBarProps"
-						@toggle-play="playback.togglePlay()"
-						@stop="playback.stop()"
-						@seek="playback.seek($event)"
-						@update:playback-rate="playback.setPlaybackRate($event)"
-						@update:stereo-balance="playback.setStereoBalance($event)"
-						@mark-loop-a="playback.markLoopA()"
-						@mark-loop-b="playback.markLoopB()"
-						@clear-loop="playback.clearLoop()"
-						@toggle-loop="playback.toggleLoop()"
-						@select-source="playback.selectSource($event, playback.isPlaying.value)"
-						@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
-						@toggle-channel-mute="playback.toggleChannelMute($event)"
-						@toggle-channel-solo="playback.toggleChannelSolo($event)"
-						@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
-						@assign-file-voice="handleAssignPlaybackFileVoice" />
-				</div>
-			</NcDialog>
-
-			<!-- Bookmarks Card -->
-			<div v-if="songBookmarks.length > 0 || canWrite" :class="$style.sideCard" data-test="hub-bookmarks-card">
-				<div :class="$style.sideCardHeader">
-					<span :class="$style.sideCardTitle">
-						<BookmarkOutlineIcon :size="18" />
-						{{ t('sheetmusic', 'Bookmarks') }}
-					</span>
-					<div :class="$style.cardHeaderActions">
-						<button
-							v-if="canWrite"
-							type="button"
-							:class="$style.textLinkBtn"
-							data-test="hub-bookmarks-edit-button"
-							@click="openBookmarksEditor()">
-							<PencilIcon :size="14" />
-							{{ t('sheetmusic', 'Edit') }}
-						</button>
+				<NcDialog
+					v-if="isAudioPlayerOpen && playback.hasPlayback.value"
+					:name="t('sheetmusic', 'Audio & MIDI Player')"
+					size="normal"
+					@close="closeAudioPlayer"
+					@closing="closeAudioPlayer">
+					<div :class="$style.audioDialogBody">
+						<PlayerPlaybackBar
+							v-bind="playbackBarProps"
+							@toggle-play="playback.togglePlay()"
+							@stop="playback.stop()"
+							@seek="playback.seek($event)"
+							@update:playback-rate="playback.setPlaybackRate($event)"
+							@update:stereo-balance="playback.setStereoBalance($event)"
+							@mark-loop-a="playback.markLoopA()"
+							@mark-loop-b="playback.markLoopB()"
+							@clear-loop="playback.clearLoop()"
+							@toggle-loop="playback.toggleLoop()"
+							@select-source="playback.selectSource($event, playback.isPlaying.value)"
+							@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
+							@toggle-channel-mute="playback.toggleChannelMute($event)"
+							@toggle-channel-solo="playback.toggleChannelSolo($event)"
+							@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
+							@assign-file-voice="handleAssignPlaybackFileVoice" />
 					</div>
-				</div>
-				<div v-if="songBookmarks.length > 0" :class="$style.bookmarkList">
-					<div
-						v-for="(bm, idx) in songBookmarks"
-						:key="bm.id ?? idx"
-						:class="$style.bookmarkRow"
-						:data-test="`hub-bookmark-row-${bm.id ?? idx}`">
-						<span :class="$style.bookmarkName">{{ bm.name }}</span>
-						<div :class="$style.bookmarkRowActions">
-							<NcActions
-								:force-menu="true"
-								:aria-label="t('sheetmusic', 'Play bookmark')"
-								:data-test="`hub-bookmark-play-${bm.id ?? idx}`">
-								<template #icon>
-									<PlayIcon :size="18" />
-								</template>
-								<NcActionButton
-									v-for="target in getBookmarkVoiceTargets(bm)"
-									:key="`play-${target.file.id}`"
-									:close-after-click="true"
-									@click="startPerformanceMode(target.file, target.pageNum, false)">
-									{{ target.label }}
-								</NcActionButton>
-							</NcActions>
-							<NcActions
-								v-if="libraryId && libraryId > 0"
-								:force-menu="true"
-								:aria-label="t('sheetmusic', 'Practice bookmark')"
-								:data-test="`hub-bookmark-practice-${bm.id ?? idx}`">
-								<template #icon>
-									<SchoolOutlineIcon :size="18" />
-								</template>
-								<NcActionButton
-									v-for="target in getBookmarkVoiceTargets(bm)"
-									:key="`practice-${target.file.id}`"
-									:close-after-click="true"
-									@click="startPerformanceMode(target.file, target.pageNum, true)">
-									{{ target.label }}
-								</NcActionButton>
-							</NcActions>
-							<NcButton
-								v-if="canWrite && libraryId && libraryId > 0"
-								size="small"
-								variant="tertiary"
-								:title="t('sheetmusic', 'Add bookmark to setlist')"
-								:aria-label="t('sheetmusic', 'Add bookmark to setlist')"
-								:data-test="`hub-bookmark-add-setlist-${bm.id ?? idx}`"
-								@click="openAddToSetlist(bm)">
-								<template #icon><PlaylistPlusIcon :size="18" /></template>
+				</NcDialog>
+
+				<!-- Bookmarks Card -->
+				<SongBookmarksCard
+					:bookmarks="songBookmarks"
+					:playable-score-files="playableScoreFiles"
+					:voices="catalogVoices"
+					:library-id="libraryId"
+					:can-write="canWrite"
+					@edit="openBookmarksEditor()"
+					@play="(file, pageNum, startPractice) => startPerformanceMode(file, pageNum, startPractice)"
+					@add-to-setlist="openAddToSetlist" />
+
+				<!-- Voices & Instrument Parts -->
+				<SongVoiceFilesMatrix
+					:song="song"
+					:all-songs="allSongs"
+					:library-id="libraryId"
+					:voices="catalogVoices"
+					:active-voice-id="activeVoiceId"
+					:selected-file-id="previewDialogFile?.id ?? null"
+					:playing-file-id="playback.selectedSourceKey.value"
+					:is-playback-playing="playback.isPlaying.value"
+					:can-write="canWrite"
+					@select-file="handleSelectFile"
+					@play-score="(file, pageNum) => startPerformanceMode(file, pageNum)"
+					@practice-score="(file) => startPerformanceMode(file, 1, true)"
+					@play-audio="handlePlayAudioFile"
+					@preview-file="openCurrentFilePreview"
+					@modify-pdf="openPdfModifier(undefined, $event)"
+					@edit-bookmarks="openBookmarksEditor($event)"
+					@merge-pdfs="isMergePdfsModalOpen = true"
+					@open-versions="openVersionsForFile"
+					@updated="handleUpdated" />
+
+				<!-- External Reference Recordings / Other Resources -->
+				<SongReferenceLinksCard
+					v-if="libraryId && libraryId > 0"
+					:song="song"
+					:library-id="libraryId"
+					:can-write="canWrite"
+					@updated="handleUpdated" />
+
+				<!-- Per-Song Discussion Comments -->
+				<SongCommentsCard
+					v-if="libraryId && libraryId > 0"
+					:song-id="song.id" />
+
+				<!-- Hardware MIDI Presets Card -->
+				<div v-if="(song.midiCommands?.length ?? 0) > 0" :class="$style.sideCard" data-test="hub-midi-card">
+					<div :class="$style.sideCardHeader">
+						<span :class="$style.sideCardTitle">
+							<MidiPortIcon :size="18" />
+							{{ t('sheetmusic', 'Hardware MIDI Commands') }}
+						</span>
+					</div>
+					<div :class="$style.midiList">
+						<div v-for="cmd in song.midiCommands" :key="cmd.id" :class="$style.midiRow">
+							<div>
+								<strong>{{ cmd.label || cmd.type.toUpperCase() }}</strong>
+								<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ cmd.trigger === 'on_load' ? t('sheetmusic', 'On Load') : t('sheetmusic', 'Manual') }})</span>
+							</div>
+							<NcButton size="small" variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
+								{{ t('sheetmusic', 'Send') }}
 							</NcButton>
 						</div>
 					</div>
 				</div>
-				<p v-else :class="$style.mutedHint">
-					{{ t('sheetmusic', 'No bookmarks defined yet.') }}
-				</p>
-			</div>
-
-			<!-- Voices & Instrument Parts -->
-			<SongVoiceFilesMatrix
-				:song="song"
-				:all-songs="allSongs"
-				:library-id="libraryId"
-				:voices="catalogVoices"
-				:active-voice-id="activeVoiceId"
-				:selected-file-id="previewDialogFile?.id ?? null"
-				:playing-file-id="playback.selectedSourceKey.value"
-				:is-playback-playing="playback.isPlaying.value"
-				:can-write="canWrite"
-				@select-file="handleSelectFile"
-				@play-score="(file, pageNum) => startPerformanceMode(file, pageNum)"
-				@practice-score="(file) => startPerformanceMode(file, 1, true)"
-				@play-audio="handlePlayAudioFile"
-				@preview-file="openCurrentFilePreview"
-				@modify-pdf="openPdfModifier(undefined, $event)"
-				@edit-bookmarks="openBookmarksEditor($event)"
-				@merge-pdfs="isMergePdfsModalOpen = true"
-				@open-versions="openVersionsForFile"
-				@updated="handleUpdated" />
-
-			<!-- External Reference Recordings / Other Resources -->
-			<SongReferenceLinksCard
-				v-if="libraryId && libraryId > 0"
-				:song="song"
-				:library-id="libraryId"
-				:can-write="canWrite"
-				@updated="handleUpdated" />
-
-			<!-- Per-Song Discussion Comments -->
-			<SongCommentsCard
-				v-if="libraryId && libraryId > 0"
-				:song-id="song.id" />
-
-			<!-- Hardware MIDI Presets Card -->
-			<div v-if="(song.midiCommands?.length ?? 0) > 0" :class="$style.sideCard" data-test="hub-midi-card">
-				<div :class="$style.sideCardHeader">
-					<span :class="$style.sideCardTitle">
-						<MidiPortIcon :size="18" />
-						{{ t('sheetmusic', 'Hardware MIDI Commands') }}
-					</span>
-				</div>
-				<div :class="$style.midiList">
-					<div v-for="cmd in song.midiCommands" :key="cmd.id" :class="$style.midiRow">
-						<div>
-							<strong>{{ cmd.label || cmd.type.toUpperCase() }}</strong>
-							<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ cmd.trigger === 'on_load' ? t('sheetmusic', 'On Load') : t('sheetmusic', 'Manual') }})</span>
-						</div>
-						<NcButton size="small" variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
-							{{ t('sheetmusic', 'Send') }}
-						</NcButton>
-					</div>
-				</div>
-			</div>
 			</div>
 
 			<SongFilePreviewSidebar
@@ -799,82 +705,40 @@ defineExpose({
 			</SongFilePreviewSidebar>
 		</div>
 
-		<DeleteSongDialog
-			v-model:open="isDeleteDialogOpen"
+		<SongViewerModals
+			v-model:is-delete-dialog-open="isDeleteDialogOpen"
+			v-model:is-add-to-setlist-open="isAddToSetlistOpen"
+			v-model:is-versions-modal-open="isVersionsModalOpen"
+			v-model:is-merge-pdfs-modal-open="isMergePdfsModalOpen"
+			v-model:is-performance-mode="isPerformanceMode"
+			v-model:is-inspector-open="isInspectorOpen"
+			v-model:is-bookmarks-dialog-open="isBookmarksDialogOpen"
+			v-model:is-export-pdf-open="isExportPdfOpen"
 			:song="song"
-			:library-id="libraryId ?? -1"
-			:file-count="songFiles.length"
-			@deleted="handleSongDeleted" />
-
-		<AddToSetlistDialog
-			v-if="isAddToSetlistOpen"
-			:open="isAddToSetlistOpen"
-			:library-id="libraryId ?? -1"
-			:song="song"
-			:bookmark="addToSetlistBookmark"
-			@close="isAddToSetlistOpen = false" />
-
-		<SongPdfVersionsModal
-			v-model:open="isVersionsModalOpen"
-			:versions="fileVersions"
-			:is-loading="isLoadingVersions"
-			:is-reverting="isRevertingVersion"
-			@revert="revertToVersion" />
-
-		<SongPdfMergeModal
-			v-if="song && isMergePdfsModalOpen"
-			v-model:open="isMergePdfsModalOpen"
-			:song="song"
-			:library-id="libraryId ?? -1"
-			:pdf-files="songPdfFiles"
-			@merged="handleUpdated" />
-
-		<SetlistPerformanceViewer
-			v-if="isPerformanceMode && song"
-			:items="performanceItems"
-			:songs="[song]"
-			:voices="catalogVoices"
-			:library-id="libraryId"
-			:preferred-file-id="selectedFile?.id"
-			:initial-annotations="annotations"
-			:can-write="canWrite"
-			:can-inspect="canWrite"
-			:auto-start-practice="autoStartPractice"
-			@open-inspector="inspectorInitialTab = 'info'; isInspectorOpen = true; emit('open-inspector', $event)"
-			@updated-library="handleUpdated"
-			@update:annotations="annotations = $event"
-			@close="isPerformanceMode = false; autoStartPractice = false" />
-
-		<SongInspectorDrawer
-			:open="isInspectorOpen"
-			:initial-tab="inspectorInitialTab"
-			:song="song ?? null"
 			:all-songs="allSongs"
 			:library-id="libraryId"
-			v-bind="entityListsProps"
-			:voices="catalogVoices"
-			:can-write="canWrite"
-			@updated="handleUpdated"
-			@close="isInspectorOpen = false" />
-
-		<SongBookmarksDialog
-			:open="isBookmarksDialogOpen"
-			:song="song ?? null"
-			:library-id="libraryId ?? -1"
-			:voices="catalogVoices"
-			:initial-file-id="bookmarksDialogFileId"
-			:can-write="canWrite"
-			@updated="handleUpdated"
-			@close="isBookmarksDialogOpen = false" />
-
-		<PdfExportDialog
-			v-if="isExportPdfOpen"
-			:open="isExportPdfOpen"
-			mode="song"
-			:song="song ?? null"
-			:initial-file-id="selectedFile?.id ?? null"
+			:song-files-count="songFiles.length"
+			:song-pdf-files="songPdfFiles"
+			:selected-file-id="selectedFile?.id ?? null"
+			:catalog-voices="catalogVoices"
 			:active-voice-id="activeVoiceId"
-			@close="isExportPdfOpen = false" />
+			:entity-lists-props="entityListsProps"
+			:file-versions="fileVersions"
+			:is-loading-versions="isLoadingVersions"
+			:is-reverting-version="isRevertingVersion"
+			:performance-items="performanceItems"
+			:annotations="annotations"
+			:can-write="canWrite"
+			:auto-start-practice="autoStartPractice"
+			:inspector-initial-tab="inspectorInitialTab"
+			:bookmarks-dialog-file-id="bookmarksDialogFileId"
+			:add-to-setlist-bookmark="addToSetlistBookmark"
+			@deleted="handleSongDeleted"
+			@revert-version="revertToVersion"
+			@updated="handleUpdated"
+			@open-inspector="handleOpenInspectorFromPerformance"
+			@update:annotations="annotations = $event"
+			@close-performance="handleClosePerformance" />
 	</div>
 </template>
 
@@ -952,28 +816,9 @@ defineExpose({
 	padding-bottom: 24px;
 }
 
-.heroCard {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	flex-wrap: wrap;
-	padding: 14px 16px;
-	border: 1px solid var(--color-border);
-	border-radius: 12px;
-	background: var(--color-background-hover);
-}
-
 .heroMetaBlock {
 	flex: 1;
 	min-width: 220px;
-}
-
-.heroCtaGroup {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
 }
 
 .audioDialogBody {
@@ -981,21 +826,6 @@ defineExpose({
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-}
-
-.hubGrid {
-	display: grid;
-	grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
-	gap: 16px;
-	align-items: start;
-}
-
-.mainCol,
-.sideCol {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	min-width: 0;
 }
 
 .sideCard {
@@ -1048,25 +878,6 @@ button[type='button'].textLinkBtn {
 	gap: 8px;
 }
 
-.bookmarkList {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.notesText {
-	margin: 0;
-	white-space: pre-wrap;
-	font-size: 0.9rem;
-	line-height: 1.5;
-}
-
-.mutedHint {
-	margin: 0;
-	font-size: 0.84rem;
-	color: var(--color-text-maxcontrast);
-}
-
 .midiList {
 	display: flex;
 	flex-direction: column;
@@ -1084,32 +895,5 @@ button[type='button'].textLinkBtn {
 .midiMeta {
 	color: var(--color-text-maxcontrast);
 	font-size: 0.78rem;
-}
-
-.bookmarkRow {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 4px 8px;
-	border: 1px solid var(--color-border);
-	border-radius: 6px;
-	background: var(--color-background-hover);
-}
-
-.bookmarkName {
-	font-size: 0.88rem;
-	font-weight: 500;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.bookmarkRowActions {
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	flex-shrink: 0;
 }
 </style>
