@@ -71,7 +71,7 @@ export async function searchPublicDomainScores(
 	limit = 15,
 ): Promise<PublicDomainSearchResponse> {
 	const res = await (apiGet as any)('/api/public-domain/search', {
-		params: { query, source, limit },
+		queryParams: { query, source, limit },
 	})
 	const data = res?.data?.ocs?.data ?? res?.data ?? {}
 	return {
@@ -83,7 +83,7 @@ export async function searchPublicDomainScores(
 
 export async function fetchImslpWorkDetails(pageTitle: string): Promise<PublicDomainSearchResult | null> {
 	const res = await (apiGet as any)('/api/public-domain/imslp-work', {
-		params: { title: pageTitle },
+		queryParams: { title: pageTitle },
 	})
 	const data = res?.data?.ocs?.data ?? res?.data ?? null
 	return data && typeof data === 'object' ? (data as PublicDomainSearchResult) : null

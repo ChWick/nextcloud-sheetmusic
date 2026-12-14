@@ -35,7 +35,7 @@ describe('publicDomain API client', () => {
 
 		const res = await searchPublicDomainScores('Beethoven', 'mutopia', 10)
 		expect(mockApiGet).toHaveBeenCalledWith('/api/public-domain/search', {
-			params: { query: 'Beethoven', source: 'mutopia', limit: 10 },
+			queryParams: { query: 'Beethoven', source: 'mutopia', limit: 10 },
 		})
 		expect(res.results).toHaveLength(1)
 		expect(res.results[0].title).toBe('Sonata No. 1')
@@ -56,7 +56,7 @@ describe('publicDomain API client', () => {
 
 		const details = await fetchImslpWorkDetails('Piano Sonata No.14, Op.27 No.2 (Beethoven, Ludwig van)')
 		expect(mockApiGet).toHaveBeenCalledWith('/api/public-domain/imslp-work', {
-			params: { title: 'Piano Sonata No.14, Op.27 No.2 (Beethoven, Ludwig van)' },
+			queryParams: { title: 'Piano Sonata No.14, Op.27 No.2 (Beethoven, Ludwig van)' },
 		})
 		expect(details?.key).toBe('C# minor')
 	})
