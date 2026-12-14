@@ -589,7 +589,7 @@ function handlePublicDomainImported(data: LibraryData, createdSongId: number) {
   handleLibraryDataUpdate(data);
   const created = data.songs?.find((s) => s.id === createdSongId);
   if (created) {
-    handleSelectSong(created);
+    openSongView(created);
   }
 }
 

@@ -97,13 +97,13 @@ function hydrateFormFromResult(item: PublicDomainSearchResult) {
 		? item.editions?.find((e) => e.imslpId === item.selectedEditionId)
 		: undefined
 	activePreviewOverride.value = preselectedEdition?.previewUrl ?? null
-	editTitle.value = item.title
-	editComposer.value = item.composer
-	editOpus.value = item.opus
-	editKey.value = item.key
-	editYear.value = item.year
-	editGenre.value = item.genre
-	editPublisher.value = item.publisher
+	editTitle.value = item.title ?? ''
+	editComposer.value = item.composer ?? ''
+	editOpus.value = item.opus ?? ''
+	editKey.value = item.key ?? ''
+	editYear.value = item.year ?? ''
+	editGenre.value = item.genre ?? ''
+	editPublisher.value = item.publisher ?? ''
 
 	if (item.files.length > 0) {
 		const preferred = pickPreferredPdfFile(item.files, paperPreference.value) ?? item.files[0]
@@ -359,34 +359,36 @@ async function handleImport() {
 	try {
 		const res = await importPublicDomainScore(props.libraryId, {
 			source: item.source,
-			title: editTitle.value.trim(),
-			composer: editComposer.value.trim(),
-			opus: editOpus.value.trim(),
-			key: editKey.value.trim(),
-			year: editYear.value.trim(),
-			genre: editGenre.value.trim(),
-			publisher: editPublisher.value.trim(),
-			license: item.license,
-			sourceUrl: item.sourceUrl,
+			title: String(editTitle.value ?? '').trim(),
+			composer: String(editComposer.value ?? '').trim(),
+			opus: String(editOpus.value ?? '').trim(),
+			key: String(editKey.value ?? '').trim(),
+			year: String(editYear.value ?? '').trim(),
+			genre: String(editGenre.value ?? '').trim(),
+			publisher: String(editPublisher.value ?? '').trim(),
+			license: item.license ?? '',
+			sourceUrl: item.sourceUrl ?? '',
 			fileUrls: item.directDownloadSupported ? selectedFileUrls.value : [],
 		})
 
-		if (res.warnings.length > 0) {
+		if (Array.isArray(res?.warnings) && res.warnings.length > 0) {
 			showWarning(res.warnings[0])
 		}
 
+		const importedTitle = String(editTitle.value ?? '').trim()
 		const msg = res.downloadedFiles > 0
 			? t('sheetmusic', 'Imported "{title}" with {count} file(s).', {
-				title: editTitle.value.trim(),
+				title: importedTitle,
 				count: res.downloadedFiles,
 			}, { escape: false })
 			: t('sheetmusic', 'Imported "{title}" with pre-filled metadata.', {
-				title: editTitle.value.trim(),
+				title: importedTitle,
 			}, { escape: false })
 		showSuccess(msg)
 		emit('imported', res.libraryData, res.createdSongId)
 		emit('close')
 	} catch (err) {
+		console.error('Public-domain import failed:', err)
 		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to import score.')))
 	} finally {
 		isImporting.value = false
