@@ -93,7 +93,10 @@ function getResultKey(item: PublicDomainSearchResult): string {
 
 function hydrateFormFromResult(item: PublicDomainSearchResult) {
 	previewLoadFailed.value = false
-	activePreviewOverride.value = null
+	const preselectedEdition = item.selectedEditionId
+		? item.editions?.find((e) => e.imslpId === item.selectedEditionId)
+		: undefined
+	activePreviewOverride.value = preselectedEdition?.previewUrl ?? null
 	editTitle.value = item.title
 	editComposer.value = item.composer
 	editOpus.value = item.opus
@@ -698,7 +701,10 @@ watch(() => props.open, (isOpen) => {
 											ed.previewUrl && (activePreviewOverride === ed.previewUrl || (!activePreviewOverride && selectedResult.previewUrl === ed.previewUrl)) && $style.editionBtnActive,
 										]"
 										@click="ed.previewUrl && (previewLoadFailed = false, activePreviewOverride = ed.previewUrl)">
-										<span>{{ ed.description }}</span>
+										<span>
+											{{ ed.description }}
+											<template v-if="ed.imslpId"> · #{{ ed.imslpId }}</template>
+										</span>
 										<span v-if="ed.copyright" :class="$style.editionMeta">({{ ed.copyright }})</span>
 									</button>
 								</div>

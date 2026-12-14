@@ -196,8 +196,8 @@ class ImslpClient {
 	}
 
 	/**
-	 * Resolve an IMSLP URL (including Special:ReverseLookup/<id> or /wiki/<Page_Title>)
-	 * into full work details with metadata, editions, and preview thumbnails.
+	 * Resolve an IMSLP URL (including Special:ReverseLookup/<id> or /wiki/<Page_Title>#IMSLP<id>)
+	 * into full work details with metadata, editions, preview thumbnails, and preselected edition.
 	 *
 	 * @return array<string, mixed>|null
 	 */
@@ -216,23 +216,27 @@ class ImslpClient {
 			return null;
 		}
 
+		$fragmentId = self::extractImslpIdFromFragment((string)($parts['fragment'] ?? ''));
 		$wikiTarget = substr($path, strlen('/wiki/'));
 		if (preg_match('#^Special:ReverseLookup/(\d+)#i', $wikiTarget, $m) === 1) {
-			$resolvedPage = $this->resolveReverseLookupId($m[1]);
-			if ($resolvedPage === null) {
+			$resolved = $this->resolveReverseLookupId($m[1]);
+			if ($resolved === null) {
 				return null;
 			}
-			return $this->getWorkDetails($resolvedPage);
+			return $this->getWorkDetails($resolved['pageTitle'], $resolved['imslpId'] ?? $m[1]);
 		}
 
 		$pageTitle = str_replace('_', ' ', rawurldecode($wikiTarget));
 		if (trim($pageTitle) === '') {
 			return null;
 		}
-		return $this->getWorkDetails($pageTitle);
+		return $this->getWorkDetails($pageTitle, $fragmentId);
 	}
 
-	private function resolveReverseLookupId(string $id): ?string {
+	/**
+	 * @return array{pageTitle: string, imslpId: ?string}|null
+	 */
+	private function resolveReverseLookupId(string $id): ?array {
 		$lookupUrl = self::WIKI_BASE . 'Special:ReverseLookup/' . $id;
 		try {
 			$client = $this->clientService->newClient();
@@ -247,7 +251,16 @@ class ImslpClient {
 			if ($location === '') {
 				return null;
 			}
-			return self::extractPageTitleFromLocation($location);
+			$pageTitle = self::extractPageTitleFromLocation($location);
+			if ($pageTitle === null) {
+				return null;
+			}
+			$locParts = parse_url(str_starts_with($location, '//') ? 'https:' . $location : $location);
+			$locFragment = is_array($locParts) ? (string)($locParts['fragment'] ?? '') : '';
+			return [
+				'pageTitle' => $pageTitle,
+				'imslpId' => self::extractImslpIdFromFragment($locFragment) ?? $id,
+			];
 		} catch (\Throwable $e) {
 			$this->logger->warning('IMSLP ReverseLookup resolution failed', [
 				'id' => $id,
@@ -255,6 +268,13 @@ class ImslpClient {
 			]);
 			return null;
 		}
+	}
+
+	public static function extractImslpIdFromFragment(string $fragment): ?string {
+		if (preg_match('/IMSLP(\d+)/i', $fragment, $m) === 1) {
+			return $m[1];
+		}
+		return null;
 	}
 
 	public static function extractPageTitleFromLocation(string $location): ?string {
@@ -277,7 +297,7 @@ class ImslpClient {
 	 *
 	 * @return array<string, mixed>|null
 	 */
-	public function getWorkDetails(string $pageTitle): ?array {
+	public function getWorkDetails(string $pageTitle, ?string $selectedEditionId = null): ?array {
 		$trimmed = trim($pageTitle);
 		if ($trimmed === '') {
 			return null;
@@ -316,16 +336,60 @@ class ImslpClient {
 			$details = $this->parseWorkWikitext($resolvedTitle, $wikitext);
 
 			$previews = $this->fetchWorkPreviewImages($resolvedTitle);
-			if (!empty($previews['pdfThumbs'])) {
-				$details['previewUrl'] = $previews['pdfThumbs'][0];
-				if (isset($details['editions']) && is_array($details['editions'])) {
-					foreach ($details['editions'] as $idx => &$edition) {
-						if (isset($previews['pdfThumbs'][$idx])) {
-							$edition['previewUrl'] = $previews['pdfThumbs'][$idx];
-						}
+			$editions = is_array($details['editions'] ?? null) ? $details['editions'] : [];
+			$byFile = $previews['byFile'] ?? [];
+
+			// Enrich each wikitext edition with its exact IMSLP ID and CDN PDF thumbnail
+			foreach ($editions as $idx => &$edition) {
+				$normFile = self::normalizeFileName((string)($edition['fileName'] ?? ''));
+				if ($normFile !== '' && isset($byFile[$normFile])) {
+					$edition['imslpId'] = $byFile[$normFile]['imslpId'];
+					if ($byFile[$normFile]['previewUrl'] !== '') {
+						$edition['previewUrl'] = $byFile[$normFile]['previewUrl'];
 					}
-					unset($edition);
+				} elseif (isset($previews['pdfThumbs'][$idx])) {
+					$edition['previewUrl'] = $previews['pdfThumbs'][$idx];
 				}
+			}
+			unset($edition);
+
+			// If a specific #IMSLP<id> edition was requested (e.g. from Special:ReverseLookup),
+			// ensure it is at the top of the editions list, preselected, and its preview is active.
+			$matchedEdition = null;
+			if ($selectedEditionId !== null && $selectedEditionId !== '') {
+				$details['selectedEditionId'] = $selectedEditionId;
+				$details['sourceUrl'] = (string)$details['sourceUrl'] . '#IMSLP' . $selectedEditionId;
+
+				$matchIdx = null;
+				foreach ($editions as $idx => $ed) {
+					if (($ed['imslpId'] ?? '') === $selectedEditionId) {
+						$matchIdx = $idx;
+						break;
+					}
+				}
+				if ($matchIdx !== null) {
+					$matchedEdition = $editions[$matchIdx];
+					array_splice($editions, $matchIdx, 1);
+					array_unshift($editions, $matchedEdition);
+				} elseif (isset($previews['byId'][$selectedEditionId])) {
+					$fromHtml = $previews['byId'][$selectedEditionId];
+					$matchedEdition = [
+						'fileName' => $fromHtml['fileName'],
+						'description' => $fromHtml['description'] !== '' ? $fromHtml['description'] : 'IMSLP #' . $selectedEditionId,
+						'copyright' => '',
+						'imageType' => '',
+						'imslpId' => $selectedEditionId,
+						'previewUrl' => $fromHtml['previewUrl'],
+					];
+					array_unshift($editions, $matchedEdition);
+				}
+			}
+
+			$details['editions'] = array_slice($editions, 0, 15);
+			if ($matchedEdition !== null && !empty($matchedEdition['previewUrl'])) {
+				$details['previewUrl'] = $matchedEdition['previewUrl'];
+			} elseif (!empty($previews['pdfThumbs'])) {
+				$details['previewUrl'] = $previews['pdfThumbs'][0];
 			} elseif (!empty($previews['incipits'])) {
 				$details['previewUrl'] = $previews['incipits'][0];
 			}
@@ -434,7 +498,12 @@ class ImslpClient {
 	/**
 	 * Fetch public PDF thumbnail and LilyPond incipit PNG URLs from IMSLP's parsed work page.
 	 *
-	 * @return array{pdfThumbs: array<int, string>, incipits: array<int, string>}
+	 * @return array{
+	 *   pdfThumbs: array<int, string>,
+	 *   incipits: array<int, string>,
+	 *   byId: array<string, array{imslpId: string, fileName: string, description: string, previewUrl: string}>,
+	 *   byFile: array<string, array{imslpId: string, fileName: string, description: string, previewUrl: string}>
+	 * }
 	 */
 	private function fetchWorkPreviewImages(string $pageTitle): array {
 		$url = self::API_URL . '?' . http_build_query([
@@ -453,24 +522,31 @@ class ImslpClient {
 				],
 			]);
 			if ($response->getStatusCode() >= 400) {
-				return ['pdfThumbs' => [], 'incipits' => []];
+				return ['pdfThumbs' => [], 'incipits' => [], 'byId' => [], 'byFile' => []];
 			}
 			$decoded = json_decode($response->getBody(), true);
 			$html = (string)($decoded['parse']['text']['*'] ?? '');
 			return $this->extractPreviewUrlsFromHtml($html);
 		} catch (\Throwable) {
-			return ['pdfThumbs' => [], 'incipits' => []];
+			return ['pdfThumbs' => [], 'incipits' => [], 'byId' => [], 'byFile' => []];
 		}
 	}
 
 	/**
-	 * @return array{pdfThumbs: array<int, string>, incipits: array<int, string>}
+	 * @return array{
+	 *   pdfThumbs: array<int, string>,
+	 *   incipits: array<int, string>,
+	 *   byId: array<string, array{imslpId: string, fileName: string, description: string, previewUrl: string}>,
+	 *   byFile: array<string, array{imslpId: string, fileName: string, description: string, previewUrl: string}>
+	 * }
 	 */
 	public function extractPreviewUrlsFromHtml(string $html): array {
 		$pdfThumbs = [];
 		$incipits = [];
+		$byId = [];
+		$byFile = [];
 		if ($html === '') {
-			return ['pdfThumbs' => [], 'incipits' => []];
+			return ['pdfThumbs' => [], 'incipits' => [], 'byId' => [], 'byFile' => []];
 		}
 
 		if (preg_match_all('/<img[^>]+src="([^"]+)"/i', $html, $matches) !== false) {
@@ -489,7 +565,52 @@ class ImslpClient {
 			}
 		}
 
-		return ['pdfThumbs' => $pdfThumbs, 'incipits' => $incipits];
+		// Map each <div id="IMSLP<id>"> edition block to its exact fileName, description, and CDN thumbnail
+		$blocks = preg_split('/<div\s+id="IMSLP(\d+)"/i', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
+		if (is_array($blocks) && count($blocks) >= 3) {
+			for ($i = 1; $i + 1 < count($blocks); $i += 2) {
+				$imslpId = $blocks[$i];
+				$chunk = substr($blocks[$i + 1], 0, 5000);
+
+				$fileName = '';
+				if (preg_match('#href="/images/[^/]+/[^/]+/([^"]+\.pdf)"#i', $chunk, $fm) === 1) {
+					$fileName = rawurldecode($fm[1]);
+				}
+
+				$description = '';
+				if (preg_match('#Special:ImagefromIndex/' . preg_quote($imslpId, '#') . '"[^>]*>(.*?)</a>#is', $chunk, $dm) === 1) {
+					$description = trim((string)preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($dm[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+				}
+
+				$thumbUrl = '';
+				if (preg_match('#src="([^"]*cdn\.imslp\.org/images/thumb/pdfs/[^"]+\.png)"#i', $chunk, $tm) === 1) {
+					$thumbUrl = str_starts_with($tm[1], '//') ? 'https:' . $tm[1] : $tm[1];
+				}
+
+				$entry = [
+					'imslpId' => $imslpId,
+					'fileName' => $fileName,
+					'description' => $description,
+					'previewUrl' => $thumbUrl,
+				];
+				$byId[$imslpId] = $entry;
+				$normFile = self::normalizeFileName($fileName);
+				if ($normFile !== '') {
+					$byFile[$normFile] = $entry;
+				}
+			}
+		}
+
+		return [
+			'pdfThumbs' => $pdfThumbs,
+			'incipits' => $incipits,
+			'byId' => $byId,
+			'byFile' => $byFile,
+		];
+	}
+
+	private static function normalizeFileName(string $name): string {
+		return strtolower(str_replace(' ', '_', trim($name)));
 	}
 
 	/**
@@ -599,7 +720,7 @@ class ImslpClient {
 	/**
 	 * @return array<int, array<string, string>>
 	 */
-	private function extractEditions(string $wikitext, int $maxEditions = 15): array {
+	private function extractEditions(string $wikitext, int $maxEditions = 100): array {
 		$editions = [];
 		if (preg_match_all('/\{\{#fte:imslpfile(.*?)\}\}/s', $wikitext, $matches) === false) {
 			return [];

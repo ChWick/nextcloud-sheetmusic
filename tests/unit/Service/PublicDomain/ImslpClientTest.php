@@ -194,5 +194,20 @@ WIKI;
 			'//imslp.org/wiki/Piano_Sonata_No.1,_Op.2_No.1_(Beethoven,_Ludwig_van)#IMSLP725667'
 		);
 		$this->assertSame('Piano Sonata No.1, Op.2 No.1 (Beethoven, Ludwig van)', $title);
+		$this->assertSame('725667', ImslpClient::extractImslpIdFromFragment('IMSLP725667'));
+	}
+
+	public function testExtractPreviewUrlsMapsEditionBlocksByImslpId(): void {
+		$client = $this->createClient(static fn (): array => ['status' => 200, 'body' => '']);
+		$html = '<div id="IMSLP725667" class="we_file_first">'
+			. '<a href="https://imslp.org/wiki/Special:ImagefromIndex/725667">Complete Score (600dpi)</a>'
+			. '<a href="/images/f/fb/PMLP1446-Beeth_op02_no1_EB4341.pdf">*</a>'
+			. '<img src="//cdn.imslp.org/images/thumb/pdfs/fb/282d72df.png" />'
+			. '</div>';
+
+		$previews = $client->extractPreviewUrlsFromHtml($html);
+		$this->assertArrayHasKey('725667', $previews['byId']);
+		$this->assertSame('Complete Score (600dpi)', $previews['byId']['725667']['description']);
+		$this->assertSame('https://cdn.imslp.org/images/thumb/pdfs/fb/282d72df.png', $previews['byId']['725667']['previewUrl']);
 	}
 }

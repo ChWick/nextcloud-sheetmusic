@@ -17,6 +17,7 @@ export interface ImslpEditionSummary {
 	description: string
 	copyright: string
 	imageType: string
+	imslpId?: string
 	previewUrl?: string
 }
 
@@ -39,6 +40,7 @@ export interface PublicDomainSearchResult {
 	directDownloadSupported: boolean
 	files: PublicDomainDownloadFile[]
 	editions?: ImslpEditionSummary[]
+	selectedEditionId?: string
 }
 
 export interface PublicDomainSearchResponse {
