@@ -156,8 +156,15 @@ class PublicDomainImportService {
 		$publisher = trim((string)($payload['publisher'] ?? ''));
 		$license = trim((string)($payload['license'] ?? ''));
 		$sourceUrl = trim((string)($payload['sourceUrl'] ?? ''));
+		$externalId = trim((string)($payload['externalId'] ?? ''));
+		$edition = trim((string)($payload['edition'] ?? ''));
+		$editor = trim((string)($payload['editor'] ?? ''));
 		$fileUrls = is_array($payload['fileUrls'] ?? null) ? $payload['fileUrls'] : [];
 		$bookmarks = is_array($payload['bookmarks'] ?? null) ? $payload['bookmarks'] : [];
+
+		$externalIds = ($externalId !== '' && ($source === 'imslp' || $source === 'mutopia'))
+			? [$source => $externalId]
+			: null;
 
 		$composerIds = $composer !== '' ? [$this->findOrCreateEntity($user, $libraryId, $targetLibraryId, 'composer', $composer)] : [];
 		$genreIds = $genre !== '' ? [$this->findOrCreateEntity($user, $libraryId, $targetLibraryId, 'genre', $genre)] : [];
@@ -196,6 +203,7 @@ class PublicDomainImportService {
 			opus: $opus,
 			publisher: $publisher !== '' ? $publisher : null,
 			referenceAudioLinks: !empty($referenceLinks) ? $referenceLinks : null,
+			externalIds: $externalIds,
 		);
 
 		if ($libraryData === null || $libraryData->createdSongId === null) {
@@ -243,6 +251,23 @@ class PublicDomainImportService {
 					$libraryData = $updated;
 					$libraryData->createdSongId = $createdSongId;
 					$downloadedFiles++;
+					$fileProvenance = array_filter([
+						'edition' => $edition !== '' ? $edition : ($source === 'mutopia' ? 'Mutopia Typeset' : ''),
+						'publisher' => $publisher,
+						'editor' => $editor,
+						'license' => $license,
+						'sourceUrl' => $sourceUrl,
+						'externalId' => $externalId,
+					], static fn (string $v): bool => $v !== '');
+					if ($fileProvenance !== []) {
+						foreach ($libraryData->songs as $s) {
+							if ((int)$s->id === $createdSongId && !empty($s->files)) {
+								$lastFile = $s->files[count($s->files) - 1];
+								$this->songService->setFileProvenance($createdSongId, (int)$lastFile->id, $fileProvenance);
+								break;
+							}
+						}
+					}
 				}
 			} catch (\Throwable $e) {
 				$this->logger->warning('Public-domain file download/attach failed', [
@@ -255,6 +280,14 @@ class PublicDomainImportService {
 				if (is_string($tmpPath) && is_file($tmpPath)) {
 					@unlink($tmpPath);
 				}
+			}
+		}
+
+		if ($downloadedFiles > 0) {
+			$refreshed = $this->songService->getSongs($user, $libraryId);
+			if ($refreshed !== null) {
+				$refreshed->createdSongId = $createdSongId;
+				$libraryData = $refreshed;
 			}
 		}
 

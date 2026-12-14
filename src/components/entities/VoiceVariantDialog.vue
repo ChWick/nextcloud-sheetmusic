@@ -36,6 +36,8 @@ const ROLE_OPTIONS: Array<{ id: VoiceRole; label: string }> = [
 	{ id: 'part', label: t('sheetmusic', 'Instrument / Vocal Part') },
 	{ id: 'full_score', label: t('sheetmusic', 'Conductor Full Score') },
 	{ id: 'condensed_score', label: t('sheetmusic', 'Condensed / Piano Score') },
+	{ id: 'vocal_score', label: t('sheetmusic', 'Vocal / Piano Score') },
+	{ id: 'lead_sheet', label: t('sheetmusic', 'Lead Sheet') },
 ]
 
 const selectedClef = ref(CLEF_OPTIONS[0])

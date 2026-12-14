@@ -68,6 +68,9 @@ export interface PublicDomainImportPayload {
 	publisher: string
 	license: string
 	sourceUrl: string
+	externalId?: string
+	edition?: string
+	editor?: string
 	fileUrls: string[]
 	bookmarks?: PublicDomainBookmarkInput[]
 }

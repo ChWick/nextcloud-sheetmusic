@@ -6,7 +6,7 @@
 import type { Voice } from '../types/song'
 
 export type VoiceClef = '' | 'G' | 'F' | 'C'
-export type VoiceRole = '' | 'part' | 'full_score' | 'condensed_score'
+export type VoiceRole = '' | 'part' | 'full_score' | 'condensed_score' | 'vocal_score' | 'lead_sheet'
 
 export function formatClefLabel(clef?: string | null): string {
 	switch (clef) {
@@ -27,6 +27,10 @@ export function formatVoiceRoleLabel(role?: string | null): string {
 		return 'Full Score'
 	case 'condensed_score':
 		return 'Condensed Score'
+	case 'vocal_score':
+		return 'Vocal / Piano Score'
+	case 'lead_sheet':
+		return 'Lead Sheet'
 	case 'part':
 		return 'Part'
 	default:

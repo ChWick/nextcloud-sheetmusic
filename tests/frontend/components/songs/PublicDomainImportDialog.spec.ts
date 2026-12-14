@@ -297,7 +297,43 @@ describe('PublicDomainImportDialog', () => {
 		await wrapper.find('[data-test="pd-import-submit"]').trigger('click')
 		await flushPromises()
 
+		expect(mockImportScore).toHaveBeenCalledWith(3, expect.objectContaining({
+			externalId: imslpResult.externalId,
+			edition: 'Complete Score',
+		}))
 		expect(mockUploadSongFile).toHaveBeenCalledWith(3, 91, pdfFile, { category: 'score' })
 		expect(wrapper.emitted('imported')).toHaveLength(1)
+	})
+
+	it('displays an "In library" badge when a search result matches an existing song externalId', async () => {
+		mockSearch.mockResolvedValue({
+			results: [mutopiaResult1, mutopiaResult2],
+			source: 'mutopia',
+			query: 'Beethoven',
+			hasMore: false,
+			nextStartAt: 0,
+		})
+
+		const wrapper = mount(PublicDomainImportDialog, {
+			props: {
+				open: true,
+				libraryId: 3,
+				existingSongs: [
+					{
+						id: 500,
+						title: 'Sonata No. 1 (Existing)',
+						files: [],
+						externalIds: { mutopia: mutopiaResult1.externalId },
+					} as any,
+				],
+			},
+		})
+
+		await wrapper.find('[data-test="pd-search-input"]').setValue('Beethoven')
+		await wrapper.find('form').trigger('submit')
+		await flushPromises()
+
+		expect(wrapper.find(`[data-test="pd-in-library-mutopia-${mutopiaResult1.externalId}"]`).exists()).toBe(true)
+		expect(wrapper.find(`[data-test="pd-in-library-mutopia-${mutopiaResult2.externalId}"]`).exists()).toBe(false)
 	})
 })

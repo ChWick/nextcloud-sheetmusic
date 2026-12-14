@@ -22,18 +22,22 @@ import {
 	type PublicDomainSource,
 } from '../../api/publicDomain'
 import { uploadSongFile } from '../../api/songFiles'
-import type { LibraryData } from '../../types/song'
+import type { LibraryData, Song } from '../../types/song'
 import { describeRequestFailure } from '../../utils/api'
+import { findExistingSongForPublicDomainResult } from '../../utils/public-domain-dedup'
 import {
 	groupResultsByWork,
 	mergeMovementPdfsWithBookmarks,
 	pickPreferredPdfFile,
 } from '../../utils/public-domain-grouping'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	open: boolean
 	libraryId: number
-}>()
+	existingSongs?: Song[]
+}>(), {
+	existingSongs: () => [],
+})
 
 const emit = defineEmits<{
 	close: []
@@ -111,6 +115,10 @@ const groupedBatchWorks = computed(() => groupResultsByWork(checkedResults.value
 
 function getResultKey(item: PublicDomainSearchResult): string {
 	return `${item.source}:${item.externalId}`
+}
+
+function getExistingLibrarySong(item: PublicDomainSearchResult): Song | null {
+	return findExistingSongForPublicDomainResult(item, props.existingSongs)
 }
 
 function hydrateFormFromResult(item: PublicDomainSearchResult) {
@@ -315,6 +323,7 @@ async function handleBatchImport() {
 						publisher: group.publisher,
 						license: group.license,
 						sourceUrl: group.sourceUrl,
+						externalId: group.items[0]?.result.externalId ?? '',
 						fileUrls: [],
 						bookmarks: merged.bookmarks,
 					})
@@ -345,6 +354,7 @@ async function handleBatchImport() {
 						publisher: single.publisher,
 						license: single.license,
 						sourceUrl: single.sourceUrl,
+						externalId: single.externalId,
 						fileUrls: single.directDownloadSupported && pdf ? [pdf.url] : [],
 					})
 					latestLibraryData = res.libraryData
@@ -373,6 +383,7 @@ async function handleBatchImport() {
 					publisher: item.publisher,
 					license: item.license,
 					sourceUrl: item.sourceUrl,
+					externalId: item.externalId,
 					fileUrls: item.directDownloadSupported && pdf ? [pdf.url] : [],
 				})
 				latestLibraryData = res.libraryData
@@ -425,6 +436,9 @@ async function handleImport() {
 			publisher: String(editPublisher.value ?? '').trim(),
 			license: item.license ?? '',
 			sourceUrl: item.sourceUrl ?? '',
+			externalId: item.externalId ?? '',
+			edition: selectedImslpEdition.value?.description ?? '',
+			editor: selectedImslpEdition.value?.editor ?? '',
 			fileUrls: item.directDownloadSupported ? selectedFileUrls.value : [],
 		})
 
@@ -575,6 +589,13 @@ watch(() => props.open, (isOpen) => {
 							<div :class="$style.resultMain">
 								<div :class="$style.resultHeader">
 									<span :class="$style.resultTitle">{{ item.title }}</span>
+									<span
+										v-if="getExistingLibrarySong(item)"
+										:class="$style.inLibraryBadge"
+										:title="t('sheetmusic', 'Already in library: {title}', { title: getExistingLibrarySong(item)?.title ?? '' })"
+										:data-test="`pd-in-library-${item.source}-${item.externalId}`">
+										{{ t('sheetmusic', 'In library') }}
+									</span>
 									<span :class="[$style.sourceBadge, item.source === 'mutopia' ? $style.badgeMutopia : $style.badgeImslp]">
 										{{ item.source === 'mutopia' ? 'Mutopia' : 'IMSLP' }}
 									</span>
@@ -1039,6 +1060,16 @@ watch(() => props.open, (isOpen) => {
 .badgeImslp {
 	background: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
+}
+
+.inLibraryBadge {
+	font-size: 0.7rem;
+	font-weight: 600;
+	padding: 2px 7px;
+	border-radius: 999px;
+	flex-shrink: 0;
+	background: var(--color-success);
+	color: var(--color-success-text, var(--color-main-text));
 }
 
 .loadMoreBtn {

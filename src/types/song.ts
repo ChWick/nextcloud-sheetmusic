@@ -55,6 +55,17 @@ export type Bookmark = {
 	showInLibrary?: number
 	filePages?: Record<string, BookmarkFilePage>
 }
+export interface FileProvenance {
+	edition?: string
+	publisher?: string
+	editor?: string
+	license?: string
+	sourceUrl?: string
+	externalId?: string
+}
+
+export type SongExternalIds = Partial<Record<'imslp' | 'mutopia' | 'wikidata' | 'musicbrainz' | 'rism' | 'cpdl', string>>
+
 export type AudioFile = { id: number; songId: number; title: string; file: string }
 export type SongFile = components['schemas']['SongFile'] & {
 	fileId?: number
@@ -63,6 +74,7 @@ export type SongFile = components['schemas']['SongFile'] & {
 	category?: FileCategory
 	audioRole?: AudioRole | null
 	voiceIds?: number[]
+	provenance?: FileProvenance | null
 }
 
 export interface SongEntityLists {
@@ -128,6 +140,7 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	medleyContents?: string
 	referenceAudioLinks?: ReferenceAudioLink[]
 	audioPageTurnCues?: AudioPageTurnCuesMap
+	externalIds?: SongExternalIds
 }
 export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
 	songs: Song[]

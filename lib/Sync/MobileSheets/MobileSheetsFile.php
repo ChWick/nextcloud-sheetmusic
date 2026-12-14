@@ -13,6 +13,7 @@ class MobileSheetsFile {
 	/**
 	 * @param ?array<string, array{left: float, top: float, right: float, bottom: float}> $cropBoxes
 	 * @param list<int> $voiceIds
+	 * @param ?array{edition?: string, publisher?: string, editor?: string, license?: string, sourceUrl?: string, externalId?: string} $provenance
 	 */
 	public function __construct(
 		public readonly int $id,
@@ -25,6 +26,7 @@ class MobileSheetsFile {
 		public readonly string $category = 'score',
 		public readonly ?string $audioRole = null,
 		public readonly array $voiceIds = [],
+		public readonly ?array $provenance = null,
 	) {
 	}
 }

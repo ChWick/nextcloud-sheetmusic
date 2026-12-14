@@ -12,13 +12,17 @@ namespace OCA\SheetMusic\Command;
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalSong;
+use OCA\SheetMusic\Db\InternalSongAttributeMapper;
 use OCA\SheetMusic\Db\InternalSongBookmark;
 use OCA\SheetMusic\Db\InternalSongBookmarkMapper;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Service\EntityMetadataStore;
 use OCA\SheetMusic\Service\SetlistService;
+use OCA\SheetMusic\Util\SongAudioPageTurnCues;
+use OCA\SheetMusic\Util\SongProvenance;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IUserManager;
@@ -37,6 +41,8 @@ class SeedTestLibraryCommand extends Command {
 		private InternalSongBookmarkMapper $bookmarkMapper,
 		private SetlistService $setlistService,
 		private InternalEntityMapper $entityMapper,
+		private InternalSongAttributeMapper $attributeMapper,
+		private EntityMetadataStore $entityMetadataStore,
 	) {
 		parent::__construct();
 	}
@@ -105,6 +111,14 @@ class SeedTestLibraryCommand extends Command {
 				'pages' => 2,
 				'duration' => 135,
 				'bookmark' => null,
+				'externalIds' => ['imslp' => 'Das_wohltemperierte_Klavier_I,_BWV_846-869_(Bach,_Johann_Sebastian)'],
+				'provenance' => [
+					'edition' => 'Bach-Gesellschaft Ausgabe (1866)',
+					'publisher' => 'Breitkopf & Härtel',
+					'editor' => 'Franz Kroll',
+					'license' => 'Public Domain',
+					'sourceUrl' => 'https://imslp.org/wiki/Das_wohltemperierte_Klavier_I,_BWV_846-869_(Bach,_Johann_Sebastian)',
+				],
 			],
 			[
 				'title' => 'Für Elise, WoO 59',
@@ -112,6 +126,14 @@ class SeedTestLibraryCommand extends Command {
 				'pages' => 3,
 				'duration' => 175,
 				'bookmark' => ['name' => 'Episode in F Major', 'page' => 2],
+				'externalIds' => ['imslp' => 'Für_Elise,_WoO_59_(Beethoven,_Ludwig_van)'],
+				'provenance' => [
+					'edition' => 'Ludwig Nohl First Edition (1867)',
+					'publisher' => 'Breitkopf & Härtel',
+					'editor' => 'Ludwig Nohl',
+					'license' => 'Public Domain',
+					'sourceUrl' => 'https://imslp.org/wiki/F%C3%BCr_Elise,_WoO_59_(Beethoven,_Ludwig_van)',
+				],
 			],
 			[
 				'title' => 'The Entertainer',
@@ -119,6 +141,13 @@ class SeedTestLibraryCommand extends Command {
 				'pages' => 4,
 				'duration' => 210,
 				'bookmark' => ['name' => 'Trio', 'page' => 3],
+				'externalIds' => ['imslp' => 'The_Entertainer_(Joplin,_Scott)'],
+				'provenance' => [
+					'edition' => 'First Edition (1902)',
+					'publisher' => 'John Stark & Son',
+					'license' => 'Public Domain',
+					'sourceUrl' => 'https://imslp.org/wiki/The_Entertainer_(Joplin,_Scott)',
+				],
 			],
 			[
 				'title' => 'Rondo Alla Turca, K. 331',
@@ -126,6 +155,13 @@ class SeedTestLibraryCommand extends Command {
 				'pages' => 5,
 				'duration' => 215,
 				'bookmark' => ['name' => 'Coda', 'page' => 4],
+				'externalIds' => ['imslp' => 'Piano_Sonata_No.11_in_A_major,_K.331/300i_(Mozart,_Wolfgang_Amadeus)'],
+				'provenance' => [
+					'edition' => 'Alte Mozart-Ausgabe (1878)',
+					'publisher' => 'Breitkopf & Härtel',
+					'license' => 'Public Domain',
+					'sourceUrl' => 'https://imslp.org/wiki/Piano_Sonata_No.11_in_A_major,_K.331/300i_(Mozart,_Wolfgang_Amadeus)',
+				],
 			],
 			[
 				'title' => 'Gymnopédie No. 1',
@@ -133,6 +169,13 @@ class SeedTestLibraryCommand extends Command {
 				'pages' => 2,
 				'duration' => 195,
 				'bookmark' => null,
+				'externalIds' => ['imslp' => '3_Gymnopédies_(Satie,_Erik)'],
+				'provenance' => [
+					'edition' => 'Rouart, Lerolle & Cie (1898)',
+					'publisher' => 'Rouart, Lerolle & Cie',
+					'license' => 'Public Domain',
+					'sourceUrl' => 'https://imslp.org/wiki/3_Gymnop%C3%A9dies_(Satie,_Erik)',
+				],
 			],
 		];
 
@@ -191,7 +234,7 @@ class SeedTestLibraryCommand extends Command {
 
 			$existingFiles = $this->songFileMapper->findAllForSong($songId);
 			if (count($existingFiles) === 0) {
-				$this->songFileMapper->insert(new InternalSongFile(
+				$insertedFile = $this->songFileMapper->insert(new InternalSongFile(
 					uuid: InternalEntity::generateUuid(),
 					songId: $songId,
 					fileId: $fileNode->getId(),
@@ -202,6 +245,32 @@ class SeedTestLibraryCommand extends Command {
 					createdAt: $now,
 					updatedAt: $now,
 				));
+				$primarySongFileId = (int)$insertedFile->id;
+			} else {
+				$primarySongFileId = (int)$existingFiles[0]->id;
+			}
+
+			if (!empty($spec['externalIds'])) {
+				$sanitizedIds = SongProvenance::sanitizeExternalIds($spec['externalIds']);
+				if ($sanitizedIds !== []) {
+					$this->attributeMapper->setAttribute(
+						$songId,
+						SongProvenance::ATTR_EXTERNAL_IDS,
+						json_encode($sanitizedIds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+					);
+				}
+			}
+			if ($primarySongFileId > 0 && !empty($spec['provenance'])) {
+				$provMap = SongProvenance::sanitizeFileProvenanceMap([
+					(string)$primarySongFileId => $spec['provenance'],
+				]);
+				if ($provMap !== []) {
+					$this->attributeMapper->setAttribute(
+						$songId,
+						SongProvenance::ATTR_FILE_PROVENANCE,
+						json_encode($provMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+					);
+				}
 			}
 
 			if ($spec['bookmark'] !== null) {
@@ -494,7 +563,7 @@ class SeedTestLibraryCommand extends Command {
 
 			$existingFiles = $this->songFileMapper->findAllForSong($songId);
 			if (count($existingFiles) === 0) {
-				$this->songFileMapper->insert(new InternalSongFile(
+				$insertedFile = $this->songFileMapper->insert(new InternalSongFile(
 					uuid: InternalEntity::generateUuid(),
 					songId: $songId,
 					fileId: $fileNode->getId(),
@@ -505,6 +574,32 @@ class SeedTestLibraryCommand extends Command {
 					createdAt: $now,
 					updatedAt: $now,
 				));
+				$primarySongFileId = (int)$insertedFile->id;
+			} else {
+				$primarySongFileId = (int)$existingFiles[0]->id;
+			}
+
+			if (!empty($spec['externalIds'])) {
+				$sanitizedIds = SongProvenance::sanitizeExternalIds($spec['externalIds']);
+				if ($sanitizedIds !== []) {
+					$this->attributeMapper->setAttribute(
+						$songId,
+						SongProvenance::ATTR_EXTERNAL_IDS,
+						json_encode($sanitizedIds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+					);
+				}
+			}
+			if ($primarySongFileId > 0 && !empty($spec['provenance'])) {
+				$provMap = SongProvenance::sanitizeFileProvenanceMap([
+					(string)$primarySongFileId => $spec['provenance'],
+				]);
+				if ($provMap !== []) {
+					$this->attributeMapper->setAttribute(
+						$songId,
+						SongProvenance::ATTR_FILE_PROVENANCE,
+						json_encode($provMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+					);
+				}
 			}
 
 			$this->entityMapper->setSongEntitiesForType($songId, 'genre', [$choralGenreId]);
@@ -597,6 +692,27 @@ class SeedTestLibraryCommand extends Command {
 		$voiceIds = [];
 		foreach ($voiceNames as $vn) {
 			$voiceIds[$vn] = $this->findOrCreateEntity($libraryId, 'voice', $vn, $now);
+		}
+		$voiceMetaDefaults = [
+			'Violin 1' => ['clef' => 'G', 'transposition' => 'C', 'role' => 'part'],
+			'Violin 2' => ['clef' => 'G', 'transposition' => 'C', 'role' => 'part'],
+			'Viola' => ['clef' => 'C', 'transposition' => 'C', 'role' => 'part'],
+			'Cello' => ['clef' => 'F', 'transposition' => 'C', 'role' => 'part'],
+		];
+		foreach ($voiceMetaDefaults as $vName => $vMeta) {
+			if (isset($voiceIds[$vName])) {
+				$this->entityMetadataStore->setVoiceVariant($libraryId, $voiceIds[$vName], $vMeta);
+			}
+		}
+		// Seed additional structured voice roles so vocal_score and lead_sheet are available in the test library
+		$extraVoiceRoles = [
+			'Conductor Full Score' => ['clef' => '', 'transposition' => 'C', 'role' => 'full_score'],
+			'Vocal / Piano Score' => ['clef' => 'G', 'transposition' => 'C', 'role' => 'vocal_score'],
+			'Lead Sheet (Bb)' => ['clef' => 'G', 'transposition' => 'Bb', 'role' => 'lead_sheet'],
+		];
+		foreach ($extraVoiceRoles as $vName => $vMeta) {
+			$extraId = $this->findOrCreateEntity($libraryId, 'voice', $vName, $now);
+			$this->entityMetadataStore->setVoiceVariant($libraryId, $extraId, $vMeta);
 		}
 
 		$quartetSpecs = [
@@ -826,7 +942,7 @@ class SeedTestLibraryCommand extends Command {
 							}
 						}
 						if ($midiSf === null) {
-							$this->songFileMapper->insert(new InternalSongFile(
+							$midiSf = $this->songFileMapper->insert(new InternalSongFile(
 								uuid: InternalEntity::generateUuid(),
 								songId: $songId,
 								fileId: $midiFileId,
@@ -839,6 +955,49 @@ class SeedTestLibraryCommand extends Command {
 								createdAt: $now,
 								updatedAt: $now,
 							));
+						}
+						if ($midiSf !== null && $midiSf->id !== null && str_contains($spec['title'], 'Nachtmusik')) {
+							$cuesMap = SongAudioPageTurnCues::sanitizeMap([
+								(string)$midiSf->id => [
+									['time' => 0.0, 'page' => 1],
+									['time' => 14.0, 'page' => 2],
+									['time' => 28.0, 'page' => 3],
+									['time' => 44.0, 'page' => 4],
+								],
+							]);
+							$this->attributeMapper->setAttribute(
+								$songId,
+								SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES,
+								json_encode($cuesMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+							);
+							$this->attributeMapper->setAttribute(
+								$songId,
+								SongProvenance::ATTR_EXTERNAL_IDS,
+								json_encode(
+									SongProvenance::sanitizeExternalIds([
+										'imslp' => 'Eine_kleine_Nachtmusik,_K.525_(Mozart,_Wolfgang_Amadeus)',
+									]),
+									JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+								),
+							);
+							$partProvMap = [];
+							foreach ($songFileIdByName as $pFileId) {
+								$partProvMap[(string)$pFileId] = [
+									'edition' => 'Neue Mozart-Ausgabe (Bärenreiter)',
+									'license' => 'Public Domain',
+									'sourceUrl' => 'https://imslp.org/wiki/Eine_kleine_Nachtmusik,_K.525_(Mozart,_Wolfgang_Amadeus)',
+								];
+							}
+							if ($partProvMap !== []) {
+								$this->attributeMapper->setAttribute(
+									$songId,
+									SongProvenance::ATTR_FILE_PROVENANCE,
+									json_encode(
+										SongProvenance::sanitizeFileProvenanceMap($partProvMap),
+										JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+									),
+								);
+							}
 						} else {
 							$midiSf->fileSize = strlen($midiBytes);
 							$midiSf->type = InternalSongFile::FILE_TYPE_OTHER;

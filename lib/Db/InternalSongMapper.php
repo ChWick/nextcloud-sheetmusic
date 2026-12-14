@@ -957,6 +957,34 @@ class InternalSongMapper {
 		array $clusterIds = [],
 		array $attributes = [],
 	): MobileSheetsSong {
+		$fileProvenanceMap = \OCA\SheetMusic\Util\SongProvenance::decodeFileProvenanceMapJson(
+			$attributes[\OCA\SheetMusic\Util\SongProvenance::ATTR_FILE_PROVENANCE] ?? null,
+		);
+		$hydratedFiles = $fileProvenanceMap === []
+			? $files
+			: array_map(
+				static function (MobileSheetsFile $f) use ($fileProvenanceMap): MobileSheetsFile {
+					$prov = $fileProvenanceMap[(string)$f->id] ?? null;
+					if ($prov === null) {
+						return $f;
+					}
+					return new MobileSheetsFile(
+						id: $f->id,
+						path: $f->path,
+						pageOrder: $f->pageOrder,
+						pageCount: $f->pageCount,
+						fileId: $f->fileId,
+						updatedAt: $f->updatedAt,
+						cropBoxes: $f->cropBoxes,
+						category: $f->category,
+						audioRole: $f->audioRole,
+						voiceIds: $f->voiceIds,
+						provenance: $prov,
+					);
+				},
+				$files,
+			);
+
 		$voicesById = [];
 		foreach (array_merge($entitiesByType['voice'] ?? [], $entitiesByType['instrument'] ?? []) as $entObj) {
 			if ($entObj instanceof MobileSheetsCustomGroup) {
@@ -988,7 +1016,7 @@ class InternalSongMapper {
 		return new MobileSheetsSong(
 			id: (int)$song->id,
 			title: $song->title,
-			files: $files,
+			files: $hydratedFiles,
 			composers: $entitiesByType['composer'] ?? [],
 			books: $entitiesByType['book'] ?? [],
 			collections: $entitiesByType['collection'] ?? [],
@@ -1029,6 +1057,9 @@ class InternalSongMapper {
 			),
 			audioPageTurnCues: \OCA\SheetMusic\Util\SongAudioPageTurnCues::decodeJson(
 				$attributes[\OCA\SheetMusic\Util\SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES] ?? null,
+			),
+			externalIds: \OCA\SheetMusic\Util\SongProvenance::decodeExternalIdsJson(
+				$attributes[\OCA\SheetMusic\Util\SongProvenance::ATTR_EXTERNAL_IDS] ?? null,
 			),
 		);
 	}

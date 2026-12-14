@@ -124,6 +124,19 @@ const resolvedBookmarks = computed(() =>
 				<span v-if="(file.voiceIds?.length ?? 0) > 1" :class="$style.multiVoiceHint">
 					{{ formatFileVoicesLabel(file, catalogVoices) }}
 				</span>
+				<span
+					v-if="file.provenance?.edition"
+					:class="$style.provenanceBadge"
+					:title="file.provenance.editor ? `${file.provenance.edition} (${file.provenance.editor})` : file.provenance.edition"
+					:data-test="`file-edition-badge-${file.id}`">
+					{{ file.provenance.edition }}
+				</span>
+				<span
+					v-if="file.provenance?.license"
+					:class="$style.licenseBadge"
+					:data-test="`file-license-badge-${file.id}`">
+					{{ file.provenance.license }}
+				</span>
 			</template>
 		</div>
 
@@ -404,6 +417,27 @@ button[type='button'].popoverOption:hover {
 .emptyHint {
 	font-size: 0.82rem;
 	color: var(--color-text-maxcontrast);
+}
+
+.provenanceBadge,
+.licenseBadge {
+	font-size: 0.72rem;
+	padding: 1px 7px;
+	border-radius: 999px;
+	white-space: nowrap;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.provenanceBadge {
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+}
+
+.licenseBadge {
+	background: var(--color-success);
+	color: var(--color-success-text, var(--color-main-text));
 }
 
 @media (max-width: 640px) {

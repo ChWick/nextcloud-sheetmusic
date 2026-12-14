@@ -74,4 +74,60 @@ describe('SongVoiceFileRow.vue', () => {
 		await input.trigger('keydown.enter')
 		expect(wrapper.emitted('commit-rename')).toHaveLength(1)
 	})
+
+	it('renders edition and license badges when file.provenance is present and omits them when absent', () => {
+		const fileWithProvenance = {
+			...pdfFile,
+			provenance: {
+				edition: 'Breitkopf & Härtel (1862)',
+				editor: 'Franz Liszt',
+				license: 'Public Domain',
+			},
+		}
+
+		const wrapper = mount(SongVoiceFileRow, {
+			props: {
+				file: fileWithProvenance,
+				groupKey: '1',
+				libraryId: 3,
+				bookmarks: [],
+				scoreFilesCount: 1,
+				catalogVoices: [],
+				selected: false,
+				isRenaming: false,
+				renameDraft: '',
+				renameExt: '.pdf',
+				isPlayingThisFile: false,
+				canWrite: true,
+				isSaving: false,
+				isBookmarksOpen: false,
+			},
+		})
+
+		const editionBadge = wrapper.get('[data-test="file-edition-badge-101"]')
+		expect(editionBadge.text()).toBe('Breitkopf & Härtel (1862)')
+		expect(editionBadge.attributes('title')).toContain('Franz Liszt')
+		expect(wrapper.get('[data-test="file-license-badge-101"]').text()).toBe('Public Domain')
+
+		const plainWrapper = mount(SongVoiceFileRow, {
+			props: {
+				file: pdfFile,
+				groupKey: '1',
+				libraryId: 3,
+				bookmarks: [],
+				scoreFilesCount: 1,
+				catalogVoices: [],
+				selected: false,
+				isRenaming: false,
+				renameDraft: '',
+				renameExt: '.pdf',
+				isPlayingThisFile: false,
+				canWrite: true,
+				isSaving: false,
+				isBookmarksOpen: false,
+			},
+		})
+		expect(plainWrapper.find('[data-test="file-edition-badge-101"]').exists()).toBe(false)
+		expect(plainWrapper.find('[data-test="file-license-badge-101"]').exists()).toBe(false)
+	})
 })

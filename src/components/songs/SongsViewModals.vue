@@ -155,6 +155,7 @@ const emit = defineEmits<{
 		v-if="isPublicDomainImportOpen"
 		:open="isPublicDomainImportOpen"
 		:library-id="selectedLibrary"
+		:existing-songs="songs"
 		@imported="(data, songId) => emit('public-domain-imported', data, songId)"
 		@close="emit('close-public-domain-import')" />
 

@@ -16,6 +16,7 @@ use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Util\SongAudioPageTurnCues;
+use OCA\SheetMusic\Util\SongProvenance;
 use OCA\SheetMusic\Util\SongReferenceLinks;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -173,6 +174,7 @@ class SongService {
 		?string $proId = null,
 		?string $medleyContents = null,
 		?array $referenceAudioLinks = null,
+		?array $externalIds = null,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -220,7 +222,7 @@ class SongService {
 				$arrangerIds,
 			), $normalizedBookNumbers);
 
-			$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks);
+			$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks, $externalIds);
 
 			if ($sublibrary !== null && $this->sublibraryService !== null) {
 				$this->sublibraryService->ensureSongMatchesSublibrary($sublibrary, $songId);
@@ -289,6 +291,7 @@ class SongService {
 		?string $proId = null,
 		?string $medleyContents = null,
 		?array $referenceAudioLinks = null,
+		?array $externalIds = null,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -330,7 +333,7 @@ class SongService {
 					$this->internalSongBookmarkMapper->setBookmarksForSong($songId, $bookmarks);
 				}
 
-				$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks);
+				$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks, $externalIds);
 
 				$this->libraryMapper->touch($targetLibraryId);
 
@@ -657,6 +660,7 @@ class SongService {
 	 * omitted fields on partial updates.
 	 *
 	 * @param array<mixed>|null $referenceAudioLinks
+	 * @param array<mixed>|null $externalIds
 	 */
 	private function syncExtendedAttributes(
 		int $songId,
@@ -664,6 +668,7 @@ class SongService {
 		?string $proId,
 		?string $medleyContents,
 		?array $referenceAudioLinks,
+		?array $externalIds = null,
 	): void {
 		if ($this->internalSongAttributeMapper === null) {
 			return;
@@ -695,6 +700,53 @@ class SongService {
 					json_encode($sanitized, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
 				);
 			}
+		}
+		if ($externalIds !== null) {
+			$sanitizedIds = SongProvenance::sanitizeExternalIds($externalIds);
+			if ($sanitizedIds === []) {
+				$this->internalSongAttributeMapper->removeAttribute($songId, SongProvenance::ATTR_EXTERNAL_IDS);
+			} else {
+				$this->internalSongAttributeMapper->setAttribute(
+					$songId,
+					SongProvenance::ATTR_EXTERNAL_IDS,
+					json_encode($sanitizedIds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+				);
+			}
+		}
+	}
+
+	/**
+	 * Persist or clear edition/license provenance for a specific file belonging to a song.
+	 *
+	 * @param array<mixed>|null $provenance
+	 */
+	public function setFileProvenance(int $songId, int $songFileId, ?array $provenance): void {
+		if ($this->internalSongAttributeMapper === null || $songId <= 0 || $songFileId <= 0) {
+			return;
+		}
+		$existingRaw = $this->internalSongAttributeMapper->findForSong($songId, SongProvenance::ATTR_FILE_PROVENANCE);
+		$map = SongProvenance::decodeFileProvenanceMapJson($existingRaw);
+		$key = (string)$songFileId;
+
+		if ($provenance === null) {
+			unset($map[$key]);
+		} else {
+			$entry = SongProvenance::sanitizeFileProvenanceEntry($provenance);
+			if ($entry === []) {
+				unset($map[$key]);
+			} else {
+				$map[$key] = $entry;
+			}
+		}
+
+		if ($map === []) {
+			$this->internalSongAttributeMapper->removeAttribute($songId, SongProvenance::ATTR_FILE_PROVENANCE);
+		} else {
+			$this->internalSongAttributeMapper->setAttribute(
+				$songId,
+				SongProvenance::ATTR_FILE_PROVENANCE,
+				json_encode($map, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+			);
 		}
 	}
 

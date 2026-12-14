@@ -18,7 +18,7 @@ use OCP\IConfig;
  */
 class EntityMetadataStore {
 	private const ALLOWED_CLEFS = ['', 'G', 'F', 'C'];
-	private const ALLOWED_ROLES = ['', 'part', 'full_score', 'condensed_score'];
+	private const ALLOWED_ROLES = ['', 'part', 'full_score', 'condensed_score', 'vocal_score', 'lead_sheet'];
 
 	public function __construct(
 		private IConfig $config,
