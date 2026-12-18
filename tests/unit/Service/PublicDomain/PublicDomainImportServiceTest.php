@@ -133,6 +133,7 @@ class PublicDomainImportServiceTest extends TestCase {
 				?string $proId = null,
 				?string $medleyContents = null,
 				?array $referenceAudioLinks = null,
+				?array $externalIds = null,
 			) use (&$capturedCreate, $createdData): LibraryData {
 				$capturedCreate = [
 					'libraryId' => $libraryId,
@@ -143,11 +144,31 @@ class PublicDomainImportServiceTest extends TestCase {
 					'opus' => $opus,
 					'publisher' => $publisher,
 					'referenceAudioLinks' => $referenceAudioLinks,
+					'externalIds' => $externalIds,
 				];
 				return $createdData;
 			});
 
+		$capturedProvenance = null;
+		$songService->expects($this->once())
+			->method('setFileProvenance')
+			->willReturnCallback(static function (int $songId, int $songFileId, ?array $prov) use (&$capturedProvenance): void {
+				$capturedProvenance = ['songId' => $songId, 'songFileId' => $songFileId, 'provenance' => $prov];
+			});
+
 		$afterUpload = new LibraryData();
+		$afterUpload->songs = [
+			new \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong(
+				id: 99,
+				title: 'Sonata No. 1',
+				files: [
+					new \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile(
+						id: 501,
+						path: 'Songs/Sonata No. 1/score-a4.pdf',
+					),
+				],
+			),
+		];
 		$capturedUpload = [];
 		$songFileService = $this->createMock(SongFileService::class);
 		$songFileService->expects($this->once())
@@ -194,6 +215,7 @@ class PublicDomainImportServiceTest extends TestCase {
 			'publisher' => 'Breitkopf',
 			'license' => 'Public Domain',
 			'sourceUrl' => 'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1211',
+			'externalId' => '1211',
 			'fileUrls' => [
 				'https://www.mutopiaproject.org/ftp/BeethovenLv/O2/score-a4.pdf',
 				'https://evil.example.com/bad.pdf',
@@ -208,7 +230,12 @@ class PublicDomainImportServiceTest extends TestCase {
 		$this->assertSame([22], $capturedCreate['genreIds']);
 		$this->assertSame('Op. 2, No. 1', $capturedCreate['opus']);
 		$this->assertSame('Breitkopf', $capturedCreate['publisher']);
+		$this->assertSame(['mutopia' => '1211'], $capturedCreate['externalIds']);
 		$this->assertSame('score-a4.pdf', $capturedUpload['fileName']);
 		$this->assertSame('score', $capturedUpload['category']);
+		$this->assertSame(99, $capturedProvenance['songId'] ?? null);
+		$this->assertSame(501, $capturedProvenance['songFileId'] ?? null);
+		$this->assertSame('Mutopia Typeset', $capturedProvenance['provenance']['edition'] ?? null);
+		$this->assertSame('Public Domain', $capturedProvenance['provenance']['license'] ?? null);
 	}
 }

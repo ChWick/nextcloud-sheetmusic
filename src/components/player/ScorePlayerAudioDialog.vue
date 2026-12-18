@@ -68,7 +68,6 @@ const emit = defineEmits<{
 			:page-sync-recording="pageSync?.isRecording.value ?? false"
 			:page-sync-cues="pageSync?.cues.value ?? []"
 			:current-page="currentPage ?? 1"
-			:total-pages="totalPages ?? 1"
 			:can-record="canWrite && (libraryId ?? 0) > 0 && (songId ?? 0) > 0"
 			:library-id="libraryId ?? 0"
 			:song-id="songId ?? 0"

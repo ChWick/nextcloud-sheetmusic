@@ -56,7 +56,6 @@ const props = withDefaults(defineProps<{
 	pageSyncRecording?: boolean
 	pageSyncCues?: AudioPageTurnCue[]
 	currentPage?: number
-	totalPages?: number
 	canRecord?: boolean
 	libraryId?: number
 	songId?: number
@@ -75,7 +74,6 @@ const props = withDefaults(defineProps<{
 	pageSyncRecording: false,
 	pageSyncCues: () => [],
 	currentPage: 1,
-	totalPages: 1,
 	canRecord: false,
 	libraryId: 0,
 	songId: 0,

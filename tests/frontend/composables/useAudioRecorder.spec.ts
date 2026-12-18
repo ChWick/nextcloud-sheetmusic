@@ -166,4 +166,45 @@ describe('useAudioRecorder (fake clock)', () => {
 
 		wrapper.unmount()
 	})
+
+	it('awaits WebM duration header injection before uploading in saveTake', async () => {
+		// Minimal valid WebM header (EBML + unknown-size Segment + Info with TimecodeScale)
+		const minimalWebm = new Uint8Array([
+			0x1a, 0x45, 0xdf, 0xa3, 0x84, 0x42, 0x86, 0x81, 0x01,
+			0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+			0x15, 0x49, 0xa9, 0x66, 0x87,
+			0x2a, 0xd7, 0xb1, 0x83, 0x0f, 0x42, 0x40,
+		])
+		uploadSongFileMock.mockResolvedValue({ data: { ocs: { data: { songs: [] } } } })
+
+		const { api, wrapper } = mountComposable()
+		await api.startRecording()
+		vi.advanceTimersByTime(3200)
+
+		// Override stop to emit the real minimal WebM buffer
+		if (lastRecorder) {
+			lastRecorder.stop = vi.fn(() => {
+				lastRecorder!.state = 'inactive'
+				lastRecorder!.ondataavailable?.({ data: new Blob([minimalWebm], { type: 'audio/webm;codecs=opus' }) })
+				lastRecorder!.onstop?.()
+			})
+		}
+
+		api.stopRecording()
+		// Immediately call saveTake without waiting for microtasks -> must await WebM duration patch!
+		await api.saveTake({ libraryId: 1, songId: 2, songTitle: 'Test' })
+
+		const uploadedFile = uploadSongFileMock.mock.calls[0][2] as File
+		const uploadedBytes = new Uint8Array(await uploadedFile.arrayBuffer())
+		// Patched WebM is 11 bytes longer and contains EBML Duration element [0x44, 0x89, 0x88]
+		expect(uploadedBytes.length).toBe(minimalWebm.length + 11)
+		const durIdx = uploadedBytes.findIndex((_, i) =>
+			uploadedBytes[i] === 0x44 && uploadedBytes[i + 1] === 0x89 && uploadedBytes[i + 2] === 0x88,
+		)
+		expect(durIdx).toBeGreaterThan(0)
+		const durationMs = new DataView(uploadedBytes.buffer, durIdx + 3, 8).getFloat64(0, false)
+		expect(durationMs).toBeCloseTo(3200, 1)
+
+		wrapper.unmount()
+	})
 })

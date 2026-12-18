@@ -82,6 +82,7 @@ final class SongControllerTest extends TestCase {
 			$this->rootFolder,
 			$integrityService,
 			$songHistoryService,
+			internalSongAttributeMapper: $this->attributeMapper,
 		);
 
 		$this->userSession = new FakeUserSession($this->user);
@@ -312,5 +313,47 @@ final class SongControllerTest extends TestCase {
 		$activeFiles = $this->songFileMapper->findAllForSong((int)$keepSong->id);
 		$this->assertCount(2, $activeFiles);
 		$this->assertSame([700, 701], array_map(static fn (InternalSongFile $f): int => $f->fileId, $activeFiles));
+	}
+
+	public function testUpdateAudioPageTurnCuesValidatesAndPersists(): void {
+		$song = $this->songMapper->insert(new InternalSong(
+			uuid: 'uuid-audio-cues-song',
+			libraryId: $this->libraryId,
+			title: 'Audio Cues Test',
+		));
+		$songId = (int)$song->id;
+
+		// Invalid IDs -> 400
+		$bad = $this->controller->updateAudioPageTurnCues(0, $this->libraryId, []);
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $bad->getStatus());
+
+		// Unknown song -> 404
+		$missing = $this->controller->updateAudioPageTurnCues(999999, $this->libraryId, []);
+		$this->assertSame(Http::STATUS_NOT_FOUND, $missing->getStatus());
+
+		// Valid JSON string payload -> 200 and persisted
+		$ok = $this->controller->updateAudioPageTurnCues(
+			$songId,
+			$this->libraryId,
+			'{"12":[{"time":25.5,"page":3},{"time":10,"page":2}]}',
+		);
+		$this->assertSame(Http::STATUS_OK, $ok->getStatus());
+		$hydrated = $this->songMapper->findSong($songId, $this->user);
+		$this->assertSame([
+			'12' => [
+				['time' => 10.0, 'page' => 2],
+				['time' => 25.5, 'page' => 3],
+			],
+		], $hydrated?->audioPageTurnCues);
+
+		// Unauthenticated -> 401
+		$anonController = new SongController(
+			'sheetmusic',
+			\OC::$server->get(IRequest::class),
+			$this->songService,
+			new FakeUserSession(null),
+		);
+		$unauth = $anonController->updateAudioPageTurnCues($songId, $this->libraryId, []);
+		$this->assertSame(Http::STATUS_UNAUTHORIZED, $unauth->getStatus());
 	}
 }

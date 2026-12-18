@@ -42,6 +42,7 @@ export function useAudioRecorder() {
 	let analyserNode: AnalyserNode | null = null
 	let micSourceNode: MediaStreamAudioSourceNode | null = null
 	let analyserBuffer: Uint8Array<ArrayBuffer> | null = null
+	let pendingDurationFix: Promise<void> | null = null
 
 	function stopTimer() {
 		if (timerId !== null) {
@@ -192,12 +193,20 @@ export function useAudioRecorder() {
 			if (finalMime.toLowerCase().includes('webm') && recordedDurationMs > 0) {
 				// Synchronously set initial state so UI reacts immediately, then swap in patched WebM blob
 				finalizeBlob(rawBlob)
-				void fixWebmBlobDuration(rawBlob, recordedDurationMs).then((patched) => {
-					if (patched !== rawBlob && state.value === 'recorded') {
-						finalizeBlob(patched)
-					}
-				})
+				const fixPromise = fixWebmBlobDuration(rawBlob, recordedDurationMs)
+					.then((patched) => {
+						if (patched !== rawBlob && state.value === 'recorded' && pendingDurationFix === fixPromise) {
+							finalizeBlob(patched)
+						}
+					})
+					.finally(() => {
+						if (pendingDurationFix === fixPromise) {
+							pendingDurationFix = null
+						}
+					})
+				pendingDurationFix = fixPromise
 			} else {
+				pendingDurationFix = null
 				finalizeBlob(rawBlob)
 			}
 		}
@@ -242,6 +251,7 @@ export function useAudioRecorder() {
 	}
 
 	function discardRecording(): void {
+		pendingDurationFix = null
 		stopTimer()
 		if (recorder && recorder.state !== 'inactive') {
 			try {
@@ -263,7 +273,11 @@ export function useAudioRecorder() {
 	}
 
 	async function saveTake(options: SaveRehearsalTakeOptions): Promise<LibraryData | null> {
-		if (!recordedBlob.value || isSaving.value) return null
+		if (isSaving.value) return null
+		if (pendingDurationFix) {
+			await pendingDurationFix
+		}
+		if (!recordedBlob.value) return null
 		isSaving.value = true
 		error.value = null
 		try {

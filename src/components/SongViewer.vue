@@ -431,7 +431,6 @@ const playbackBarProps = computed(() => ({
 	pageSyncRecording: audioPageTurnSync.isRecording.value,
 	pageSyncCues: audioPageTurnSync.cues.value,
 	currentPage: previewSidebarRef.value?.currentPage ?? 1,
-	totalPages: previewSidebarRef.value?.totalPages ?? 1,
 	canRecord: Boolean(props.canWrite && props.libraryId > 0 && props.song?.id),
 	libraryId: props.libraryId,
 	songId: props.song?.id ?? 0,
