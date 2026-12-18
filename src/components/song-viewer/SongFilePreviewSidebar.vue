@@ -232,12 +232,14 @@ defineExpose({
 <style module>
 .previewSidebarShell {
 	flex: 0 0 min(460px, 45vw);
+	width: min(460px, 45vw);
 	align-self: stretch;
 	height: 100%;
 	max-height: 100%;
 	min-height: 0;
 	overflow: hidden;
 	display: flex;
+	box-sizing: border-box;
 	border-left: 1px solid var(--color-border);
 	background: var(--color-main-background);
 }
@@ -255,10 +257,14 @@ defineExpose({
 	background: color-mix(in srgb, var(--color-primary-element, #0082c9) 35%, transparent);
 }
 
-.previewSidebarShell :global(.app-sidebar) {
+div.previewSidebarShell :global(.app-sidebar) {
+	flex: 1 1 0;
+	min-width: 0;
+	width: auto;
+	margin-inline-end: 0;
+	position: relative;
 	height: 100%;
 	max-height: 100%;
-	width: 100%;
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
@@ -307,6 +313,7 @@ defineExpose({
 		top: var(--header-height, 50px);
 		right: 0;
 		bottom: 0;
+		width: min(460px, 100vw);
 		height: calc(100vh - var(--header-height, 50px));
 		max-height: calc(100vh - var(--header-height, 50px));
 		z-index: 1000;

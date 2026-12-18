@@ -154,4 +154,46 @@ describe('SongFilePreviewSidebar', () => {
 		await openBtn.trigger('click')
 		expect(wrapper.emitted('openSong')).toHaveLength(1)
 	})
+
+	it('updates shell width smoothly via resize handle pointer drag and clamps within bounds', async () => {
+		const wrapper = mount(SongFilePreviewSidebar, {
+			props: {
+				open: true,
+				file: mockPdfFile,
+				fileUrl: '/dav/full.pdf',
+				song: mockSong,
+			},
+			global: {
+				stubs: { Teleport: true, FilePreviewer: true },
+			},
+		})
+
+		const shell = wrapper.element as HTMLElement
+		shell.getBoundingClientRect = () => ({
+			width: 460,
+			height: 700,
+			top: 0,
+			left: 0,
+			bottom: 700,
+			right: 460,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		})
+
+		const handle = wrapper.get('[data-test="song-file-preview-resize"]')
+		await handle.trigger('pointerdown', { button: 0, pointerType: 'mouse', clientX: 500 })
+
+		window.dispatchEvent(new PointerEvent('pointermove', { clientX: 440 }))
+		await wrapper.vm.$nextTick()
+		expect(shell.style.width).toBe('520px')
+		expect(shell.style.flexBasis).toBe('520px')
+
+		window.dispatchEvent(new PointerEvent('pointermove', { clientX: 900 }))
+		await wrapper.vm.$nextTick()
+		expect(shell.style.width).toBe('280px')
+
+		window.dispatchEvent(new PointerEvent('pointerup'))
+		wrapper.unmount()
+	})
 })

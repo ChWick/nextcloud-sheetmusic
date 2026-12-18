@@ -308,4 +308,67 @@ test.describe('Unified file preview sidebar (setlists, bookmarks, MIDI, DOCX, an
 		await expect(sourceCard).toBeVisible()
 		await expect(sourceCard).toContainText('MuseScore')
 	})
+
+	test('keeps preview sidebar width stable on narrow viewports (<= 900px) without step-by-step growth', async ({ page }) => {
+		await page.setViewportSize({ width: 850, height: 800 })
+		await setupMockApi(page)
+		const pdfBytes = await buildMultiPagePdf(2)
+
+		await page.route('**/dav/files/admin/Noten/Beethoven*', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/pdf',
+				body: pdfBytes,
+			})
+		})
+
+		await page.goto('/#/library/1/songs')
+		await page.addStyleTag({ content: 'html, body { height: 100%; margin: 0; } main.app-content { height: 100vh !important; } .app-navigation--closed { display: none !important; }' })
+		const symphonyRow = page.locator('tr', { hasText: 'Symphony No. 5' })
+		const previewBtn = symphonyRow.locator('[data-test="song-row-preview-button"]')
+		await expect(previewBtn).toBeVisible()
+		await previewBtn.click()
+
+		const sidebar = page.locator('[data-test="song-file-preview-sidebar"]')
+		await expect(sidebar).toBeVisible()
+
+		const canvas = sidebar.locator('[data-test="pdf-viewer-container"] canvas').first()
+		await expect(canvas).toBeVisible()
+
+		const initial = await page.evaluate(() => {
+			const sb = document.querySelector('[data-test="song-file-preview-sidebar"]') as HTMLElement | null
+			const shell = sb?.parentElement as HTMLElement | null
+			const handle = shell?.querySelector('[data-test="song-file-preview-resize"]') as HTMLElement | null
+			const c = sb?.querySelector('[data-test="pdf-viewer-container"] canvas') as HTMLElement | null
+			return {
+				shellW: shell ? Math.round(shell.getBoundingClientRect().width) : 0,
+				sbW: sb ? Math.round(sb.getBoundingClientRect().width) : 0,
+				handleW: handle ? Math.round(handle.getBoundingClientRect().width) : 0,
+				canvasW: c ? Math.round(c.getBoundingClientRect().width) : 0,
+			}
+		})
+
+		// Explicit fixed-mode width (~460px) and .app-sidebar fits inside shell alongside the 6px resize handle
+		expect(initial.shellW).toBeGreaterThanOrEqual(455)
+		expect(initial.shellW).toBeLessThanOrEqual(465)
+		expect(initial.sbW + initial.handleW).toBeLessThanOrEqual(initial.shellW)
+
+		// Wait across multiple 150ms ResizeObserver debounce cycles and confirm zero drift
+		await page.waitForTimeout(800)
+
+		const after = await page.evaluate(() => {
+			const sb = document.querySelector('[data-test="song-file-preview-sidebar"]') as HTMLElement | null
+			const shell = sb?.parentElement as HTMLElement | null
+			const c = sb?.querySelector('[data-test="pdf-viewer-container"] canvas') as HTMLElement | null
+			return {
+				shellW: shell ? Math.round(shell.getBoundingClientRect().width) : 0,
+				sbW: sb ? Math.round(sb.getBoundingClientRect().width) : 0,
+				canvasW: c ? Math.round(c.getBoundingClientRect().width) : 0,
+			}
+		})
+
+		expect(after.shellW).toBe(initial.shellW)
+		expect(after.sbW).toBe(initial.sbW)
+		expect(after.canvasW).toBe(initial.canvasW)
+	})
 })
