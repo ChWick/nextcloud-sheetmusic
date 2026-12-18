@@ -29,7 +29,6 @@ import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
 import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
-import MicrophoneIcon from 'vue-material-design-icons/Microphone.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -543,15 +542,6 @@ defineExpose({
 						</span>
 						<div v-if="canWrite && !isEditing" :class="$style.cardHeaderActions">
 							<button
-								v-if="libraryId > 0"
-								type="button"
-								:class="$style.textLinkBtn"
-								data-test="song-hub-record-button"
-								@click="isAudioPlayerOpen = true">
-								<MicrophoneIcon :size="14" />
-								{{ t('sheetmusic', 'Record Take') }}
-							</button>
-							<button
 								type="button"
 								:class="$style.textLinkBtn"
 								data-test="song-hub-edit-button"
@@ -667,7 +657,8 @@ defineExpose({
 					:song="song"
 					:library-id="libraryId"
 					:can-write="canWrite"
-					@updated="handleUpdated" />
+					@updated="handleUpdated"
+					@record-take="isAudioPlayerOpen = true" />
 
 				<!-- Per-Song Discussion Comments -->
 				<SongCommentsCard

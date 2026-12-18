@@ -10,6 +10,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import DeleteOutlineIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
+import MicrophoneIcon from 'vue-material-design-icons/Microphone.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import type { LibraryData, ReferenceAudioLink, Song } from '../../types/song'
@@ -30,6 +31,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	updated: [data: LibraryData]
+	'record-take': []
 }>()
 
 const isAdding = ref(false)
@@ -130,15 +132,26 @@ async function handleRemoveLink(id: string) {
 				<LinkVariantIcon :size="18" />
 				{{ t('sheetmusic', 'Other Resources') }}
 			</span>
-			<button
-				v-if="canWrite && !isAdding"
-				type="button"
-				:class="$style.addLinkBtn"
-				data-test="reference-audio-add-toggle"
-				@click="isAdding = true">
-				<PlusIcon :size="15" />
-				{{ t('sheetmusic', 'Add Link') }}
-			</button>
+			<div v-if="canWrite" :class="$style.headerActions">
+				<button
+					v-if="libraryId > 0"
+					type="button"
+					:class="$style.addLinkBtn"
+					data-test="song-hub-record-button"
+					@click="emit('record-take')">
+					<MicrophoneIcon :size="15" />
+					{{ t('sheetmusic', 'Record Take') }}
+				</button>
+				<button
+					v-if="!isAdding"
+					type="button"
+					:class="$style.addLinkBtn"
+					data-test="reference-audio-add-toggle"
+					@click="isAdding = true">
+					<PlusIcon :size="15" />
+					{{ t('sheetmusic', 'Add Link') }}
+				</button>
+			</div>
 		</div>
 
 		<div v-if="isAdding && canWrite" :class="$style.addForm" data-test="reference-audio-form">
@@ -229,7 +242,15 @@ async function handleRemoveLink(id: string) {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 8px;
+}
+
+.headerActions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
 }
 
 .title {
