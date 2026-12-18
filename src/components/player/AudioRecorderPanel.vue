@@ -21,23 +21,33 @@ const props = withDefaults(defineProps<{
 	activeVoiceId?: number | null
 	activeVoiceName?: string | null
 	compact?: boolean
+	recorder?: ReturnType<typeof useAudioRecorder> | null
+	hideIdlePanel?: boolean
 }>(), {
 	activeVoiceId: null,
 	activeVoiceName: null,
 	compact: false,
+	recorder: null,
+	hideIdlePanel: false,
 })
 
 const emit = defineEmits<{
 	saved: [data: LibraryData]
 }>()
 
-const recorder = useAudioRecorder()
+const internalRecorder = props.recorder ? null : useAudioRecorder()
+const recorder = props.recorder ?? internalRecorder!
 const takeLabel = ref('')
 
 // Reset unsaved recording if song changes
 watch(() => props.songId, () => {
 	recorder.discardRecording()
 	takeLabel.value = ''
+})
+
+const shouldRenderPanel = computed(() => {
+	if (!props.hideIdlePanel) return true
+	return recorder.state.value !== 'idle' || Boolean(recorder.error.value)
 })
 
 const elapsedLabel = computed(() => formatRecordingDuration(recorder.elapsedSeconds.value))
@@ -61,7 +71,10 @@ async function handleSave() {
 </script>
 
 <template>
-	<div :class="[$style.panel, compact && $style.panelCompact]" data-test="audio-recorder-panel">
+	<div
+		v-if="shouldRenderPanel"
+		:class="[$style.panel, compact && $style.panelCompact]"
+		data-test="audio-recorder-panel">
 		<div :class="$style.headerRow">
 			<span :class="$style.title">
 				<MicrophoneIcon :size="16" />

@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
-import PauseIcon from 'vue-material-design-icons/Pause.vue'
-import PlayIcon from 'vue-material-design-icons/Play.vue'
 import BookOpenPageVariantIcon from 'vue-material-design-icons/BookOpenPageVariant.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
+import MusicNoteOutlineIcon from 'vue-material-design-icons/MusicNoteOutline.vue'
+import PauseIcon from 'vue-material-design-icons/Pause.vue'
+import PianoIcon from 'vue-material-design-icons/Piano.vue'
+import PlayIcon from 'vue-material-design-icons/Play.vue'
 import RayEndIcon from 'vue-material-design-icons/RayEnd.vue'
 import RayStartIcon from 'vue-material-design-icons/RayStart.vue'
+import RecordIcon from 'vue-material-design-icons/Record.vue'
 import RecordCircleOutlineIcon from 'vue-material-design-icons/RecordCircleOutline.vue'
 import RepeatIcon from 'vue-material-design-icons/Repeat.vue'
 import RepeatOffIcon from 'vue-material-design-icons/RepeatOff.vue'
 import StopIcon from 'vue-material-design-icons/Stop.vue'
 import TuneVariantIcon from 'vue-material-design-icons/TuneVariant.vue'
 import ViewportPopover from '../ViewportPopover.vue'
+import AudioRecorderPanel from './AudioRecorderPanel.vue'
 import VoiceMixerPopover from './VoiceMixerPopover.vue'
+import { useAudioRecorder } from '../../composables/useAudioRecorder'
 import type { PlaybackMixerChannel, PlaybackSourceOption } from '../../composables/useSongPlayback'
-import type { AudioPageTurnCue, Voice } from '../../types/song'
+import type { AudioPageTurnCue, LibraryData, Voice } from '../../types/song'
 import {
 	formatPitchSemitonesLabel,
 	MAX_PITCH_SEMITONES,
@@ -59,6 +64,10 @@ const props = withDefaults(defineProps<{
 	pageSyncCues?: AudioPageTurnCue[]
 	currentPage?: number
 	totalPages?: number
+	canRecord?: boolean
+	libraryId?: number
+	songId?: number
+	songTitle?: string
 }>(), {
 	isLoading: false,
 	pitchSemitones: 0,
@@ -74,6 +83,10 @@ const props = withDefaults(defineProps<{
 	pageSyncCues: () => [],
 	currentPage: 1,
 	totalPages: 1,
+	canRecord: false,
+	libraryId: 0,
+	songId: 0,
+	songTitle: '',
 })
 
 const emit = defineEmits<{
@@ -98,10 +111,25 @@ const emit = defineEmits<{
 	markPageTurnCue: []
 	removePageTurnCue: [index: number]
 	clearPageTurnCues: []
+	recordingSaved: [data: LibraryData]
 	'update:popoverOpen': [open: boolean]
 	pauseAutoHide: []
 	resumeAutoHide: []
 }>()
+
+const recorder = useAudioRecorder()
+
+const isRecorderActive = computed(() =>
+	recorder.state.value === 'recording' || recorder.state.value === 'paused',
+)
+
+function handleRecordButtonClick() {
+	if (isRecorderActive.value) {
+		recorder.stopRecording()
+		return
+	}
+	void recorder.startRecording()
+}
 
 const isMixerOpen = ref(false)
 const isSpeedOpen = ref(false)
@@ -184,35 +212,57 @@ const loopLabel = computed(() => {
 
 <template>
 	<div
-		v-if="hasPlayback && (visible || isPlaying)"
+		v-if="(hasPlayback || canRecord) && (visible || isPlaying || recorder.state.value !== 'idle')"
 		:class="[
-			$style.playbackBar,
+			$style.playbackShell,
 			dockedInStage && $style.dockedStage,
 			!visible && isPlaying && $style.miniFloatingPill,
 		]"
 		data-test="player-playback-bar"
 		@mouseenter="emit('pauseAutoHide')"
 		@mouseleave="emit('resumeAutoHide')">
-		<button
-			type="button"
-			:class="[$style.transportBtn, $style.playPrimary]"
-			:disabled="isLoading"
-			:aria-label="isPlaying ? t('sheetmusic', 'Pause playback') : t('sheetmusic', 'Start playback')"
-			data-test="playback-toggle-btn"
-			@click.stop="emit('togglePlay')">
-			<PauseIcon v-if="isPlaying" :size="18" />
-			<PlayIcon v-else :size="18" />
-		</button>
-
-		<template v-if="visible || !dockedInStage">
+		<div :class="$style.playbackBar">
 			<button
+				v-if="hasPlayback"
 				type="button"
-				:class="$style.transportBtn"
-				:aria-label="t('sheetmusic', 'Stop and rewind')"
-				data-test="playback-stop-btn"
-				@click.stop="emit('stop')">
-				<StopIcon :size="16" />
+				:class="[$style.transportBtn, $style.playPrimary]"
+				:disabled="isLoading"
+				:aria-label="isPlaying ? t('sheetmusic', 'Pause playback') : t('sheetmusic', 'Start playback')"
+				data-test="playback-toggle-btn"
+				@click.stop="emit('togglePlay')">
+				<PauseIcon v-if="isPlaying" :size="18" />
+				<PlayIcon v-else :size="18" />
 			</button>
+
+			<template v-if="visible || !dockedInStage">
+				<button
+					v-if="hasPlayback"
+					type="button"
+					:class="$style.transportBtn"
+					:aria-label="t('sheetmusic', 'Stop and rewind')"
+					data-test="playback-stop-btn"
+					@click.stop="emit('stop')">
+					<StopIcon :size="16" />
+				</button>
+
+				<button
+					v-if="canRecord"
+					type="button"
+					:class="[$style.transportBtn, $style.recordBtn, isRecorderActive && $style.recordBtnActive]"
+					:disabled="!recorder.isSupported.value || recorder.isSaving.value"
+					:title="isRecorderActive ? t('sheetmusic', 'Stop recording') : t('sheetmusic', 'Record rehearsal take')"
+					:aria-label="isRecorderActive ? t('sheetmusic', 'Stop recording') : t('sheetmusic', 'Record rehearsal take')"
+					data-test="playback-record-btn"
+					@click.stop="handleRecordButtonClick">
+					<StopIcon v-if="isRecorderActive" :size="16" />
+					<RecordIcon v-else :size="18" />
+				</button>
+
+				<span v-if="!hasPlayback && recorder.state.value === 'idle'" :class="$style.emptyRecordHint">
+					{{ t('sheetmusic', 'Press record to capture a rehearsal take') }}
+				</span>
+
+				<template v-if="hasPlayback">
 
 			<span :class="$style.timeReadout">
 				{{ formatClock(currentTime) }} / {{ formatClock(duration) }}
@@ -523,20 +573,55 @@ const loopLabel = computed(() => {
 					@toggle-channel-solo="emit('toggleChannelSolo', $event)"
 					@toggle-play-along-mute-my-voice="emit('togglePlayAlongMuteMyVoice')"
 					@assign-file-voice="(fid, vid) => emit('assignFileVoice', fid, vid)" />
-			</ViewportPopover>
-		</template>
-		<span v-else :class="$style.miniTime">{{ formatClock(currentTime) }}</span>
+				</ViewportPopover>
+				</template>
+			</template>
+			<span v-else :class="$style.miniTime">{{ formatClock(currentTime) }}</span>
+		</div>
+
+		<AudioRecorderPanel
+			v-if="canRecord && libraryId > 0 && songId > 0"
+			:library-id="libraryId"
+			:song-id="songId"
+			:song-title="songTitle"
+			:active-voice-id="activeVoiceId"
+			:active-voice-name="activeVoiceName"
+			:recorder="recorder"
+			:hide-idle-panel="true"
+			:compact="true"
+			@saved="emit('recordingSaved', $event)" />
+
+		<div
+			v-if="hasPlayback && sources.length > 1 && (visible || !dockedInStage)"
+			:class="$style.sourceSelector"
+			role="tablist"
+			:aria-label="t('sheetmusic', 'Audio & MIDI tracks')"
+			data-test="playback-source-selector">
+			<button
+				v-for="src in sources"
+				:key="src.key"
+				type="button"
+				role="tab"
+				:aria-selected="src.key === selectedSourceKey"
+				:class="[$style.sourceChip, src.key === selectedSourceKey && $style.sourceChipActive]"
+				:data-test="`playback-source-option-${src.key}`"
+				@click.stop="emit('selectSource', src.key)">
+				<PianoIcon v-if="src.kind === 'midi'" :size="14" />
+				<TuneVariantIcon v-else-if="src.kind === 'stems'" :size="14" />
+				<MusicNoteOutlineIcon v-else :size="14" />
+				<span :class="$style.sourceChipLabel">{{ src.label }}</span>
+			</button>
+		</div>
 	</div>
 </template>
 
 <style module>
-.playbackBar {
+.playbackShell {
 	position: relative;
 	z-index: 30;
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 8px;
+	flex-direction: column;
+	gap: 8px;
 	padding: 6px 12px;
 	max-width: 100%;
 	box-sizing: border-box;
@@ -545,6 +630,15 @@ const loopLabel = computed(() => {
 	border: 1px solid var(--color-border);
 	border-radius: 12px;
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+}
+
+.playbackBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 8px;
+	max-width: 100%;
+	min-width: 0;
 }
 
 .dockedStage {
@@ -585,6 +679,76 @@ button[type='button'].playPrimary {
 	background: var(--color-primary-element, #0082c9);
 	border-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element-text, #ffffff);
+}
+
+button[type='button'].recordBtn {
+	background: var(--color-element-error, #e9322d);
+	border-color: var(--color-element-error, #e9322d);
+	color: #ffffff;
+}
+
+button[type='button'].recordBtn:hover:not(:disabled) {
+	filter: brightness(0.92);
+}
+
+button[type='button'].recordBtn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+button[type='button'].recordBtnActive {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-element-error, #e9322d) 30%, transparent);
+}
+
+.emptyRecordHint {
+	font-size: 0.82rem;
+	color: var(--color-text-maxcontrast);
+}
+
+.sourceSelector {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding-top: 6px;
+	border-top: 1px solid var(--color-border);
+	max-width: 100%;
+	min-width: 0;
+}
+
+button[type='button'].sourceChip {
+	min-height: 28px;
+	max-width: 100%;
+	margin: 0;
+	padding: 3px 9px;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	border: 1px solid var(--color-border);
+	border-radius: 999px;
+	background: var(--color-background-hover);
+	color: var(--color-main-text);
+	font-size: 0.78rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+button[type='button'].sourceChip:hover {
+	border-color: var(--color-primary-element);
+}
+
+button[type='button'].sourceChipActive {
+	background: var(--color-primary-element-light);
+	border-color: var(--color-primary-element);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	font-weight: 600;
+}
+
+.sourceChipLabel {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 240px;
 }
 
 .timeReadout,

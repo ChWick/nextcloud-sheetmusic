@@ -45,7 +45,6 @@ import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
-import AudioRecorderPanel from './player/AudioRecorderPanel.vue'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
 import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
@@ -433,6 +432,10 @@ const playbackBarProps = computed(() => ({
 	pageSyncCues: audioPageTurnSync.cues.value,
 	currentPage: previewSidebarRef.value?.currentPage ?? 1,
 	totalPages: previewSidebarRef.value?.totalPages ?? 1,
+	canRecord: Boolean(props.canWrite && props.libraryId > 0 && props.song?.id),
+	libraryId: props.libraryId,
+	songId: props.song?.id ?? 0,
+	songTitle: props.song?.title ?? '',
 }))
 
 const isSidebarPreviewAudio = computed(() => (
@@ -584,7 +587,6 @@ defineExpose({
 					@closing="closeAudioPlayer">
 					<div :class="$style.audioDialogBody">
 						<PlayerPlaybackBar
-							v-if="playback.hasPlayback.value"
 							v-bind="playbackBarProps"
 							@toggle-play="playback.togglePlay()"
 							@stop="playback.stop()"
@@ -606,15 +608,8 @@ defineExpose({
 							@toggle-page-sync-record="audioPageTurnSync.toggleRecording()"
 							@mark-page-turn-cue="audioPageTurnSync.markCurrentPage()"
 							@remove-page-turn-cue="audioPageTurnSync.removeCue($event)"
-							@clear-page-turn-cues="audioPageTurnSync.clearCues()" />
-						<AudioRecorderPanel
-							v-if="canWrite && libraryId > 0 && song"
-							:library-id="libraryId"
-							:song-id="song.id"
-							:song-title="song.title"
-							:active-voice-id="activeVoiceId"
-							:active-voice-name="activeVoiceName"
-							@saved="handleUpdated" />
+							@clear-page-turn-cues="audioPageTurnSync.clearCues()"
+							@recording-saved="handleUpdated" />
 					</div>
 				</NcDialog>
 
@@ -750,7 +745,8 @@ defineExpose({
 							@toggle-page-sync-record="audioPageTurnSync.toggleRecording()"
 							@mark-page-turn-cue="audioPageTurnSync.markCurrentPage()"
 							@remove-page-turn-cue="audioPageTurnSync.removeCue($event)"
-							@clear-page-turn-cues="audioPageTurnSync.clearCues()" />
+							@clear-page-turn-cues="audioPageTurnSync.clearCues()"
+							@recording-saved="handleUpdated" />
 					</div>
 				</template>
 			</SongFilePreviewSidebar>

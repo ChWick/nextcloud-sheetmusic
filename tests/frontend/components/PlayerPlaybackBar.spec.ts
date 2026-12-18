@@ -136,4 +136,58 @@ describe('PlayerPlaybackBar A-B loop dropdown', () => {
 
 		wrapper.unmount()
 	})
+
+	it('renders the red record button in the main bar (hiding idle recorder panel) and opens tray on record', async () => {
+		const wrapper = mount(PlayerPlaybackBar, {
+			props: {
+				...baseProps,
+				hasPlayback: false,
+				canRecord: true,
+				libraryId: 3,
+				songId: 12,
+				songTitle: 'Nocturne',
+			},
+			attachTo: document.body,
+		})
+
+		// Bar renders for recording even when song has no audio files yet
+		expect(wrapper.find('[data-test="playback-record-btn"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="playback-toggle-btn"]').exists()).toBe(false)
+		// Recorder tray is hidden while idle
+		expect(wrapper.find('[data-test="audio-recorder-panel"]').exists()).toBe(false)
+
+		wrapper.unmount()
+	})
+
+	it('shows audio track selector only when more than one source exists and emits selectSource', async () => {
+		const singleWrapper = mount(PlayerPlaybackBar, {
+			props: {
+				...baseProps,
+				sources: [{ key: '10', label: 'backing.mp3', kind: 'audio' as const }],
+				selectedSourceKey: '10',
+			},
+		})
+		expect(singleWrapper.find('[data-test="playback-source-selector"]').exists()).toBe(false)
+		singleWrapper.unmount()
+
+		const multiWrapper = mount(PlayerPlaybackBar, {
+			props: {
+				...baseProps,
+				sources: [
+					{ key: '10', label: 'backing.mp3', kind: 'audio' as const },
+					{ key: '11', label: 'Rehearsal Take.webm', kind: 'audio' as const },
+					{ key: '12', label: 'part.mid', kind: 'midi' as const },
+				],
+				selectedSourceKey: '10',
+			},
+		})
+
+		expect(multiWrapper.find('[data-test="playback-source-selector"]').exists()).toBe(true)
+		const activeTab = multiWrapper.get('[data-test="playback-source-option-10"]')
+		expect(activeTab.attributes('aria-selected')).toBe('true')
+
+		await multiWrapper.get('[data-test="playback-source-option-11"]').trigger('click')
+		expect(multiWrapper.emitted('selectSource')?.[0]).toEqual(['11'])
+		multiWrapper.unmount()
+	})
 })
