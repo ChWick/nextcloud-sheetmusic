@@ -140,6 +140,7 @@ export function useAudioPageTurnSync(options: UseAudioPageTurnSyncOptions) {
 			if (idx === lastTriggeredCueIndex) {
 				return
 			}
+			const prevIdx = lastTriggeredCueIndex
 			lastTriggeredCueIndex = idx
 			if (idx >= 0) {
 				const targetPage = activeCues[idx].page
@@ -147,6 +148,10 @@ export function useAudioPageTurnSync(options: UseAudioPageTurnSyncOptions) {
 					suppressRecordUntilMs = Date.now() + 250
 					options.goToPage(targetPage)
 				}
+			} else if (prevIdx >= 0 && activeCues[0].page > 1 && options.currentPage() !== 1) {
+				// Rewound / looped before the first cue (e.g. first cue is p. 2 at 0:14) -> return to p. 1
+				suppressRecordUntilMs = Date.now() + 250
+				options.goToPage(1)
 			}
 		},
 	)

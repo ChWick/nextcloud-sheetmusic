@@ -66,6 +66,7 @@ final class SongFileControllerTest extends TestCase {
 			$this->songFileMapper,
 			$this->songMapper,
 			$this->libraryMapper,
+			internalSongAttributeMapper: $this->attributeMapper,
 		);
 
 		$this->userSession = new FakeUserSession($this->user);
@@ -279,5 +280,44 @@ final class SongFileControllerTest extends TestCase {
 		$res = $this->controller->getSongFileVersions(1, 99999, $this->libraryId);
 		$this->assertSame(Http::STATUS_OK, $res->getStatus());
 		$this->assertSame([], $res->getData());
+	}
+
+	public function testUploadSongFileParsesProvenanceJsonParam(): void {
+		$song = $this->songMapper->insert(new InternalSong(
+			libraryId: $this->libraryId,
+			title: 'Provenance Upload Song',
+		));
+
+		$tmp = tempnam(sys_get_temp_dir(), 'test_prov_upload_');
+		file_put_contents($tmp, '%PDF-1.4 provenance test');
+
+		$this->request->setUploadedFile('file', [
+			'tmp_name' => $tmp,
+			'name' => 'imslp-edition.pdf',
+			'type' => 'application/pdf',
+			'size' => filesize($tmp),
+			'error' => UPLOAD_ERR_OK,
+		]);
+		$this->request->setParam('category', 'score');
+		$this->request->setParam('provenance', json_encode([
+			'edition' => 'Breitkopf Urtext',
+			'license' => 'Public Domain',
+		], JSON_THROW_ON_ERROR));
+
+		try {
+			$res = $this->controller->uploadSongFile((int)$song->id, $this->libraryId);
+			$this->assertSame(Http::STATUS_OK, $res->getStatus());
+		} finally {
+			if (is_file($tmp)) {
+				unlink($tmp);
+			}
+		}
+
+		$hydrated = $this->songMapper->findSong((int)$song->id, $this->user);
+		$this->assertCount(1, $hydrated?->files ?? []);
+		$this->assertSame([
+			'edition' => 'Breitkopf Urtext',
+			'license' => 'Public Domain',
+		], $hydrated?->files[0]->provenance);
 	}
 }

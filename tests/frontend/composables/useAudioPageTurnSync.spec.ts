@@ -63,6 +63,11 @@ describe('useAudioPageTurnSync', () => {
 		currentTime.value = 12.0
 		await nextTick()
 		expect(goToPage).toHaveBeenLastCalledWith(2)
+
+		// Looping / seeking before the first cue (0:10 -> p. 2) returns to page 1
+		currentTime.value = 2.0
+		await nextTick()
+		expect(goToPage).toHaveBeenLastCalledWith(1)
 	})
 
 	it('records manual page turns while recording mode is active and persists to backend', async () => {
