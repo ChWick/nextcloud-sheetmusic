@@ -110,6 +110,10 @@ const emit = defineEmits<{
 
 const recorder = useAudioRecorder()
 
+watch(() => [props.songId, props.canRecord] as const, () => {
+	recorder.discardRecording()
+})
+
 const isRecorderActive = computed(() =>
 	recorder.state.value === 'recording' || recorder.state.value === 'paused',
 )

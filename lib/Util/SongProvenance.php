@@ -142,4 +142,29 @@ final class SongProvenance {
 		$decoded = json_decode($json, true);
 		return is_array($decoded) ? self::sanitizeFileProvenanceMap($decoded) : [];
 	}
+
+	/**
+	 * Return a sanitized copy of a file-provenance map with `$songFileId` updated or removed.
+	 *
+	 * @param array<string, array{edition?: string, publisher?: string, editor?: string, license?: string, sourceUrl?: string, externalId?: string}> $map
+	 * @param array<mixed>|null $provenance
+	 * @return array<string, array{edition?: string, publisher?: string, editor?: string, license?: string, sourceUrl?: string, externalId?: string}>
+	 */
+	public static function withFileProvenance(array $map, int $songFileId, ?array $provenance): array {
+		if ($songFileId <= 0) {
+			return $map;
+		}
+		$key = (string)$songFileId;
+		if ($provenance === null) {
+			unset($map[$key]);
+			return $map;
+		}
+		$entry = self::sanitizeFileProvenanceEntry($provenance);
+		if ($entry === []) {
+			unset($map[$key]);
+		} else {
+			$map[$key] = $entry;
+		}
+		return $map;
+	}
 }

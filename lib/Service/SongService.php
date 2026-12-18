@@ -725,19 +725,11 @@ class SongService {
 			return;
 		}
 		$existingRaw = $this->internalSongAttributeMapper->findForSong($songId, SongProvenance::ATTR_FILE_PROVENANCE);
-		$map = SongProvenance::decodeFileProvenanceMapJson($existingRaw);
-		$key = (string)$songFileId;
-
-		if ($provenance === null) {
-			unset($map[$key]);
-		} else {
-			$entry = SongProvenance::sanitizeFileProvenanceEntry($provenance);
-			if ($entry === []) {
-				unset($map[$key]);
-			} else {
-				$map[$key] = $entry;
-			}
-		}
+		$map = SongProvenance::withFileProvenance(
+			SongProvenance::decodeFileProvenanceMapJson($existingRaw),
+			$songFileId,
+			$provenance,
+		);
 
 		if ($map === []) {
 			$this->internalSongAttributeMapper->removeAttribute($songId, SongProvenance::ATTR_FILE_PROVENANCE);

@@ -80,4 +80,12 @@ class SongProvenanceTest extends TestCase {
 			],
 		], SongProvenance::decodeFileProvenanceMapJson($json));
 	}
+
+	public function testWithFileProvenanceUpsertsAndRemovesEntries(): void {
+		$map = SongProvenance::withFileProvenance([], 12, ['edition' => 'Urtext', 'license' => 'Public Domain']);
+		$this->assertSame(['12' => ['edition' => 'Urtext', 'license' => 'Public Domain']], $map);
+
+		$cleared = SongProvenance::withFileProvenance($map, 12, null);
+		$this->assertSame([], $cleared);
+	}
 }

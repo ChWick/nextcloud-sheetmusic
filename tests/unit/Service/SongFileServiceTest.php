@@ -82,6 +82,7 @@ final class SongFileServiceTest extends TestCase {
 			null,
 			null,
 			$this->entityMapper,
+			internalSongAttributeMapper: $this->attributeMapper,
 		);
 	}
 
@@ -1005,5 +1006,61 @@ final class SongFileServiceTest extends TestCase {
 		self::assertEmpty($this->songFileMapper->findAllForSong($splitData->createdSongId));
 		self::assertCount(1, $this->songFileMapper->findAllForSong((int)$destSong->id));
 		self::assertTrue($this->libraryFolder->nodeExists('Songs/Dies Irae/Soprano Alto Backing.mp3'));
+	}
+
+	public function testUploadSongFilePersistsAndHydratesFileProvenance(): void {
+		$song = $this->songMapper->insert(new InternalSong(
+			id: null,
+			uuid: 'prov-upload-song-uuid',
+			libraryId: $this->libraryId,
+			title: 'Nocturne Op. 9 No. 2',
+		));
+
+		$tmp = tempnam(sys_get_temp_dir(), 'sm_prov_');
+		self::assertNotFalse($tmp);
+		file_put_contents($tmp, "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n");
+
+		try {
+			$result = $this->service->uploadSongFile(
+				user: $this->user,
+				libraryId: $this->libraryId,
+				songId: (int)$song->id,
+				fileInfo: [
+					'name' => 'nocturne-henle.pdf',
+					'tmp_name' => $tmp,
+					'type' => 'application/pdf',
+					'size' => filesize($tmp),
+					'error' => UPLOAD_ERR_OK,
+				],
+				category: 'score',
+				provenance: [
+					'edition' => 'Complete Score (Breitkopf)',
+					'editor' => 'Carl Mikuli',
+					'license' => 'Public Domain',
+					'externalId' => 'IMSLP00123',
+				],
+			);
+
+			self::assertNotNull($result);
+			$hydratedSong = null;
+			foreach ($result->songs as $s) {
+				if ((int)$s->id === (int)$song->id) {
+					$hydratedSong = $s;
+					break;
+				}
+			}
+			self::assertNotNull($hydratedSong);
+			self::assertCount(1, $hydratedSong->files);
+			self::assertSame([
+				'edition' => 'Complete Score (Breitkopf)',
+				'editor' => 'Carl Mikuli',
+				'license' => 'Public Domain',
+				'externalId' => 'IMSLP00123',
+			], $hydratedSong->files[0]->provenance);
+		} finally {
+			if (is_file($tmp)) {
+				@unlink($tmp);
+			}
+		}
 	}
 }

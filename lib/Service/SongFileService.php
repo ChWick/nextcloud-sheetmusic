@@ -204,21 +204,23 @@ class SongFileService {
 		}
 
 		if ($provenance !== null && $this->internalSongAttributeMapper !== null) {
-			$entry = SongProvenance::sanitizeFileProvenanceEntry($provenance);
-			if ($entry !== []) {
-				$linked = $this->internalSongFileMapper->findByFileId($stored['file']->getId());
-				foreach ($linked as $rec) {
-					if ($rec->songId === $songId && $rec->id !== null) {
-						$existingRaw = $this->internalSongAttributeMapper->findForSong($songId, SongProvenance::ATTR_FILE_PROVENANCE);
-						$map = SongProvenance::decodeFileProvenanceMapJson($existingRaw);
-						$map[(string)$rec->id] = $entry;
+			$linked = $this->internalSongFileMapper->findByFileId($stored['file']->getId());
+			foreach ($linked as $rec) {
+				if ($rec->songId === $songId && $rec->id !== null) {
+					$existingRaw = $this->internalSongAttributeMapper->findForSong($songId, SongProvenance::ATTR_FILE_PROVENANCE);
+					$map = SongProvenance::withFileProvenance(
+						SongProvenance::decodeFileProvenanceMapJson($existingRaw),
+						(int)$rec->id,
+						$provenance,
+					);
+					if ($map !== []) {
 						$this->internalSongAttributeMapper->setAttribute(
 							$songId,
 							SongProvenance::ATTR_FILE_PROVENANCE,
 							json_encode($map, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
 						);
-						break;
 					}
+					break;
 				}
 			}
 		}
