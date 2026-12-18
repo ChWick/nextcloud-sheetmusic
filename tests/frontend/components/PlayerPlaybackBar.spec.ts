@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 import PlayerPlaybackBar from '../../../src/components/player/PlayerPlaybackBar.vue'
 
 describe('PlayerPlaybackBar A-B loop dropdown', () => {
@@ -138,25 +138,67 @@ describe('PlayerPlaybackBar A-B loop dropdown', () => {
 	})
 
 	it('renders the red record button in the main bar (hiding idle recorder panel) and opens tray on record', async () => {
-		const wrapper = mount(PlayerPlaybackBar, {
-			props: {
-				...baseProps,
-				hasPlayback: false,
-				canRecord: true,
-				libraryId: 3,
-				songId: 12,
-				songTitle: 'Nocturne',
-			},
-			attachTo: document.body,
+		vi.useFakeTimers()
+		class FakeMediaRecorder {
+			static isTypeSupported = vi.fn(() => true)
+			state: 'inactive' | 'recording' | 'paused' = 'inactive'
+			mimeType = 'audio/webm;codecs=opus'
+			ondataavailable: ((ev: { data: Blob }) => void) | null = null
+			onstop: (() => void) | null = null
+			start = vi.fn(() => { this.state = 'recording' })
+			stop = vi.fn(() => {
+				this.state = 'inactive'
+				this.ondataavailable?.({ data: new Blob(['bytes'], { type: this.mimeType }) })
+				this.onstop?.()
+			})
+		}
+		vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
+		Object.defineProperty(navigator, 'mediaDevices', {
+			configurable: true,
+			value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) },
 		})
+		vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bar-take')
+		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
 
-		// Bar renders for recording even when song has no audio files yet
-		expect(wrapper.find('[data-test="playback-record-btn"]').exists()).toBe(true)
-		expect(wrapper.find('[data-test="playback-toggle-btn"]').exists()).toBe(false)
-		// Recorder tray is hidden while idle
-		expect(wrapper.find('[data-test="audio-recorder-panel"]').exists()).toBe(false)
+		try {
+			const wrapper = mount(PlayerPlaybackBar, {
+				props: {
+					...baseProps,
+					hasPlayback: false,
+					canRecord: true,
+					libraryId: 3,
+					songId: 12,
+					songTitle: 'Nocturne',
+				},
+				attachTo: document.body,
+			})
 
-		wrapper.unmount()
+			// Bar renders for recording even when song has no audio files yet
+			const recordBtn = wrapper.get('[data-test="playback-record-btn"]')
+			expect(wrapper.find('[data-test="playback-toggle-btn"]').exists()).toBe(false)
+			// Recorder tray is hidden while idle
+			expect(wrapper.find('[data-test="audio-recorder-panel"]').exists()).toBe(false)
+
+			// Click red record button -> active tray expands and advances clock
+			await recordBtn.trigger('click')
+			await flushPromises()
+			expect(wrapper.find('[data-test="audio-recorder-panel"]').exists()).toBe(true)
+
+			vi.advanceTimersByTime(1200)
+			await wrapper.vm.$nextTick()
+			expect(wrapper.get('[data-test="audio-recorder-clock"]').text()).toBe('0:01')
+
+			// Click red record button again -> stops recording and opens review controls
+			await recordBtn.trigger('click')
+			await flushPromises()
+			expect(wrapper.find('[data-test="audio-recorder-review"]').exists()).toBe(true)
+
+			wrapper.unmount()
+		} finally {
+			vi.useRealTimers()
+			vi.restoreAllMocks()
+			vi.unstubAllGlobals()
+		}
 	})
 
 	it('shows audio track selector only when more than one source exists and emits selectSource', async () => {

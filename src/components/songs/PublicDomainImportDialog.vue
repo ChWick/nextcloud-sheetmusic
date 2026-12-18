@@ -335,6 +335,13 @@ async function handleBatchImport() {
 					const uploadRes = await uploadSongFile(props.libraryId, created.createdSongId, pdfFile, {
 						pageCount: merged.totalPages,
 						category: 'score',
+						provenance: {
+							edition: group.source === 'mutopia' ? 'Mutopia Typeset' : undefined,
+							publisher: group.publisher || undefined,
+							license: group.license || undefined,
+							sourceUrl: group.sourceUrl || undefined,
+							externalId: group.items[0]?.result.externalId || undefined,
+						},
 					})
 					latestLibraryData = (uploadRes.data?.ocs?.data ?? created.libraryData) as LibraryData
 					lastCreatedSongId = created.createdSongId
@@ -446,9 +453,18 @@ async function handleImport() {
 		let attachedCount = res.downloadedFiles
 
 		if (item.source === 'imslp' && stagedImslpFiles.value.length > 0) {
+			const imslpProvenance = {
+				edition: selectedImslpEdition.value?.description || undefined,
+				publisher: String(editPublisher.value ?? '').trim() || undefined,
+				editor: selectedImslpEdition.value?.editor || undefined,
+				license: selectedImslpEdition.value?.copyright || item.license || undefined,
+				sourceUrl: directImslpDownloadUrl.value || item.sourceUrl || undefined,
+				externalId: selectedImslpEdition.value?.imslpId || item.externalId || undefined,
+			}
 			for (const file of stagedImslpFiles.value) {
 				const uploadRes = await uploadSongFile(props.libraryId, res.createdSongId, file, {
 					category: 'score',
+					provenance: imslpProvenance,
 				})
 				finalLibraryData = (uploadRes?.data?.ocs?.data ?? finalLibraryData) as LibraryData
 				attachedCount++

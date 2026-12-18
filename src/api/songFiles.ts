@@ -1,4 +1,4 @@
-import type { AudioPageTurnCuesMap, AudioRole, FileCategory, LibraryData } from '../types/song'
+import type { AudioPageTurnCuesMap, AudioRole, FileCategory, FileProvenance, LibraryData } from '../types/song'
 import { apiPost } from './client'
 
 export interface UploadSongFileOptions {
@@ -7,6 +7,7 @@ export interface UploadSongFileOptions {
 	category?: FileCategory
 	audioRole?: AudioRole | null
 	voiceIds?: number[]
+	provenance?: FileProvenance
 }
 
 function buildSongFileFormData(file: File, options?: UploadSongFileOptions): FormData {
@@ -26,6 +27,9 @@ function buildSongFileFormData(file: File, options?: UploadSongFileOptions): For
 	}
 	if (options?.voiceIds !== undefined) {
 		formData.append('voiceIds', JSON.stringify(options.voiceIds))
+	}
+	if (options?.provenance !== undefined) {
+		formData.append('provenance', JSON.stringify(options.provenance))
 	}
 	return formData
 }

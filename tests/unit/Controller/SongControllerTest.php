@@ -243,11 +243,9 @@ final class SongControllerTest extends TestCase {
 		$router = \OC::$server->get(IRouter::class);
 		if (property_exists($router, 'cache')) {
 			$cacheProp = new \ReflectionProperty($router, 'cache');
-			$cacheProp->setAccessible(true);
 			$cacheProp->getValue($router)->clear();
 		}
 		$ctxProp = new \ReflectionProperty(\OC\Route\Router::class, 'context');
-		$ctxProp->setAccessible(true);
 		$ctxProp->getValue($router)->setMethod('POST');
 
 		$mergeMatch = $router->findMatchingRoute('/ocsapp/apps/sheetmusic/api/songs/merge');

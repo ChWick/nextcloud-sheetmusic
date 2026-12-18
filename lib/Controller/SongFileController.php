@@ -60,6 +60,16 @@ class SongFileController extends OCSController {
 			function (IUser $user, array $fileInfo) use ($id, $libraryId): ?LibraryData {
 				[$pageCount, $pageOrder] = $this->extractPageMetadataParams();
 				[$category, $audioRole, , $voiceIds] = $this->extractFileRoleAndVoiceParams();
+				$rawProvenance = $this->request->getParam('provenance');
+				$provenance = null;
+				if (is_string($rawProvenance) && trim($rawProvenance) !== '') {
+					$decoded = json_decode($rawProvenance, true);
+					if (is_array($decoded)) {
+						$provenance = $decoded;
+					}
+				} elseif (is_array($rawProvenance)) {
+					$provenance = $rawProvenance;
+				}
 				return $this->songFileService->uploadSongFile(
 					$user,
 					$libraryId,
@@ -70,6 +80,7 @@ class SongFileController extends OCSController {
 					$category,
 					$audioRole,
 					$voiceIds,
+					$provenance,
 				);
 			},
 		);

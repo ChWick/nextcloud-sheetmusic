@@ -8,6 +8,7 @@ use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalLibrary;
 use OCA\SheetMusic\Db\InternalSong;
+use OCA\SheetMusic\Db\InternalSongAttributeMapper;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongHistory;
@@ -21,6 +22,7 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Util\SongFileClassifier;
+use OCA\SheetMusic\Util\SongProvenance;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -43,6 +45,7 @@ class SongFileService {
 		private ?InternalEntityMapper $internalEntityMapper = null,
 		private ?SongFileVersionService $fileVersionService = null,
 		private ?SongFileSyncService $fileSyncService = null,
+		private ?InternalSongAttributeMapper $internalSongAttributeMapper = null,
 	) {
 	}
 
@@ -165,6 +168,10 @@ class SongFileService {
 	/**
 	 * @param list<int>|null $voiceIds
 	 */
+	/**
+	 * @param list<int>|null $voiceIds
+	 * @param array<string, mixed>|null $provenance
+	 */
 	public function uploadSongFile(
 		IUser $user,
 		int $libraryId,
@@ -175,6 +182,7 @@ class SongFileService {
 		?string $category = null,
 		?string $audioRole = null,
 		?array $voiceIds = null,
+		?array $provenance = null,
 	): ?LibraryData {
 		$autoPaths = $this->libraryService->isAutoPathsEnabled($user->getUID(), $libraryId);
 		$stored = $this->storeUploadedSongFile(
@@ -193,6 +201,26 @@ class SongFileService {
 		);
 		if ($stored === null) {
 			return null;
+		}
+
+		if ($provenance !== null && $this->internalSongAttributeMapper !== null) {
+			$entry = SongProvenance::sanitizeFileProvenanceEntry($provenance);
+			if ($entry !== []) {
+				$linked = $this->internalSongFileMapper->findByFileId($stored['file']->getId());
+				foreach ($linked as $rec) {
+					if ($rec->songId === $songId && $rec->id !== null) {
+						$existingRaw = $this->internalSongAttributeMapper->findForSong($songId, SongProvenance::ATTR_FILE_PROVENANCE);
+						$map = SongProvenance::decodeFileProvenanceMapJson($existingRaw);
+						$map[(string)$rec->id] = $entry;
+						$this->internalSongAttributeMapper->setAttribute(
+							$songId,
+							SongProvenance::ATTR_FILE_PROVENANCE,
+							json_encode($map, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+						);
+						break;
+					}
+				}
+			}
 		}
 
 		return $this->findLibraryDataForResponse($user, $libraryId);

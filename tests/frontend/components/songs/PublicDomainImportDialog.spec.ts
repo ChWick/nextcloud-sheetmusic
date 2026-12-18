@@ -231,7 +231,14 @@ describe('PublicDomainImportDialog', () => {
 			3,
 			88,
 			expect.any(File),
-			{ pageCount: 5, category: 'score' },
+			expect.objectContaining({
+				pageCount: 5,
+				category: 'score',
+				provenance: expect.objectContaining({
+					edition: 'Mutopia Typeset',
+					license: 'Public Domain',
+				}),
+			}),
 		)
 		expect(wrapper.emitted('imported')).toHaveLength(1)
 	})
@@ -301,7 +308,19 @@ describe('PublicDomainImportDialog', () => {
 			externalId: imslpResult.externalId,
 			edition: 'Complete Score',
 		}))
-		expect(mockUploadSongFile).toHaveBeenCalledWith(3, 91, pdfFile, { category: 'score' })
+		expect(mockUploadSongFile).toHaveBeenCalledWith(
+			3,
+			91,
+			pdfFile,
+			expect.objectContaining({
+				category: 'score',
+				provenance: expect.objectContaining({
+					edition: 'Complete Score',
+					license: 'Public Domain',
+					externalId: '725667',
+				}),
+			}),
+		)
 		expect(wrapper.emitted('imported')).toHaveLength(1)
 	})
 

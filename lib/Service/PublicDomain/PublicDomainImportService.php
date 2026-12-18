@@ -213,6 +213,15 @@ class PublicDomainImportService {
 		$createdSongId = (int)$libraryData->createdSongId;
 		$downloadedFiles = 0;
 		$warnings = [];
+		$knownFileIds = [];
+		foreach ($libraryData->songs as $s) {
+			if ((int)$s->id === $createdSongId) {
+				foreach ($s->files as $existingFile) {
+					$knownFileIds[(int)$existingFile->id] = true;
+				}
+				break;
+			}
+		}
 
 		foreach ($fileUrls as $rawUrl) {
 			if (!is_string($rawUrl) || trim($rawUrl) === '') {
@@ -262,8 +271,17 @@ class PublicDomainImportService {
 					if ($fileProvenance !== []) {
 						foreach ($libraryData->songs as $s) {
 							if ((int)$s->id === $createdSongId && !empty($s->files)) {
-								$lastFile = $s->files[count($s->files) - 1];
-								$this->songService->setFileProvenance($createdSongId, (int)$lastFile->id, $fileProvenance);
+								$newFileId = null;
+								foreach ($s->files as $candidate) {
+									$cid = (int)$candidate->id;
+									if (!isset($knownFileIds[$cid])) {
+										$newFileId = $cid;
+										$knownFileIds[$cid] = true;
+									}
+								}
+								if ($newFileId !== null) {
+									$this->songService->setFileProvenance($createdSongId, $newFileId, $fileProvenance);
+								}
 								break;
 							}
 						}
