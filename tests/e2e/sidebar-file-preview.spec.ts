@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import MidiPkg from '@tonejs/midi'
 import JSZip from 'jszip'
 import { PDFDocument } from 'pdf-lib'
@@ -6,6 +6,17 @@ import { mockSongs, setupMockApi } from './helpers/mock-api'
 import { fulfillOcs } from './helpers/ocs'
 
 const { Midi } = MidiPkg
+
+/**
+ * In standalone Vite dev mode (without Nextcloud core CSS), give the app content
+ * container full viewport height and hide collapsed nav overlays so SongsView rows
+ * are hit-testable just like inside Nextcloud.
+ */
+async function ensureSongsViewViewport(page: Page) {
+	await page.addStyleTag({
+		content: 'html, body { height: 100%; margin: 0; } main.app-content { height: 100vh !important; } .app-navigation--closed { display: none !important; }',
+	})
+}
 
 async function buildMultiPagePdf(pageCount: number): Promise<Buffer> {
 	const doc = await PDFDocument.create()
@@ -194,7 +205,7 @@ test.describe('Unified file preview sidebar (setlists, bookmarks, MIDI, DOCX, an
 				{ id: 53, path: '/dav/files/admin/Noten/Lyrics.cho', category: 'score' },
 				{ id: 54, path: '/dav/files/admin/Noten/Notes.docx', category: 'supplemental' },
 				{ id: 55, path: '/dav/files/admin/Noten/Schedule.csv', category: 'supplemental' },
-				{ id: 56, path: '/dav/files/admin/Noten/Master.mscz', category: 'source' },
+				{ id: 56, path: '/dav/files/admin/Noten/Master.dorico', category: 'source' },
 			],
 		}
 
@@ -258,6 +269,7 @@ test.describe('Unified file preview sidebar (setlists, bookmarks, MIDI, DOCX, an
 		})
 
 		await page.goto('/#/library/1/songs')
+		await ensureSongsViewViewport(page)
 		await page.locator('[data-test="song-row-preview-button"]').first().click()
 
 		const sidebar = page.locator('[data-test="song-file-preview-sidebar"]')
@@ -302,11 +314,11 @@ test.describe('Unified file preview sidebar (setlists, bookmarks, MIDI, DOCX, an
 		await expect(sidebar.locator('table')).toContainText('Soprano')
 		await expect(sidebar.locator('table')).toContainText('Tuesday')
 
-		// 6. Source notation (.mscz)
-		await switchFile('Master.mscz')
+		// 6. Source notation (.dorico)
+		await switchFile('Master.dorico')
 		const sourceCard = sidebar.locator('[data-test="source-notation-card"]')
 		await expect(sourceCard).toBeVisible()
-		await expect(sourceCard).toContainText('MuseScore')
+		await expect(sourceCard).toContainText('Dorico')
 	})
 
 	test('keeps preview sidebar width stable on narrow viewports (<= 900px) without step-by-step growth', async ({ page }) => {
@@ -323,7 +335,7 @@ test.describe('Unified file preview sidebar (setlists, bookmarks, MIDI, DOCX, an
 		})
 
 		await page.goto('/#/library/1/songs')
-		await page.addStyleTag({ content: 'html, body { height: 100%; margin: 0; } main.app-content { height: 100vh !important; } .app-navigation--closed { display: none !important; }' })
+		await ensureSongsViewViewport(page)
 		const symphonyRow = page.locator('tr', { hasText: 'Symphony No. 5' })
 		const previewBtn = symphonyRow.locator('[data-test="song-row-preview-button"]')
 		await expect(previewBtn).toBeVisible()

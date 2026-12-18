@@ -37,9 +37,17 @@ const props = withDefaults(defineProps<{
 	file: null,
 	song: null,
 	files: () => [],
+	libraryId: undefined,
 	bookmarks: () => [],
+	canWrite: false,
+	isAudio: false,
+	title: undefined,
+	subname: undefined,
+	fileId: undefined,
+	targetPage: undefined,
 	showOpenSong: false,
 	showTabs: false,
+	annotationContext: undefined,
 })
 
 const isOpen = computed(() => Boolean(props.open || (props.file && props.song) || (props.fileUrl && (props.title || props.fileId))))
@@ -63,6 +71,11 @@ const emit = defineEmits<{
 	openSong: []
 }>()
 
+const DEFAULT_SIDEBAR_WIDTH = 460
+const MIN_SIDEBAR_WIDTH = 280
+const NARROW_VIEWPORT_BREAKPOINT = 900
+const NARROW_MAX_SIDEBAR_WIDTH = 540
+
 const previewerRef = ref<InstanceType<typeof FilePreviewer> | null>(null)
 const activeTab = ref('preview')
 const sidebarWidth = ref<number | null>(null)
@@ -75,15 +88,18 @@ watch(() => [props.song?.id, props.showTabs], () => {
 function startResize(event: PointerEvent) {
 	if (event.button !== 0 && event.pointerType === 'mouse') return
 	if (typeof window === 'undefined') return
+	event.preventDefault()
 	cleanupResize?.()
 	const startX = event.clientX
 	const shell = (event.currentTarget as HTMLElement | null)?.parentElement
-	const startWidth = shell ? shell.getBoundingClientRect().width : 460
+	const startWidth = shell ? shell.getBoundingClientRect().width : DEFAULT_SIDEBAR_WIDTH
 
 	const onMove = (moveEvt: PointerEvent) => {
 		const delta = startX - moveEvt.clientX
-		const maxW = Math.max(320, Math.round(window.innerWidth * 0.75))
-		sidebarWidth.value = Math.max(280, Math.min(maxW, Math.round(startWidth + delta)))
+		const maxW = window.innerWidth <= NARROW_VIEWPORT_BREAKPOINT
+			? Math.max(MIN_SIDEBAR_WIDTH, Math.min(NARROW_MAX_SIDEBAR_WIDTH, window.innerWidth))
+			: Math.max(320, Math.round(window.innerWidth * 0.75))
+		sidebarWidth.value = Math.max(MIN_SIDEBAR_WIDTH, Math.min(maxW, Math.round(startWidth + delta)))
 	}
 	const onUp = () => {
 		window.removeEventListener('pointermove', onMove)
