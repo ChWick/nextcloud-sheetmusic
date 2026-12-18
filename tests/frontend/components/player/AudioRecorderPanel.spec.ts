@@ -102,4 +102,74 @@ describe('AudioRecorderPanel.vue (fake clock)', () => {
 		expect(wrapper.emitted('saved')).toEqual([[{ songs: [{ id: 9, title: 'Etude' }] }]])
 		expect(showSuccessMock).toHaveBeenCalledTimes(1)
 	})
+
+	it('supports pause, resume, and discard without saving', async () => {
+		const wrapper = mount(AudioRecorderPanel, {
+			props: {
+				libraryId: 2,
+				songId: 9,
+				songTitle: 'Etude',
+			},
+		})
+
+		await wrapper.get('[data-test="audio-recorder-start"]').trigger('click')
+		await flushPromises()
+
+		vi.advanceTimersByTime(1100)
+		await wrapper.vm.$nextTick()
+		expect(wrapper.get('[data-test="audio-recorder-clock"]').text()).toBe('0:01')
+
+		await wrapper.get('[data-test="audio-recorder-pause"]').trigger('click')
+		vi.advanceTimersByTime(3000)
+		await wrapper.vm.$nextTick()
+		expect(wrapper.get('[data-test="audio-recorder-clock"]').text()).toBe('0:01')
+
+		await wrapper.get('[data-test="audio-recorder-resume"]').trigger('click')
+		vi.advanceTimersByTime(1100)
+		await wrapper.vm.$nextTick()
+		expect(wrapper.get('[data-test="audio-recorder-clock"]').text()).toBe('0:02')
+
+		await wrapper.get('[data-test="audio-recorder-stop"]').trigger('click')
+		await flushPromises()
+		await wrapper.get('[data-test="audio-recorder-discard"]').trigger('click')
+		await flushPromises()
+
+		expect(wrapper.find('[data-test="audio-recorder-start"]').exists()).toBe(true)
+		expect(uploadSongFileMock).not.toHaveBeenCalled()
+	})
+
+	it('displays microphone permission error and unsupported browser states cleanly', async () => {
+		Object.defineProperty(navigator, 'mediaDevices', {
+			configurable: true,
+			value: {
+				getUserMedia: vi.fn(async () => {
+					throw new Error('Microphone access blocked')
+				}),
+			},
+		})
+
+		const wrapper = mount(AudioRecorderPanel, {
+			props: {
+				libraryId: 2,
+				songId: 9,
+				songTitle: 'Etude',
+			},
+		})
+
+		await wrapper.get('[data-test="audio-recorder-start"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.get('[data-test="audio-recorder-error"]').text()).toContain('Microphone access blocked')
+		wrapper.unmount()
+
+		vi.stubGlobal('MediaRecorder', undefined)
+		const unsupportedWrapper = mount(AudioRecorderPanel, {
+			props: {
+				libraryId: 2,
+				songId: 9,
+				songTitle: 'Etude',
+			},
+		})
+		expect(unsupportedWrapper.find('[data-test="audio-recorder-unsupported"]').exists()).toBe(true)
+		unsupportedWrapper.unmount()
+	})
 })

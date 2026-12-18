@@ -134,15 +134,18 @@ const isPageSyncOpen = ref(false)
 
 const SPEED_PRESETS = PLAYBACK_SPEED_PRESETS
 
-watch([isMixerOpen, isSpeedOpen, isPitchOpen, isLoopOpen, isPageSyncOpen], ([mOpen, sOpen, pOpen, lOpen, syncOpen]) => {
-	const anyOpen = mOpen || sOpen || pOpen || lOpen || syncOpen
-	emit('update:popoverOpen', anyOpen)
-	if (anyOpen) {
-		emit('pauseAutoHide')
-	} else {
-		emit('resumeAutoHide')
-	}
-})
+watch(
+	[isMixerOpen, isSpeedOpen, isPitchOpen, isLoopOpen, isPageSyncOpen, () => recorder.state.value !== 'idle'],
+	([mOpen, sOpen, pOpen, lOpen, syncOpen, recBusy]) => {
+		const anyOpen = mOpen || sOpen || pOpen || lOpen || syncOpen || recBusy
+		emit('update:popoverOpen', anyOpen)
+		if (anyOpen) {
+			emit('pauseAutoHide')
+		} else {
+			emit('resumeAutoHide')
+		}
+	},
+)
 
 const formatClock = formatPlaybackClock
 
@@ -524,7 +527,7 @@ button[type='button'].playPrimary {
 button[type='button'].recordBtn {
 	background: var(--color-element-error, #e9322d);
 	border-color: var(--color-element-error, #e9322d);
-	color: #ffffff;
+	color: var(--color-primary-element-text, #ffffff);
 }
 
 button[type='button'].recordBtn:hover:not(:disabled) {

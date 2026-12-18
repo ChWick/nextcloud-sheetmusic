@@ -164,7 +164,7 @@ button[type='button'].chipActive {
 button[type='button'].chipRecording {
 	background: var(--color-element-error, #e9322d);
 	border-color: var(--color-element-error, #e9322d);
-	color: #ffffff;
+	color: var(--color-primary-element-text, #ffffff);
 }
 
 .syncPopover {
