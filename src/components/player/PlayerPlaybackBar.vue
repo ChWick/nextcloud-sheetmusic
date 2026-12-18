@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
-import BookOpenPageVariantIcon from 'vue-material-design-icons/BookOpenPageVariant.vue'
-import CloseIcon from 'vue-material-design-icons/Close.vue'
 import MusicNoteOutlineIcon from 'vue-material-design-icons/MusicNoteOutline.vue'
 import PauseIcon from 'vue-material-design-icons/Pause.vue'
 import PianoIcon from 'vue-material-design-icons/Piano.vue'
@@ -10,23 +8,18 @@ import PlayIcon from 'vue-material-design-icons/Play.vue'
 import RayEndIcon from 'vue-material-design-icons/RayEnd.vue'
 import RayStartIcon from 'vue-material-design-icons/RayStart.vue'
 import RecordIcon from 'vue-material-design-icons/Record.vue'
-import RecordCircleOutlineIcon from 'vue-material-design-icons/RecordCircleOutline.vue'
 import RepeatIcon from 'vue-material-design-icons/Repeat.vue'
 import RepeatOffIcon from 'vue-material-design-icons/RepeatOff.vue'
 import StopIcon from 'vue-material-design-icons/Stop.vue'
 import TuneVariantIcon from 'vue-material-design-icons/TuneVariant.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import AudioRecorderPanel from './AudioRecorderPanel.vue'
+import PlaybackPageSyncPopover from './PlaybackPageSyncPopover.vue'
+import PlaybackPitchPopover from './PlaybackPitchPopover.vue'
 import VoiceMixerPopover from './VoiceMixerPopover.vue'
 import { useAudioRecorder } from '../../composables/useAudioRecorder'
 import type { PlaybackMixerChannel, PlaybackSourceOption } from '../../composables/useSongPlayback'
 import type { AudioPageTurnCue, LibraryData, Voice } from '../../types/song'
-import {
-	formatPitchSemitonesLabel,
-	MAX_PITCH_SEMITONES,
-	MIN_PITCH_SEMITONES,
-	PITCH_PRESETS,
-} from '../../utils/audio-pitch-shifter'
 import {
 	formatPlaybackClock,
 	formatStereoBalanceLabel,
@@ -150,21 +143,6 @@ watch([isMixerOpen, isSpeedOpen, isPitchOpen, isLoopOpen, isPageSyncOpen], ([mOp
 })
 
 const formatClock = formatPlaybackClock
-
-const pitchLabel = computed(() => formatPitchSemitonesLabel(props.pitchSemitones))
-
-function stepPitch(delta: number) {
-	const next = Math.max(MIN_PITCH_SEMITONES, Math.min(MAX_PITCH_SEMITONES, Math.round(props.pitchSemitones + delta)))
-	emit('update:pitchSemitones', next)
-}
-
-const pageSyncLabel = computed(() => {
-	const count = props.pageSyncCues.length
-	if (props.pageSyncRecording) {
-		return count > 0 ? `${t('sheetmusic', 'Rec')} (${count})` : t('sheetmusic', 'Rec')
-	}
-	return count > 0 ? `${t('sheetmusic', 'Sync')} (${count})` : t('sheetmusic', 'Sync')
-})
 
 const speedLabel = computed(() => {
 	const pct = Math.round(props.playbackRate * 100)
@@ -367,166 +345,26 @@ const loopLabel = computed(() => {
 				</div>
 			</ViewportPopover>
 
-			<ViewportPopover
+			<PlaybackPitchPopover
 				v-model:open="isPitchOpen"
-				pane-test-id="playback-pitch-popover"
-				:pane-class="$style.speedPopover"
-				:gap="8"
-				teleport>
-				<template #trigger="{ toggle }">
-					<button
-						type="button"
-						:class="[$style.chipBtn, pitchSemitones !== 0 && $style.chipActive]"
-						:title="t('sheetmusic', 'Pitch shift (semitones)')"
-						data-test="playback-pitch-btn"
-						@click.stop="toggle">
-						{{ pitchLabel }}
-					</button>
-				</template>
-				<div :class="$style.speedPopoverBody">
-					<div :class="$style.pitchStepperRow">
-						<button
-							type="button"
-							:class="$style.presetBtn"
-							:disabled="pitchSemitones <= MIN_PITCH_SEMITONES"
-							data-test="playback-pitch-down"
-							@click="stepPitch(-1)">
-							−1
-						</button>
-						<button
-							type="button"
-							:class="[$style.presetBtn, pitchSemitones === 0 && $style.presetBtnActive]"
-							data-test="playback-pitch-reset"
-							@click="emit('update:pitchSemitones', 0)">
-							{{ pitchLabel }}
-						</button>
-						<button
-							type="button"
-							:class="$style.presetBtn"
-							:disabled="pitchSemitones >= MAX_PITCH_SEMITONES"
-							data-test="playback-pitch-up"
-							@click="stepPitch(1)">
-							+1
-						</button>
-					</div>
-					<div :class="$style.presetGrid">
-						<button
-							v-for="preset in PITCH_PRESETS"
-							:key="preset"
-							type="button"
-							:class="[$style.presetBtn, pitchSemitones === preset && $style.presetBtnActive]"
-							:data-test="`playback-pitch-preset-${preset}`"
-							@click="emit('update:pitchSemitones', preset)">
-							{{ preset > 0 ? `+${preset}` : preset }}
-						</button>
-					</div>
-					<input
-						type="range"
-						:min="MIN_PITCH_SEMITONES"
-						:max="MAX_PITCH_SEMITONES"
-						step="1"
-						:value="pitchSemitones"
-						:class="$style.scrubber"
-						:aria-label="t('sheetmusic', 'Pitch shift in semitones')"
-						data-test="playback-pitch-slider"
-						@input="emit('update:pitchSemitones', Number(($event.target as HTMLInputElement).value))">
-				</div>
-			</ViewportPopover>
+				:pitch-semitones="pitchSemitones"
+				@update:pitch-semitones="emit('update:pitchSemitones', $event)" />
 
-			<ViewportPopover
+			<PlaybackPageSyncPopover
 				v-if="supportsPageSync"
 				v-model:open="isPageSyncOpen"
-				pane-test-id="playback-page-sync-popover"
-				:pane-class="$style.syncPopover"
-				:gap="8"
-				teleport>
-				<template #trigger="{ toggle }">
-					<button
-						type="button"
-						:class="[
-							$style.chipBtn,
-							pageSyncRecording && $style.chipRecording,
-							!pageSyncRecording && pageSyncEnabled && pageSyncCues.length > 0 && $style.chipActive,
-						]"
-						:title="t('sheetmusic', 'Audio-synced automatic page turns')"
-						data-test="playback-page-sync-btn"
-						@click.stop="toggle">
-						<RecordCircleOutlineIcon v-if="pageSyncRecording" :size="14" />
-						<BookOpenPageVariantIcon v-else :size="14" />
-						<span>{{ pageSyncLabel }}</span>
-					</button>
-				</template>
-				<div :class="$style.syncPopoverBody">
-					<button
-						type="button"
-						:class="$style.loopActionBtn"
-						data-test="playback-page-sync-toggle"
-						@click="emit('togglePageSync')">
-						<BookOpenPageVariantIcon :size="16" />
-						<span :class="$style.loopActionLabel">{{ t('sheetmusic', 'Auto-turn pages') }}</span>
-						<span :class="$style.loopActionMeta">{{ pageSyncEnabled ? t('sheetmusic', 'On') : t('sheetmusic', 'Off') }}</span>
-					</button>
-					<button
-						v-if="canWrite"
-						type="button"
-						:class="[$style.loopActionBtn, pageSyncRecording && $style.syncRecordingRow]"
-						data-test="playback-page-sync-record"
-						@click="emit('togglePageSyncRecord')">
-						<RecordCircleOutlineIcon :size="16" />
-						<span :class="$style.loopActionLabel">
-							{{ pageSyncRecording ? t('sheetmusic', 'Stop recording turns') : t('sheetmusic', 'Record page turns') }}
-						</span>
-					</button>
-					<button
-						v-if="canWrite"
-						type="button"
-						:class="$style.loopActionBtn"
-						data-test="playback-page-sync-mark"
-						@click="emit('markPageTurnCue')">
-						<RayStartIcon :size="16" />
-						<span :class="$style.loopActionLabel">
-							{{ t('sheetmusic', 'Mark page {page}', { page: currentPage }) }}
-						</span>
-						<span :class="$style.loopActionMeta">{{ formatClock(currentTime) }}</span>
-					</button>
-					<div v-if="pageSyncCues.length > 0" :class="$style.cueList" data-test="playback-page-sync-cue-list">
-						<div
-							v-for="(cue, idx) in pageSyncCues"
-							:key="`${cue.time}-${cue.page}-${idx}`"
-							:class="$style.cueRow">
-							<button
-								type="button"
-								:class="$style.cueJumpBtn"
-								:data-test="`playback-page-sync-cue-${idx}`"
-								@click="emit('seek', cue.time)">
-								<span :class="$style.cueTime">{{ formatClock(cue.time) }}</span>
-								<span>→ {{ t('sheetmusic', 'p. {page}', { page: cue.page }) }}</span>
-							</button>
-							<button
-								v-if="canWrite"
-								type="button"
-								:class="$style.cueRemoveBtn"
-								:aria-label="t('sheetmusic', 'Remove page turn cue')"
-								:data-test="`playback-page-sync-remove-${idx}`"
-								@click="emit('removePageTurnCue', idx)">
-								<CloseIcon :size="14" />
-							</button>
-						</div>
-					</div>
-					<p v-else :class="$style.cueEmptyHint">
-						{{ t('sheetmusic', 'No page-turn cues yet. Mark pages or record turns while playing.') }}
-					</p>
-					<button
-						v-if="canWrite && pageSyncCues.length > 0"
-						type="button"
-						:class="$style.loopActionBtn"
-						data-test="playback-page-sync-clear"
-						@click="emit('clearPageTurnCues')">
-						<RepeatOffIcon :size="16" />
-						<span :class="$style.loopActionLabel">{{ t('sheetmusic', 'Clear all cues') }}</span>
-					</button>
-				</div>
-			</ViewportPopover>
+				:enabled="pageSyncEnabled"
+				:recording="pageSyncRecording"
+				:cues="pageSyncCues"
+				:current-page="currentPage"
+				:current-time="currentTime"
+				:can-write="canWrite"
+				@toggle="emit('togglePageSync')"
+				@toggle-record="emit('togglePageSyncRecord')"
+				@mark-cue="emit('markPageTurnCue')"
+				@seek="emit('seek', $event)"
+				@remove-cue="emit('removePageTurnCue', $event)"
+				@clear-cues="emit('clearPageTurnCues')" />
 
 			<button
 				v-if="engineKind === 'audio'"
@@ -765,18 +603,6 @@ button[type='button'].sourceChipActive {
 	accent-color: var(--color-primary-element, #0082c9);
 }
 
-.sourceSelect {
-	max-width: 160px;
-	min-height: 28px;
-	margin: 0;
-	padding: 2px 6px;
-	border: 1px solid var(--color-border);
-	border-radius: 6px;
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.78rem;
-}
-
 button[type='button'].chipBtn {
 	min-height: 28px;
 	margin: 0;
@@ -799,110 +625,6 @@ button[type='button'].chipActive {
 	background: var(--color-primary-element, #0082c9);
 	border-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element-text, #ffffff);
-}
-
-button[type='button'].chipRecording {
-	background: var(--color-error, #e9322d);
-	border-color: var(--color-error, #e9322d);
-	color: #ffffff;
-}
-
-.pitchStepperRow {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 6px;
-}
-
-.pitchStepperRow > button {
-	flex: 1;
-}
-
-.syncPopover {
-	padding: 8px;
-	width: 248px;
-}
-
-.syncPopoverBody {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-button[type='button'].syncRecordingRow {
-	color: var(--color-error, #e9322d);
-	font-weight: 600;
-}
-
-.cueList {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	max-height: 168px;
-	overflow-y: auto;
-	border-top: 1px solid var(--color-border);
-	border-bottom: 1px solid var(--color-border);
-	padding: 4px 0;
-	margin: 2px 0;
-}
-
-.cueRow {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-}
-
-button[type='button'].cueJumpBtn {
-	flex: 1;
-	min-height: 26px;
-	margin: 0;
-	padding: 2px 6px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	border: none;
-	border-radius: 6px;
-	background: transparent;
-	color: var(--color-main-text);
-	font-size: 0.78rem;
-	cursor: pointer;
-}
-
-button[type='button'].cueJumpBtn:hover {
-	background: var(--color-background-hover);
-}
-
-.cueTime {
-	font-variant-numeric: tabular-nums;
-	color: var(--color-text-maxcontrast);
-}
-
-button[type='button'].cueRemoveBtn {
-	width: 24px;
-	height: 24px;
-	min-height: 24px;
-	margin: 0;
-	padding: 0;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border: none;
-	border-radius: 6px;
-	background: transparent;
-	color: var(--color-text-maxcontrast);
-	cursor: pointer;
-}
-
-button[type='button'].cueRemoveBtn:hover {
-	background: var(--color-background-hover);
-	color: var(--color-error, #e9322d);
-}
-
-.cueEmptyHint {
-	margin: 4px 6px;
-	font-size: 0.74rem;
-	line-height: 1.35;
-	color: var(--color-text-maxcontrast);
 }
 
 .speedPopover {

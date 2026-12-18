@@ -68,4 +68,13 @@ final class EntityMetadataStoreTest extends TestCase {
 		self::assertSame(['clef' => '', 'transposition' => '', 'role' => ''], $sanitized);
 		self::assertSame([], $meta->getVoiceVariantsMap(1));
 	}
+
+	public function testVoiceVariantsSupportVocalScoreAndLeadSheet(): void {
+		$meta = new EntityMetadataStore($this->createInMemoryConfig());
+
+		$vocalScore = $meta->setVoiceVariant(1, 8, ['clef' => 'G', 'transposition' => 'C', 'role' => 'vocal_score']);
+		self::assertSame('vocal_score', $vocalScore['role']);
+		$leadSheet = $meta->setVoiceVariant(1, 9, ['clef' => 'G', 'transposition' => 'Bb', 'role' => 'lead_sheet']);
+		self::assertSame('lead_sheet', $leadSheet['role']);
+	}
 }

@@ -271,8 +271,9 @@ class InternalSongMapper {
 			: [];
 
 		$clusterIds = (new InternalSongClusterMapper($this->db))->findClusterIdsForSong($sid);
+		$attributes = (new InternalSongAttributeMapper($this->db))->findAllForSong($sid);
 
-		return $this->buildMobileSheetsSong($internalSong, $songFiles, $entitiesByType, $songBookmarks, $entitiesById, $clusterIds);
+		return $this->buildMobileSheetsSong($internalSong, $songFiles, $entitiesByType, $songBookmarks, $entitiesById, $clusterIds, $attributes);
 	}
 
 	public function findByUuid(string $uuid): ?InternalSong {

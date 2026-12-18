@@ -114,6 +114,7 @@ final class SongServiceTest extends TestCase {
 			$this->historyService,
 			$this->bookmarkMapper,
 			sublibraryService: $this->sublibraryService,
+			internalSongAttributeMapper: $this->attributeMapper,
 		);
 	}
 
@@ -780,5 +781,80 @@ final class SongServiceTest extends TestCase {
 		self::assertCount(2, $clustersAAfter);
 		self::assertSame($clustersAAfter, $clustersCAfter);
 		self::assertSame([$firstClusterId], $this->songMapper->findSong($songB, $this->user)?->clusterIds);
+	}
+
+	public function testUpdateAudioPageTurnCuesPersistsHydratesAndClears(): void {
+		$songId = (int)$this->service->createSong($this->user, $this->libraryId, 'Audio Sync Piece')?->createdSongId;
+		self::assertGreaterThan(0, $songId);
+
+		$updated = $this->service->updateAudioPageTurnCues($this->user, $this->libraryId, $songId, [
+			'55' => [
+				['time' => 32.5, 'page' => 3],
+				['time' => 14.0, 'page' => 2],
+			],
+		]);
+		self::assertNotNull($updated);
+
+		$hydrated = $this->songMapper->findSong($songId, $this->user);
+		self::assertSame([
+			'55' => [
+				['time' => 14.0, 'page' => 2],
+				['time' => 32.5, 'page' => 3],
+			],
+		], $hydrated?->audioPageTurnCues);
+
+		// Clearing cues removes stored attribute cleanly
+		self::assertNotNull($this->service->updateAudioPageTurnCues($this->user, $this->libraryId, $songId, []));
+		self::assertSame([], $this->songMapper->findSong($songId, $this->user)?->audioPageTurnCues);
+	}
+
+	public function testExternalIdsAndFileProvenancePersistAndHydrate(): void {
+		$created = $this->service->createSong(
+			user: $this->user,
+			libraryId: $this->libraryId,
+			title: 'Moonlight Sonata',
+			externalIds: [
+				'imslp' => 'Piano_Sonata_No.14,_Op.27_No.2_(Beethoven,_Ludwig_van)',
+				'invalid_key' => 'ignored',
+			],
+		);
+		$songId = (int)$created?->createdSongId;
+		self::assertGreaterThan(0, $songId);
+
+		$sf = $this->songFileMapper->insert(new \OCA\SheetMusic\Db\InternalSongFile(
+			uuid: \OCA\SheetMusic\Db\InternalEntity::generateUuid(),
+			songId: $songId,
+			fileId: 9001,
+			pageOrder: '1-6',
+			pageCount: 6,
+			fileSize: 1024,
+			type: \OCA\SheetMusic\Db\InternalSongFile::FILE_TYPE_PDF,
+			createdAt: time(),
+			updatedAt: time(),
+		));
+		$sfId = (int)$sf->id;
+
+		$this->service->setFileProvenance($songId, $sfId, [
+			'edition' => 'Henle Urtext',
+			'editor' => 'Otto von Irmer',
+			'license' => 'Public Domain',
+			'sourceUrl' => 'https://imslp.org/wiki/Special:ImagefromIndex/12345',
+		]);
+
+		$hydrated = $this->songMapper->findSong($songId, $this->user);
+		self::assertSame([
+			'imslp' => 'Piano_Sonata_No.14,_Op.27_No.2_(Beethoven,_Ludwig_van)',
+		], $hydrated?->externalIds);
+		self::assertCount(1, $hydrated?->files ?? []);
+		self::assertSame([
+			'edition' => 'Henle Urtext',
+			'editor' => 'Otto von Irmer',
+			'license' => 'Public Domain',
+			'sourceUrl' => 'https://imslp.org/wiki/Special:ImagefromIndex/12345',
+		], $hydrated?->files[0]->provenance);
+
+		// Clearing file provenance removes it from hydration
+		$this->service->setFileProvenance($songId, $sfId, null);
+		self::assertNull($this->songMapper->findSong($songId, $this->user)?->files[0]->provenance);
 	}
 }

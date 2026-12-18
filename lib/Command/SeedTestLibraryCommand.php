@@ -250,28 +250,13 @@ class SeedTestLibraryCommand extends Command {
 				$primarySongFileId = (int)$existingFiles[0]->id;
 			}
 
-			if (!empty($spec['externalIds'])) {
-				$sanitizedIds = SongProvenance::sanitizeExternalIds($spec['externalIds']);
-				if ($sanitizedIds !== []) {
-					$this->attributeMapper->setAttribute(
-						$songId,
-						SongProvenance::ATTR_EXTERNAL_IDS,
-						json_encode($sanitizedIds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-					);
-				}
-			}
-			if ($primarySongFileId > 0 && !empty($spec['provenance'])) {
-				$provMap = SongProvenance::sanitizeFileProvenanceMap([
-					(string)$primarySongFileId => $spec['provenance'],
-				]);
-				if ($provMap !== []) {
-					$this->attributeMapper->setAttribute(
-						$songId,
-						SongProvenance::ATTR_FILE_PROVENANCE,
-						json_encode($provMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-					);
-				}
-			}
+			$this->persistSongProvenance(
+				$songId,
+				$spec['externalIds'] ?? [],
+				$primarySongFileId > 0 && !empty($spec['provenance'])
+					? [(string)$primarySongFileId => $spec['provenance']]
+					: [],
+			);
 
 			if ($spec['bookmark'] !== null) {
 				$existingBookmarks = $this->bookmarkMapper->findForSong($songId);
@@ -579,28 +564,13 @@ class SeedTestLibraryCommand extends Command {
 				$primarySongFileId = (int)$existingFiles[0]->id;
 			}
 
-			if (!empty($spec['externalIds'])) {
-				$sanitizedIds = SongProvenance::sanitizeExternalIds($spec['externalIds']);
-				if ($sanitizedIds !== []) {
-					$this->attributeMapper->setAttribute(
-						$songId,
-						SongProvenance::ATTR_EXTERNAL_IDS,
-						json_encode($sanitizedIds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-					);
-				}
-			}
-			if ($primarySongFileId > 0 && !empty($spec['provenance'])) {
-				$provMap = SongProvenance::sanitizeFileProvenanceMap([
-					(string)$primarySongFileId => $spec['provenance'],
-				]);
-				if ($provMap !== []) {
-					$this->attributeMapper->setAttribute(
-						$songId,
-						SongProvenance::ATTR_FILE_PROVENANCE,
-						json_encode($provMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-					);
-				}
-			}
+			$this->persistSongProvenance(
+				$songId,
+				$spec['externalIds'] ?? [],
+				$primarySongFileId > 0 && !empty($spec['provenance'])
+					? [(string)$primarySongFileId => $spec['provenance']]
+					: [],
+			);
 
 			$this->entityMapper->setSongEntitiesForType($songId, 'genre', [$choralGenreId]);
 			if ($spec['composer'] !== null) {
@@ -970,16 +940,6 @@ class SeedTestLibraryCommand extends Command {
 								SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES,
 								json_encode($cuesMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
 							);
-							$this->attributeMapper->setAttribute(
-								$songId,
-								SongProvenance::ATTR_EXTERNAL_IDS,
-								json_encode(
-									SongProvenance::sanitizeExternalIds([
-										'imslp' => 'Eine_kleine_Nachtmusik,_K.525_(Mozart,_Wolfgang_Amadeus)',
-									]),
-									JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
-								),
-							);
 							$partProvMap = [];
 							foreach ($songFileIdByName as $pFileId) {
 								$partProvMap[(string)$pFileId] = [
@@ -988,16 +948,11 @@ class SeedTestLibraryCommand extends Command {
 									'sourceUrl' => 'https://imslp.org/wiki/Eine_kleine_Nachtmusik,_K.525_(Mozart,_Wolfgang_Amadeus)',
 								];
 							}
-							if ($partProvMap !== []) {
-								$this->attributeMapper->setAttribute(
-									$songId,
-									SongProvenance::ATTR_FILE_PROVENANCE,
-									json_encode(
-										SongProvenance::sanitizeFileProvenanceMap($partProvMap),
-										JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
-									),
-								);
-							}
+							$this->persistSongProvenance(
+								$songId,
+								['imslp' => 'Eine_kleine_Nachtmusik,_K.525_(Mozart,_Wolfgang_Amadeus)'],
+								$partProvMap,
+							);
 						} else {
 							$midiSf->fileSize = strlen($midiBytes);
 							$midiSf->type = InternalSongFile::FILE_TYPE_OTHER;
@@ -1339,5 +1294,28 @@ class SeedTestLibraryCommand extends Command {
 		$pdf .= "trailer\n<< /Size {$count} /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF\n";
 
 		return $pdf;
+	}
+
+	/**
+	 * @param array<string, mixed> $externalIds
+	 * @param array<string, array<string, mixed>> $fileProvenanceMap
+	 */
+	private function persistSongProvenance(int $songId, array $externalIds, array $fileProvenanceMap): void {
+		$sanitizedIds = SongProvenance::sanitizeExternalIds($externalIds);
+		if ($sanitizedIds !== []) {
+			$this->attributeMapper->setAttribute(
+				$songId,
+				SongProvenance::ATTR_EXTERNAL_IDS,
+				json_encode($sanitizedIds, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+			);
+		}
+		$provMap = SongProvenance::sanitizeFileProvenanceMap($fileProvenanceMap);
+		if ($provMap !== []) {
+			$this->attributeMapper->setAttribute(
+				$songId,
+				SongProvenance::ATTR_FILE_PROVENANCE,
+				json_encode($provMap, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+			);
+		}
 	}
 }
