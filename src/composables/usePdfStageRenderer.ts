@@ -34,11 +34,10 @@ import {
 	getAdaptivePdfRenderBudget,
 } from '../utils/pdf-page-cache'
 import {
-	buildThumbnailCacheKey,
-	DEFAULT_THUMBNAIL_WIDTH,
-	defaultPdfThumbnailCache,
-	drawThumbnailBlobToCanvas,
-} from '../utils/pdf-thumbnail-cache'
+	buildThumbPreviewSlots,
+	scheduleLowResJumpPreview,
+	scheduleSequentialIdlePreload,
+} from '../utils/pdf-stage-preload'
 import {
 	type DoublePageTurnMode,
 	getDoubleSpreadForPage,
@@ -648,62 +647,37 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			renderedFilePath = filePath
 		}
 
-		function scheduleLowResJumpPreview(
-			buildPreviewChildren: () => Promise<HTMLElement[] | null>,
-		): () => void {
-			let cancelled = false
-			const timer = setTimeout(() => {
-				if (cancelled || renderId !== currentRenderId || !options.pdfStage.value) return
-				void buildPreviewChildren().then((previewChildren) => {
-					if (cancelled || renderId !== currentRenderId || !previewChildren || !options.pdfStage.value) return
-					releaseUncachedChildCanvases(options.pdfStage.value)
-					applyStageLayoutStyles(options.pdfStage.value, {
-						gap: nextStageGap,
-						isDoubleTwoPage: isDoubleLayout && previewChildren.length === 2,
-						isCustomZoom: options.zoomMode.value === 'custom',
-					})
-					options.pdfStage.value.replaceChildren(...previewChildren)
-				})
-			}, 140)
-			return () => {
-				cancelled = true
-				clearTimeout(timer)
-			}
+		function applyPreviewChildren(previewChildren: HTMLElement[]) {
+			if (!options.pdfStage.value) return
+			releaseUncachedChildCanvases(options.pdfStage.value)
+			applyStageLayoutStyles(options.pdfStage.value, {
+				gap: nextStageGap,
+				isDoubleTwoPage: isDoubleLayout && previewChildren.length === 2,
+				isCustomZoom: options.zoomMode.value === 'custom',
+			})
+			options.pdfStage.value.replaceChildren(...previewChildren)
 		}
 
-		async function buildThumbPreviewSlots(
-			items: typeof pagesToRender,
+		function maybeScheduleJumpPreview(
 			wrapSlot: (item: (typeof pagesToRender)[number], canvas: HTMLCanvasElement) => HTMLElement,
-		): Promise<HTMLElement[] | null> {
-			if (items.length === 0 || items.some((p) => p.isNextFile)) return null
-			const thumbEntries = items.map((p) =>
-				defaultPdfThumbnailCache.getFromMemory(buildThumbnailCacheKey(filePath, p.pageNum, DEFAULT_THUMBNAIL_WIDTH)),
+		): () => void {
+			const hasAnyUncached = pagesToRender.some((item) =>
+				!item.isNextFile && !tryGetCachedPageEntry(pdf, filePath, item.pageNum),
 			)
-			if (thumbEntries.some((entry) => !entry)) return null
-
-			const slots: HTMLElement[] = []
-			for (let i = 0; i < items.length; i++) {
-				const item = items[i]
-				const entry = thumbEntries[i]!
-				const previewCanvas = document.createElement('canvas')
-				previewCanvas.className = 'sheetmusic-pdf-page sheetmusic-pdf-page-preview'
-				previewCanvas.style.display = 'block'
-				previewCanvas.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.2)'
-				const aspect = entry.width > 0 && entry.height > 0 ? entry.height / entry.width : 1.414
-				const displayW = isDoubleLayout
-					? Math.min(doubleSlotW, Math.round(containerH / aspect))
-					: Math.min(targetW, Math.round(containerH / aspect))
-				const displayH = Math.round(displayW * aspect)
-				previewCanvas.style.width = `${displayW}px`
-				previewCanvas.style.height = `${displayH}px`
-				const painted = await drawThumbnailBlobToCanvas(entry, previewCanvas)
-				if (!painted) {
-					releaseCanvas(previewCanvas)
-					return null
-				}
-				slots.push(wrapSlot(item, previewCanvas))
-			}
-			return slots
+			if (!hasAnyUncached) return () => {}
+			return scheduleLowResJumpPreview({
+				isStale: () => renderId !== currentRenderId || !options.pdfStage.value,
+				buildPreviewChildren: () => buildThumbPreviewSlots({
+					filePath,
+					items: pagesToRender,
+					isDoubleLayout,
+					doubleSlotW,
+					targetW,
+					containerH,
+					wrapSlot,
+				}),
+				onApplyPreview: applyPreviewChildren,
+			})
 		}
 
 		if (options.pageLayout.value === 'continuous') {
@@ -773,20 +747,15 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				isTwoPageSpread,
 				isCustomZoom: options.zoomMode.value === 'custom',
 			}))
-			const hasAnyUncached = pagesToRender.some((item) =>
-				!item.isNextFile && !tryGetCachedPageEntry(pdf, filePath, item.pageNum),
-			)
-			const cancelPreview = hasAnyUncached
-				? scheduleLowResJumpPreview(() => buildThumbPreviewSlots(pagesToRender, (item, canvas) => {
-					const pair = createDoublePageSlot(item, {
-						doubleSlotW,
-						isTwoPageSpread,
-						isCustomZoom: options.zoomMode.value === 'custom',
-					})
-					pair.placeholder.replaceChildren(canvas)
-					return pair.slot
-				}))
-				: () => {}
+			const cancelPreview = maybeScheduleJumpPreview((item, canvas) => {
+				const pair = createDoublePageSlot(item, {
+					doubleSlotW,
+					isTwoPageSpread,
+					isCustomZoom: options.zoomMode.value === 'custom',
+				})
+				pair.placeholder.replaceChildren(canvas)
+				return pair.slot
+			})
 			try {
 				await Promise.all(
 					pagesToRender.map((item, idx) => renderPage(item.pageNum, slotPairs[idx].placeholder, Boolean(item.isNextFile), undefined, true)),
@@ -800,16 +769,11 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			swapStageContent(slotPairs.map((pair) => pair.slot), pendingCommits)
 		} else {
 			const newPlaceholders = pagesToRender.map((item) => createPagePlaceholder(item))
-			const hasAnyUncached = pagesToRender.some((item) =>
-				!item.isNextFile && !tryGetCachedPageEntry(pdf, filePath, item.pageNum),
-			)
-			const cancelPreview = hasAnyUncached
-				? scheduleLowResJumpPreview(() => buildThumbPreviewSlots(pagesToRender, (item, canvas) => {
-					const el = createPagePlaceholder(item)
-					el.replaceChildren(canvas)
-					return el
-				}))
-				: () => {}
+			const cancelPreview = maybeScheduleJumpPreview((item, canvas) => {
+				const el = createPagePlaceholder(item)
+				el.replaceChildren(canvas)
+				return el
+			})
 			try {
 				await Promise.all(
 					pagesToRender.map((item, idx) => renderPage(item.pageNum, newPlaceholders[idx], Boolean(item.isNextFile), undefined, true)),
@@ -855,60 +819,44 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				nextTargetPage: options.getNextTargetPage(),
 			})
 
-			let targetIdx = 0
-			const scheduleNextPreloadStep = () => {
-				if (!isStillCurrent()) return
-				if (targetIdx >= preloadTargets.length) {
-					notifyIdleAfterPreload()
-					return
-				}
-				const target = preloadTargets[targetIdx++]
-				idlePrefetchCancel = scheduleIdleTask(() => {
-					idlePrefetchCancel = null
-					void (async () => {
-						if (!isStillCurrent()) return
-						try {
-							let targetPdf = pdf
-							let resolvedPageNum = target.pageNum
-							let cachePath = filePath
-							let targetFileId = fileId
-							if (target.isNextFile) {
-								const nextPdf = await getNextPdfDocument()
-								if (!nextPdf || !isStillCurrent()) return
-								targetPdf = nextPdf
-								const nextOrdered = parsePageOrder(options.getNextPageOrder(), nextPdf.numPages)
-								const idx = Math.min(Math.max(1, target.pageNum), nextOrdered.length) - 1
-								resolvedPageNum = nextOrdered[idx] || 1
-								cachePath = nextFilePath || ''
-								targetFileId = nextFileId
-							}
-							if (!cachePath) {
-								scheduleNextPreloadStep()
-								return
-							}
-							if (!tryGetCachedPageEntry(targetPdf, cachePath, resolvedPageNum)) {
-								await renderPageToCacheEntry(
-									targetPdf,
-									cachePath,
-									resolvedPageNum,
-									targetFileId,
-									true,
-									(task) => {
-										activePreloadRenderTask = task
-									},
-								)
-							}
-						} catch {
-							// Best-effort background preload
-						} finally {
-							activePreloadRenderTask = null
+			idlePrefetchCancel = scheduleSequentialIdlePreload({
+				items: preloadTargets,
+				isStale: () => !isStillCurrent(),
+				runItem: async (target) => {
+					try {
+						let targetPdf = pdf
+						let resolvedPageNum = target.pageNum
+						let cachePath = filePath
+						let targetFileId = fileId
+						if (target.isNextFile) {
+							const nextPdf = await getNextPdfDocument()
+							if (!nextPdf || !isStillCurrent()) return
+							targetPdf = nextPdf
+							const nextOrdered = parsePageOrder(options.getNextPageOrder(), nextPdf.numPages)
+							const idx = Math.min(Math.max(1, target.pageNum), nextOrdered.length) - 1
+							resolvedPageNum = nextOrdered[idx] || 1
+							cachePath = nextFilePath || ''
+							targetFileId = nextFileId
 						}
-						scheduleNextPreloadStep()
-					})()
-				}, { idleTimeout: 600, fallbackDelay: 120 })
-			}
-
-			scheduleNextPreloadStep()
+						if (!cachePath) return
+						if (!tryGetCachedPageEntry(targetPdf, cachePath, resolvedPageNum)) {
+							await renderPageToCacheEntry(
+								targetPdf,
+								cachePath,
+								resolvedPageNum,
+								targetFileId,
+								true,
+								(task) => {
+									activePreloadRenderTask = task
+								},
+							)
+						}
+					} finally {
+						activePreloadRenderTask = null
+					}
+				},
+				onComplete: notifyIdleAfterPreload,
+			})
 		} else {
 			idlePrefetchCancel = scheduleIdleTask(() => {
 				idlePrefetchCancel = null
