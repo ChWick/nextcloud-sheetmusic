@@ -26,6 +26,21 @@ export type StampCategory =
 	| 'rhythm'
 	| 'fingering'
 
+export type CustomStampKind = 'image' | 'svg' | 'drawing'
+
+export interface CustomStamp {
+	id: string
+	name: string
+	category: string
+	kind: CustomStampKind
+	/** Sanitized SVG markup (for 'svg'/'drawing') or data:image/... base64 URL (for 'image') */
+	content: string
+	/** Width / height ratio */
+	aspectRatio: number
+	/** When true (SVG/drawing), stamp adopts the active annotation color */
+	tintable: boolean
+}
+
 export interface NormalizedPoint {
 	x: number
 	y: number
@@ -80,6 +95,13 @@ export interface AnnotationData {
 	symbol?: string
 	/** Semantic stamp category */
 	category?: StampCategory
+	/** Self-contained custom user stamp snapshot when type === 'stamp' */
+	customStampId?: string
+	customStampName?: string
+	customStampKind?: CustomStampKind
+	customStampContent?: string
+	customStampAspectRatio?: number
+	customStampTintable?: boolean
 	/** 0-indexed target page when type === 'link' */
 	targetPage?: number
 	/** Optional normalized [0..1] target arrival X coordinate when type === 'link' */
