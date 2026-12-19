@@ -101,11 +101,25 @@ test.describe('Custom user annotation stamps', () => {
 		const pad = page.locator('[data-test="custom-stamp-draw-pad"]')
 		const padBox = await pad.boundingBox()
 		expect(padBox).not.toBeNull()
-		await page.mouse.move(padBox!.x + 40, padBox!.y + 30)
+		const drawLeft = padBox!.x + padBox!.width * 0.15
+		const drawMidX = padBox!.x + padBox!.width * 0.5
+		const drawRight = padBox!.x + padBox!.width * 0.85
+		const drawTop = padBox!.y + padBox!.height * 0.2
+		const drawBottom = padBox!.y + padBox!.height * 0.8
+
+		await page.mouse.move(drawLeft, drawTop)
 		await page.mouse.down()
-		await page.mouse.move(padBox!.x + 90, padBox!.y + 130, { steps: 4 })
-		await page.mouse.move(padBox!.x + 140, padBox!.y + 30, { steps: 4 })
+		await page.mouse.move(drawMidX, drawBottom, { steps: 4 })
+		await page.mouse.move(drawRight, drawTop, { steps: 4 })
 		await page.mouse.up()
+
+		// Verify rendered stroke bounding box aligns tightly with cursor coordinates (no viewBox letterbox drift)
+		const strokeBox = await pad.locator('path').first().boundingBox()
+		expect(strokeBox).not.toBeNull()
+		expect(Math.abs(strokeBox!.x - drawLeft)).toBeLessThan(8)
+		expect(Math.abs((strokeBox!.x + strokeBox!.width) - drawRight)).toBeLessThan(8)
+		expect(Math.abs(strokeBox!.y - drawTop)).toBeLessThan(8)
+		expect(Math.abs((strokeBox!.y + strokeBox!.height) - drawBottom)).toBeLessThan(8)
 
 		await expect(page.locator('[data-test="custom-stamp-preview-img"]')).toBeVisible()
 		await page.locator('[data-test="custom-stamp-save-btn"]').click()

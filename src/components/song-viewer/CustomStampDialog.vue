@@ -65,7 +65,7 @@ const drawCanvasRef = ref<SVGSVGElement | null>(null)
 const strokes = ref<DrawingStrokePoint[][]>([])
 const activeStroke = ref<DrawingStrokePoint[] | null>(null)
 const drawStrokeWidth = ref(5)
-const DRAW_WIDTH = 280
+const DRAW_WIDTH = 320
 const DRAW_HEIGHT = 180
 
 // Upload mode state
@@ -179,11 +179,26 @@ const filteredLibraryStamps = computed(() => {
 function getCanvasPoint(event: PointerEvent): DrawingStrokePoint | null {
 	const el = drawCanvasRef.value
 	if (!el) return null
+	const ctm = typeof el.getScreenCTM === 'function' ? el.getScreenCTM() : null
+	if (ctm && typeof DOMPoint !== 'undefined') {
+		const pt = new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse())
+		if (Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+			return {
+				x: Math.max(0, Math.min(DRAW_WIDTH, pt.x)),
+				y: Math.max(0, Math.min(DRAW_HEIGHT, pt.y)),
+			}
+		}
+	}
 	const rect = el.getBoundingClientRect()
 	if (rect.width <= 0 || rect.height <= 0) return null
+	const scale = Math.min(rect.width / DRAW_WIDTH, rect.height / DRAW_HEIGHT)
+	const renderedW = DRAW_WIDTH * scale
+	const renderedH = DRAW_HEIGHT * scale
+	const offsetX = rect.left + (rect.width - renderedW) / 2
+	const offsetY = rect.top + (rect.height - renderedH) / 2
 	return {
-		x: Math.max(0, Math.min(DRAW_WIDTH, ((event.clientX - rect.left) / rect.width) * DRAW_WIDTH)),
-		y: Math.max(0, Math.min(DRAW_HEIGHT, ((event.clientY - rect.top) / rect.height) * DRAW_HEIGHT)),
+		x: Math.max(0, Math.min(DRAW_WIDTH, (event.clientX - offsetX) / scale)),
+		y: Math.max(0, Math.min(DRAW_HEIGHT, (event.clientY - offsetY) / scale)),
 	}
 }
 
@@ -908,7 +923,10 @@ function kindLabel(kind: CustomStampKind): string {
 .drawPad {
 	width: 100%;
 	max-width: 100%;
-	height: 180px;
+	aspect-ratio: 16 / 9;
+	height: auto;
+	max-height: 220px;
+	display: block;
 	border: 1px solid var(--color-border-dark, var(--color-border));
 	border-radius: var(--border-radius-large, 8px);
 	background: #ffffff;
