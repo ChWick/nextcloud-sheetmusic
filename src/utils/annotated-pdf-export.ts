@@ -20,6 +20,7 @@ import {
 	getAnnotationPath,
 	getAnnotationPressurePath,
 	getAnnotationTextLayout,
+	getStampInkBounds,
 	getStampRenderFontSize,
 	getStampRenderPosition,
 	getViewBoxHeight,
@@ -35,6 +36,7 @@ import {
 import { getLinkCircleGeometry, getLinkStyle, resolveLinkColors } from './annotationLinks'
 import { getMusicFontFamily, type MusicFontId } from './musicFont'
 import { getStampDefinition } from './musicSymbols'
+import { buildCustomStampPreviewSrc, extractCustomStampFromAnnotation } from './customStamps'
 import {
 	A4_HEIGHT,
 	A4_WIDTH,
@@ -367,6 +369,48 @@ async function rasterizeStampGlyphToPng(
 	}
 }
 
+function decodeBase64ToBytes(base64: string): Uint8Array {
+	const binary = atob(base64)
+	const bytes = new Uint8Array(binary.length)
+	for (let i = 0; i < binary.length; i++) {
+		bytes[i] = binary.charCodeAt(i)
+	}
+	return bytes
+}
+
+async function rasterizeDataUrlToPng(
+	dataUrl: string,
+	targetWidthPt: number,
+	targetHeightPt: number,
+): Promise<Uint8Array | null> {
+	if (typeof document === 'undefined' || typeof Image === 'undefined') {
+		return null
+	}
+	try {
+		const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const el = new Image()
+			el.onload = () => resolve(el)
+			el.onerror = () => reject(new Error('Failed to load stamp image'))
+			el.src = dataUrl
+		})
+		const dpr = 3
+		const w = Math.max(16, Math.round(targetWidthPt * dpr))
+		const h = Math.max(16, Math.round(targetHeightPt * dpr))
+		const canvas = document.createElement('canvas')
+		canvas.width = w
+		canvas.height = h
+		const ctx = canvas.getContext('2d')
+		if (!ctx || typeof canvas.toDataURL !== 'function') return null
+		ctx.clearRect(0, 0, w, h)
+		ctx.drawImage(img, 0, 0, w, h)
+		const pngUrl = canvas.toDataURL('image/png')
+		if (!pngUrl.startsWith('data:image/png;base64,')) return null
+		return decodeBase64ToBytes(pngUrl.slice('data:image/png;base64,'.length))
+	} catch {
+		return null
+	}
+}
+
 /**
  * Flatten a list of annotations onto a single pdf-lib PDFPage.
  *
@@ -549,16 +593,67 @@ export async function flattenAnnotationsOnPage(
 			continue
 		}
 
-		// 6. Stamp annotation (SMuFL symbol)
+		// 6. Stamp annotation (Custom user stamp or SMuFL symbol)
 		if (item.type === 'stamp') {
-			const symbol = getAnnotationDisplaySymbol(item)
-			if (!symbol) continue
 			const colorCss = item.style?.color || '#000000'
 			const inkRgb = parseCssColorToRgb(colorCss, rgb(0, 0, 0))
 			const stampFontSizeSvg = getStampRenderFontSize(item)
 			const fontSizePt = Math.max(8, stampFontSizeSvg * scale)
 			const cx = originX + (item.x + (item.width || 0) / 2) * pageW
 			const cy = topY - (item.y + (item.height || 0) / 2) * pageH
+
+			const custom = extractCustomStampFromAnnotation(item)
+			if (custom) {
+				const bounds = getStampInkBounds(item, vbHeight, 1)
+				const drawW = Math.max(8, (bounds.width - 3) * scale)
+				const drawH = Math.max(8, (bounds.height - 3) * scale)
+				const src = buildCustomStampPreviewSrc(custom, colorCss)
+				let embedded = null
+				try {
+					if (src.startsWith('data:image/png;base64,')) {
+						embedded = await pdfDoc.embedPng(decodeBase64ToBytes(src.slice('data:image/png;base64,'.length)))
+					} else if (src.startsWith('data:image/jpeg;base64,') || src.startsWith('data:image/jpg;base64,')) {
+						const comma = src.indexOf(',')
+						embedded = await pdfDoc.embedJpg(decodeBase64ToBytes(src.slice(comma + 1)))
+					} else if (src) {
+						const pngBytes = await rasterizeDataUrlToPng(src, drawW, drawH)
+						if (pngBytes) {
+							embedded = await pdfDoc.embedPng(pngBytes)
+						}
+					}
+				} catch {
+					embedded = null
+				}
+				if (embedded) {
+					page.drawImage(embedded, {
+						x: cx - drawW / 2,
+						y: cy - drawH / 2,
+						width: drawW,
+						height: drawH,
+						opacity,
+					})
+					drawnCount++
+					continue
+				}
+				// Clean WinAnsi fallback with stamp name
+				const fallbackName = truncatePdfText(toWinAnsiSafe(custom.name) || 'Stamp', 16)
+				const fallbackFont = fonts.sansBold
+				const fallbackSize = Math.max(8, Math.min(20, fontSizePt * 0.45))
+				const textW = fallbackFont.widthOfTextAtSize(fallbackName, fallbackSize)
+				page.drawText(fallbackName, {
+					x: cx - textW / 2,
+					y: cy - fallbackSize * 0.35,
+					size: fallbackSize,
+					font: fallbackFont,
+					color: inkRgb,
+					opacity,
+				})
+				drawnCount++
+				continue
+			}
+
+			const symbol = getAnnotationDisplaySymbol(item)
+			if (!symbol) continue
 
 			const raster = await rasterizeStampGlyphToPng(symbol, colorCss, fontSizePt, musicFont)
 			if (raster) {

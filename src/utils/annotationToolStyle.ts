@@ -5,6 +5,7 @@
 
 import type { EditorToolStyle } from '../composables/useAnnotationEditor'
 import type { SheetAnnotation } from '../types/annotation'
+import { extractCustomStampFromAnnotation } from './customStamps'
 import { MUSIC_STAMPS } from './musicSymbols'
 
 /**
@@ -26,6 +27,7 @@ export function createDefaultToolStyle(): EditorToolStyle {
 		shapeHeight: 18,
 		stampSymbol: MUSIC_STAMPS.find((s) => s.symbol === '\uE52F')?.symbol ?? '\uE52F',
 		stampSize: 40,
+		customStamp: null,
 		snapToAxis: false,
 	}
 }
@@ -67,7 +69,13 @@ export function mergeAnnotationStyleIntoToolStyle(
 		}
 	} else if (ann.type === 'stamp') {
 		if (typeof ann.style?.fontSize === 'number') next.stampSize = ann.style.fontSize
-		if (ann.data?.symbol) next.stampSymbol = ann.data.symbol
+		const custom = extractCustomStampFromAnnotation(ann)
+		if (custom) {
+			next.customStamp = custom
+		} else if (ann.data?.symbol) {
+			next.stampSymbol = ann.data.symbol
+			next.customStamp = null
+		}
 	} else if (ann.type === 'text') {
 		if (typeof ann.style?.fontSize === 'number') next.fontSize = ann.style.fontSize
 		if (ann.style?.fontFamily) next.fontFamily = ann.style.fontFamily

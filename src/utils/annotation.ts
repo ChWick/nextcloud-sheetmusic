@@ -12,6 +12,7 @@ import {
 	getShapeHeightHandle,
 } from './annotationShapes'
 import { getStampDefinition } from './musicSymbols'
+import { isCustomStampAnnotation } from './customStamps'
 
 export const VIEWBOX_WIDTH = 1000
 export const DEFAULT_VIEWBOX_HEIGHT = 1414.21 // A4 portrait aspect ratio (sqrt(2) * 1000)
@@ -275,13 +276,30 @@ export function getStampInkBounds(
 	const cx = (item.x + (item.width || 0) / 2) * VIEWBOX_WIDTH
 	const cy = (item.y + (item.height || 0) / 2) * vbHeight
 	const fontSize = getStampRenderFontSize(item)
+	const pad = 1.5 * Math.max(0.1, uiScale)
+	const round1 = (v: number) => Math.round(v * 10) / 10
+
+	if (isCustomStampAnnotation(item)) {
+		const ratio = Math.max(
+			0.1,
+			Math.min(10, Number(item.data?.customStampAspectRatio) || 1),
+		)
+		const baseSize = fontSize * 0.9
+		const inkW = ratio >= 1 ? baseSize * Math.min(ratio, 3) : baseSize * ratio
+		const inkH = ratio >= 1 ? baseSize : baseSize / Math.max(ratio, 1 / 3)
+		return {
+			x: round1(cx - inkW / 2 - pad),
+			y: round1(cy - inkH / 2 - pad),
+			width: round1(inkW + pad * 2),
+			height: round1(inkH + pad * 2),
+		}
+	}
+
 	const def = getStampDefinition(getAnnotationDisplaySymbol(item))
 	const inkCx = def?.canvasOffset ? cx + (def.canvasOffset.ox - def.inkOffset.ox) * fontSize : cx
 	const inkCy = def?.canvasOffset ? cy + (def.canvasOffset.oy - def.inkOffset.oy) * fontSize : cy
 	const inkW = (def?.inkSize.w ?? 0.4) * fontSize
 	const inkH = (def?.inkSize.h ?? 0.4) * fontSize
-	const pad = 1.5 * Math.max(0.1, uiScale)
-	const round1 = (v: number) => Math.round(v * 10) / 10
 	return {
 		x: round1(inkCx - inkW / 2 - pad),
 		y: round1(inkCy - inkH / 2 - pad),

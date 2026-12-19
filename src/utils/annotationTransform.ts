@@ -253,6 +253,30 @@ export function buildAnnotationDraft(
 	}
 
 	if (tool === 'stamp') {
+		if (s.customStamp && s.customStamp.content) {
+			return {
+				pageNumber,
+				layerIndex: 0,
+				type: 'stamp',
+				x: roundNorm(p2.x),
+				y: roundNorm(p2.y),
+				width: 0,
+				height: 0,
+				style: {
+					color: s.color,
+					fontSize: s.stampSize || 40,
+					opacity: s.opacity,
+				},
+				data: {
+					customStampId: s.customStamp.id,
+					customStampName: s.customStamp.name,
+					customStampKind: s.customStamp.kind,
+					customStampContent: s.customStamp.content,
+					customStampAspectRatio: s.customStamp.aspectRatio,
+					customStampTintable: s.customStamp.tintable,
+				},
+			}
+		}
 		const def = getStampDefinition(s.stampSymbol)
 		return {
 			pageNumber,

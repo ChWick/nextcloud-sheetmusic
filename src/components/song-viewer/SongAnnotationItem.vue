@@ -17,6 +17,7 @@ import {
 	VIEWBOX_WIDTH,
 } from '../../utils/annotation'
 import { getMusicFontFamily, type MusicFontId } from '../../utils/musicFont'
+import { buildCustomStampPreviewSrc, extractCustomStampFromAnnotation } from '../../utils/customStamps'
 import { adaptAnnotationColorForNight } from '../../utils/performance-settings'
 
 const props = withDefaults(defineProps<{
@@ -108,6 +109,10 @@ const stampBounds = computed(() =>
 )
 const stampFontSize = computed(() => getStampRenderFontSize(props.item))
 const stampSymbol = computed(() => getAnnotationDisplaySymbol(props.item))
+const customStamp = computed(() => extractCustomStampFromAnnotation(props.item))
+const customStampHref = computed(() =>
+	customStamp.value ? buildCustomStampPreviewSrc(customStamp.value, inkColor.value) : '',
+)
 const musicFontFamily = computed(() => getMusicFontFamily(props.musicFont))
 
 const textLayout = computed(() =>
@@ -235,7 +240,7 @@ const textLayout = computed(() =>
 				data-test="annotation-hit-target" />
 		</template>
 
-		<!-- Stamp Annotation: SMuFL music glyph centered at (x, y) with fontSize -->
+		<!-- Stamp Annotation: Custom user stamp (image/SVG/drawing) or SMuFL music glyph -->
 		<template v-else-if="item.type === 'stamp' && stampPos && stampBounds">
 			<rect
 				v-if="editable"
@@ -247,7 +252,20 @@ const textLayout = computed(() =>
 				fill="transparent"
 				:data-ann-uuid="item.uuid"
 				data-test="annotation-hit-target" />
+			<image
+				v-if="customStamp && customStampHref"
+				:href="customStampHref"
+				:x="stampBounds.x + 1.5 * Math.max(0.1, uiScale)"
+				:y="stampBounds.y + 1.5 * Math.max(0.1, uiScale)"
+				:width="Math.max(1, stampBounds.width - 3 * Math.max(0.1, uiScale))"
+				:height="Math.max(1, stampBounds.height - 3 * Math.max(0.1, uiScale))"
+				:opacity="item.style?.opacity ?? 1.0"
+				preserveAspectRatio="xMidYMid meet"
+				pointer-events="none"
+				:data-ann-uuid="item.uuid"
+				data-test="annotation-custom-stamp" />
 			<text
+				v-else
 				:x="stampPos.x"
 				:y="stampPos.y"
 				:fill="inkColor"

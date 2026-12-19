@@ -12,6 +12,7 @@ import {
 	saveSongAnnotation,
 } from '../api/annotations'
 import type {
+	CustomStamp,
 	LineStyle,
 	ShapeType,
 	SheetAnnotation,
@@ -62,6 +63,7 @@ export interface EditorToolStyle {
 	shapeHeight: number
 	stampSymbol: string
 	stampSize: number
+	customStamp?: CustomStamp | null
 	snapToAxis?: boolean
 }
 
@@ -620,7 +622,7 @@ export function useAnnotationEditor(
 	}
 
 	function selectStampSymbol(symbol: string) {
-		toolStyle.value = { ...toolStyle.value, stampSymbol: symbol }
+		toolStyle.value = { ...toolStyle.value, stampSymbol: symbol, customStamp: null }
 		setTool('stamp')
 	}
 
