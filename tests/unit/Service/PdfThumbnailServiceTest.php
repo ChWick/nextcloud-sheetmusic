@@ -108,4 +108,31 @@ class PdfThumbnailServiceTest extends TestCase {
 		// Missing page returns null
 		self::assertNull($service->getThumbnailForUserFile($user, 42, 99));
 	}
+
+	public function testDeleteThumbnailsForFilePrunesStaleFoldersOnly(): void {
+		$staleFolder = $this->createMock(ISimpleFolder::class);
+		$staleFolder->method('getName')->willReturn('42-old_etag');
+		$staleFolder->expects(self::once())->method('delete');
+
+		$currentFolder = $this->createMock(ISimpleFolder::class);
+		$currentFolder->method('getName')->willReturn('42-new_etag');
+		$currentFolder->expects(self::never())->method('delete');
+
+		$otherFileFolder = $this->createMock(ISimpleFolder::class);
+		$otherFileFolder->method('getName')->willReturn('99-old_etag');
+		$otherFileFolder->expects(self::never())->method('delete');
+
+		$rootAppFolder = $this->createMock(ISimpleFolder::class);
+		$rootAppFolder->method('getDirectoryListing')->willReturn([$staleFolder, $currentFolder, $otherFileFolder]);
+
+		$appData = $this->createMock(IAppData::class);
+		$appData->method('getFolder')->with('pdf-thumbnails')->willReturn($rootAppFolder);
+
+		$service = new PdfThumbnailService(
+			$appData,
+			$this->createMock(IRootFolder::class),
+			$this->createMock(LoggerInterface::class),
+		);
+		$service->deleteThumbnailsForFile(42, 'new_etag');
+	}
 }

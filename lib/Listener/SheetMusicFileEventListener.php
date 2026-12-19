@@ -14,6 +14,7 @@ use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Service\LibraryReconciler;
+use OCA\SheetMusic\Service\PdfThumbnailService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\Files\Events\Node\NodeCreatedEvent;
@@ -58,6 +59,7 @@ class SheetMusicFileEventListener implements IEventListener {
 		private LibraryReconciler $reconciler,
 		private IRootFolder $rootFolder,
 		private LoggerInterface $logger,
+		private ?PdfThumbnailService $thumbnailService = null,
 	) {
 	}
 
@@ -170,6 +172,8 @@ class SheetMusicFileEventListener implements IEventListener {
 			return;
 		}
 
+		$this->thumbnailService?->deleteThumbnailsForFile($node->getId());
+
 		// Do not automatically delete song file records when physical files are deleted.
 		// Songs preserve their file attachment so they show up as "missing file"
 		// rather than "song without files". Only manual removal detaches the file.
@@ -211,6 +215,7 @@ class SheetMusicFileEventListener implements IEventListener {
 		}
 
 		if ($changed) {
+			$this->thumbnailService?->deleteThumbnailsForFile($node->getId(), $node->getEtag());
 			$this->libraryMapper->touch($library->id);
 			$this->logger->info('Updated sheet music file facts on node written', [
 				'file' => $node->getName(),

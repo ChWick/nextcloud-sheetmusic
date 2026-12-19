@@ -188,6 +188,39 @@ class PdfThumbnailService {
 		return null;
 	}
 
+	/**
+	 * Delete cached thumbnail folders for a file (optionally keeping the folder matching `$keepEtag`).
+	 */
+	public function deleteThumbnailsForFile(int $fileId, ?string $keepEtag = null): void {
+		if ($fileId <= 0) {
+			return;
+		}
+		try {
+			$root = $this->appData->getFolder(self::ROOT_FOLDER);
+		} catch (NotFoundException) {
+			return;
+		}
+
+		$prefix = $fileId . '-';
+		$keepName = $keepEtag !== null ? self::buildFolderKey($fileId, $keepEtag) : null;
+
+		try {
+			foreach ($root->getDirectoryListing() as $entry) {
+				if (!($entry instanceof ISimpleFolder)) {
+					continue;
+				}
+				$name = $entry->getName();
+				if (str_starts_with($name, $prefix) && $name !== $keepName) {
+					$entry->delete();
+				}
+			}
+		} catch (\Throwable $e) {
+			$this->logger->debug('Could not prune PDF thumbnails: ' . $e->getMessage(), [
+				'fileId' => $fileId,
+			]);
+		}
+	}
+
 	private function getOrCreateFileFolder(int $fileId, string $etag): ISimpleFolder {
 		try {
 			$root = $this->appData->getFolder(self::ROOT_FOLDER);
