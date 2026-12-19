@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { EditorTool, EditorToolStyle } from '../../composables/useAnnotationEditor'
 import { isShapeTool } from '../../composables/useAnnotationEditor'
-import type { AnnotationLayer, SheetAnnotation } from '../../types/annotation'
+import type { AnnotationLayer, CustomStamp, SheetAnnotation } from '../../types/annotation'
 import { DEFAULT_LAYER_ID, createDefaultAnnotationLayers } from '../../utils/annotationLayers'
 import { MUSIC_FONT_OPTIONS, type MusicFontId } from '../../utils/musicFont'
-import { computed, onMounted, onUnmounted, ref, type Component } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import ViewportPopover from '../ViewportPopover.vue'
@@ -29,6 +29,8 @@ import SongAnnotationStampPicker from './SongAnnotationStampPicker.vue'
 import SongAnnotationStyleBar from './SongAnnotationStyleBar.vue'
 import SongAnnotationStylusDialog from './SongAnnotationStylusDialog.vue'
 import { useStylusSettings } from '../../composables/useStylusSettings'
+
+const CustomStampDialog = defineAsyncComponent(() => import('./CustomStampDialog.vue'))
 
 const props = withDefaults(
 	defineProps<{
@@ -82,6 +84,7 @@ const emit = defineEmits<{
 
 const showShapeMenu = ref(false)
 const showStampMenu = ref(false)
+const showCustomStampDialog = ref(false)
 const showStylusDialog = ref(false)
 const showOverflowMenu = ref(false)
 const toolbarRef = ref<HTMLElement | null>(null)
@@ -214,9 +217,20 @@ function toggleStampMenu() {
 }
 
 function pickStamp(symbol: string) {
-	emit('update:toolStyle', { ...props.toolStyle, stampSymbol: symbol })
+	emit('update:toolStyle', { ...props.toolStyle, stampSymbol: symbol, customStamp: null })
 	emit('update:activeTool', 'stamp')
 	showStampMenu.value = false
+}
+
+function pickCustomStamp(stamp: CustomStamp) {
+	emit('update:toolStyle', { ...props.toolStyle, customStamp: stamp })
+	emit('update:activeTool', 'stamp')
+	showStampMenu.value = false
+}
+
+function openCustomStampDialog() {
+	showStampMenu.value = false
+	showCustomStampDialog.value = true
 }
 </script>
 
@@ -257,9 +271,13 @@ function pickStamp(symbol: string) {
 					:active="activeTool === 'stamp'"
 					:open="showStampMenu"
 					:stamp-symbol="toolStyle.stampSymbol"
+					:custom-stamp="toolStyle.customStamp ?? null"
+					:stamp-color="toolStyle.color"
 					:music-font="musicFont"
 					@toggle="toggleStampMenu"
-					@select="pickStamp" />
+					@select="pickStamp"
+					@select-custom="pickCustomStamp"
+					@manage-custom="openCustomStampDialog" />
 
 				<button
 					type="button"
@@ -445,6 +463,13 @@ function pickStamp(symbol: string) {
 		<SongAnnotationStylusDialog
 			v-if="showStylusDialog"
 			@close="showStylusDialog = false" />
+
+		<CustomStampDialog
+			v-if="showCustomStampDialog"
+			:open="showCustomStampDialog"
+			:active-color="toolStyle.color"
+			@close="showCustomStampDialog = false"
+			@select="pickCustomStamp" />
 	</div>
 </template>
 
