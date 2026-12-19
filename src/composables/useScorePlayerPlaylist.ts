@@ -181,6 +181,7 @@ export function useScorePlayerPlaylist(options: ScorePlayerPlaylistOptions) {
 				title,
 				bookmarkName: item.bookmarkName,
 				filePath,
+				fileId: file?.fileId ?? file?.id,
 				pageOrder: bounds.pageOrder,
 				pageCount,
 			}

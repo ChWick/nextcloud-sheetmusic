@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { generateUrl } from '@nextcloud/router'
 import { scheduleIdleTask } from './pdf-doc-cache'
 import { cleanupPdfJsPage, releaseCanvas, renderPdfPageToCanvas } from './pdfjs'
 
@@ -96,6 +97,7 @@ export interface PdfThumbnailCache {
 		pdf: any
 		fileKey: string
 		physicalPage: number
+		fileId?: number
 		targetWidth?: number
 		maxDpr?: number
 	}): Promise<CachedThumbnailEntry | null>
@@ -119,8 +121,39 @@ export function createPdfThumbnailCache(options: {
 	const l1 = new Map<string, CachedThumbnailEntry>()
 	let l1Bytes = 0
 	const inFlight = new Map<string, Promise<CachedThumbnailEntry | null>>()
+	const serverMissFileIds = new Set<number>()
 	let dbPromise: Promise<IDBDatabase | null> | null = null
 	let writesSincePrune = 0
+
+	async function fetchServerThumbnail(fileId: number, physicalPage: number, fileKey: string): Promise<CachedThumbnailEntry | null> {
+		if (!fileId || fileId <= 0 || serverMissFileIds.has(fileId)) return null
+		if (typeof fetch !== 'function' || typeof generateUrl !== 'function') return null
+		try {
+			const baseUrl = generateUrl('/apps/sheetmusic/pdf-thumbnail')
+			const vMatch = fileKey.match(/[?&]v=([^&]+)/)
+			const vParam = vMatch ? `&v=${encodeURIComponent(vMatch[1])}` : ''
+			const res = await fetch(`${baseUrl}?fileId=${encodeURIComponent(String(fileId))}&page=${encodeURIComponent(String(physicalPage))}${vParam}`, {
+				credentials: 'include',
+			})
+			if (!res.ok) {
+				if (res.status === 404 || res.status === 401 || res.status === 403) {
+					serverMissFileIds.add(fileId)
+				}
+				return null
+			}
+			const blob = await res.blob()
+			if (!blob || blob.size === 0) return null
+			return {
+				blob,
+				width: Math.round(DEFAULT_THUMBNAIL_WIDTH * DEFAULT_THUMBNAIL_MAX_DPR),
+				height: Math.round(DEFAULT_THUMBNAIL_WIDTH * DEFAULT_THUMBNAIL_MAX_DPR * 1.414),
+				sizeBytes: blob.size,
+			}
+		} catch {
+			// Offline or network error -> fall back to local PDF.js rendering
+			return null
+		}
+	}
 
 	function openDb(): Promise<IDBDatabase | null> {
 		if (!useIndexedDb || typeof indexedDB === 'undefined') {
@@ -296,6 +329,7 @@ export function createPdfThumbnailCache(options: {
 		pdf: any
 		fileKey: string
 		physicalPage: number
+		fileId?: number
 		targetWidth?: number
 		maxDpr?: number
 	}): Promise<CachedThumbnailEntry | null> {
@@ -311,8 +345,16 @@ export function createPdfThumbnailCache(options: {
 
 		const work = (async (): Promise<CachedThumbnailEntry | null> => {
 			let page: any = null
-			const offscreen = document.createElement('canvas')
+			let offscreen: HTMLCanvasElement | null = null
 			try {
+				if (params.fileId && params.fileId > 0) {
+					const serverEntry = await fetchServerThumbnail(params.fileId, params.physicalPage, params.fileKey)
+					if (serverEntry) {
+						await set(key, serverEntry)
+						return serverEntry
+					}
+				}
+				offscreen = document.createElement('canvas')
 				page = await params.pdf.getPage(params.physicalPage)
 				const baseViewport = page.getViewport({ scale: 1.0 })
 				const scale = targetWidth / Math.max(1, baseViewport.width)
@@ -354,10 +396,12 @@ export function createPdfThumbnailCache(options: {
 		clearMemory() {
 			l1.clear()
 			l1Bytes = 0
+			serverMissFileIds.clear()
 		},
 		async clearAll() {
 			l1.clear()
 			l1Bytes = 0
+			serverMissFileIds.clear()
 			const db = await openDb()
 			if (!db) return
 			await new Promise<void>((resolve) => {
@@ -433,6 +477,7 @@ export async function drawThumbnailBlobToCanvas(
 export function precomputeSongThumbnailsInIdle(params: {
 	pdf: any
 	fileKey: string
+	fileId?: number
 	orderedPages: number[]
 	currentLogicalPage: number
 	targetWidth?: number
@@ -443,6 +488,7 @@ export function precomputeSongThumbnailsInIdle(params: {
 	const {
 		pdf,
 		fileKey,
+		fileId,
 		orderedPages,
 		currentLogicalPage,
 		targetWidth = DEFAULT_THUMBNAIL_WIDTH,
@@ -474,6 +520,7 @@ export function precomputeSongThumbnailsInIdle(params: {
 					await cache.getOrRender({
 						pdf,
 						fileKey,
+						fileId,
 						physicalPage,
 						targetWidth,
 					})

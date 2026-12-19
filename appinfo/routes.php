@@ -14,6 +14,11 @@ return [
 			'url' => '/public-domain/asset',
 			'verb' => 'GET',
 		],
+		[
+			'name' => 'PdfThumbnail#getThumbnail',
+			'url' => '/pdf-thumbnail',
+			'verb' => 'GET',
+		],
 	],
 	'ocs' => [
 		[

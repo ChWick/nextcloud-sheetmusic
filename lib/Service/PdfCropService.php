@@ -45,6 +45,7 @@ class PdfCropService {
 		private IRootFolder $rootFolder,
 		private IJobList $jobList,
 		private LoggerInterface $logger,
+		private ?PdfThumbnailService $thumbnailService = null,
 	) {
 	}
 
@@ -305,6 +306,14 @@ class PdfCropService {
 					$img = @imagecreatefrompng($pngPath);
 					if ($img instanceof \GdImage) {
 						$boxes[(string)$pageNum] = self::detectInkBoundsFromGdImage($img);
+						if ($this->thumbnailService !== null) {
+							$this->thumbnailService->storeThumbnailForFile(
+								$fileNode->getId(),
+								$fileNode->getEtag(),
+								$pageNum,
+								$img,
+							);
+						}
 						unset($img);
 					} else {
 						$boxes[(string)$pageNum] = self::FULL_PAGE_CROP;

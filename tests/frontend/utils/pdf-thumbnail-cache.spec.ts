@@ -120,4 +120,45 @@ describe('utils/pdf-thumbnail-cache', () => {
 			HTMLCanvasElement.prototype.toBlob = origToBlob
 		}
 	})
+
+	it('uses precomputed server thumbnail when available and remembers 404 misses per fileId', async () => {
+		const serverBlob = new Blob(['server-webp'], { type: 'image/webp' })
+		const localBlob = new Blob(['local-webp'], { type: 'image/webp' })
+		const origFetch = globalThis.fetch
+		const origToBlob = HTMLCanvasElement.prototype.toBlob
+		HTMLCanvasElement.prototype.toBlob = function (cb) {
+			cb(localBlob)
+		}
+		const fetchMock = vi.fn(async (url: string) => {
+			if (url.includes('fileId=10')) {
+				return { ok: true, status: 200, blob: async () => serverBlob } as Response
+			}
+			return { ok: false, status: 404 } as Response
+		})
+		globalThis.fetch = fetchMock as any
+
+		try {
+			const cache = createPdfThumbnailCache({ useIndexedDb: false })
+			const pdf = {
+				getPage: vi.fn(async () => ({
+					getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+				})),
+			}
+
+			// File 10 hits server thumbnail -> ZERO pdf.js work
+			const fromServer = await cache.getOrRender({ pdf, fileKey: '/a.pdf?v=1', fileId: 10, physicalPage: 1 })
+			expect(fromServer?.blob).toBe(serverBlob)
+			expect(pdf.getPage).not.toHaveBeenCalled()
+
+			// File 20 returns 404 on page 1 -> falls back to PDF.js and remembers miss for page 2
+			await cache.getOrRender({ pdf, fileKey: '/b.pdf?v=1', fileId: 20, physicalPage: 1 })
+			await cache.getOrRender({ pdf, fileKey: '/b.pdf?v=1', fileId: 20, physicalPage: 2 })
+			expect(pdf.getPage).toHaveBeenCalledTimes(2)
+			// Only 1 fetch for fileId=10 and 1 fetch for fileId=20 (page 2 skipped server fetch!)
+			expect(fetchMock).toHaveBeenCalledTimes(2)
+		} finally {
+			globalThis.fetch = origFetch
+			HTMLCanvasElement.prototype.toBlob = origToBlob
+		}
+	})
 })

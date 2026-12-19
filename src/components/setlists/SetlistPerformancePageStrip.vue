@@ -20,6 +20,7 @@ export interface SetlistStripSong {
 	title: string
 	bookmarkName?: string | null
 	filePath: string
+	fileId?: number
 	pageOrder?: string | null
 	pageCount: number
 }
@@ -206,6 +207,7 @@ async function renderThumbnailForCanvas(
 		const entry = await defaultPdfThumbnailCache.getOrRender({
 			pdf,
 			fileKey: song.filePath,
+			fileId: song.fileId,
 			physicalPage,
 			targetWidth: DEFAULT_THUMBNAIL_WIDTH,
 			maxDpr: DEFAULT_THUMBNAIL_MAX_DPR,
