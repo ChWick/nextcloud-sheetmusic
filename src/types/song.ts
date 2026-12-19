@@ -41,6 +41,18 @@ export interface MidiCommand {
 	fileId?: number | null
 }
 
+export interface MidiPreset {
+	id: string
+	label: string
+	type: 'pc' | 'cc' | 'note' | 'raw'
+	channel: number
+	data1: number
+	data2?: number
+	bankMsb?: number
+	bankLsb?: number
+	rawHex?: string
+}
+
 export type BookmarkFilePage = {
 	pageNum: number
 	endPage?: number | null
