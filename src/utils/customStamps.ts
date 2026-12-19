@@ -292,3 +292,254 @@ export function extractCustomStampFromAnnotation(item: SheetAnnotation): CustomS
 		tintable: Boolean(item.data.customStampTintable),
 	}
 }
+
+export type TextBadgeFrame = 'none' | 'box' | 'rounded' | 'circle'
+
+function escapeXmlText(text: string): string {
+	return text
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&apos;')
+}
+
+/**
+ * Generate a crisp, scalable SVG badge/text stamp (e.g. SOLO, VAMP, A, Capo 3).
+ *
+ * @param options Badge text, frame style, typography, and tinting options
+ */
+export function buildTextBadgeStampSvg(options: {
+	text: string
+	frame?: TextBadgeFrame
+	bold?: boolean
+	italic?: boolean
+	tintable?: boolean
+	color?: string
+}): { svg: string; aspectRatio: number } | null {
+	const text = options.text.trim()
+	if (!text) return null
+
+	const frame: TextBadgeFrame = options.frame ?? 'rounded'
+	const bold = options.bold !== false
+	const italic = Boolean(options.italic)
+	const tintable = options.tintable !== false
+	const ink = tintable ? 'currentColor' : sanitizeCssColor(options.color || '#000000')
+
+	const fontSize = 28
+	const charFactor = bold ? 0.66 : 0.6
+	const textW = Math.max(fontSize * 0.7, text.length * fontSize * charFactor)
+	const padX = frame === 'none' ? 8 : 16
+	const padY = frame === 'none' ? 6 : 12
+
+	let vbW: number
+	let vbH: number
+	let frameEl = ''
+
+	if (frame === 'circle') {
+		const diameter = Math.ceil(Math.max(textW + padX * 1.6, fontSize + padY * 2))
+		vbW = diameter
+		vbH = diameter
+		const r = (diameter / 2) - 2.5
+		frameEl = `<circle cx="${diameter / 2}" cy="${diameter / 2}" r="${r.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="3"/>`
+	} else {
+		vbW = Math.ceil(textW + padX * 2)
+		vbH = Math.ceil(fontSize + padY * 2)
+		if (frame === 'box' || frame === 'rounded') {
+			const rx = frame === 'rounded' ? 10 : 2
+			frameEl = `<rect x="2" y="2" width="${vbW - 4}" height="${vbH - 4}" rx="${rx}" fill="none" stroke="${ink}" stroke-width="3"/>`
+		}
+	}
+
+	const weightAttr = bold ? ' font-weight="700"' : ''
+	const styleAttr = italic ? ' font-style="italic"' : ''
+	const textEl = `<text x="${(vbW / 2).toFixed(1)}" y="${(vbH / 2).toFixed(1)}" fill="${ink}" font-family="sans-serif" font-size="${fontSize}"${weightAttr}${styleAttr} text-anchor="middle" dominant-baseline="central">${escapeXmlText(text)}</text>`
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vbW} ${vbH}">${frameEl}${textEl}</svg>`
+	const aspectRatio = Math.round(Math.max(0.1, Math.min(10, vbW / vbH)) * 10000) / 10000
+
+	return { svg, aspectRatio }
+}
+
+/**
+ * Convert an existing placed freehand drawing annotation into a reusable custom stamp SVG.
+ *
+ * @param ann Freehand drawing annotation
+ * @param vbHeight Reference SVG viewBox height (default A4 1414.21)
+ */
+export function buildStampFromDrawingAnnotation(
+	ann: SheetAnnotation,
+	vbHeight = 1414.21,
+): { svg: string; aspectRatio: number } | null {
+	if (ann.type !== 'drawing') return null
+	const rawStrokes: DrawingStrokePoint[][] = []
+	if (Array.isArray(ann.data?.strokes) && ann.data.strokes.length > 0) {
+		for (const stroke of ann.data.strokes) {
+			if (Array.isArray(stroke) && stroke.length > 0) {
+				rawStrokes.push(stroke.map((p) => ({ x: p.x * 1000, y: p.y * vbHeight })))
+			}
+		}
+	} else if (Array.isArray(ann.data?.points) && ann.data.points.length > 0) {
+		rawStrokes.push(ann.data.points.map((p) => ({ x: p.x * 1000, y: p.y * vbHeight })))
+	}
+	if (rawStrokes.length === 0) return null
+
+	return buildDrawingStampSvg(rawStrokes, {
+		strokeWidth: Math.max(2, Math.min(16, Number(ann.style?.strokeWidth) || 3)),
+		color: ann.style?.stroke || '#000000',
+		tintable: true,
+	})
+}
+
+/**
+ * Strip near-white background pixels from a raster image data URL, returning a transparent PNG.
+ *
+ * @param dataUrl Source raster image data URL
+ * @param threshold Luminance threshold [0..255] above which pixels become transparent (default 235)
+ */
+export async function removeLightBackgroundFromImageDataUrl(
+	dataUrl: string,
+	threshold = 235,
+): Promise<string> {
+	if (!isValidRasterImageDataUrl(dataUrl)) return dataUrl
+	if (typeof document === 'undefined' || typeof Image === 'undefined') return dataUrl
+
+	const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+		const el = new Image()
+		el.onload = () => resolve(el)
+		el.onerror = () => reject(new Error('Failed to decode image'))
+		el.src = dataUrl
+	})
+	const w = img.naturalWidth || img.width || 1
+	const h = img.naturalHeight || img.height || 1
+	const canvas = document.createElement('canvas')
+	canvas.width = w
+	canvas.height = h
+	const ctx = canvas.getContext('2d')
+	if (!ctx) return dataUrl
+
+	ctx.drawImage(img, 0, 0, w, h)
+	const imgData = ctx.getImageData(0, 0, w, h)
+	const data = imgData.data
+	const featherStart = Math.max(0, threshold - 25)
+
+	for (let i = 0; i < data.length; i += 4) {
+		const a = data[i + 3]
+		if (a === 0) continue
+		const r = data[i]
+		const g = data[i + 1]
+		const b = data[i + 2]
+		const lum = 0.299 * r + 0.587 * g + 0.114 * b
+		const maxChannelDiff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b))
+		if (lum >= threshold && maxChannelDiff < 28) {
+			data[i + 3] = 0
+		} else if (lum > featherStart && maxChannelDiff < 28) {
+			const ratio = (threshold - lum) / (threshold - featherStart)
+			data[i + 3] = Math.round(a * Math.max(0, Math.min(1, ratio)))
+		}
+	}
+
+	ctx.putImageData(imgData, 0, 0)
+	const out = canvas.toDataURL('image/png')
+	return out.length <= MAX_CUSTOM_STAMP_BYTES ? out : dataUrl
+}
+
+export interface CustomStampPack {
+	version: 1
+	app: 'nextcloud-sheetmusic'
+	exportedAt: string
+	stamps: CustomStamp[]
+}
+
+/**
+ * Serialize custom stamps to a portable JSON stamp pack.
+ *
+ * @param stamps Custom stamps to export
+ */
+export function exportCustomStampPackJson(stamps: CustomStamp[]): string {
+	const pack: CustomStampPack = {
+		version: 1,
+		app: 'nextcloud-sheetmusic',
+		exportedAt: new Date().toISOString(),
+		stamps: stamps.map((s) => ({
+			id: s.id,
+			name: s.name,
+			category: s.category || DEFAULT_CUSTOM_STAMP_CATEGORY,
+			kind: s.kind,
+			content: s.content,
+			aspectRatio: s.aspectRatio,
+			tintable: s.tintable,
+		})),
+	}
+	return JSON.stringify(pack, null, 2)
+}
+
+/**
+ * Parse and sanitize an imported JSON stamp pack.
+ *
+ * @param rawJson Raw JSON text from an imported stamp pack file
+ */
+export function parseCustomStampPackJson(rawJson: string): CustomStamp[] {
+	let parsed: unknown
+	try {
+		parsed = JSON.parse(rawJson)
+	} catch {
+		throw new Error('Invalid JSON stamp pack file')
+	}
+
+	const rawList = Array.isArray(parsed)
+		? parsed
+		: (parsed && typeof parsed === 'object' && Array.isArray((parsed as { stamps?: unknown }).stamps))
+			? (parsed as { stamps: unknown[] }).stamps
+			: null
+
+	if (!rawList) {
+		throw new Error('Stamp pack must contain a "stamps" array')
+	}
+
+	const result: CustomStamp[] = []
+	for (let i = 0; i < rawList.length; i++) {
+		const item = rawList[i]
+		if (!item || typeof item !== 'object') continue
+		const rec = item as Record<string, unknown>
+		const kind = rec.kind === 'image' || rec.kind === 'drawing' ? rec.kind : rec.kind === 'svg' ? 'svg' : null
+		if (!kind || typeof rec.content !== 'string') continue
+
+		const content = kind === 'image'
+			? (isValidRasterImageDataUrl(rec.content) ? rec.content.trim().replace(/\s+/g, '') : '')
+			: sanitizeSvgMarkup(rec.content)
+		if (!content || content.length > MAX_CUSTOM_STAMP_BYTES) continue
+
+		const name = typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim().slice(0, 255) : `Imported Stamp ${result.length + 1}`
+		const category = typeof rec.category === 'string' && rec.category.trim()
+			? rec.category.trim().slice(0, 64)
+			: DEFAULT_CUSTOM_STAMP_CATEGORY
+		const aspectRatio = typeof rec.aspectRatio === 'number' && Number.isFinite(rec.aspectRatio) && rec.aspectRatio > 0
+			? Math.round(Math.max(0.1, Math.min(10, rec.aspectRatio)) * 10000) / 10000
+			: (kind === 'image' ? 1 : extractSvgAspectRatio(content))
+
+		result.push({
+			id: `stamp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+			name,
+			category,
+			kind,
+			content,
+			aspectRatio,
+			tintable: kind !== 'image' && Boolean(rec.tintable),
+		})
+	}
+
+	return result
+}
+
+/**
+ * Normalize a stamp rotation angle in degrees into (-180, 180].
+ *
+ * @param deg Raw angle in degrees
+ */
+export function normalizeStampRotation(deg?: number | null): number {
+	if (typeof deg !== 'number' || !Number.isFinite(deg)) return 0
+	let normalized = Math.round(deg) % 360
+	if (normalized > 180) normalized -= 360
+	if (normalized <= -180) normalized += 360
+	return normalized === 0 ? 0 : normalized
+}

@@ -102,6 +102,8 @@ export interface AnnotationData {
 	customStampContent?: string
 	customStampAspectRatio?: number
 	customStampTintable?: boolean
+	/** Optional clockwise rotation in degrees (-180..180) for stamps */
+	rotation?: number
 	/** 0-indexed target page when type === 'link' */
 	targetPage?: number
 	/** Optional normalized [0..1] target arrival X coordinate when type === 'link' */

@@ -7,13 +7,17 @@ import FormatAlignCenter from 'vue-material-design-icons/FormatAlignCenter.vue'
 import FormatAlignLeft from 'vue-material-design-icons/FormatAlignLeft.vue'
 import FormatAlignRight from 'vue-material-design-icons/FormatAlignRight.vue'
 import LinkVariant from 'vue-material-design-icons/LinkVariant.vue'
+import RotateLeft from 'vue-material-design-icons/RotateLeft.vue'
+import RotateRight from 'vue-material-design-icons/RotateRight.vue'
 import Ruler from 'vue-material-design-icons/Ruler.vue'
+import StarPlusOutline from 'vue-material-design-icons/StarPlusOutline.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import SongAnnotationColorPicker, { type ColorSwatch } from './SongAnnotationColorPicker.vue'
 import SongAnnotationLineStylePicker from './SongAnnotationLineStylePicker.vue'
 import SongAnnotationLogSelect from './SongAnnotationLogSelect.vue'
 import { LINK_LABEL_PRESETS, type LinkMarkerStyle } from '../../utils/annotationLinks'
 import { isSnappableLineTool } from '../../utils/annotationTransform'
+import { normalizeStampRotation } from '../../utils/customStamps'
 
 const props = withDefaults(
 	defineProps<{
@@ -35,6 +39,7 @@ const emit = defineEmits<{
 	'update-selected-data': [patch: Partial<SheetAnnotation['data']>]
 	'pick-selected-link-target': []
 	'open-selected-link-picker': []
+	'save-drawing-as-stamp': [annotation: SheetAnnotation]
 }>()
 
 const COLOR_SWATCHES: ColorSwatch[] = [
@@ -113,7 +118,23 @@ const showFontSize = computed(() =>
 
 const showTextAlign = computed(() => props.activeTool === 'text' || hasTextSelected.value)
 const showSelectedText = computed(() => singleSelected.value?.type === 'text')
+const isSingleStampSelected = computed(() => singleSelected.value?.type === 'stamp')
+const isSingleDrawingSelected = computed(() => singleSelected.value?.type === 'drawing')
+const selectedStampRotation = computed(() =>
+	isSingleStampSelected.value ? normalizeStampRotation(singleSelected.value?.data?.rotation) : 0,
+)
 const isLinkEditOpen = ref(false)
+
+function rotateSelectedStamp(deltaDeg: number) {
+	if (!isSingleStampSelected.value) return
+	const next = normalizeStampRotation(selectedStampRotation.value + deltaDeg)
+	emit('update-selected-data', { rotation: next })
+}
+
+function resetSelectedStampRotation() {
+	if (!isSingleStampSelected.value) return
+	emit('update-selected-data', { rotation: 0 })
+}
 
 const activeColor = computed(() => {
 	const sel = primarySelected.value
@@ -387,6 +408,49 @@ function updateShapeHeight(height: number) {
 				select-test-id="annotation-size-select"
 				slider-test-id="annotation-size-slider"
 				@update:model-value="updateFontSize" />
+		</div>
+
+		<!-- Stamp Rotation (when a stamp is selected) -->
+		<div v-if="isSingleStampSelected" :class="$style.styleGroup" data-test="stamp-rotation-control">
+			<button
+				type="button"
+				:class="$style.chipBtn"
+				:title="t('sheetmusic', 'Rotate stamp counter-clockwise 15°')"
+				:aria-label="t('sheetmusic', 'Rotate left 15°')"
+				data-test="stamp-rotate-left"
+				@click="rotateSelectedStamp(-15)">
+				<RotateLeft :size="15" />
+			</button>
+			<button
+				type="button"
+				:class="[$style.chipBtn, selectedStampRotation !== 0 && $style.active]"
+				:title="t('sheetmusic', 'Reset rotation to 0°')"
+				data-test="stamp-rotate-reset"
+				@click="resetSelectedStampRotation">
+				<span>{{ selectedStampRotation }}°</span>
+			</button>
+			<button
+				type="button"
+				:class="$style.chipBtn"
+				:title="t('sheetmusic', 'Rotate stamp clockwise 15°')"
+				:aria-label="t('sheetmusic', 'Rotate right 15°')"
+				data-test="stamp-rotate-right"
+				@click="rotateSelectedStamp(15)">
+				<RotateRight :size="15" />
+			</button>
+		</div>
+
+		<!-- Save Selected Drawing as Custom Stamp -->
+		<div v-if="isSingleDrawingSelected && singleSelected" :class="$style.styleGroup">
+			<button
+				type="button"
+				:class="$style.chipBtn"
+				:title="t('sheetmusic', 'Save this drawing as a reusable custom stamp')"
+				data-test="save-drawing-as-stamp-btn"
+				@click="emit('save-drawing-as-stamp', singleSelected)">
+				<StarPlusOutline :size="15" />
+				<span>{{ t('sheetmusic', 'Save as Stamp') }}</span>
+			</button>
 		</div>
 
 		<!-- Text Align -->

@@ -3,6 +3,7 @@ import type { EditorTool, EditorToolStyle } from '../../composables/useAnnotatio
 import { isShapeTool } from '../../composables/useAnnotationEditor'
 import type { AnnotationLayer, CustomStamp, SheetAnnotation } from '../../types/annotation'
 import { DEFAULT_LAYER_ID, createDefaultAnnotationLayers } from '../../utils/annotationLayers'
+import { buildStampFromDrawingAnnotation } from '../../utils/customStamps'
 import { MUSIC_FONT_OPTIONS, type MusicFontId } from '../../utils/musicFont'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
@@ -85,6 +86,7 @@ const emit = defineEmits<{
 const showShapeMenu = ref(false)
 const showStampMenu = ref(false)
 const showCustomStampDialog = ref(false)
+const pendingStampDraft = ref<{ svg: string; aspectRatio: number; name?: string } | null>(null)
 const showStylusDialog = ref(false)
 const showOverflowMenu = ref(false)
 const toolbarRef = ref<HTMLElement | null>(null)
@@ -230,7 +232,21 @@ function pickCustomStamp(stamp: CustomStamp) {
 
 function openCustomStampDialog() {
 	showStampMenu.value = false
+	pendingStampDraft.value = null
 	showCustomStampDialog.value = true
+}
+
+function openCustomStampFromDrawing(ann: SheetAnnotation) {
+	const converted = buildStampFromDrawingAnnotation(ann)
+	if (!converted) return
+	showStampMenu.value = false
+	pendingStampDraft.value = { ...converted, name: t('sheetmusic', 'Drawing Stamp') }
+	showCustomStampDialog.value = true
+}
+
+function closeCustomStampDialog() {
+	showCustomStampDialog.value = false
+	pendingStampDraft.value = null
 }
 </script>
 
@@ -313,7 +329,8 @@ function openCustomStampDialog() {
 				@update-selected-style="emit('update-selected-style', $event)"
 				@update-selected-data="emit('update-selected-data', $event)"
 				@pick-selected-link-target="emit('pick-selected-link-target')"
-				@open-selected-link-picker="emit('open-selected-link-picker')" />
+				@open-selected-link-picker="emit('open-selected-link-picker')"
+				@save-drawing-as-stamp="openCustomStampFromDrawing" />
 
 			<div :class="$style.actionGroup">
 				<SongAnnotationLayerPicker
@@ -388,7 +405,8 @@ function openCustomStampDialog() {
 							@update-selected-style="emit('update-selected-style', $event)"
 							@update-selected-data="emit('update-selected-data', $event)"
 				@pick-selected-link-target="emit('pick-selected-link-target')"
-				@open-selected-link-picker="emit('open-selected-link-picker')" />
+				@open-selected-link-picker="emit('open-selected-link-picker')"
+				@save-drawing-as-stamp="openCustomStampFromDrawing" />
 					</div>
 
 					<div v-if="overflowLayers" :class="$style.overflowRow">
@@ -468,7 +486,8 @@ function openCustomStampDialog() {
 			v-if="showCustomStampDialog"
 			:open="showCustomStampDialog"
 			:active-color="toolStyle.color"
-			@close="showCustomStampDialog = false"
+			:initial-draft="pendingStampDraft"
+			@close="closeCustomStampDialog"
 			@select="pickCustomStamp" />
 	</div>
 </template>

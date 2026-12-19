@@ -4,6 +4,7 @@
  */
 
 import {
+	degrees,
 	LineCapStyle,
 	PDFDocument,
 	type PDFFont,
@@ -36,7 +37,7 @@ import {
 import { getLinkCircleGeometry, getLinkStyle, resolveLinkColors } from './annotationLinks'
 import { getMusicFontFamily, type MusicFontId } from './musicFont'
 import { getStampDefinition } from './musicSymbols'
-import { buildCustomStampPreviewSrc, extractCustomStampFromAnnotation } from './customStamps'
+import { buildCustomStampPreviewSrc, extractCustomStampFromAnnotation, normalizeStampRotation } from './customStamps'
 import {
 	A4_HEIGHT,
 	A4_WIDTH,
@@ -625,13 +626,33 @@ export async function flattenAnnotationsOnPage(
 					embedded = null
 				}
 				if (embedded) {
-					page.drawImage(embedded, {
-						x: cx - drawW / 2,
-						y: cy - drawH / 2,
-						width: drawW,
-						height: drawH,
-						opacity,
-					})
+					const rotDeg = normalizeStampRotation(item.data?.rotation)
+					if (rotDeg !== 0) {
+						// pdf-lib rotates counter-clockwise around (x, y) bottom-left; SVG rotates clockwise around center
+						const rad = (-rotDeg * Math.PI) / 180
+						const cos = Math.cos(rad)
+						const sin = Math.sin(rad)
+						const halfW = drawW / 2
+						const halfH = drawH / 2
+						const drawX = cx - (halfW * cos - halfH * sin)
+						const drawY = cy - (halfW * sin + halfH * cos)
+						page.drawImage(embedded, {
+							x: drawX,
+							y: drawY,
+							width: drawW,
+							height: drawH,
+							rotate: degrees(-rotDeg),
+							opacity,
+						})
+					} else {
+						page.drawImage(embedded, {
+							x: cx - drawW / 2,
+							y: cy - drawH / 2,
+							width: drawW,
+							height: drawH,
+							opacity,
+						})
+					}
 					drawnCount++
 					continue
 				}

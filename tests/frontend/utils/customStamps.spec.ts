@@ -8,10 +8,15 @@ import { buildAnnotationDraft } from '../../../src/utils/annotationTransform'
 import {
 	buildCustomStampPreviewSrc,
 	buildDrawingStampSvg,
+	buildStampFromDrawingAnnotation,
+	buildTextBadgeStampSvg,
+	exportCustomStampPackJson,
 	extractCustomStampFromAnnotation,
 	extractSvgAspectRatio,
 	getCustomStampCategories,
 	isCustomStampAnnotation,
+	normalizeStampRotation,
+	parseCustomStampPackJson,
 	sanitizeSvgMarkup,
 } from '../../../src/utils/customStamps'
 
@@ -145,5 +150,96 @@ describe('customStamps utilities', () => {
 		})
 
 		expect(outBytes.byteLength).toBeGreaterThan(srcBytes.byteLength)
+	})
+
+	it('builds text badge SVGs with frames and escapes XML characters', () => {
+		const rounded = buildTextBadgeStampSvg({ text: 'SOLO & A', frame: 'rounded', bold: true, tintable: true })
+		expect(rounded).not.toBeNull()
+		expect(rounded!.svg).toContain('SOLO &amp; A')
+		expect(rounded!.svg).toContain('<rect ')
+		expect(rounded!.svg).toContain('currentColor')
+
+		const circle = buildTextBadgeStampSvg({ text: 'A', frame: 'circle' })
+		expect(circle).not.toBeNull()
+		expect(circle!.svg).toContain('<circle ')
+		expect(circle!.aspectRatio).toBe(1)
+
+		expect(buildTextBadgeStampSvg({ text: '   ' })).toBeNull()
+	})
+
+	it('converts a freehand drawing annotation into a custom stamp SVG', () => {
+		const drawing: SheetAnnotation = {
+			uuid: 'd-1',
+			songId: 1,
+			fileId: 1,
+			pageNumber: 0,
+			type: 'drawing',
+			x: 0.1,
+			y: 0.1,
+			width: 0.2,
+			height: 0.1,
+			style: { stroke: '#e53935', strokeWidth: 3 },
+			data: {
+				points: [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.2 }, { x: 0.3, y: 0.1 }],
+			},
+		}
+		const converted = buildStampFromDrawingAnnotation(drawing)
+		expect(converted).not.toBeNull()
+		expect(converted!.svg).toContain('<svg ')
+		expect(converted!.svg).toContain('stroke="currentColor"')
+	})
+
+	it('exports and imports JSON stamp packs with sanitization and normalizes rotation', async () => {
+		const packJson = exportCustomStampPackJson([
+			{
+				id: 's1',
+				name: 'VAMP',
+				category: 'Cues',
+				kind: 'svg',
+				content: '<svg viewBox="0 0 40 20"><text>VAMP</text></svg>',
+				aspectRatio: 2,
+				tintable: true,
+			},
+		])
+		const imported = parseCustomStampPackJson(packJson)
+		expect(imported).toHaveLength(1)
+		expect(imported[0]).toMatchObject({ name: 'VAMP', category: 'Cues', kind: 'svg', tintable: true })
+		expect(() => parseCustomStampPackJson('not-json')).toThrow()
+
+		expect(normalizeStampRotation(0)).toBe(0)
+		expect(normalizeStampRotation(195)).toBe(-165)
+		expect(normalizeStampRotation(-195)).toBe(165)
+		expect(normalizeStampRotation(360)).toBe(0)
+
+		// Rotated custom stamp PDF export
+		const png1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+		const pdfDoc = await PDFDocument.create()
+		pdfDoc.addPage([595, 842])
+		const srcBytes = await pdfDoc.save()
+		const rotatedOut = await buildAnnotatedSongPdfBytes({
+			pdfBytes: srcBytes,
+			annotations: [{
+				uuid: 'rot-1',
+				songId: 1,
+				fileId: 1,
+				pageNumber: 0,
+				type: 'stamp',
+				x: 0.5,
+				y: 0.5,
+				width: 0,
+				height: 0,
+				style: { color: '#000000', fontSize: 40, opacity: 1 },
+				data: {
+					customStampId: 'png-rot',
+					customStampName: 'Rotated PNG',
+					customStampKind: 'image',
+					customStampContent: png1x1,
+					customStampAspectRatio: 1,
+					customStampTintable: false,
+					rotation: 45,
+				},
+			}],
+		})
+		expect(rotatedOut.byteLength).toBeGreaterThan(srcBytes.byteLength)
 	})
 })

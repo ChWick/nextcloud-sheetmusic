@@ -17,7 +17,7 @@ import {
 	VIEWBOX_WIDTH,
 } from '../../utils/annotation'
 import { getMusicFontFamily, type MusicFontId } from '../../utils/musicFont'
-import { buildCustomStampPreviewSrc, extractCustomStampFromAnnotation } from '../../utils/customStamps'
+import { buildCustomStampPreviewSrc, extractCustomStampFromAnnotation, normalizeStampRotation } from '../../utils/customStamps'
 import { adaptAnnotationColorForNight } from '../../utils/performance-settings'
 
 const props = withDefaults(defineProps<{
@@ -113,6 +113,15 @@ const customStamp = computed(() => extractCustomStampFromAnnotation(props.item))
 const customStampHref = computed(() =>
 	customStamp.value ? buildCustomStampPreviewSrc(customStamp.value, inkColor.value) : '',
 )
+const stampRotation = computed(() =>
+	props.item.type === 'stamp' ? normalizeStampRotation(props.item.data?.rotation) : 0,
+)
+const stampTransform = computed(() => {
+	if (!stampRotation.value || !stampBounds.value) return undefined
+	const cx = stampBounds.value.x + stampBounds.value.width / 2
+	const cy = stampBounds.value.y + stampBounds.value.height / 2
+	return `rotate(${stampRotation.value} ${cx.toFixed(1)} ${cy.toFixed(1)})`
+})
 const musicFontFamily = computed(() => getMusicFontFamily(props.musicFont))
 
 const textLayout = computed(() =>
@@ -259,10 +268,12 @@ const textLayout = computed(() =>
 				:y="stampBounds.y + 1.5 * Math.max(0.1, uiScale)"
 				:width="Math.max(1, stampBounds.width - 3 * Math.max(0.1, uiScale))"
 				:height="Math.max(1, stampBounds.height - 3 * Math.max(0.1, uiScale))"
+				:transform="stampTransform"
 				:opacity="item.style?.opacity ?? 1.0"
 				preserveAspectRatio="xMidYMid meet"
 				pointer-events="none"
 				:data-ann-uuid="item.uuid"
+				:data-rotation="stampRotation || undefined"
 				data-test="annotation-custom-stamp" />
 			<text
 				v-else
@@ -271,11 +282,13 @@ const textLayout = computed(() =>
 				:fill="inkColor"
 				:opacity="item.style?.opacity ?? 1.0"
 				:font-size="stampFontSize"
+				:transform="stampTransform"
 				text-anchor="middle"
 				:dominant-baseline="stampPos.dominantBaseline"
 				:font-family="musicFontFamily"
 				pointer-events="none"
 				:data-ann-uuid="item.uuid"
+				:data-rotation="stampRotation || undefined"
 				data-test="annotation-stamp">
 				{{ stampSymbol }}
 			</text>
