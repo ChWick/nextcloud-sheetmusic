@@ -3,8 +3,12 @@ import type { MidiCommand } from '../../../src/types/song'
 import {
 	encodeMidiCommandBytes,
 	filterApplicableMidiCommands,
+	formatMidiCommandSummary,
 	formatMidiCommandTriggerLabel,
+	formatMidiNoteName,
 	formatMidiTriggerLabel,
+	getMidiCcName,
+	parseIncomingMidiEventForLearn,
 	parseIncomingMidiTrigger,
 	resolveMidiSongSelectIndex,
 } from '../../../src/utils/web-midi'
@@ -104,5 +108,65 @@ describe('web-midi utilities', () => {
 		expect(resolveMidiSongSelectIndex('pc:2:4', '1')).toBeNull()
 		expect(resolveMidiSongSelectIndex('cc:1:4', 'any')).toBeNull()
 		expect(resolveMidiSongSelectIndex('note:1:60', 'any')).toBeNull()
+	})
+
+	it('formats note names, CC names, and concise command summaries', () => {
+		expect(formatMidiNoteName(60)).toBe('C4')
+		expect(formatMidiNoteName(69)).toBe('A4')
+		expect(getMidiCcName(7)).toBe('Volume')
+		expect(getMidiCcName(64)).toBe('Sustain')
+		expect(getMidiCcName(99)).toBeNull()
+
+		expect(formatMidiCommandSummary({
+			type: 'pc',
+			channel: 2,
+			data1: 12,
+			bankMsb: 1,
+			bankLsb: 3,
+		})).toBe('Ch 2 · PC 12 (Bank 1/3)')
+		expect(formatMidiCommandSummary({
+			type: 'cc',
+			channel: 1,
+			data1: 7,
+			data2: 120,
+		})).toBe('Ch 1 · CC 7 (Volume) = 120')
+		expect(formatMidiCommandSummary({
+			type: 'note',
+			channel: 1,
+			data1: 60,
+			data2: 100,
+		})).toBe('Ch 1 · Note 60 (C4)')
+		expect(formatMidiCommandSummary({
+			type: 'raw',
+			channel: 1,
+			data1: 0,
+			rawHex: 'C0 09',
+		})).toBe('Raw: C0 09')
+	})
+
+	it('parses incoming MIDI events for command learn including Bank MSB/LSB + PC', () => {
+		expect(parseIncomingMidiEventForLearn([0xb1, 0x00, 2])).toEqual({
+			kind: 'bank_msb',
+			channel: 2,
+			value: 2,
+		})
+		expect(parseIncomingMidiEventForLearn([0xb1, 0x20, 5])).toEqual({
+			kind: 'bank_lsb',
+			channel: 2,
+			value: 5,
+		})
+		expect(parseIncomingMidiEventForLearn([0xc1, 14], { channel: 2, msb: 2, lsb: 5, timestamp: 100 })).toEqual({
+			kind: 'command',
+			patch: { type: 'pc', channel: 2, data1: 14, bankMsb: 2, bankLsb: 5 },
+		})
+		expect(parseIncomingMidiEventForLearn([0xb0, 7, 110])).toEqual({
+			kind: 'command',
+			patch: { type: 'cc', channel: 1, data1: 7, data2: 110 },
+		})
+		expect(parseIncomingMidiEventForLearn([0x90, 60, 100])).toEqual({
+			kind: 'command',
+			patch: { type: 'note', channel: 1, data1: 60, data2: 100 },
+		})
+		expect(parseIncomingMidiEventForLearn([0x90, 60, 0])).toBeNull()
 	})
 })

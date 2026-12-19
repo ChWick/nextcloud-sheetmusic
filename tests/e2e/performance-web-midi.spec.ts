@@ -134,7 +134,8 @@ test.describe('Web MIDI integration with virtual MIDI test device', () => {
 		await page.locator('[data-test="performance-menu-settings"]').click()
 		const outputSelect = dialog.locator('[data-test="midi-output-port-select"]')
 		await expect(outputSelect).toBeVisible()
-		await outputSelect.selectOption('virtual-out-rig')
+		await outputSelect.locator('.vs__dropdown-toggle').click()
+		await page.locator('[role="option"]').filter({ hasText: 'Virtual Rig' }).click()
 		await dialog.getByRole('button', { name: 'Close' }).click()
 
 		// Trigger manual MIDI command from top bar -> sent ONLY to Virtual Rig
@@ -236,7 +237,8 @@ test.describe('Web MIDI integration with virtual MIDI test device', () => {
 		await emitVirtualMidiInput(page, [0xb0, 70, 127])
 		await expect(dialog.locator('[data-test="midi-slot-midiNextSongTrigger"]')).toContainText('Ch1 CC 70')
 
-		await dialog.locator('[data-test="midi-song-select-channel"]').selectOption('1')
+		await dialog.locator('[data-test="midi-song-select-channel"] .vs__dropdown-toggle').click()
+		await page.locator('[role="option"]').filter({ hasText: /^Channel 1$/ }).click()
 		await dialog.getByRole('button', { name: 'Close' }).click()
 
 		// Virtual Foot Controller turns pages forward and backward
@@ -270,5 +272,136 @@ test.describe('Web MIDI integration with virtual MIDI test device', () => {
 		// Program Change 0 on Ch 1 -> jumps back to 1st song (Symphony No. 5)
 		await emitVirtualMidiInput(page, [0xc0, 0])
 		await expect(dialog).toContainText('Symphony No. 5')
+	})
+
+	test('renders MIDI tab in Song Editor cleanly with MIDI Learn, Test Send, and collapsible Bank & Scope', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 1100 })
+		await installVirtualMidiDevice(page)
+		await setupMockApi(page)
+		await page.goto('/#/library/1/songs?song=5&edit=1')
+		await page.locator('[data-test="editor-tab-midi"]').click()
+
+		const editor = page.locator('[data-test="song-midi-commands-editor"]')
+		await expect(editor).toBeVisible()
+
+		// Command 0: Learn Bank MSB + Bank LSB + PC from Virtual Foot Controller, then Test Send!
+		await editor.locator('[data-test="add-midi-command-btn"]').click()
+		await editor.locator('[data-test="midi-command-label-0"]').fill('Rhodes Patch')
+		await editor.locator('[data-test="midi-command-learn-0"]').click()
+		await emitVirtualMidiInput(page, [0xb1, 0x00, 1])
+		await emitVirtualMidiInput(page, [0xb1, 0x20, 3])
+		await emitVirtualMidiInput(page, [0xc1, 12])
+
+		await expect(editor.locator('[data-test="midi-command-row-0"]')).toContainText('Ch 2 · PC 12 (Bank 1/3)')
+		await expect(editor.locator('[data-test="midi-command-advanced-0"]')).toContainText('Bank 1/3')
+
+		// Save learned command as a reusable MIDI preset
+		await editor.locator('[data-test="midi-command-save-preset-0"]').click()
+		await expect(editor.locator('[data-test="midi-preset-select"]')).toBeVisible()
+
+		// Verify Add from preset dropdown and Add MIDI Command button do not overlap
+		const headerOverlap = await editor.evaluate((el) => {
+			const presetEl = el.querySelector('[data-test="midi-preset-select"] .v-select') ?? el.querySelector('[data-test="midi-preset-select"]')
+			const addBtn = el.querySelector('[data-test="add-midi-command-btn"]')
+			if (!presetEl || !addBtn) return { ok: false, reason: 'missing header controls' }
+			const a = presetEl.getBoundingClientRect()
+			const b = addBtn.getBoundingClientRect()
+			const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+			const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+			return { ok: !(overlapX > 1 && overlapY > 1), overlapX, overlapY }
+		})
+		expect(headerOverlap.ok).toBe(true)
+
+		await clearVirtualMidiSentPackets(page)
+		await editor.locator('[data-test="midi-command-test-0"]').click()
+		await expect.poll(async () => {
+			const pkts = await getVirtualMidiSentPackets(page)
+			return pkts.filter((p) => p.portId === 'virtual-out-synth').map((p) => p.bytes)
+		}).toEqual([
+			[0xb1, 0x00, 1],
+			[0xb1, 0x20, 3],
+			[0xc1, 12],
+		])
+
+		// Collapse Command 0 to verify compact summary mode
+		await editor.locator('[data-test="midi-command-toggle-0"]').click()
+		await expect(editor.locator('[data-test="midi-command-label-0"]')).toBeHidden()
+
+		// Command 1: on_page CC with Page # and human-readable CC hint
+		await editor.locator('[data-test="add-midi-command-btn"]').click()
+		await editor.locator('[data-test="midi-command-label-1"]').fill('Solo Boost')
+		await editor.locator('[data-test="midi-command-trigger-1"] .vs__dropdown-toggle').click()
+		await page.locator('[role="option"]').filter({ hasText: 'On Page Turn' }).click()
+		await editor.locator('[data-test="midi-command-page-1"]').fill('2')
+		await editor.locator('[data-test="midi-command-type-1"] .vs__dropdown-toggle').click()
+		await page.locator('[role="option"]').filter({ hasText: 'Control Change (CC)' }).click()
+		await editor.locator('[data-test="midi-command-data1-1"]').fill('7')
+		await expect(editor.locator('[data-test="midi-command-row-1"]')).toContainText('CC 7 (Volume)')
+
+		// Expand Bank & Scope on Command 1 and verify zero overlaps/overflows
+		await editor.locator('[data-test="midi-command-advanced-1"]').click()
+		const card1 = editor.locator('[data-test="midi-command-row-1"]')
+		const layoutCheck = await card1.evaluate((cardEl) => {
+			const cardRect = cardEl.getBoundingClientRect()
+			const controls = Array.from(cardEl.querySelectorAll('label > input, .v-select, button[data-test^="midi-command-delete"]'))
+			const rects = controls.map((el) => {
+				const r = el.getBoundingClientRect()
+				return { tag: el.tagName, top: r.top, left: r.left, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+			})
+			const overflows: string[] = []
+			const overlaps: string[] = []
+			for (const r of rects) {
+				if (r.width <= 0 || r.height <= 0) {
+					overflows.push(`${r.tag} has zero size`)
+				}
+				if (r.left < cardRect.left - 1 || r.right > cardRect.right + 1 || r.top < cardRect.top - 1 || r.bottom > cardRect.bottom + 1) {
+					overflows.push(`${r.tag} overflows card`)
+				}
+			}
+			for (let i = 0; i < rects.length; i++) {
+				for (let j = i + 1; j < rects.length; j++) {
+					const a = rects[i]
+					const b = rects[j]
+					const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+					const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+					if (overlapX > 1 && overlapY > 1) {
+						overlaps.push(`${a.tag}#${i} overlaps ${b.tag}#${j}`)
+					}
+				}
+			}
+			return { count: rects.length, overflows, overlaps }
+		})
+		expect(layoutCheck.count).toBeGreaterThanOrEqual(5)
+		expect(layoutCheck.overflows).toEqual([])
+		expect(layoutCheck.overlaps).toEqual([])
+
+		// Reuse saved preset on another song (Song 6) — first edit it via Manage presets dialog!
+		await page.goto('/#/library/1/songs?song=6&edit=1')
+		await page.locator('[data-test="editor-tab-midi"]').click()
+		const song6Editor = page.locator('[data-test="song-midi-commands-editor"]')
+		await song6Editor.locator('[data-test="manage-midi-presets-btn"]').click()
+
+		const presetsDialog = page.locator('[data-test="midi-presets-dialog"]')
+		await expect(presetsDialog).toBeVisible()
+		await presetsDialog.locator('[data-test="midi-command-toggle-0"]').click()
+		await presetsDialog.locator('[data-test="midi-command-label-0"]').fill('Nord Rhodes')
+		await presetsDialog.locator('[data-test="midi-command-data1-0"]').fill('15')
+		await presetsDialog.locator('[data-test="midi-presets-save-btn"]').click()
+		await expect(presetsDialog).toBeHidden()
+
+		await song6Editor.locator('[data-test="midi-preset-select"] .vs__dropdown-toggle').click()
+		await page.locator('[role="option"]').filter({ hasText: 'Nord Rhodes' }).click()
+		await expect(song6Editor.locator('[data-test="midi-command-row-0"]')).toContainText('Ch 2 · PC 15 (Bank 1/3)')
+
+		// Also verify the inline Hardware MIDI Commands card on the Song Hub view allows editing
+		await page.goto('/#/library/1/songs?song=5')
+		const midiCard = page.locator('[data-test="hub-midi-card"]')
+		await expect(midiCard).toBeVisible()
+		await midiCard.locator('[data-test="song-hub-midi-edit-button"]').evaluate((el: HTMLElement) => el.click())
+		await expect(midiCard.locator('[data-test="song-midi-commands-editor"]')).toBeVisible()
+		await midiCard.locator('[data-test="add-midi-command-btn"]').evaluate((el: HTMLElement) => el.click())
+		await expect(midiCard.locator('[data-test="midi-command-row-0"]')).toBeVisible()
+		await midiCard.locator('[data-test="song-hub-midi-cancel-button"]').evaluate((el: HTMLElement) => el.click())
+		await expect(midiCard.locator('[data-test="song-midi-commands-editor"]')).toBeHidden()
 	})
 })

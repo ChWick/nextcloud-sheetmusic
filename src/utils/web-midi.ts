@@ -1,5 +1,143 @@
 import type { MidiCommand } from '../types/song'
 
+const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+
+const COMMON_CC_NAMES: Record<number, string> = {
+	0: 'Bank MSB',
+	1: 'Modulation',
+	2: 'Breath',
+	4: 'Foot Ctrl',
+	7: 'Volume',
+	10: 'Pan',
+	11: 'Expression',
+	32: 'Bank LSB',
+	64: 'Sustain',
+	65: 'Portamento',
+	66: 'Sostenuto',
+	67: 'Soft Pedal',
+	71: 'Resonance',
+	74: 'Brightness',
+	91: 'Reverb',
+	93: 'Chorus',
+	120: 'All Sound Off',
+	121: 'Reset All',
+	123: 'All Notes Off',
+}
+
+/**
+ * Format a MIDI note number (0–127) into a pitch name (e.g. `60` -> `C4`).
+ */
+export function formatMidiNoteName(noteNum: number): string {
+	if (!Number.isFinite(noteNum)) return ''
+	const clamped = Math.max(0, Math.min(127, Math.round(noteNum)))
+	const octave = Math.floor(clamped / 12) - 1
+	return `${NOTE_NAMES[clamped % 12]}${octave}`
+}
+
+/**
+ * Return a short human-readable label for common MIDI Control Change numbers (e.g. `7` -> `Volume`).
+ */
+export function getMidiCcName(ccNum: number): string | null {
+	if (!Number.isFinite(ccNum)) return null
+	return COMMON_CC_NAMES[Math.round(ccNum)] ?? null
+}
+
+/**
+ * Format a concise musician-friendly summary for a MidiCommand (e.g. `Ch 2 · PC 12 (Bank 1/3)`).
+ */
+export function formatMidiCommandSummary(cmd: Pick<MidiCommand, 'type' | 'channel' | 'data1' | 'data2' | 'bankMsb' | 'bankLsb' | 'rawHex'>): string {
+	if (cmd.type === 'raw') {
+		return cmd.rawHex?.trim() ? `Raw: ${cmd.rawHex.trim()}` : 'Raw Hex'
+	}
+	const ch = `Ch ${cmd.channel}`
+	if (cmd.type === 'pc') {
+		const hasBank = (cmd.bankMsb !== undefined && cmd.bankMsb !== null)
+			|| (cmd.bankLsb !== undefined && cmd.bankLsb !== null)
+		const bankPart = hasBank ? ` (Bank ${cmd.bankMsb ?? 0}/${cmd.bankLsb ?? 0})` : ''
+		return `${ch} · PC ${cmd.data1}${bankPart}`
+	}
+	if (cmd.type === 'cc') {
+		const ccName = getMidiCcName(cmd.data1)
+		const ccLabel = ccName ? `CC ${cmd.data1} (${ccName})` : `CC ${cmd.data1}`
+		return `${ch} · ${ccLabel} = ${cmd.data2 ?? 127}`
+	}
+	if (cmd.type === 'note') {
+		return `${ch} · Note ${cmd.data1} (${formatMidiNoteName(cmd.data1)})`
+	}
+	return ch
+}
+
+export interface LearnedMidiCommandPatch {
+	type: 'pc' | 'cc' | 'note'
+	channel: number
+	data1: number
+	data2?: number
+	bankMsb?: number
+	bankLsb?: number
+}
+
+export interface PendingBankSelect {
+	channel: number
+	msb?: number
+	lsb?: number
+	timestamp: number
+}
+
+export type ParsedIncomingMidiEvent =
+	| { kind: 'bank_msb'; channel: number; value: number }
+	| { kind: 'bank_lsb'; channel: number; value: number }
+	| { kind: 'command'; patch: LearnedMidiCommandPatch }
+	| null
+
+/**
+ * Parse raw incoming MIDI bytes for MIDI Learn in the command editor.
+ * Distinguishes Bank Select MSB (CC 0) and LSB (CC 32) so a keyboard's
+ * Bank MSB -> Bank LSB -> Program Change sequence can be captured as one command.
+ */
+export function parseIncomingMidiEventForLearn(
+	data: Uint8Array | number[],
+	pendingBank?: PendingBankSelect | null,
+): ParsedIncomingMidiEvent {
+	if (!data || data.length < 2) return null
+	const status = data[0] & 0xff
+	if (status >= 0xf0) return null
+
+	const messageType = status & 0xf0
+	const channel = (status & 0x0f) + 1
+	const data1 = data[1] & 0x7f
+	const data2 = data.length > 2 ? (data[2] & 0x7f) : 0
+
+	if (messageType === 0xb0) {
+		if (data1 === 0) return { kind: 'bank_msb', channel, value: data2 }
+		if (data1 === 32) return { kind: 'bank_lsb', channel, value: data2 }
+		return {
+			kind: 'command',
+			patch: { type: 'cc', channel, data1, data2 },
+		}
+	}
+	if (messageType === 0xc0) {
+		const matchingBank = pendingBank && pendingBank.channel === channel ? pendingBank : null
+		return {
+			kind: 'command',
+			patch: {
+				type: 'pc',
+				channel,
+				data1,
+				bankMsb: matchingBank?.msb,
+				bankLsb: matchingBank?.lsb,
+			},
+		}
+	}
+	if (messageType === 0x90) {
+		if (data2 === 0) return null // Note Off via velocity 0
+		return {
+			kind: 'command',
+			patch: { type: 'note', channel, data1, data2 },
+		}
+	}
+	return null
+}
+
 /**
  * Parse a 2- or 3-byte MIDI message into a deterministic trigger key (e.g. `cc:1:64`, `note:1:60`, `pc:1:5`).
  * Ignores NoteOff, CC release (`val === 0`), and realtime clock/active-sensing messages.

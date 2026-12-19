@@ -90,22 +90,38 @@ const midiSlots: Array<{ key: MidiTriggerSlotKey; label: () => string }> = [
 ]
 
 const midiChannelOptions = computed(() => [
-	{ value: 'off', label: t('sheetmusic', 'Off') },
-	{ value: 'any', label: t('sheetmusic', 'Any channel') },
+	{ value: 'off' as MidiSongSelectChannel, label: t('sheetmusic', 'Off') },
+	{ value: 'any' as MidiSongSelectChannel, label: t('sheetmusic', 'Any channel') },
 	...Array.from({ length: 16 }, (_, idx) => ({
-		value: String(idx + 1),
+		value: String(idx + 1) as MidiSongSelectChannel,
 		label: t('sheetmusic', 'Channel {ch}', { ch: idx + 1 }),
 	})),
 ])
 
-function updateMidiSongSelectChannel(event: Event) {
-	const value = (event.target as HTMLSelectElement).value as MidiSongSelectChannel
-	emit('update:mapping', { ...props.mapping, midiSongSelectChannel: value })
+const midiOutputPortOptions = computed(() => [
+	{ value: '', label: t('sheetmusic', 'All MIDI outputs') },
+	...(props.webMidi?.outputPorts.value ?? []).map((port) => ({
+		value: port.id,
+		label: port.name,
+	})),
+])
+
+function getMidiChannelOption(channel?: MidiSongSelectChannel) {
+	return midiChannelOptions.value.find((opt) => opt.value === (channel ?? 'off')) ?? midiChannelOptions.value[0]
 }
 
-function updateMidiOutputPort(event: Event) {
-	const value = (event.target as HTMLSelectElement).value
-	emit('update:mapping', { ...props.mapping, midiOutputPortId: value })
+function getMidiOutputPortOption(portId?: string) {
+	return midiOutputPortOptions.value.find((opt) => opt.value === (portId ?? '')) ?? midiOutputPortOptions.value[0]
+}
+
+function updateMidiSongSelectChannel(option: { value: MidiSongSelectChannel; label: string } | null) {
+	if (!option) return
+	emit('update:mapping', { ...props.mapping, midiSongSelectChannel: option.value })
+}
+
+function updateMidiOutputPort(option: { value: string; label: string } | null) {
+	if (!option) return
+	emit('update:mapping', { ...props.mapping, midiOutputPortId: option.value })
 }
 
 function learnMidiSlot(slot: MidiTriggerSlotKey) {
@@ -226,36 +242,28 @@ function resetDefaults() {
 				:input-label="t('sheetmusic', 'Aux MIDI action')"
 				:class="$style.slotSelect"
 				@update:model-value="updateMidiAuxAction($event)" />
-			<div :class="$style.midiSelectRow">
-				<label :class="$style.midiLabel" for="midi-song-select-channel">
-					{{ t('sheetmusic', 'Program Change selects setlist song') }}
-				</label>
-				<select
-					id="midi-song-select-channel"
-					:value="mapping.midiSongSelectChannel ?? 'off'"
-					:class="$style.midiNativeSelect"
-					data-test="midi-song-select-channel"
-					@change="updateMidiSongSelectChannel">
-					<option v-for="opt in midiChannelOptions" :key="opt.value" :value="opt.value">
-						{{ opt.label }}
-					</option>
-				</select>
+			<div :class="$style.slotRow" data-test="midi-song-select-channel">
+				<NcSelect
+					:model-value="getMidiChannelOption(mapping.midiSongSelectChannel)"
+					:options="midiChannelOptions"
+					label="label"
+					:clearable="false"
+					:input-label="t('sheetmusic', 'Program Change selects setlist song')"
+					:class="$style.slotSelect"
+					@update:model-value="updateMidiSongSelectChannel($event)" />
 			</div>
-			<div v-if="webMidi.isConnected.value && webMidi.outputPorts.value.length > 0" :class="$style.midiSelectRow">
-				<label :class="$style.midiLabel" for="midi-output-port-select">
-					{{ t('sheetmusic', 'MIDI output device') }}
-				</label>
-				<select
-					id="midi-output-port-select"
-					:value="mapping.midiOutputPortId ?? ''"
-					:class="$style.midiNativeSelect"
-					data-test="midi-output-port-select"
-					@change="updateMidiOutputPort">
-					<option value="">{{ t('sheetmusic', 'All MIDI outputs') }}</option>
-					<option v-for="port in webMidi.outputPorts.value" :key="port.id" :value="port.id">
-						{{ port.name }}
-					</option>
-				</select>
+			<div
+				v-if="webMidi.isConnected.value && webMidi.outputPorts.value.length > 0"
+				:class="$style.slotRow"
+				data-test="midi-output-port-select">
+				<NcSelect
+					:model-value="getMidiOutputPortOption(mapping.midiOutputPortId)"
+					:options="midiOutputPortOptions"
+					label="label"
+					:clearable="false"
+					:input-label="t('sheetmusic', 'MIDI output device')"
+					:class="$style.slotSelect"
+					@update:model-value="updateMidiOutputPort($event)" />
 			</div>
 		</div>
 	</div>
@@ -326,23 +334,6 @@ button[type='button'].layoutBtnActive {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-}
-
-.midiSelectRow {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-}
-
-.midiNativeSelect {
-	height: 30px;
-	padding: 0 8px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius, 6px);
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.78rem;
 }
 
 .midiLabel {

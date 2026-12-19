@@ -141,4 +141,40 @@ describe('useWebMidi', () => {
 
 		wrapper.unmount()
 	})
+
+	it('learns full Bank MSB + Bank LSB + Program Change sequences via startLearnCommand', async () => {
+		const mock = installMockMidiAccess()
+		let midi!: ReturnType<typeof useWebMidi>
+
+		const Host = defineComponent({
+			setup() {
+				midi = useWebMidi()
+				return () => null
+			},
+		})
+		const wrapper = mount(Host)
+		await midi.connect()
+
+		const onLearned = vi.fn()
+		midi.startLearnCommand('cmd-1', onLearned)
+		expect(midi.learningSlot.value).toBe('cmd-1')
+
+		// Send Bank MSB (CC 0 = 1), Bank LSB (CC 32 = 3), then Program Change 12 on Ch 2
+		mock.emitIncoming([0xb1, 0x00, 1])
+		expect(onLearned).not.toHaveBeenCalled()
+		mock.emitIncoming([0xb1, 0x20, 3])
+		expect(onLearned).not.toHaveBeenCalled()
+		mock.emitIncoming([0xc1, 12])
+
+		expect(onLearned).toHaveBeenCalledWith({
+			type: 'pc',
+			channel: 2,
+			data1: 12,
+			bankMsb: 1,
+			bankLsb: 3,
+		})
+		expect(midi.learningSlot.value).toBeNull()
+
+		wrapper.unmount()
+	})
 })

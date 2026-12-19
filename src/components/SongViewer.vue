@@ -28,7 +28,6 @@ import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
-import MidiPortIcon from 'vue-material-design-icons/MidiPort.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -39,8 +38,6 @@ import { usePracticeSessionTracker } from '../composables/usePracticeSessionTrac
 import { useAudioPageTurnSync } from '../composables/useAudioPageTurnSync'
 import { useSongPlayback } from '../composables/useSongPlayback'
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar'
-import { useWebMidi } from '../composables/useWebMidi'
-import { formatMidiCommandTriggerLabel } from '../utils/web-midi'
 import type { SheetAnnotation } from '../types/annotation'
 import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
@@ -52,6 +49,7 @@ import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
 import SongBookmarksCard from './song-viewer/SongBookmarksCard.vue'
 import SongCommentsCard from './song-viewer/SongCommentsCard.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
+import SongMidiCommandsCard from './song-viewer/SongMidiCommandsCard.vue'
 import SongReferenceLinksCard from './song-viewer/SongReferenceLinksCard.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
@@ -248,8 +246,6 @@ const audioPageTurnSync = useAudioPageTurnSync({
 		handleUpdated(data)
 	},
 })
-
-const webMidi = useWebMidi()
 
 function startPerformanceMode(explicitFile?: SongFile | null, pageNum?: number, startPractice = false) {
 	if (!props.song) return
@@ -661,25 +657,14 @@ defineExpose({
 					:song-id="song.id" />
 
 				<!-- Hardware MIDI Presets Card -->
-				<div v-if="(song.midiCommands?.length ?? 0) > 0" :class="$style.sideCard" data-test="hub-midi-card">
-					<div :class="$style.sideCardHeader">
-						<span :class="$style.sideCardTitle">
-							<MidiPortIcon :size="18" />
-							{{ t('sheetmusic', 'Hardware MIDI Commands') }}
-						</span>
-					</div>
-					<div :class="$style.midiList">
-						<div v-for="cmd in song.midiCommands" :key="cmd.id" :class="$style.midiRow">
-							<div>
-								<strong>{{ cmd.label || cmd.type.toUpperCase() }}</strong>
-								<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ formatMidiCommandTriggerLabel(cmd) }})</span>
-							</div>
-							<NcButton size="small" variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
-								{{ t('sheetmusic', 'Send') }}
-							</NcButton>
-						</div>
-					</div>
-				</div>
+				<SongMidiCommandsCard
+					v-if="libraryId && libraryId > 0"
+					:song="song"
+					:library-id="libraryId"
+					:voices="catalogVoices"
+					:files="songFiles"
+					:can-write="canWrite"
+					@updated="handleUpdated" />
 			</div>
 
 			<SongFilePreviewSidebar

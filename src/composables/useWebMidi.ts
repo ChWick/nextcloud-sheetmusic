@@ -1,6 +1,13 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { MidiCommand } from '../types/song'
-import { encodeMidiCommandBytes, filterApplicableMidiCommands, parseIncomingMidiTrigger } from '../utils/web-midi'
+import {
+	encodeMidiCommandBytes,
+	filterApplicableMidiCommands,
+	parseIncomingMidiEventForLearn,
+	parseIncomingMidiTrigger,
+	type LearnedMidiCommandPatch,
+	type PendingBankSelect,
+} from '../utils/web-midi'
 
 export interface MidiPortInfo {
 	id: string
@@ -38,6 +45,8 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 
 	let midiAccess: MIDIAccess | null = null
 	let learnCallback: ((token: string) => void) | null = null
+	let learnCommandCallback: ((patch: LearnedMidiCommandPatch) => void) | null = null
+	let pendingBank: PendingBankSelect | null = null
 
 	function refreshPorts() {
 		if (!midiAccess) {
@@ -60,6 +69,40 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 
 	function handleMidiMessage(event: MIDIMessageEvent) {
 		if (!event.data) return
+
+		if (learnCommandCallback) {
+			const now = Date.now()
+			if (pendingBank && now - pendingBank.timestamp > 1000) {
+				pendingBank = null
+			}
+			const parsed = parseIncomingMidiEventForLearn(event.data, pendingBank)
+			if (!parsed) return
+			if (parsed.kind === 'bank_msb') {
+				pendingBank = {
+					channel: parsed.channel,
+					msb: parsed.value,
+					lsb: pendingBank?.channel === parsed.channel ? pendingBank.lsb : undefined,
+					timestamp: now,
+				}
+				return
+			}
+			if (parsed.kind === 'bank_lsb') {
+				pendingBank = {
+					channel: parsed.channel,
+					msb: pendingBank?.channel === parsed.channel ? pendingBank.msb : undefined,
+					lsb: parsed.value,
+					timestamp: now,
+				}
+				return
+			}
+			const cb = learnCommandCallback
+			learnCommandCallback = null
+			pendingBank = null
+			learningSlot.value = null
+			cb(parsed.patch)
+			return
+		}
+
 		const token = parseIncomingMidiTrigger(event.data)
 		if (!token) return
 		lastIncomingTrigger.value = token
@@ -100,7 +143,19 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 
 	function startLearn(slotKey: string, onLearned: (token: string) => void): void {
 		learningSlot.value = slotKey
+		learnCommandCallback = null
+		pendingBank = null
 		learnCallback = onLearned
+		if (!isConnected.value && isSupported.value) {
+			void connect()
+		}
+	}
+
+	function startLearnCommand(slotKey: string, onLearned: (patch: LearnedMidiCommandPatch) => void): void {
+		learningSlot.value = slotKey
+		learnCallback = null
+		pendingBank = null
+		learnCommandCallback = onLearned
 		if (!isConnected.value && isSupported.value) {
 			void connect()
 		}
@@ -109,6 +164,8 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 	function cancelLearn(): void {
 		learningSlot.value = null
 		learnCallback = null
+		learnCommandCallback = null
+		pendingBank = null
 	}
 
 	function sendCommand(cmd: MidiCommand): boolean {
@@ -181,6 +238,7 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 		lastIncomingTrigger,
 		connect,
 		startLearn,
+		startLearnCommand,
 		cancelLearn,
 		sendCommand,
 		sendSongLoadCommands,
