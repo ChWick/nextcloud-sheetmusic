@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { usePdfStageRenderer } from '../../../src/composables/usePdfStageRenderer'
+import * as pdfjs from '../../../src/utils/pdfjs'
 
 vi.mock('../../../src/utils/pdfjs', () => ({
 	cleanupPdfJsPage: vi.fn(),
@@ -12,10 +13,16 @@ vi.mock('../../../src/utils/pdfjs', () => ({
 }))
 
 describe('usePdfStageRenderer', () => {
-	function createMockPdf(numPages = 2) {
+	afterEach(() => {
+		vi.useRealTimers()
+		vi.clearAllMocks()
+	})
+
+	function createMockPdf(numPages = 4) {
 		return {
 			numPages,
-			getPage: vi.fn(async () => ({
+			getPage: vi.fn(async (pageNum: number) => ({
+				pageNum,
 				rotate: 0,
 				getViewport: ({ scale }: { scale: number }) => ({
 					width: 600 * scale,
@@ -25,12 +32,20 @@ describe('usePdfStageRenderer', () => {
 		}
 	}
 
-	it('renders single-page layout into pdfStage and mounts annotation overlay', async () => {
+	function createRendererHarness(opts: {
+		numPages?: number
+		layout?: 'single' | 'double' | 'continuous'
+		doublePageTurnMode?: 'spread' | 'step' | 'half'
+		onIdleAfterPreload?: ReturnType<typeof vi.fn>
+	} = {}) {
 		const container = document.createElement('div')
 		const stage = document.createElement('div')
 		container.appendChild(stage)
 
-		const pdf = createMockPdf(2)
+		const pdf = createMockPdf(opts.numPages ?? 4)
+		const currentPage = ref(1)
+		const pageLayout = ref<'continuous' | 'single' | 'double'>(opts.layout ?? 'single')
+		const doubleSpread = ref<[number, number | null]>([1, 2])
 		const mountAnnotationOverlay = vi.fn()
 		const unmountAnnotationOverlays = vi.fn()
 
@@ -38,18 +53,18 @@ describe('usePdfStageRenderer', () => {
 			pdfContainer: ref(container),
 			pdfStage: ref(stage),
 			loadedPdf: shallowRef(pdf),
-			currentPage: ref(1),
+			currentPage,
 			rotation: ref(0),
 			autoLayout: ref(false),
-			pageLayout: ref('single'),
-			doublePageTurnMode: ref('half'),
-			doubleSpread: ref<[number, number | null]>([1, 2]),
-			effectiveDoubleTotalPages: computed(() => 2),
+			pageLayout,
+			doublePageTurnMode: ref(opts.doublePageTurnMode ?? 'step'),
+			doubleSpread,
+			effectiveDoubleTotalPages: computed(() => pdf.numPages),
 			canInterleaveWithNext: computed(() => false),
 			zoomMode: ref('fit-page'),
 			customScale: ref(1),
 			effectiveScale: ref(1),
-			getFilePath: () => '/Music/score.pdf',
+			getFilePath: () => '/Music/score.pdf?v=1',
 			getNextFilePath: () => undefined,
 			getPageOrder: () => null,
 			getNextPageOrder: () => null,
@@ -59,18 +74,35 @@ describe('usePdfStageRenderer', () => {
 			getStartAtEnd: () => false,
 			getFileId: () => 1,
 			getNextFileId: () => undefined,
-			resolveAutoLayoutForPage: vi.fn().mockResolvedValue('single'),
+			resolveAutoLayoutForPage: vi.fn().mockResolvedValue(opts.layout ?? 'single'),
 			getCachedPdfDoc: () => null,
 			cachePdfDoc: vi.fn(),
 			fetchBinaryForNextFile: vi.fn().mockResolvedValue(null),
 			mountAnnotationOverlay,
 			unmountAnnotationOverlay: vi.fn(),
 			unmountAnnotationOverlays,
+			onIdleAfterPreload: opts.onIdleAfterPreload,
 		})
+
+		return {
+			container,
+			stage,
+			pdf,
+			currentPage,
+			pageLayout,
+			doubleSpread,
+			mountAnnotationOverlay,
+			unmountAnnotationOverlays,
+			renderer,
+		}
+	}
+
+	it('renders single-page layout into pdfStage and mounts annotation overlay', async () => {
+		const { stage, mountAnnotationOverlay, unmountAnnotationOverlays, renderer } = createRendererHarness({ numPages: 2 })
 
 		await renderer.renderCurrentView()
 
-		expect(renderer.getRenderedFilePath()).toBe('/Music/score.pdf')
+		expect(renderer.getRenderedFilePath()).toBe('/Music/score.pdf?v=1')
 		expect(stage.childElementCount).toBe(1)
 		expect(stage.querySelector('canvas.sheetmusic-pdf-page')).not.toBeNull()
 		expect(mountAnnotationOverlay).toHaveBeenCalledTimes(1)
@@ -79,5 +111,69 @@ describe('usePdfStageRenderer', () => {
 		expect(renderer.getRenderedFilePath()).toBe('')
 		expect(stage.childElementCount).toBe(0)
 		expect(unmountAnnotationOverlays).toHaveBeenCalled()
+	})
+
+	it('preloads next 2 pages during idle time and serves forward/backward turns with zero re-renders', async () => {
+		vi.useFakeTimers()
+		const onIdleAfterPreload = vi.fn()
+		const { pdf, currentPage, stage, renderer } = createRendererHarness({
+			numPages: 5,
+			layout: 'single',
+			onIdleAfterPreload,
+		})
+
+		await renderer.renderCurrentView()
+		expect(pdfjs.renderPdfPageToCanvas).toHaveBeenCalledTimes(1)
+		const page1Canvas = stage.querySelector('canvas.sheetmusic-pdf-page')
+
+		// Let idle preloader warm pages 2 and 3
+		await vi.advanceTimersByTimeAsync(500)
+		expect(pdfjs.renderPdfPageToCanvas).toHaveBeenCalledTimes(3)
+		expect(onIdleAfterPreload).toHaveBeenCalledTimes(1)
+
+		// Turning to page 2 should hit the preload cache with 0 pdf.getPage and 0 renderPdfPageToCanvas calls
+		const getPageCallsBeforeTurn = pdf.getPage.mock.calls.length
+		const renderCallsBeforeTurn = vi.mocked(pdfjs.renderPdfPageToCanvas).mock.calls.length
+
+		currentPage.value = 2
+		await renderer.renderCurrentView()
+		expect(pdf.getPage.mock.calls.length).toBe(getPageCallsBeforeTurn)
+		expect(vi.mocked(pdfjs.renderPdfPageToCanvas).mock.calls.length).toBe(renderCallsBeforeTurn)
+
+		// Turning back to page 1 should also hit the cache and reuse the exact canvas instance
+		currentPage.value = 1
+		await renderer.renderCurrentView()
+		expect(pdf.getPage.mock.calls.length).toBe(getPageCallsBeforeTurn)
+		expect(vi.mocked(pdfjs.renderPdfPageToCanvas).mock.calls.length).toBe(renderCallsBeforeTurn)
+		expect(stage.querySelector('canvas.sheetmusic-pdf-page')).toBe(page1Canvas)
+
+		renderer.clearRenderedStages()
+	})
+
+	it('reuses the overlapping page canvas in double-page step mode without re-rendering it', async () => {
+		vi.useFakeTimers()
+		const { doubleSpread, currentPage, stage, renderer } = createRendererHarness({
+			numPages: 4,
+			layout: 'double',
+			doublePageTurnMode: 'step',
+		})
+
+		// Render initial spread [1, 2]
+		doubleSpread.value = [1, 2]
+		currentPage.value = 1
+		await renderer.renderCurrentView()
+		expect(pdfjs.renderPdfPageToCanvas).toHaveBeenCalledTimes(2)
+		const canvasesBefore = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
+		const page2Canvas = canvasesBefore[1]
+
+		// Turn immediately (before idle preload) to [2, 3] -> page 2 MUST be reused, only page 3 rendered!
+		doubleSpread.value = [2, 3]
+		currentPage.value = 2
+		await renderer.renderCurrentView()
+		expect(pdfjs.renderPdfPageToCanvas).toHaveBeenCalledTimes(3)
+		const canvasesAfter = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
+		expect(canvasesAfter[0]).toBe(page2Canvas)
+
+		renderer.clearRenderedStages()
 	})
 })

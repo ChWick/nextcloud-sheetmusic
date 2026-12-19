@@ -26,9 +26,23 @@ import {
 	createPagePlaceholder,
 } from '../utils/pdf-stage-dom'
 import {
+	buildRenderedPageCacheKey,
+	type CachedRenderedPdfPage,
+	computeAdjacentPagesToPreload,
+	createRenderedPdfPageCache,
+	estimateCanvasPixelBytes,
+	getAdaptivePdfRenderBudget,
+} from '../utils/pdf-page-cache'
+import {
 	type DoublePageTurnMode,
 	getDoubleSpreadForPage,
 } from '../utils/page-turn'
+
+interface CachedPageMetrics {
+	width: number
+	height: number
+	rotation: number
+}
 
 export interface PdfStageRendererOptions {
 	pdfContainer: Ref<HTMLElement | undefined>
@@ -68,13 +82,28 @@ export interface PdfStageRendererOptions {
 	) => void
 	unmountAnnotationOverlay: (placeholder: HTMLElement) => void
 	unmountAnnotationOverlays: () => void
+	onIdleAfterPreload?: (context: {
+		pdf: any
+		filePath: string
+		orderedPages: number[]
+		currentPage: number
+		isStale: () => boolean
+	}) => void
 }
 
 export function usePdfStageRenderer(options: PdfStageRendererOptions) {
+	const renderBudget = getAdaptivePdfRenderBudget()
+	const renderedPageCache = createRenderedPdfPageCache({
+		maxEntries: renderBudget.maxCacheEntries,
+		maxBytes: renderBudget.maxCacheBytes,
+	})
+	const pageMetricsCache = new WeakMap<object, Map<string, CachedPageMetrics>>()
+
 	let currentRenderId = 0
 	let renderedFilePath = ''
 	let intersectionObserver: IntersectionObserver | null = null
 	let idlePrefetchCancel: (() => void) | null = null
+	let activePreloadRenderTask: { cancel?: () => void } | null = null
 
 	function cleanupObserver() {
 		if (intersectionObserver) {
@@ -88,6 +117,40 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			idlePrefetchCancel()
 			idlePrefetchCancel = null
 		}
+		if (activePreloadRenderTask) {
+			try {
+				activePreloadRenderTask.cancel?.()
+			} catch {
+				// Ignore cancel errors
+			}
+			activePreloadRenderTask = null
+		}
+	}
+
+	function getCachedPageMetrics(pdf: any, pageNum: number, extraRotation: number): CachedPageMetrics | null {
+		if (!pdf || typeof pdf !== 'object') return null
+		const key = `${pageNum}:${extraRotation}`
+		return pageMetricsCache.get(pdf)?.get(key) ?? null
+	}
+
+	function setCachedPageMetrics(pdf: any, pageNum: number, extraRotation: number, metrics: CachedPageMetrics): void {
+		if (!pdf || typeof pdf !== 'object') return
+		let map = pageMetricsCache.get(pdf)
+		if (!map) {
+			map = new Map<string, CachedPageMetrics>()
+			pageMetricsCache.set(pdf, map)
+		}
+		map.set(`${pageNum}:${extraRotation}`, metrics)
+	}
+
+	function releaseUncachedChildCanvases(container: ParentNode | null | undefined): void {
+		if (!container || typeof container.querySelectorAll !== 'function') return
+		const canvases = container.querySelectorAll('canvas')
+		for (const canvas of canvases) {
+			if (!renderedPageCache.ownsCanvas(canvas)) {
+				releaseCanvas(canvas)
+			}
+		}
 	}
 
 	function getRenderedFilePath(): string {
@@ -96,8 +159,10 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 
 	function clearRenderedStages() {
 		renderedFilePath = ''
+		cancelIdleCropPrefetch()
 		cleanupObserver()
 		options.unmountAnnotationOverlays()
+		renderedPageCache.clear()
 		if (options.pdfStage.value) {
 			releaseChildCanvases(options.pdfStage.value)
 			options.pdfStage.value.replaceChildren()
@@ -199,6 +264,17 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		const doubleSlotW = Math.max(1, Math.floor((containerW - doubleGap) / 2))
 		const targetW = isDoubleLayout ? doubleSlotW : containerW
 
+		const isPagedLayout = options.pageLayout.value !== 'continuous'
+		const effectiveDpr = Math.max(
+			1,
+			Math.min(
+				typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+					? window.devicePixelRatio
+					: 1,
+				renderBudget.maxDpr,
+			),
+		)
+
 		let scale = 1.25
 		let docRefFitScale = 1.0
 		const preloadedPages = new Map<number, any>()
@@ -208,14 +284,35 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			refPageNum = (isDoubleLayout && !tightCrop)
 				? (ordered[0] || 1)
 				: (pagesToRender[0]?.pageNum || ordered[0] || 1)
-			refPage = await pdf.getPage(refPageNum)
-			const pageRotation = getEffectivePageRotation(refPage, options.rotation.value)
-			const unscaledViewport = refPage.getViewport({ scale: 1.0, rotation: pageRotation })
-			const refCrop = tightCrop
-				? await resolvePageCropBox(refPage, pageRotation, filePath, refPageNum, fileId)
-				: FULL_PAGE_CROP
-			const refW = unscaledViewport.width * (refCrop.right - refCrop.left)
-			const refH = unscaledViewport.height * (refCrop.bottom - refCrop.top)
+			const cachedRefMetrics = getCachedPageMetrics(pdf, refPageNum, options.rotation.value)
+			const cachedRefCrop = tightCrop && cachedRefMetrics
+				? getCachedPdfPageCropBox(buildCropCacheKey(filePath, refPageNum, cachedRefMetrics.rotation))
+				: null
+
+			let refUnscaledW: number
+			let refUnscaledH: number
+			let refCrop: NormalizedCropBox
+			if (cachedRefMetrics && (!tightCrop || cachedRefCrop)) {
+				refUnscaledW = cachedRefMetrics.width
+				refUnscaledH = cachedRefMetrics.height
+				refCrop = cachedRefCrop ?? FULL_PAGE_CROP
+			} else {
+				refPage = await pdf.getPage(refPageNum)
+				const pageRotation = getEffectivePageRotation(refPage, options.rotation.value)
+				const unscaledViewport = refPage.getViewport({ scale: 1.0, rotation: pageRotation })
+				setCachedPageMetrics(pdf, refPageNum, options.rotation.value, {
+					width: unscaledViewport.width,
+					height: unscaledViewport.height,
+					rotation: pageRotation,
+				})
+				refUnscaledW = unscaledViewport.width
+				refUnscaledH = unscaledViewport.height
+				refCrop = tightCrop
+					? await resolvePageCropBox(refPage, pageRotation, filePath, refPageNum, fileId)
+					: FULL_PAGE_CROP
+			}
+			const refW = refUnscaledW * (refCrop.right - refCrop.left)
+			const refH = refUnscaledH * (refCrop.bottom - refCrop.top)
 
 			if (options.zoomMode.value === 'fit-width' || options.zoomMode.value === 'fit-page') {
 				scale = computeFitScale(refW, refH, targetW, containerH, options.zoomMode.value)
@@ -244,6 +341,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			: `${Math.round((noPadding ? 4 : 16) * scale)}px`
 
 		const renderedPlaceholders = new Set<HTMLElement>()
+		const activeCacheKeys = new Set<string>()
 
 		async function getNextPdfDocument(): Promise<any | null> {
 			if (!nextFilePath) return null
@@ -256,65 +354,145 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			return nextPdf
 		}
 
-		const renderPage = async (
-			pageNumber: number,
-			placeholder: HTMLElement,
-			isNextFile = false,
-			onRenderTask?: (task: { cancel?: () => void } | null) => void,
-		) => {
-			if (renderId !== currentRenderId || renderedPlaceholders.has(placeholder)) return
-			renderedPlaceholders.add(placeholder)
+		function computePageScaleForMetrics(unscaledW: number, unscaledH: number, cropBox: NormalizedCropBox): number {
+			const cropped = isCropped(cropBox)
+			const effUnscaledW = unscaledW * (cropBox.right - cropBox.left)
+			const effUnscaledH = unscaledH * (cropBox.bottom - cropBox.top)
+			if (isDoubleLayout) {
+				return computeDoublePageScale({
+					unscaledWidth: effUnscaledW,
+					unscaledHeight: effUnscaledH,
+					doubleSlotW,
+					containerH,
+					zoomMode: options.zoomMode.value,
+					effectiveScale: options.effectiveScale.value,
+					docRefFitScale,
+				})
+			}
+			if (cropped && (options.zoomMode.value === 'fit-width' || options.zoomMode.value === 'fit-page')) {
+				return computeFitScale(effUnscaledW, effUnscaledH, targetW, containerH, options.zoomMode.value)
+			}
+			return options.effectiveScale.value
+		}
 
-			let page: any = null
+		function tryGetCachedPageEntry(
+			targetPdf: any,
+			cachePath: string,
+			resolvedPageNum: number,
+		): CachedRenderedPdfPage | null {
+			if (!isPagedLayout || !cachePath) return null
+			const metrics = getCachedPageMetrics(targetPdf, resolvedPageNum, options.rotation.value)
+			if (!metrics) return null
+			const cropBox = tightCrop
+				? getCachedPdfPageCropBox(buildCropCacheKey(cachePath, resolvedPageNum, metrics.rotation))
+				: FULL_PAGE_CROP
+			if (!cropBox) return null
+			const pageScale = computePageScaleForMetrics(metrics.width, metrics.height, cropBox)
+			const key = buildRenderedPageCacheKey({
+				filePath: cachePath,
+				physicalPage: resolvedPageNum,
+				rotation: metrics.rotation,
+				tightCrop,
+				scale: pageScale,
+				dpr: effectiveDpr,
+			})
+			return renderedPageCache.get(key)
+		}
+
+		function attachRenderedPageToPlaceholder(
+			placeholder: HTMLElement,
+			entry: {
+				canvas: HTMLCanvasElement
+				viewportWidth: number
+				viewportHeight: number
+				cropBox: NormalizedCropBox
+				cropped: boolean
+			},
+			resolvedPageNum: number,
+			isNextFile: boolean,
+		): void {
+			placeholder.replaceChildren(entry.canvas)
+			placeholder.style.position = 'relative'
+			placeholder.style.isolation = 'isolate'
+			placeholder.style.minHeight = ''
+			placeholder.style.minWidth = ''
+			placeholder.dataset.pageWidth = String(entry.viewportWidth)
+			placeholder.dataset.pageHeight = String(entry.viewportHeight)
+			if (entry.cropped) {
+				placeholder.dataset.cropLeft = String(entry.cropBox.left)
+				placeholder.dataset.cropTop = String(entry.cropBox.top)
+				placeholder.dataset.cropRight = String(entry.cropBox.right)
+				placeholder.dataset.cropBottom = String(entry.cropBox.bottom)
+			} else {
+				delete placeholder.dataset.cropLeft
+				delete placeholder.dataset.cropTop
+				delete placeholder.dataset.cropRight
+				delete placeholder.dataset.cropBottom
+			}
+			if (isNextFile) {
+				placeholder.dataset.isNextFile = 'true'
+			} else {
+				delete placeholder.dataset.isNextFile
+				options.mountAnnotationOverlay(
+					placeholder,
+					resolvedPageNum,
+					entry.viewportWidth,
+					entry.viewportHeight,
+					entry.cropped ? entry.cropBox : undefined,
+				)
+			}
+		}
+
+		async function renderPageToCacheEntry(
+			targetPdf: any,
+			cachePath: string,
+			resolvedPageNum: number,
+			targetFileId: number | undefined,
+			storeInCache: boolean,
+			onRenderTask?: (task: { cancel?: () => void } | null) => void,
+			preloadedPage?: any,
+		): Promise<CachedRenderedPdfPage | null> {
+			let page: any = preloadedPage ?? null
 			let canvas: HTMLCanvasElement | null = null
 			try {
-				let targetPdf = pdf
-				let resolvedPageNum = pageNumber
-				if (isNextFile) {
-					const nextPdf = await getNextPdfDocument()
-					if (!nextPdf || renderId !== currentRenderId) return
-					targetPdf = nextPdf
-					const nextOrdered = parsePageOrder(options.getNextPageOrder(), nextPdf.numPages)
-					const idx = Math.min(Math.max(1, pageNumber), nextOrdered.length) - 1
-					resolvedPageNum = nextOrdered[idx] || 1
-				}
-				if (!isNextFile && preloadedPages.has(resolvedPageNum)) {
-					page = preloadedPages.get(resolvedPageNum)
-					preloadedPages.delete(resolvedPageNum)
-				} else {
+				if (!page) {
 					page = await targetPdf.getPage(resolvedPageNum)
 				}
-				if (renderId !== currentRenderId) return
+				if (renderId !== currentRenderId) return null
 
 				const pageRotation = getEffectivePageRotation(page, options.rotation.value)
 				const unscaledViewport = page.getViewport({ scale: 1.0, rotation: pageRotation })
-				const cachePath = isNextFile ? (nextFilePath || '') : filePath
-				const targetFileId = isNextFile ? nextFileId : fileId
+				setCachedPageMetrics(targetPdf, resolvedPageNum, options.rotation.value, {
+					width: unscaledViewport.width,
+					height: unscaledViewport.height,
+					rotation: pageRotation,
+				})
 				const cropBox: NormalizedCropBox = tightCrop
 					? await resolvePageCropBox(page, pageRotation, cachePath, resolvedPageNum, targetFileId)
 					: FULL_PAGE_CROP
-				if (renderId !== currentRenderId) return
+				if (renderId !== currentRenderId) return null
 
 				const cropped = isCropped(cropBox)
 				const cropW = cropBox.right - cropBox.left
 				const cropH = cropBox.bottom - cropBox.top
-				const effUnscaledW = unscaledViewport.width * cropW
-				const effUnscaledH = unscaledViewport.height * cropH
+				const pageScale = computePageScaleForMetrics(unscaledViewport.width, unscaledViewport.height, cropBox)
 
-				let pageScale = options.effectiveScale.value
-				if (isDoubleLayout) {
-					pageScale = computeDoublePageScale({
-						unscaledWidth: effUnscaledW,
-						unscaledHeight: effUnscaledH,
-						doubleSlotW,
-						containerH,
-						zoomMode: options.zoomMode.value,
-						effectiveScale: options.effectiveScale.value,
-						docRefFitScale,
-					})
-				} else if (cropped && (options.zoomMode.value === 'fit-width' || options.zoomMode.value === 'fit-page')) {
-					pageScale = computeFitScale(effUnscaledW, effUnscaledH, targetW, containerH, options.zoomMode.value)
+				const cacheKey = buildRenderedPageCacheKey({
+					filePath: cachePath,
+					physicalPage: resolvedPageNum,
+					rotation: pageRotation,
+					tightCrop,
+					scale: pageScale,
+					dpr: effectiveDpr,
+				})
+
+				if (storeInCache) {
+					const existing = renderedPageCache.get(cacheKey)
+					if (existing) {
+						return existing
+					}
 				}
+
 				const viewport = page.getViewport({ scale: pageScale, rotation: pageRotation })
 				const displayW = cropped ? viewport.width * cropW : viewport.width
 				const displayH = cropped ? viewport.height * cropH : viewport.height
@@ -326,46 +504,34 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 
 				await renderPdfPageToCanvas(page, canvas, viewport, {
 					onRenderTask,
-					maxDpr: options.pageLayout.value === 'continuous' ? 2 : undefined,
+					maxDpr: renderBudget.maxDpr,
+					maxCanvasPixels: renderBudget.maxCanvasPixels,
 					cssWidth: cropped ? displayW : undefined,
 					cssHeight: cropped ? displayH : undefined,
 					offsetX: cropped ? -cropBox.left * viewport.width : 0,
 					offsetY: cropped ? -cropBox.top * viewport.height : 0,
 				})
 
-				if (renderId === currentRenderId) {
-					placeholder.replaceChildren(canvas)
-					canvas = null
-					placeholder.style.position = 'relative'
-					placeholder.style.isolation = 'isolate'
-					placeholder.style.minHeight = ''
-					placeholder.style.minWidth = ''
-					placeholder.dataset.pageWidth = String(viewport.width)
-					placeholder.dataset.pageHeight = String(viewport.height)
-					if (cropped) {
-						placeholder.dataset.cropLeft = String(cropBox.left)
-						placeholder.dataset.cropTop = String(cropBox.top)
-						placeholder.dataset.cropRight = String(cropBox.right)
-						placeholder.dataset.cropBottom = String(cropBox.bottom)
-					} else {
-						delete placeholder.dataset.cropLeft
-						delete placeholder.dataset.cropTop
-						delete placeholder.dataset.cropRight
-						delete placeholder.dataset.cropBottom
-					}
-					if (isNextFile) {
-						placeholder.dataset.isNextFile = 'true'
-					} else {
-						delete placeholder.dataset.isNextFile
-						options.mountAnnotationOverlay(placeholder, resolvedPageNum, viewport.width, viewport.height, cropped ? cropBox : undefined)
-					}
+				if (renderId !== currentRenderId) return null
+
+				const entry: CachedRenderedPdfPage = {
+					key: cacheKey,
+					filePath: cachePath,
+					physicalPage: resolvedPageNum,
+					canvas,
+					viewportWidth: viewport.width,
+					viewportHeight: viewport.height,
+					displayWidth: displayW,
+					displayHeight: displayH,
+					cropBox,
+					cropped,
+					pixelBytes: estimateCanvasPixelBytes(canvas),
 				}
-			} catch (err: any) {
-				if (err?.name === 'RenderingCancelledException') {
-					renderedPlaceholders.delete(placeholder)
-					return
+				canvas = null
+				if (storeInCache && cachePath) {
+					renderedPageCache.set(entry, activeCacheKeys)
 				}
-				console.warn(`Could not render page ${pageNumber}:`, err)
+				return entry
 			} finally {
 				onRenderTask?.(null)
 				releaseCanvas(canvas)
@@ -373,11 +539,78 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			}
 		}
 
+		const renderPage = async (
+			pageNumber: number,
+			placeholder: HTMLElement,
+			isNextFile = false,
+			onRenderTask?: (task: { cancel?: () => void } | null) => void,
+		) => {
+			if (renderId !== currentRenderId || renderedPlaceholders.has(placeholder)) return
+			renderedPlaceholders.add(placeholder)
+
+			let takenPreloadedPage: any = null
+			try {
+				let targetPdf = pdf
+				let resolvedPageNum = pageNumber
+				if (isNextFile) {
+					const nextPdf = await getNextPdfDocument()
+					if (!nextPdf || renderId !== currentRenderId) return
+					targetPdf = nextPdf
+					const nextOrdered = parsePageOrder(options.getNextPageOrder(), nextPdf.numPages)
+					const idx = Math.min(Math.max(1, pageNumber), nextOrdered.length) - 1
+					resolvedPageNum = nextOrdered[idx] || 1
+				}
+
+				const cachePath = isNextFile ? (nextFilePath || '') : filePath
+				const targetFileId = isNextFile ? nextFileId : fileId
+
+				// Fast path: reuse already-rendered canvas from LRU cache (0 pdf.js work)
+				const cachedEntry = tryGetCachedPageEntry(targetPdf, cachePath, resolvedPageNum)
+				if (cachedEntry) {
+					activeCacheKeys.add(cachedEntry.key)
+					if (renderId === currentRenderId) {
+						attachRenderedPageToPlaceholder(placeholder, cachedEntry, resolvedPageNum, isNextFile)
+					}
+					return
+				}
+
+				if (!isNextFile && preloadedPages.has(resolvedPageNum)) {
+					takenPreloadedPage = preloadedPages.get(resolvedPageNum)
+					preloadedPages.delete(resolvedPageNum)
+				}
+
+				const entry = await renderPageToCacheEntry(
+					targetPdf,
+					cachePath,
+					resolvedPageNum,
+					targetFileId,
+					isPagedLayout,
+					onRenderTask,
+					takenPreloadedPage,
+				)
+				takenPreloadedPage = null
+				if (!entry || renderId !== currentRenderId) return
+
+				if (isPagedLayout) {
+					activeCacheKeys.add(entry.key)
+				}
+				attachRenderedPageToPlaceholder(placeholder, entry, resolvedPageNum, isNextFile)
+			} catch (err: any) {
+				if (err?.name === 'RenderingCancelledException') {
+					renderedPlaceholders.delete(placeholder)
+					return
+				}
+				console.warn(`Could not render page ${pageNumber}:`, err)
+			} finally {
+				cleanupPdfJsPage(takenPreloadedPage)
+			}
+		}
+
 		function swapStageContent(children: HTMLElement[]) {
 			if (!options.pdfStage.value) return
 			cleanupObserver()
 			options.unmountAnnotationOverlays()
-			releaseChildCanvases(options.pdfStage.value)
+			releaseUncachedChildCanvases(options.pdfStage.value)
 			onBeforeSwap?.()
 			applyStageLayoutStyles(options.pdfStage.value, {
 				gap: nextStageGap,
@@ -478,36 +711,92 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		}
 		preloadedPages.clear()
 
-		if (tightCrop && options.pageLayout.value !== 'continuous') {
-			const activeNums = new Set(pagesToRender.filter((p) => !p.isNextFile).map((p) => p.pageNum))
-			const lastActiveIdx = ordered.findIndex((n) => n === pagesToRender[pagesToRender.length - 1]?.pageNum)
-			const upcoming = (lastActiveIdx >= 0 ? ordered.slice(lastActiveIdx + 1, lastActiveIdx + 3) : [])
-				.filter((n) => !activeNums.has(n))
-			if (upcoming.length > 0) {
-				const runPrefetch = () => {
+		// Background idle preloading of adjacent pages (+1, +2, -1 in single; next/prev spreads in double)
+		const isStillCurrent = () => renderId === currentRenderId && options.loadedPdf.value === pdf
+		const notifyIdleAfterPreload = () => {
+			if (!isStillCurrent() || !options.onIdleAfterPreload) return
+			options.onIdleAfterPreload({
+				pdf,
+				filePath,
+				orderedPages: ordered,
+				currentPage: options.currentPage.value,
+				isStale: () => !isStillCurrent(),
+			})
+		}
+
+		if (isPagedLayout) {
+			const preloadTargets = computeAdjacentPagesToPreload({
+				layout: options.pageLayout.value,
+				currentPage: options.currentPage.value,
+				doubleSpread: options.doubleSpread.value,
+				doublePageTurnMode: options.doublePageTurnMode.value,
+				effectiveDoubleTotalPages: options.effectiveDoubleTotalPages.value,
+				orderedPages: ordered,
+				activePages: pagesToRender,
+				canInterleaveWithNext: options.canInterleaveWithNext.value,
+				hasNextFile: Boolean(nextFilePath),
+				nextTargetPage: options.getNextTargetPage(),
+			})
+
+			let targetIdx = 0
+			const scheduleNextPreloadStep = () => {
+				if (!isStillCurrent()) return
+				if (targetIdx >= preloadTargets.length) {
+					notifyIdleAfterPreload()
+					return
+				}
+				const target = preloadTargets[targetIdx++]
+				idlePrefetchCancel = scheduleIdleTask(() => {
 					idlePrefetchCancel = null
 					void (async () => {
-						for (const nextPageNum of upcoming) {
-							if (renderId !== currentRenderId || options.loadedPdf.value !== pdf) return
-							let p: any = null
-							try {
-								p = await pdf.getPage(nextPageNum)
-								if (renderId !== currentRenderId) return
-								const rot = getEffectivePageRotation(p, options.rotation.value)
-								const key = buildCropCacheKey(filePath, nextPageNum, rot)
-								if (!getCachedPdfPageCropBox(key)) {
-									await resolvePageCropBox(p, rot, filePath, nextPageNum, fileId)
-								}
-							} catch {
-								// Best-effort prefetch
-							} finally {
-								cleanupPdfJsPage(p)
+						if (!isStillCurrent()) return
+						try {
+							let targetPdf = pdf
+							let resolvedPageNum = target.pageNum
+							let cachePath = filePath
+							let targetFileId = fileId
+							if (target.isNextFile) {
+								const nextPdf = await getNextPdfDocument()
+								if (!nextPdf || !isStillCurrent()) return
+								targetPdf = nextPdf
+								const nextOrdered = parsePageOrder(options.getNextPageOrder(), nextPdf.numPages)
+								const idx = Math.min(Math.max(1, target.pageNum), nextOrdered.length) - 1
+								resolvedPageNum = nextOrdered[idx] || 1
+								cachePath = nextFilePath || ''
+								targetFileId = nextFileId
 							}
+							if (!cachePath) {
+								scheduleNextPreloadStep()
+								return
+							}
+							if (!tryGetCachedPageEntry(targetPdf, cachePath, resolvedPageNum)) {
+								await renderPageToCacheEntry(
+									targetPdf,
+									cachePath,
+									resolvedPageNum,
+									targetFileId,
+									true,
+									(task) => {
+										activePreloadRenderTask = task
+									},
+								)
+							}
+						} catch {
+							// Best-effort background preload
+						} finally {
+							activePreloadRenderTask = null
 						}
+						scheduleNextPreloadStep()
 					})()
-				}
-				idlePrefetchCancel = scheduleIdleTask(runPrefetch, { idleTimeout: 600, fallbackDelay: 150 })
+				}, { idleTimeout: 600, fallbackDelay: 120 })
 			}
+
+			scheduleNextPreloadStep()
+		} else {
+			idlePrefetchCancel = scheduleIdleTask(() => {
+				idlePrefetchCancel = null
+				notifyIdleAfterPreload()
+			}, { idleTimeout: 600, fallbackDelay: 150 })
 		}
 	}
 
@@ -518,5 +807,6 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		clearRenderedStages,
 		renderPageThumbnail,
 		renderCurrentView,
+		renderedPageCache,
 	}
 }

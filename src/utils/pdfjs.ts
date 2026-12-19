@@ -205,6 +205,8 @@ export interface RenderPdfPageOptions extends PdfOutputScaleOptions {
 	applyCssSize?: boolean
 	/** Fill background color before rendering; pass `null` to clearRect instead (default: '#ffffff') */
 	backgroundColor?: string | null
+	/** Canvas 2D imageSmoothingQuality (default: 'high') */
+	imageSmoothingQuality?: ImageSmoothingQuality
 	/** Optional callback to track/cancel the active pdf.js renderTask */
 	onRenderTask?: (task: { cancel?: () => void } | null) => void
 }
@@ -246,7 +248,7 @@ export async function renderPdfPageToCanvas(
 	const canvasContext = canvas.getContext('2d')
 	if (canvasContext) {
 		canvasContext.imageSmoothingEnabled = true
-		canvasContext.imageSmoothingQuality = 'high'
+		canvasContext.imageSmoothingQuality = options.imageSmoothingQuality ?? 'high'
 		if (options.backgroundColor === null) {
 			canvasContext.clearRect(0, 0, pixelWidth, pixelHeight)
 		} else {

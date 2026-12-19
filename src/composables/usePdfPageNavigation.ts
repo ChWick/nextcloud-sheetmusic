@@ -67,17 +67,31 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 		return isContainerLandscape() ? 'double' : 'single'
 	}
 
+	const pageLandscapeCache = new WeakMap<object, Map<string, boolean>>()
+
 	async function isLogicalPageLandscape(logicalPage: number): Promise<boolean> {
-		if (!loadedPdf.value) return false
+		const pdf = loadedPdf.value
+		if (!pdf) return false
 		let page: any = null
 		try {
-			const ordered = parsePageOrder(pageOrder.value, loadedPdf.value.numPages)
+			const ordered = parsePageOrder(pageOrder.value, pdf.numPages)
 			const idx = Math.min(Math.max(1, logicalPage), ordered.length) - 1
 			const pageNum = ordered[idx] || 1
-			page = await loadedPdf.value.getPage(pageNum)
+			const cacheKey = `${pageNum}:${rotation.value}`
+			let docCache = pageLandscapeCache.get(pdf)
+			if (docCache?.has(cacheKey)) {
+				return docCache.get(cacheKey)!
+			}
+			page = await pdf.getPage(pageNum)
 			const pageRotation = getEffectivePageRotation(page, rotation.value)
 			const viewport = page.getViewport({ scale: 1.0, rotation: pageRotation })
-			return viewport.width > viewport.height
+			const isLandscape = viewport.width > viewport.height
+			if (!docCache) {
+				docCache = new Map<string, boolean>()
+				pageLandscapeCache.set(pdf, docCache)
+			}
+			docCache.set(cacheKey, isLandscape)
+			return isLandscape
 		} catch {
 			return false
 		} finally {
