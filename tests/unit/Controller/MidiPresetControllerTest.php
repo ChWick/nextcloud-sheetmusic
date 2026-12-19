@@ -50,7 +50,7 @@ final class MidiPresetControllerTest extends TestCase {
 		$mapper = $this->createMock(MidiPresetMapper::class);
 		$mapper->expects(self::once())
 			->method('replaceForUser')
-			->with('admin', self::isArray())
+			->with('admin', $expected)
 			->willReturn($expected);
 		$mapper->expects(self::once())
 			->method('findForUser')
