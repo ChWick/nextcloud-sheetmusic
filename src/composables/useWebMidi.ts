@@ -7,12 +7,14 @@ export interface MidiPortInfo {
 	name: string
 }
 
-/** Minimal subset of `useWebMidi()` needed for MIDI-learn of pedal triggers. */
+/** Minimal subset of `useWebMidi()` needed for MIDI-learn and output port selection. */
 export interface StageWebMidiHandle {
 	isSupported: { value: boolean }
 	isConnected: { value: boolean }
 	learningSlot: { value: string | null }
 	inputPorts: { value: Array<{ id: string, name: string }> }
+	outputPorts: { value: Array<{ id: string, name: string }> }
+	selectedOutputId: { value: string }
 	connect: () => Promise<boolean>
 	startLearn: (slot: string, onLearned: (token: string) => void) => void
 	cancelLearn: () => void
@@ -143,6 +145,21 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 		return count
 	}
 
+	function sendPageTurnCommands(
+		commands: MidiCommand[] | undefined | null,
+		pageNum: number,
+		activeVoiceId?: number | null,
+		activeFileId?: number | null,
+	): number {
+		if (!midiAccess) return 0
+		const matching = filterApplicableMidiCommands(commands, activeVoiceId, activeFileId, 'on_page', pageNum)
+		let count = 0
+		for (const cmd of matching) {
+			if (sendCommand(cmd)) count++
+		}
+		return count
+	}
+
 	onBeforeUnmount(() => {
 		if (midiAccess) {
 			midiAccess.inputs.forEach((port) => {
@@ -167,5 +184,6 @@ export function useWebMidi(options: UseWebMidiOptions = {}) {
 		cancelLearn,
 		sendCommand,
 		sendSongLoadCommands,
+		sendPageTurnCommands,
 	}
 }

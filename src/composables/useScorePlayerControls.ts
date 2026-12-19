@@ -8,14 +8,15 @@ import {
 } from '../utils/stage-input-mapping'
 import { usePerformanceStageInput } from './usePerformanceStageInput'
 import { useWebMidi } from './useWebMidi'
-import { filterApplicableMidiCommands } from '../utils/web-midi'
-import type { Song, SongFile } from '../types/song'
+import { filterApplicableMidiCommands, resolveMidiSongSelectIndex } from '../utils/web-midi'
+import type { MidiCommand, Song, SongFile } from '../types/song'
 
 export interface ScorePlayerControlsOptions {
 	rootRef: Ref<HTMLElement | null>
 	currentSong: Ref<Song | null>
 	currentFile: Ref<SongFile | null>
 	activeVoiceId: Ref<number | null>
+	currentPage?: Ref<number>
 	isConcertMode: Ref<boolean>
 	isHudVisible: Ref<boolean>
 	isEditingAnnotations: Ref<boolean>
@@ -30,6 +31,7 @@ export interface ScorePlayerControlsOptions {
 	onPrevPage: () => void
 	onNextSong: () => void
 	onPrevSong: () => void
+	onSelectSongIndex?: (index: number) => void
 	onToggleHud: () => void
 	onClearHudTimer: () => void
 	onScheduleHudAutoHide: () => void
@@ -78,18 +80,25 @@ export function useScorePlayerControls(options: ScorePlayerControlsOptions) {
 	const webMidi = useWebMidi({
 		onTrigger: (token) => {
 			const action = resolveMidiTriggerAction(token, stageInputMapping.value)
-			if (!action || action === 'none') return
-			if (action === 'next-page' || action === 'autoscroll-or-next-page') {
-				options.onNextPage()
-			} else if (action === 'prev-page') {
-				options.onPrevPage()
-			} else if (action === 'toggle-hud') {
-				if (!options.isConcertMode.value) options.onToggleHud()
-			} else {
-				handleMappedStageAction(action)
+			if (action && action !== 'none') {
+				if (action === 'next-page' || action === 'autoscroll-or-next-page') {
+					options.onNextPage()
+				} else if (action === 'prev-page') {
+					options.onPrevPage()
+				} else if (action === 'toggle-hud') {
+					if (!options.isConcertMode.value) options.onToggleHud()
+				} else {
+					handleMappedStageAction(action)
+				}
+				return
+			}
+			const songIdx = resolveMidiSongSelectIndex(token, stageInputMapping.value.midiSongSelectChannel)
+			if (songIdx !== null) {
+				options.onSelectSongIndex?.(songIdx)
 			}
 		},
 	})
+	webMidi.selectedOutputId.value = stageInputMapping.value.midiOutputPortId ?? ''
 
 	const manualMidiCommands = computed(() =>
 		filterApplicableMidiCommands(
@@ -100,12 +109,62 @@ export function useScorePlayerControls(options: ScorePlayerControlsOptions) {
 		),
 	)
 
+	let lastSentLoadKey: string | null = null
+	function maybeSendSongLoadCommands() {
+		const song = options.currentSong.value
+		if (!song?.midiCommands?.length) return
+		const loadKey = `${song.id}:${options.currentFile.value?.id ?? ''}:${options.activeVoiceId.value ?? ''}`
+		if (loadKey === lastSentLoadKey) return
+		if (!webMidi.isConnected.value) {
+			if (webMidi.isSupported.value) {
+				void webMidi.connect()
+			}
+			return
+		}
+		lastSentLoadKey = loadKey
+		webMidi.sendSongLoadCommands(
+			song.midiCommands,
+			options.activeVoiceId.value,
+			options.currentFile.value?.id ?? null,
+		)
+	}
+
 	watch(
-		[() => options.currentSong.value?.id, options.activeVoiceId, () => options.currentFile.value?.id],
+		[
+			() => options.currentSong.value?.id,
+			options.activeVoiceId,
+			() => options.currentFile.value?.id,
+			() => webMidi.isConnected.value,
+		],
 		() => {
-			if (options.currentSong.value?.midiCommands?.length) {
-				webMidi.sendSongLoadCommands(
-					options.currentSong.value.midiCommands,
+			maybeSendSongLoadCommands()
+		},
+		{ immediate: true },
+	)
+
+	let lastPageContextKey: string | null = null
+	let lastTrackedPage: number | null = null
+	watch(
+		[
+			() => options.currentSong.value?.id,
+			() => options.currentFile.value?.id,
+			() => options.currentPage?.value ?? 1,
+		],
+		([songId, fileId, pageNum]) => {
+			const ctxKey = `${songId ?? ''}:${fileId ?? ''}`
+			if (ctxKey !== lastPageContextKey) {
+				lastPageContextKey = ctxKey
+				lastTrackedPage = pageNum
+				return
+			}
+			if (pageNum === lastTrackedPage) return
+			lastTrackedPage = pageNum
+			const cmds = options.currentSong.value?.midiCommands
+			if (!cmds?.length) return
+			if (webMidi.isConnected.value) {
+				webMidi.sendPageTurnCommands(
+					cmds,
+					pageNum,
 					options.activeVoiceId.value,
 					options.currentFile.value?.id ?? null,
 				)
@@ -114,9 +173,37 @@ export function useScorePlayerControls(options: ScorePlayerControlsOptions) {
 		{ immediate: true },
 	)
 
+	function sendManualMidiCommand(cmd: MidiCommand) {
+		if (webMidi.isConnected.value) {
+			webMidi.sendCommand(cmd)
+			return
+		}
+		if (webMidi.isSupported.value) {
+			void webMidi.connect().then((ok) => {
+				if (ok) webMidi.sendCommand(cmd)
+			})
+		}
+	}
+
 	function onUpdateStageInputMapping(next: StageInputMapping) {
 		stageInputMapping.value = next
+		webMidi.selectedOutputId.value = next.midiOutputPortId ?? ''
 		saveStageInputMapping(next)
+		if (
+			!webMidi.isConnected.value
+			&& webMidi.isSupported.value
+			&& (
+				next.midiNextTrigger
+				|| next.midiPrevTrigger
+				|| next.midiNextSongTrigger
+				|| next.midiPrevSongTrigger
+				|| next.midiPlaybackTrigger
+				|| next.midiAuxTrigger
+				|| (next.midiSongSelectChannel && next.midiSongSelectChannel !== 'off')
+			)
+		) {
+			void webMidi.connect()
+		}
 	}
 
 	async function toggleFullscreen() {
@@ -189,8 +276,11 @@ export function useScorePlayerControls(options: ScorePlayerControlsOptions) {
 		if (
 			stageInputMapping.value.midiNextTrigger
 			|| stageInputMapping.value.midiPrevTrigger
+			|| stageInputMapping.value.midiNextSongTrigger
+			|| stageInputMapping.value.midiPrevSongTrigger
 			|| stageInputMapping.value.midiPlaybackTrigger
 			|| stageInputMapping.value.midiAuxTrigger
+			|| (stageInputMapping.value.midiSongSelectChannel && stageInputMapping.value.midiSongSelectChannel !== 'off')
 			|| (options.currentSong.value?.midiCommands?.length ?? 0) > 0
 		) {
 			void webMidi.connect()
@@ -209,6 +299,7 @@ export function useScorePlayerControls(options: ScorePlayerControlsOptions) {
 		stageInputMapping,
 		webMidi,
 		manualMidiCommands,
+		sendManualMidiCommand,
 		onUpdateStageInputMapping,
 		toggleFullscreen,
 		handleStop,

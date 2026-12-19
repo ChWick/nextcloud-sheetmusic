@@ -330,6 +330,7 @@ function handleBackClick() {
 						:key="cmd.id"
 						type="button"
 						:class="$style.menuItem"
+						:data-test="`player-midi-command-${cmd.id}`"
 						@click="emit('sendMidiCommand', cmd); isMidiMenuOpen = false">
 						<span :class="$style.menuItemPrimary">{{ cmd.label || cmd.type.toUpperCase() }}</span>
 						<span :class="$style.menuItemBadge">Ch{{ cmd.channel }}</span>

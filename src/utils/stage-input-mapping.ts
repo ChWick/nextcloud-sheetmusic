@@ -30,8 +30,12 @@ export type PedalSlotKey =
 export type MidiTriggerSlotKey =
 	| 'midiNextTrigger'
 	| 'midiPrevTrigger'
+	| 'midiNextSongTrigger'
+	| 'midiPrevSongTrigger'
 	| 'midiPlaybackTrigger'
 	| 'midiAuxTrigger'
+
+export type MidiSongSelectChannel = 'off' | 'any' | `${number}`
 
 export interface StageInputMapping {
 	tapZoneLayout: TapZoneLayout
@@ -43,9 +47,13 @@ export interface StageInputMapping {
 	keyEnter: StageAction
 	midiNextTrigger?: string
 	midiPrevTrigger?: string
+	midiNextSongTrigger?: string
+	midiPrevSongTrigger?: string
 	midiPlaybackTrigger?: string
 	midiAuxTrigger?: string
 	midiAuxAction?: StageAction
+	midiSongSelectChannel?: MidiSongSelectChannel
+	midiOutputPortId?: string
 }
 
 export const DEFAULT_STAGE_INPUT_MAPPING: StageInputMapping = {
@@ -58,9 +66,13 @@ export const DEFAULT_STAGE_INPUT_MAPPING: StageInputMapping = {
 	keyEnter: 'next-page',
 	midiNextTrigger: '',
 	midiPrevTrigger: '',
+	midiNextSongTrigger: '',
+	midiPrevSongTrigger: '',
 	midiPlaybackTrigger: '',
 	midiAuxTrigger: '',
 	midiAuxAction: 'toggle-metronome',
+	midiSongSelectChannel: 'off',
+	midiOutputPortId: '',
 }
 
 const VALID_ACTIONS = new Set<StageAction>([
@@ -97,6 +109,21 @@ function sanitizeTrigger(raw: unknown): string {
 	return typeof raw === 'string' ? raw.trim().slice(0, 48) : ''
 }
 
+function sanitizeMidiSongSelectChannel(raw: unknown): MidiSongSelectChannel {
+	if (raw === 'any' || raw === 'off') return raw
+	if (typeof raw === 'string' || typeof raw === 'number') {
+		const num = Number(String(raw).trim())
+		if (Number.isInteger(num) && num >= 1 && num <= 16) {
+			return String(num) as MidiSongSelectChannel
+		}
+	}
+	return 'off'
+}
+
+function sanitizeMidiPortId(raw: unknown): string {
+	return typeof raw === 'string' ? raw.trim().slice(0, 128) : ''
+}
+
 /**
  * Validate and normalize raw persisted stage input mapping.
  *
@@ -116,9 +143,13 @@ export function validateStageInputMapping(raw: unknown): StageInputMapping {
 		keyEnter: sanitizeAction(obj.keyEnter, DEFAULT_STAGE_INPUT_MAPPING.keyEnter),
 		midiNextTrigger: sanitizeTrigger(obj.midiNextTrigger),
 		midiPrevTrigger: sanitizeTrigger(obj.midiPrevTrigger),
+		midiNextSongTrigger: sanitizeTrigger(obj.midiNextSongTrigger),
+		midiPrevSongTrigger: sanitizeTrigger(obj.midiPrevSongTrigger),
 		midiPlaybackTrigger: sanitizeTrigger(obj.midiPlaybackTrigger),
 		midiAuxTrigger: sanitizeTrigger(obj.midiAuxTrigger),
 		midiAuxAction: sanitizeAction(obj.midiAuxAction, DEFAULT_STAGE_INPUT_MAPPING.midiAuxAction ?? 'toggle-metronome'),
+		midiSongSelectChannel: sanitizeMidiSongSelectChannel(obj.midiSongSelectChannel),
+		midiOutputPortId: sanitizeMidiPortId(obj.midiOutputPortId),
 	}
 }
 
@@ -220,6 +251,12 @@ export function resolveMidiTriggerAction(
 	}
 	if (mapping.midiPrevTrigger && mapping.midiPrevTrigger === triggerToken) {
 		return mapping.pedalPrev !== 'none' ? mapping.pedalPrev : 'prev-page'
+	}
+	if (mapping.midiNextSongTrigger && mapping.midiNextSongTrigger === triggerToken) {
+		return 'next-song'
+	}
+	if (mapping.midiPrevSongTrigger && mapping.midiPrevSongTrigger === triggerToken) {
+		return 'prev-song'
 	}
 	if (mapping.midiPlaybackTrigger && mapping.midiPlaybackTrigger === triggerToken) {
 		return 'toggle-playback'

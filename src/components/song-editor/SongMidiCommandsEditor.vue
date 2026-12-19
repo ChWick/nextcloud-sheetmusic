@@ -48,7 +48,7 @@ function removeCommand(index: number) {
 	<div :class="$style.midiEditor" data-test="song-midi-commands-editor">
 		<div :class="$style.headerRow">
 			<span :class="$style.hint">
-				{{ t('sheetmusic', 'Send Program Change, CC, or SysEx/Raw bytes to hardware MIDI devices when loading a song or manually from ScorePlayer.') }}
+				{{ t('sheetmusic', 'Send Program Change, CC, or SysEx/Raw bytes to hardware MIDI devices when loading a song, turning pages, or manually from ScorePlayer.') }}
 			</span>
 			<NcButton
 				type="button"
@@ -77,10 +77,24 @@ function removeCommand(index: number) {
 					:value="cmd.trigger"
 					:class="$style.select"
 					:aria-label="t('sheetmusic', 'Trigger')"
-					@change="updateCommand(idx, { trigger: ($event.target as HTMLSelectElement).value as 'on_load' | 'manual' })">
+					:data-test="`midi-command-trigger-${idx}`"
+					@change="updateCommand(idx, { trigger: ($event.target as HTMLSelectElement).value as MidiCommand['trigger'] })">
 					<option value="on_load">{{ t('sheetmusic', 'On Song Load') }}</option>
+					<option value="on_page">{{ t('sheetmusic', 'On Page Turn') }}</option>
 					<option value="manual">{{ t('sheetmusic', 'Manual Button') }}</option>
 				</select>
+				<label v-if="cmd.trigger === 'on_page'" :class="$style.fieldLabel">
+					<span>{{ t('sheetmusic', 'Page #') }}</span>
+					<input
+						:value="cmd.pageNum ?? ''"
+						type="number"
+						min="1"
+						:placeholder="t('sheetmusic', 'Any')"
+						:title="t('sheetmusic', 'Leave blank to send on every page turn, or enter a specific page number')"
+						:class="$style.numInput"
+						:data-test="`midi-command-page-${idx}`"
+						@input="updateCommand(idx, { pageNum: ($event.target as HTMLInputElement).value === '' ? null : Math.max(1, Number(($event.target as HTMLInputElement).value) || 1) })">
+				</label>
 				<button
 					type="button"
 					:class="$style.deleteBtn"

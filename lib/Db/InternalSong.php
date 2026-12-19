@@ -48,9 +48,12 @@ class InternalSong {
 				$type = 'pc';
 			}
 			$trigger = isset($entry['trigger']) && is_string($entry['trigger']) ? strtolower(trim($entry['trigger'])) : 'on_load';
-			if (!in_array($trigger, ['on_load', 'manual'], true)) {
+			if (!in_array($trigger, ['on_load', 'on_page', 'manual'], true)) {
 				$trigger = 'on_load';
 			}
+			$pageNum = isset($entry['pageNum']) && is_numeric($entry['pageNum']) && (int)$entry['pageNum'] >= 1
+				? (int)$entry['pageNum']
+				: null;
 			$id = isset($entry['id']) && is_string($entry['id']) && trim($entry['id']) !== ''
 				? trim($entry['id'])
 				: ('midi_' . ($idx + 1));
@@ -105,6 +108,9 @@ class InternalSong {
 			}
 			if ($fileId !== null) {
 				$item['fileId'] = $fileId;
+			}
+			if ($trigger === 'on_page' && $pageNum !== null) {
+				$item['pageNum'] = $pageNum;
 			}
 			$clean[] = $item;
 		}

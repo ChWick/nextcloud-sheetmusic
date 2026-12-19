@@ -35,7 +35,8 @@ export interface MidiCommand {
 	bankMsb?: number
 	bankLsb?: number
 	rawHex?: string
-	trigger: 'on_load' | 'manual'
+	trigger: 'on_load' | 'on_page' | 'manual'
+	pageNum?: number | null
 	voiceId?: number | null
 	fileId?: number | null
 }

@@ -450,11 +450,14 @@ function handlePrevPage() {
 	}
 }
 
+const currentPlayerPage = computed(() => previewerRef.value?.currentPage ?? 1)
+
 const {
 	isFullscreen,
 	stageInputMapping,
 	webMidi,
 	manualMidiCommands,
+	sendManualMidiCommand,
 	onUpdateStageInputMapping,
 	toggleFullscreen,
 	handleStop,
@@ -468,6 +471,7 @@ const {
 	currentSong,
 	currentFile,
 	activeVoiceId,
+	currentPage: currentPlayerPage,
 	isConcertMode,
 	isHudVisible,
 	isEditingAnnotations,
@@ -486,6 +490,11 @@ const {
 	onPrevPage: handlePrevPage,
 	onNextSong: () => goToSong(currentIndex.value + 1, false),
 	onPrevSong: () => goToSong(currentIndex.value - 1, false),
+	onSelectSongIndex: (index: number) => {
+		if (!isSingleSongMode.value && index >= 0 && index < props.items.length) {
+			goToSong(index, false)
+		}
+	},
 	onToggleHud: toggleHud,
 	onClearHudTimer: clearHudTimer,
 	onScheduleHudAutoHide: scheduleHudAutoHide,
@@ -599,7 +608,7 @@ watch(currentIndex, () => {
 				@select-score-file="selectScoreFileForCurrentSong"
 				@jump-to-bookmark="jumpToBookmarkPage"
 				@pin-bookmark="handlePinBookmarkToCurrentPage"
-				@send-midi-command="webMidi.sendCommand($event)"
+				@send-midi-command="sendManualMidiCommand($event)"
 				@toggle-edit-annotations="previewerRef?.toggleEditMode()"
 				@toggle-annotations="onToggleAnnotations"
 				@toggle-layer-visibility="handleToggleLayer"

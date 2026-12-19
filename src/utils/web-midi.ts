@@ -87,17 +87,57 @@ export function encodeMidiCommandBytes(cmd: MidiCommand): number[][] {
 }
 
 /**
- * Filter a song's MIDI commands to those applicable for the active musician voice and score file.
+ * Resolve a 0-based setlist song index from an incoming MIDI Program Change trigger token
+ * (`pc:<channel>:<program>`) when Program Change song selection is enabled.
+ */
+export function resolveMidiSongSelectIndex(
+	triggerToken: string | null | undefined,
+	channelSetting?: string | null,
+): number | null {
+	if (!triggerToken || !channelSetting || channelSetting === 'off') return null
+	const parts = triggerToken.split(':')
+	if (parts.length !== 3 || parts[0] !== 'pc') return null
+	const [, ch, progStr] = parts
+	if (channelSetting !== 'any' && channelSetting !== ch) return null
+	const prog = Number(progStr)
+	if (!Number.isInteger(prog) || prog < 0 || prog > 127) return null
+	return prog
+}
+
+/**
+ * Format a MIDI command trigger for display badges.
+ */
+export function formatMidiCommandTriggerLabel(cmd: Pick<MidiCommand, 'trigger' | 'pageNum'>): string {
+	if (cmd.trigger === 'on_load') return 'On Load'
+	if (cmd.trigger === 'on_page') {
+		return cmd.pageNum && Number(cmd.pageNum) >= 1
+			? `On Page ${Number(cmd.pageNum)}`
+			: 'On Page Turn'
+	}
+	return 'Manual'
+}
+
+/**
+ * Filter a song's MIDI commands to those applicable for the active musician voice, score file,
+ * trigger type, and (for `on_page`) destination page number.
  */
 export function filterApplicableMidiCommands(
 	commands: MidiCommand[] | undefined | null,
 	activeVoiceId?: number | null,
 	activeFileId?: number | null,
-	trigger?: 'on_load' | 'manual',
+	trigger?: 'on_load' | 'on_page' | 'manual',
+	pageNum?: number | null,
 ): MidiCommand[] {
 	if (!commands || commands.length === 0) return []
 	return commands.filter((cmd) => {
 		if (trigger && cmd.trigger !== trigger) return false
+		if (trigger === 'on_page') {
+			if (cmd.pageNum !== undefined && cmd.pageNum !== null) {
+				if (pageNum === undefined || pageNum === null || Number(cmd.pageNum) !== Number(pageNum)) {
+					return false
+				}
+			}
+		}
 		if (cmd.fileId !== undefined && cmd.fileId !== null) {
 			if (!activeFileId || Number(cmd.fileId) !== Number(activeFileId)) return false
 		}

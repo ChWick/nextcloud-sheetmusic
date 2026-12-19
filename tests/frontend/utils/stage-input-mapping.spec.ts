@@ -89,4 +89,24 @@ describe('stage-input-mapping utilities', () => {
 		expect(resolveMidiTriggerAction('', mapping)).toBeNull()
 		expect(resolveMidiTriggerAction('cc:9:99', mapping)).toBeNull()
 	})
+
+	it('validates and resolves MIDI song navigation, PC song-select channel, and output port', () => {
+		const cleaned = validateStageInputMapping({
+			midiNextSongTrigger: 'cc:1:70',
+			midiPrevSongTrigger: 'cc:1:71',
+			midiSongSelectChannel: '3',
+			midiOutputPortId: 'out-synth-1',
+		})
+
+		expect(cleaned.midiNextSongTrigger).toBe('cc:1:70')
+		expect(cleaned.midiPrevSongTrigger).toBe('cc:1:71')
+		expect(cleaned.midiSongSelectChannel).toBe('3')
+		expect(cleaned.midiOutputPortId).toBe('out-synth-1')
+		expect(resolveMidiTriggerAction('cc:1:70', cleaned)).toBe('next-song')
+		expect(resolveMidiTriggerAction('cc:1:71', cleaned)).toBe('prev-song')
+
+		// Invalid channels fall back to 'off'
+		expect(validateStageInputMapping({ midiSongSelectChannel: '99' }).midiSongSelectChannel).toBe('off')
+		expect(validateStageInputMapping({ midiSongSelectChannel: 'any' }).midiSongSelectChannel).toBe('any')
+	})
 })

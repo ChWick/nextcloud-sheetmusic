@@ -40,6 +40,7 @@ import { useAudioPageTurnSync } from '../composables/useAudioPageTurnSync'
 import { useSongPlayback } from '../composables/useSongPlayback'
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar'
 import { useWebMidi } from '../composables/useWebMidi'
+import { formatMidiCommandTriggerLabel } from '../utils/web-midi'
 import type { SheetAnnotation } from '../types/annotation'
 import { resolveBookmarkForFile } from '../utils/bookmarks'
 import { getPdfFiles, isPlaybackFile, isScorePlayableFile, openFileExternally } from '../utils/file'
@@ -671,7 +672,7 @@ defineExpose({
 						<div v-for="cmd in song.midiCommands" :key="cmd.id" :class="$style.midiRow">
 							<div>
 								<strong>{{ cmd.label || cmd.type.toUpperCase() }}</strong>
-								<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ cmd.trigger === 'on_load' ? t('sheetmusic', 'On Load') : t('sheetmusic', 'Manual') }})</span>
+								<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ formatMidiCommandTriggerLabel(cmd) }})</span>
 							</div>
 							<NcButton size="small" variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
 								{{ t('sheetmusic', 'Send') }}
