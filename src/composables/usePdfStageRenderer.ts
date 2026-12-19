@@ -34,6 +34,12 @@ import {
 	getAdaptivePdfRenderBudget,
 } from '../utils/pdf-page-cache'
 import {
+	buildThumbnailCacheKey,
+	DEFAULT_THUMBNAIL_WIDTH,
+	defaultPdfThumbnailCache,
+	drawThumbnailBlobToCanvas,
+} from '../utils/pdf-thumbnail-cache'
+import {
 	type DoublePageTurnMode,
 	getDoubleSpreadForPage,
 } from '../utils/page-turn'
@@ -642,6 +648,64 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			renderedFilePath = filePath
 		}
 
+		function scheduleLowResJumpPreview(
+			buildPreviewChildren: () => Promise<HTMLElement[] | null>,
+		): () => void {
+			let cancelled = false
+			const timer = setTimeout(() => {
+				if (cancelled || renderId !== currentRenderId || !options.pdfStage.value) return
+				void buildPreviewChildren().then((previewChildren) => {
+					if (cancelled || renderId !== currentRenderId || !previewChildren || !options.pdfStage.value) return
+					releaseUncachedChildCanvases(options.pdfStage.value)
+					applyStageLayoutStyles(options.pdfStage.value, {
+						gap: nextStageGap,
+						isDoubleTwoPage: isDoubleLayout && previewChildren.length === 2,
+						isCustomZoom: options.zoomMode.value === 'custom',
+					})
+					options.pdfStage.value.replaceChildren(...previewChildren)
+				})
+			}, 140)
+			return () => {
+				cancelled = true
+				clearTimeout(timer)
+			}
+		}
+
+		async function buildThumbPreviewSlots(
+			items: typeof pagesToRender,
+			wrapSlot: (item: (typeof pagesToRender)[number], canvas: HTMLCanvasElement) => HTMLElement,
+		): Promise<HTMLElement[] | null> {
+			if (items.length === 0 || items.some((p) => p.isNextFile)) return null
+			const thumbEntries = items.map((p) =>
+				defaultPdfThumbnailCache.getFromMemory(buildThumbnailCacheKey(filePath, p.pageNum, DEFAULT_THUMBNAIL_WIDTH)),
+			)
+			if (thumbEntries.some((entry) => !entry)) return null
+
+			const slots: HTMLElement[] = []
+			for (let i = 0; i < items.length; i++) {
+				const item = items[i]
+				const entry = thumbEntries[i]!
+				const previewCanvas = document.createElement('canvas')
+				previewCanvas.className = 'sheetmusic-pdf-page sheetmusic-pdf-page-preview'
+				previewCanvas.style.display = 'block'
+				previewCanvas.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.2)'
+				const aspect = entry.width > 0 && entry.height > 0 ? entry.height / entry.width : 1.414
+				const displayW = isDoubleLayout
+					? Math.min(doubleSlotW, Math.round(containerH / aspect))
+					: Math.min(targetW, Math.round(containerH / aspect))
+				const displayH = Math.round(displayW * aspect)
+				previewCanvas.style.width = `${displayW}px`
+				previewCanvas.style.height = `${displayH}px`
+				const painted = await drawThumbnailBlobToCanvas(entry, previewCanvas)
+				if (!painted) {
+					releaseCanvas(previewCanvas)
+					return null
+				}
+				slots.push(wrapSlot(item, previewCanvas))
+			}
+			return slots
+		}
+
 		if (options.pageLayout.value === 'continuous') {
 			if (typeof IntersectionObserver === 'undefined') {
 				swapStageContent([])
@@ -709,18 +773,50 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				isTwoPageSpread,
 				isCustomZoom: options.zoomMode.value === 'custom',
 			}))
-			await Promise.all(
-				pagesToRender.map((item, idx) => renderPage(item.pageNum, slotPairs[idx].placeholder, Boolean(item.isNextFile), undefined, true)),
+			const hasAnyUncached = pagesToRender.some((item) =>
+				!item.isNextFile && !tryGetCachedPageEntry(pdf, filePath, item.pageNum),
 			)
+			const cancelPreview = hasAnyUncached
+				? scheduleLowResJumpPreview(() => buildThumbPreviewSlots(pagesToRender, (item, canvas) => {
+					const pair = createDoublePageSlot(item, {
+						doubleSlotW,
+						isTwoPageSpread,
+						isCustomZoom: options.zoomMode.value === 'custom',
+					})
+					pair.placeholder.replaceChildren(canvas)
+					return pair.slot
+				}))
+				: () => {}
+			try {
+				await Promise.all(
+					pagesToRender.map((item, idx) => renderPage(item.pageNum, slotPairs[idx].placeholder, Boolean(item.isNextFile), undefined, true)),
+				)
+			} finally {
+				cancelPreview()
+			}
 			if (renderId !== currentRenderId || !options.pdfContainer.value || !options.pdfStage.value) {
 				return
 			}
 			swapStageContent(slotPairs.map((pair) => pair.slot), pendingCommits)
 		} else {
 			const newPlaceholders = pagesToRender.map((item) => createPagePlaceholder(item))
-			await Promise.all(
-				pagesToRender.map((item, idx) => renderPage(item.pageNum, newPlaceholders[idx], Boolean(item.isNextFile), undefined, true)),
+			const hasAnyUncached = pagesToRender.some((item) =>
+				!item.isNextFile && !tryGetCachedPageEntry(pdf, filePath, item.pageNum),
 			)
+			const cancelPreview = hasAnyUncached
+				? scheduleLowResJumpPreview(() => buildThumbPreviewSlots(pagesToRender, (item, canvas) => {
+					const el = createPagePlaceholder(item)
+					el.replaceChildren(canvas)
+					return el
+				}))
+				: () => {}
+			try {
+				await Promise.all(
+					pagesToRender.map((item, idx) => renderPage(item.pageNum, newPlaceholders[idx], Boolean(item.isNextFile), undefined, true)),
+				)
+			} finally {
+				cancelPreview()
+			}
 			if (renderId !== currentRenderId || !options.pdfContainer.value || !options.pdfStage.value) {
 				return
 			}

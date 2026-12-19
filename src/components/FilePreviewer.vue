@@ -303,10 +303,12 @@ const {
 	unmountAnnotationOverlay,
 	unmountAnnotationOverlays,
 	onIdleAfterPreload: ({ pdf, filePath, orderedPages, currentPage: pageNum, isStale }) => {
+		scheduleNextPdfPrewarm()
 		stopIdleThumbPrecompute()
 		cancelIdleThumbPrecompute = precomputeSongThumbnailsInIdle({
 			pdf,
 			fileKey: filePath,
+			fileId: props.fileId,
 			orderedPages,
 			currentLogicalPage: pageNum,
 			isStale,
@@ -340,6 +342,7 @@ const {
 	getStartAtEnd: () => props.startAtEnd,
 	getTargetPage: () => props.targetPage,
 	getInterleavedStart: () => props.interleavedStart,
+	deferNextPdfPrewarm: true,
 	previewFileKind,
 	pdfStage,
 	loadedPdf,

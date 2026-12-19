@@ -18,6 +18,7 @@ import {
 import type { XlsxSheet } from '../components/file-preview/XlsxPreviewPane.vue'
 
 const TRANSITION_SPINNER_DELAY_MS = 180
+const LARGE_PDF_ZERO_COPY_BYTES = 24 * 1024 * 1024
 
 export interface UseFilePreviewLoaderOptions {
 	getFilePath: () => string
@@ -28,6 +29,10 @@ export interface UseFilePreviewLoaderOptions {
 	getStartAtEnd: () => boolean
 	getTargetPage: () => number | undefined
 	getInterleavedStart: () => boolean
+	/** When true, caller triggers `scheduleNextPdfPrewarm()` after current-page preloading finishes. */
+	deferNextPdfPrewarm?: boolean
+	/** When true, eagerly inspects up to 25 pages for DPI metadata after load (default: false). */
+	eagerInspectResolutions?: boolean
 	previewFileKind: ComputedRef<PreviewFileKind>
 	pdfStage: Ref<HTMLElement | undefined>
 	loadedPdf: ShallowRef<any>
@@ -246,7 +251,18 @@ export function useFilePreviewLoader(options: UseFilePreviewLoaderOptions) {
 			if (!pdf) {
 				binaryData = await fetchBinaryData(targetFilePath, loadId)
 				if (loadId !== currentLoadId) return
-				pdf = await loadPdfJsDocument(binaryData ? binaryData.slice() : binaryData)
+				// For huge PDFs (> 24 MiB) or uncached payloads, transfer the ArrayBuffer directly
+				// to the PDF.js worker without `.slice()` to avoid doubling RAM usage on weak tablets.
+				let dataForWorker: Uint8Array | null = binaryData
+				if (binaryData) {
+					if (binaryData.byteLength >= LARGE_PDF_ZERO_COPY_BYTES || !cache.has(targetFilePath)) {
+						cache.delete(targetFilePath)
+						dataForWorker = binaryData
+					} else {
+						dataForWorker = binaryData.slice()
+					}
+				}
+				pdf = await loadPdfJsDocument(dataForWorker as Uint8Array)
 				if (loadId !== currentLoadId) {
 					cachePdfDoc(targetFilePath, pdf)
 					return
@@ -299,17 +315,13 @@ export function useFilePreviewLoader(options: UseFilePreviewLoaderOptions) {
 			await options.renderCurrentView(() => options.resetPan())
 			if (loadId !== currentLoadId) return
 
-			void inspectPdfDocumentResolutions(pdf, 25)
-				.then((summaries) => {
-					if (loadId === currentLoadId && options.loadedPdf.value === pdf) {
-						pageResolutions.value = summaries
-					}
-				})
-				.catch(() => {
-					// Ignore resolution inspection errors on mock or malformed PDFs
-				})
+			if (options.eagerInspectResolutions) {
+				void ensurePageResolutions()
+			}
 
-			scheduleNextPdfPrewarm()
+			if (!options.deferNextPdfPrewarm) {
+				scheduleNextPdfPrewarm()
+			}
 		} catch (error: any) {
 			console.error('Failed to load or render PDF:', error)
 			if (loadId === currentLoadId) {
@@ -333,6 +345,22 @@ export function useFilePreviewLoader(options: UseFilePreviewLoaderOptions) {
 		}
 	}
 
+	async function ensurePageResolutions(): Promise<PdfPageResolutionSummary[]> {
+		const pdf = options.loadedPdf.value
+		if (!pdf) return []
+		if (pageResolutions.value.length > 0) return pageResolutions.value
+		const loadId = currentLoadId
+		try {
+			const summaries = await inspectPdfDocumentResolutions(pdf, 25)
+			if (loadId === currentLoadId && options.loadedPdf.value === pdf) {
+				pageResolutions.value = summaries
+			}
+			return summaries
+		} catch {
+			return []
+		}
+	}
+
 	function disposeLoader() {
 		isUnmounted = true
 		clearTransitionSpinnerTimer()
@@ -352,6 +380,7 @@ export function useFilePreviewLoader(options: UseFilePreviewLoaderOptions) {
 		errorMessage,
 		fileSizeBytes,
 		pageResolutions,
+		ensurePageResolutions,
 		getCachedPdfDoc,
 		cachePdfDoc,
 		fetchBinaryData,
