@@ -176,4 +176,51 @@ describe('usePdfStageRenderer', () => {
 
 		renderer.clearRenderedStages()
 	})
+
+	it('keeps both currently visible double-page canvases mounted while a slow uncached page is rendering', async () => {
+		const { doubleSpread, currentPage, stage, renderer } = createRendererHarness({
+			numPages: 4,
+			layout: 'double',
+			doublePageTurnMode: 'step',
+		})
+
+		// Render initial spread [1, 2]
+		doubleSpread.value = [1, 2]
+		currentPage.value = 1
+		await renderer.renderCurrentView()
+		const initialCanvases = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
+		expect(initialCanvases).toHaveLength(2)
+
+		// Gate page 3's render so we can inspect the live DOM mid-turn
+		let resolvePage3!: () => void
+		vi.mocked(pdfjs.renderPdfPageToCanvas).mockImplementationOnce(
+			() => new Promise<void>((resolve) => {
+				resolvePage3 = resolve
+			}) as any,
+		)
+
+		doubleSpread.value = [2, 3]
+		currentPage.value = 2
+		const turnPromise = renderer.renderCurrentView()
+
+		// Flush microtasks so page 2's cache hit has already resolved while page 3 is still pending
+		await Promise.resolve()
+		await Promise.resolve()
+		await Promise.resolve()
+
+		// Both page 1 and page 2 MUST still be mounted in the live stage (no black/empty side!)
+		const midTurnCanvases = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
+		expect(midTurnCanvases).toHaveLength(2)
+		expect(midTurnCanvases[0]).toBe(initialCanvases[0])
+		expect(midTurnCanvases[1]).toBe(initialCanvases[1])
+
+		// Once page 3 finishes, stage swaps atomically to [2, 3] reusing page 2's canvas
+		resolvePage3()
+		await turnPromise
+		const finalCanvases = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
+		expect(finalCanvases).toHaveLength(2)
+		expect(finalCanvases[0]).toBe(initialCanvases[1])
+
+		renderer.clearRenderedStages()
+	})
 })

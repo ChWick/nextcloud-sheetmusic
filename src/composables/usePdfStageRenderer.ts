@@ -104,6 +104,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 	let intersectionObserver: IntersectionObserver | null = null
 	let idlePrefetchCancel: (() => void) | null = null
 	let activePreloadRenderTask: { cancel?: () => void } | null = null
+	let displayedCacheKeys = new Set<string>()
 
 	function cleanupObserver() {
 		if (intersectionObserver) {
@@ -162,6 +163,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		cancelIdleCropPrefetch()
 		cleanupObserver()
 		options.unmountAnnotationOverlays()
+		displayedCacheKeys.clear()
 		renderedPageCache.clear()
 		if (options.pdfStage.value) {
 			releaseChildCanvases(options.pdfStage.value)
@@ -529,7 +531,9 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				}
 				canvas = null
 				if (storeInCache && cachePath) {
-					renderedPageCache.set(entry, activeCacheKeys)
+					const protectedKeys = new Set<string>(displayedCacheKeys)
+					for (const k of activeCacheKeys) protectedKeys.add(k)
+					renderedPageCache.set(entry, protectedKeys)
 				}
 				return entry
 			} finally {
@@ -539,11 +543,14 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			}
 		}
 
+		const pendingCommits: Array<() => void> = []
+
 		const renderPage = async (
 			pageNumber: number,
 			placeholder: HTMLElement,
 			isNextFile = false,
 			onRenderTask?: (task: { cancel?: () => void } | null) => void,
+			deferAttach = false,
 		) => {
 			if (renderId !== currentRenderId || renderedPlaceholders.has(placeholder)) return
 			renderedPlaceholders.add(placeholder)
@@ -569,7 +576,12 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				if (cachedEntry) {
 					activeCacheKeys.add(cachedEntry.key)
 					if (renderId === currentRenderId) {
-						attachRenderedPageToPlaceholder(placeholder, cachedEntry, resolvedPageNum, isNextFile)
+						const commit = () => attachRenderedPageToPlaceholder(placeholder, cachedEntry, resolvedPageNum, isNextFile)
+						if (deferAttach) {
+							pendingCommits.push(commit)
+						} else {
+							commit()
+						}
 					}
 					return
 				}
@@ -594,7 +606,12 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				if (isPagedLayout) {
 					activeCacheKeys.add(entry.key)
 				}
-				attachRenderedPageToPlaceholder(placeholder, entry, resolvedPageNum, isNextFile)
+				const commit = () => attachRenderedPageToPlaceholder(placeholder, entry, resolvedPageNum, isNextFile)
+				if (deferAttach) {
+					pendingCommits.push(commit)
+				} else {
+					commit()
+				}
 			} catch (err: any) {
 				if (err?.name === 'RenderingCancelledException') {
 					renderedPlaceholders.delete(placeholder)
@@ -606,18 +623,22 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			}
 		}
 
-		function swapStageContent(children: HTMLElement[]) {
+		function swapStageContent(children: HTMLElement[], commits: Array<() => void> = []) {
 			if (!options.pdfStage.value) return
 			cleanupObserver()
 			options.unmountAnnotationOverlays()
 			releaseUncachedChildCanvases(options.pdfStage.value)
 			onBeforeSwap?.()
+			for (const commit of commits) {
+				commit()
+			}
 			applyStageLayoutStyles(options.pdfStage.value, {
 				gap: nextStageGap,
 				isDoubleTwoPage: isDoubleLayout && children.length === 2,
 				isCustomZoom: options.zoomMode.value === 'custom',
 			})
 			options.pdfStage.value.replaceChildren(...children)
+			displayedCacheKeys = new Set(activeCacheKeys)
 			renderedFilePath = filePath
 		}
 
@@ -689,21 +710,21 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				isCustomZoom: options.zoomMode.value === 'custom',
 			}))
 			await Promise.all(
-				pagesToRender.map((item, idx) => renderPage(item.pageNum, slotPairs[idx].placeholder, Boolean(item.isNextFile))),
+				pagesToRender.map((item, idx) => renderPage(item.pageNum, slotPairs[idx].placeholder, Boolean(item.isNextFile), undefined, true)),
 			)
 			if (renderId !== currentRenderId || !options.pdfContainer.value || !options.pdfStage.value) {
 				return
 			}
-			swapStageContent(slotPairs.map((pair) => pair.slot))
+			swapStageContent(slotPairs.map((pair) => pair.slot), pendingCommits)
 		} else {
 			const newPlaceholders = pagesToRender.map((item) => createPagePlaceholder(item))
 			await Promise.all(
-				pagesToRender.map((item, idx) => renderPage(item.pageNum, newPlaceholders[idx], Boolean(item.isNextFile))),
+				pagesToRender.map((item, idx) => renderPage(item.pageNum, newPlaceholders[idx], Boolean(item.isNextFile), undefined, true)),
 			)
 			if (renderId !== currentRenderId || !options.pdfContainer.value || !options.pdfStage.value) {
 				return
 			}
-			swapStageContent(newPlaceholders)
+			swapStageContent(newPlaceholders, pendingCommits)
 		}
 
 		for (const leftover of preloadedPages.values()) {
