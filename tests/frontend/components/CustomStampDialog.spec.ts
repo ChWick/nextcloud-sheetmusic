@@ -90,4 +90,43 @@ describe('CustomStampDialog', () => {
 		expect(store.stamps.value).toHaveLength(0)
 		expect(wrapper.find('[data-test="custom-stamp-empty"]').exists()).toBe(true)
 	})
+
+	it('creates a text badge stamp and pre-populates from an initial drawing draft', async () => {
+		const wrapper = mount(CustomStampDialog, {
+			props: { open: true, activeColor: '#e53935' },
+			global: { stubs: { teleport: true } },
+		})
+
+		await wrapper.find('[data-test="custom-stamp-mode-badge"]').trigger('click')
+		await wrapper.find('[data-test="badge-preset-SOLO"]').trigger('click')
+		await wrapper.find('[data-test="badge-frame-circle"]').trigger('click')
+		expect(wrapper.find('[data-test="custom-stamp-preview-img"]').exists()).toBe(true)
+
+		await wrapper.find('[data-test="custom-stamp-save-use-btn"]').trigger('click')
+		await flushPromises()
+
+		const store = useCustomStamps()
+		expect(store.stamps.value).toHaveLength(1)
+		expect(store.stamps.value[0].name).toBe('SOLO')
+		expect(store.stamps.value[0].content).toContain('<circle ')
+		expect(wrapper.emitted('select')?.[0]?.[0]).toMatchObject({ name: 'SOLO' })
+
+		// Opening with initialDraft jumps straight to Create tab with SVG pre-filled
+		const draftWrapper = mount(CustomStampDialog, {
+			props: {
+				open: true,
+				initialDraft: {
+					svg: '<svg viewBox="0 0 20 20"><path d="M2 2 L18 18" stroke="currentColor"/></svg>',
+					aspectRatio: 1,
+					name: 'Captured Bowing',
+				},
+			},
+			global: { stubs: { teleport: true } },
+		})
+		expect(draftWrapper.find('[data-test="custom-stamp-creator"]').exists()).toBe(true)
+		expect(draftWrapper.find('[data-test="custom-stamp-preview-img"]').exists()).toBe(true)
+		await draftWrapper.find('[data-test="custom-stamp-save-btn"]').trigger('click')
+		await flushPromises()
+		expect(store.stamps.value.some((s) => s.name === 'Captured Bowing')).toBe(true)
+	})
 })

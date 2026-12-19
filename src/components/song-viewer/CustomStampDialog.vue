@@ -14,8 +14,10 @@ import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 import Check from 'vue-material-design-icons/Check.vue'
 import CodeTags from 'vue-material-design-icons/CodeTags.vue'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
+import Download from 'vue-material-design-icons/Download.vue'
 import Draw from 'vue-material-design-icons/Draw.vue'
 import Eraser from 'vue-material-design-icons/Eraser.vue'
+import FormatText from 'vue-material-design-icons/FormatText.vue'
 import ImageOutline from 'vue-material-design-icons/ImageOutline.vue'
 import PencilOutline from 'vue-material-design-icons/PencilOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
@@ -26,19 +28,26 @@ import type { CustomStamp, CustomStampKind } from '../../types/annotation'
 import {
 	buildCustomStampPreviewSrc,
 	buildDrawingStampSvg,
+	buildTextBadgeStampSvg,
 	DEFAULT_CUSTOM_STAMP_CATEGORY,
+	exportCustomStampPackJson,
 	extractSvgAspectRatio,
 	MAX_CUSTOM_STAMP_BYTES,
 	normalizeImageFileToCustomStamp,
+	parseCustomStampPackJson,
+	removeLightBackgroundFromImageDataUrl,
 	sanitizeSvgMarkup,
 	type DrawingStrokePoint,
+	type TextBadgeFrame,
 } from '../../utils/customStamps'
 
 const props = withDefaults(defineProps<{
 	open: boolean
 	activeColor?: string
+	initialDraft?: { svg: string; aspectRatio: number; name?: string } | null
 }>(), {
 	activeColor: '#e53935',
+	initialDraft: null,
 })
 
 const emit = defineEmits<{
@@ -46,10 +55,18 @@ const emit = defineEmits<{
 	select: [stamp: CustomStamp]
 }>()
 
-const { stamps, categories, saveStamp, deleteStamp, reorderStamp } = useCustomStamps()
+const { stamps, categories, saveStamp, saveAllStamps, deleteStamp, reorderStamp } = useCustomStamps()
 
 type DialogTab = 'create' | 'library'
-type CreatorMode = 'drawing' | 'upload' | 'svg'
+type CreatorMode = 'drawing' | 'badge' | 'upload' | 'svg'
+
+const BADGE_PRESETS = ['SOLO', 'VAMP', 'TACET', 'OPT.', 'A', 'B', 'Capo 2']
+const BADGE_FRAMES: Array<{ id: TextBadgeFrame; label: string }> = [
+	{ id: 'rounded', label: t('sheetmusic', 'Rounded') },
+	{ id: 'box', label: t('sheetmusic', 'Box') },
+	{ id: 'circle', label: t('sheetmusic', 'Circle') },
+	{ id: 'none', label: t('sheetmusic', 'Plain') },
+]
 
 const activeTab = ref<DialogTab>('create')
 const creatorMode = ref<CreatorMode>('drawing')
@@ -58,6 +75,7 @@ const stampName = ref('')
 const stampCategory = ref(DEFAULT_CUSTOM_STAMP_CATEGORY)
 const tintable = ref(true)
 const errorMessage = ref('')
+const statusMessage = ref('')
 const isSaving = ref(false)
 
 // Drawing mode state
@@ -68,17 +86,26 @@ const drawStrokeWidth = ref(5)
 const DRAW_WIDTH = 320
 const DRAW_HEIGHT = 180
 
+// Text / Badge mode state
+const badgeText = ref('')
+const badgeFrame = ref<TextBadgeFrame>('rounded')
+const badgeBold = ref(true)
+const badgeItalic = ref(false)
+
 // Upload mode state
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const uploadedKind = ref<CustomStampKind>('image')
+const uploadedRawContent = ref('')
 const uploadedContent = ref('')
 const uploadedAspectRatio = ref(1)
+const stripWhiteBackground = ref(false)
 
 // SVG code mode state
 const svgCode = ref('')
 
 // Library tab state
 const filterCategory = ref<string>('__all__')
+const packImportInputRef = ref<HTMLInputElement | null>(null)
 
 function resetForm() {
 	editingStampId.value = null
@@ -86,11 +113,18 @@ function resetForm() {
 	stampCategory.value = DEFAULT_CUSTOM_STAMP_CATEGORY
 	tintable.value = true
 	errorMessage.value = ''
+	statusMessage.value = ''
 	strokes.value = []
 	activeStroke.value = null
+	badgeText.value = ''
+	badgeFrame.value = 'rounded'
+	badgeBold.value = true
+	badgeItalic.value = false
 	uploadedKind.value = 'image'
+	uploadedRawContent.value = ''
 	uploadedContent.value = ''
 	uploadedAspectRatio.value = 1
+	stripWhiteBackground.value = false
 	svgCode.value = ''
 }
 
@@ -99,7 +133,15 @@ watch(
 	(isOpen) => {
 		if (isOpen) {
 			resetForm()
-			activeTab.value = stamps.value.length > 0 ? 'library' : 'create'
+			if (props.initialDraft?.svg) {
+				activeTab.value = 'create'
+				creatorMode.value = 'svg'
+				svgCode.value = props.initialDraft.svg
+				stampName.value = props.initialDraft.name || t('sheetmusic', 'Drawing Stamp')
+				tintable.value = true
+			} else {
+				activeTab.value = stamps.value.length > 0 ? 'library' : 'create'
+			}
 			filterCategory.value = '__all__'
 		}
 	},
@@ -116,6 +158,17 @@ const drawingResult = computed(() => {
 		tintable: tintable.value,
 	})
 })
+
+const badgeResult = computed(() =>
+	buildTextBadgeStampSvg({
+		text: badgeText.value,
+		frame: badgeFrame.value,
+		bold: badgeBold.value,
+		italic: badgeItalic.value,
+		tintable: tintable.value,
+		color: props.activeColor,
+	}),
+)
 
 const liveDrawingPaths = computed(() => {
 	const all = activeStroke.value ? [...strokes.value, activeStroke.value] : strokes.value
@@ -142,6 +195,15 @@ const resolvedDraft = computed<{
 			kind: 'drawing',
 			content: drawingResult.value.svg,
 			aspectRatio: drawingResult.value.aspectRatio,
+			tintable: tintable.value,
+		}
+	}
+	if (creatorMode.value === 'badge') {
+		if (!badgeResult.value) return null
+		return {
+			kind: 'svg',
+			content: badgeResult.value.svg,
+			aspectRatio: badgeResult.value.aspectRatio,
 			tintable: tintable.value,
 		}
 	}
@@ -241,6 +303,27 @@ function clearDrawingPad() {
 	activeStroke.value = null
 }
 
+function applyBadgePreset(preset: string) {
+	badgeText.value = preset
+	if (!stampName.value.trim()) {
+		stampName.value = preset
+	}
+}
+
+async function applyStripWhiteBackground(enabled: boolean) {
+	stripWhiteBackground.value = enabled
+	if (uploadedKind.value !== 'image' || !uploadedRawContent.value) return
+	if (!enabled) {
+		uploadedContent.value = uploadedRawContent.value
+		return
+	}
+	try {
+		uploadedContent.value = await removeLightBackgroundFromImageDataUrl(uploadedRawContent.value)
+	} catch {
+		uploadedContent.value = uploadedRawContent.value
+	}
+}
+
 async function onFileSelected(event: Event) {
 	const input = event.target as HTMLInputElement | null
 	const file = input?.files?.[0]
@@ -249,7 +332,10 @@ async function onFileSelected(event: Event) {
 	try {
 		const normalized = await normalizeImageFileToCustomStamp(file)
 		uploadedKind.value = normalized.kind
-		uploadedContent.value = normalized.content
+		uploadedRawContent.value = normalized.content
+		uploadedContent.value = normalized.kind === 'image' && stripWhiteBackground.value
+			? await removeLightBackgroundFromImageDataUrl(normalized.content)
+			: normalized.content
 		uploadedAspectRatio.value = normalized.aspectRatio
 		tintable.value = normalized.tintable
 		if (!stampName.value.trim()) {
@@ -277,6 +363,7 @@ function startEditStamp(stamp: CustomStamp) {
 	if (stamp.kind === 'image') {
 		creatorMode.value = 'upload'
 		uploadedKind.value = 'image'
+		uploadedRawContent.value = stamp.content
 		uploadedContent.value = stamp.content
 		uploadedAspectRatio.value = stamp.aspectRatio
 	} else {
@@ -292,17 +379,23 @@ async function handleSave(andSelect: boolean) {
 	if (!draft) {
 		errorMessage.value = creatorMode.value === 'drawing'
 			? t('sheetmusic', 'Draw at least one stroke first')
-			: creatorMode.value === 'upload'
-				? t('sheetmusic', 'Upload an image or SVG file first')
-				: t('sheetmusic', 'Enter valid SVG markup (<svg ...>...</svg>)')
+			: creatorMode.value === 'badge'
+				? t('sheetmusic', 'Enter badge text first')
+				: creatorMode.value === 'upload'
+					? t('sheetmusic', 'Upload an image or SVG file first')
+					: t('sheetmusic', 'Enter valid SVG markup (<svg ...>...</svg>)')
 		return
 	}
+
+	const defaultName = creatorMode.value === 'badge' && badgeText.value.trim()
+		? badgeText.value.trim()
+		: t('sheetmusic', 'Custom Stamp')
 
 	isSaving.value = true
 	try {
 		const saved = await saveStamp({
 			id: editingStampId.value ?? undefined,
-			name: stampName.value.trim() || t('sheetmusic', 'Custom Stamp'),
+			name: stampName.value.trim() || defaultName,
 			category: stampCategory.value.trim() || DEFAULT_CUSTOM_STAMP_CATEGORY,
 			kind: draft.kind,
 			content: draft.content,
@@ -328,6 +421,42 @@ async function handleDeleteStamp(stampId: string) {
 		&& !categories.value.includes(filterCategory.value)
 	) {
 		filterCategory.value = '__all__'
+	}
+}
+
+function handleExportPack() {
+	const toExport = filteredLibraryStamps.value
+	if (toExport.length === 0) return
+	const json = exportCustomStampPackJson(toExport)
+	const blob = new Blob([json], { type: 'application/json' })
+	const url = URL.createObjectURL(blob)
+	const link = document.createElement('a')
+	link.href = url
+	const suffix = filterCategory.value === '__all__' ? 'all' : filterCategory.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+	link.download = `sheetmusic-custom-stamps-${suffix}.json`
+	link.click()
+	URL.revokeObjectURL(url)
+}
+
+async function handleImportPack(event: Event) {
+	const input = event.target as HTMLInputElement | null
+	const file = input?.files?.[0]
+	if (!file) return
+	errorMessage.value = ''
+	statusMessage.value = ''
+	try {
+		const raw = await file.text()
+		const imported = parseCustomStampPackJson(raw)
+		if (imported.length === 0) {
+			errorMessage.value = t('sheetmusic', 'No valid stamps found in pack file')
+			return
+		}
+		await saveAllStamps([...stamps.value, ...imported])
+		statusMessage.value = t('sheetmusic', 'Imported {count} stamp(s)', { count: imported.length })
+	} catch (err) {
+		errorMessage.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not import stamp pack')
+	} finally {
+		if (input) input.value = ''
 	}
 }
 
@@ -392,19 +521,56 @@ function kindLabel(kind: CustomStampKind): string {
 							{{ cat }}
 						</button>
 					</div>
-					<NcButton
-						type="primary"
-						data-test="custom-stamp-new-btn"
-						@click="startCreateNew">
-						<template #icon>
-							<Plus :size="18" />
-						</template>
-						{{ t('sheetmusic', 'New Stamp') }}
-					</NcButton>
+					<div :class="$style.libraryActions">
+						<input
+							ref="packImportInputRef"
+							type="file"
+							accept="application/json,.json"
+							:class="$style.hiddenInput"
+							data-test="custom-stamp-import-input"
+							@change="handleImportPack">
+						<NcButton
+							type="secondary"
+							:title="t('sheetmusic', 'Import stamp pack (.json)')"
+							data-test="custom-stamp-import-btn"
+							@click="packImportInputRef?.click()">
+							<template #icon>
+								<Upload :size="16" />
+							</template>
+							{{ t('sheetmusic', 'Import') }}
+						</NcButton>
+						<NcButton
+							type="secondary"
+							:disabled="filteredLibraryStamps.length === 0"
+							:title="t('sheetmusic', 'Export stamp pack (.json)')"
+							data-test="custom-stamp-export-btn"
+							@click="handleExportPack">
+							<template #icon>
+								<Download :size="16" />
+							</template>
+							{{ t('sheetmusic', 'Export') }}
+						</NcButton>
+						<NcButton
+							type="primary"
+							data-test="custom-stamp-new-btn"
+							@click="startCreateNew">
+							<template #icon>
+								<Plus :size="18" />
+							</template>
+							{{ t('sheetmusic', 'New Stamp') }}
+						</NcButton>
+					</div>
 				</div>
 
+				<p v-if="statusMessage" :class="$style.statusMsg" data-test="custom-stamp-status">
+					{{ statusMessage }}
+				</p>
+				<p v-if="errorMessage" :class="$style.errorMsg" data-test="custom-stamp-error">
+					{{ errorMessage }}
+				</p>
+
 				<div v-if="filteredLibraryStamps.length === 0" :class="$style.emptyState" data-test="custom-stamp-empty">
-					<p>{{ t('sheetmusic', 'No custom stamps yet. Draw a marking or upload an image/SVG to get started.') }}</p>
+					<p>{{ t('sheetmusic', 'No custom stamps yet. Draw a marking, build a text badge, or upload an image/SVG to get started.') }}</p>
 				</div>
 
 				<div v-else :class="$style.stampList">
@@ -515,6 +681,16 @@ function kindLabel(kind: CustomStampKind): string {
 					<button
 						type="button"
 						role="tab"
+						:aria-selected="creatorMode === 'badge'"
+						:class="[$style.modeBtn, creatorMode === 'badge' && $style.activeMode]"
+						data-test="custom-stamp-mode-badge"
+						@click="creatorMode = 'badge'">
+						<FormatText :size="16" />
+						{{ t('sheetmusic', 'Text Badge') }}
+					</button>
+					<button
+						type="button"
+						role="tab"
 						:aria-selected="creatorMode === 'upload'"
 						:class="[$style.modeBtn, creatorMode === 'upload' && $style.activeMode]"
 						data-test="custom-stamp-mode-upload"
@@ -592,6 +768,53 @@ function kindLabel(kind: CustomStampKind): string {
 					</svg>
 				</div>
 
+				<!-- Text Badge Mode -->
+				<div v-else-if="creatorMode === 'badge'" :class="$style.badgeSection">
+					<NcTextField
+						v-model="badgeText"
+						:label="t('sheetmusic', 'Badge text')"
+						:placeholder="t('sheetmusic', 'e.g. SOLO, VAMP, A, Capo 2')"
+						data-test="custom-stamp-badge-text-input" />
+					<div :class="$style.categorySuggestions">
+						<button
+							v-for="preset in BADGE_PRESETS"
+							:key="preset"
+							type="button"
+							:class="[$style.categoryPill, badgeText === preset && $style.activePill]"
+							:data-test="`badge-preset-${preset}`"
+							@click="applyBadgePreset(preset)">
+							{{ preset }}
+						</button>
+					</div>
+					<div :class="$style.badgeOptionsRow">
+						<div :class="$style.categorySuggestions">
+							<button
+								v-for="fr in BADGE_FRAMES"
+								:key="fr.id"
+								type="button"
+								:class="[$style.categoryPill, badgeFrame === fr.id && $style.activePill]"
+								:data-test="`badge-frame-${fr.id}`"
+								@click="badgeFrame = fr.id">
+								{{ fr.label }}
+							</button>
+						</div>
+						<div :class="$style.badgeChecks">
+							<NcCheckboxRadioSwitch
+								:model-value="badgeBold"
+								data-test="badge-bold-toggle"
+								@update:model-value="badgeBold = Boolean($event)">
+								{{ t('sheetmusic', 'Bold') }}
+							</NcCheckboxRadioSwitch>
+							<NcCheckboxRadioSwitch
+								:model-value="badgeItalic"
+								data-test="badge-italic-toggle"
+								@update:model-value="badgeItalic = Boolean($event)">
+								{{ t('sheetmusic', 'Italic') }}
+							</NcCheckboxRadioSwitch>
+						</div>
+					</div>
+				</div>
+
 				<!-- Upload Mode -->
 				<div v-else-if="creatorMode === 'upload'" :class="$style.uploadSection">
 					<input
@@ -610,6 +833,13 @@ function kindLabel(kind: CustomStampKind): string {
 						</template>
 						{{ t('sheetmusic', 'Choose PNG, JPEG, WebP, or SVG') }}
 					</NcButton>
+					<NcCheckboxRadioSwitch
+						v-if="uploadedKind === 'image'"
+						:model-value="stripWhiteBackground"
+						data-test="custom-stamp-strip-bg"
+						@update:model-value="applyStripWhiteBackground(Boolean($event))">
+						{{ t('sheetmusic', 'Strip light background (transparent PNG)') }}
+					</NcCheckboxRadioSwitch>
 				</div>
 
 				<!-- SVG Code Mode -->
@@ -730,6 +960,13 @@ function kindLabel(kind: CustomStampKind): string {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+}
+
+.libraryActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
 }
 
 .categoryPills,
@@ -881,10 +1118,25 @@ function kindLabel(kind: CustomStampKind): string {
 	font-weight: 600;
 }
 
-.drawSection {
+.drawSection,
+.badgeSection {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+}
+
+.badgeOptionsRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.badgeChecks {
+	display: flex;
+	align-items: center;
+	gap: 12px;
 }
 
 .drawControls {
@@ -936,8 +1188,9 @@ function kindLabel(kind: CustomStampKind): string {
 
 .uploadSection {
 	display: flex;
-	align-items: center;
-	gap: 10px;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
 }
 
 .hiddenInput {
@@ -998,6 +1251,12 @@ function kindLabel(kind: CustomStampKind): string {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
+}
+
+.statusMsg {
+	margin: 0;
+	color: var(--color-element-success, var(--color-success-text));
+	font-size: 0.85rem;
 }
 
 .errorMsg {

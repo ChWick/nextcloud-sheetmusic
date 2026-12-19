@@ -154,10 +154,26 @@ test.describe('Custom user annotation stamps', () => {
 		await expect(customStampEl).toHaveCount(1)
 		expect((savedAnnotations[0].data as Record<string, unknown>).customStampName).toBe('Breath Star')
 
-		// 4. Open Stamp Picker -> Custom tab and filter by category
+		// 4. Select the placed custom stamp and rotate it +15°
+		await page.locator('[data-test="tool-select"]').click()
+		await page.mouse.click(overlayBox!.x + overlayBox!.width * 0.5, overlayBox!.y + overlayBox!.height * 0.35)
+		await expect(page.locator('[data-test="stamp-rotation-control"]')).toBeVisible()
+		await page.locator('[data-test="stamp-rotate-right"]').click()
+		await expect(customStampEl).toHaveAttribute('data-rotation', '15')
+
+		// 5. Open Stamp Picker -> Custom tab -> create a Text Badge stamp and filter by category
 		await page.locator('[data-test="tool-stamp"]').click()
 		await page.locator('[data-test="stamp-tab-custom"]').click()
 		await page.locator('[data-test="stamp-custom-cat-Strings"]').click()
 		await expect(page.locator('[data-test^="custom-stamp-option-"]')).toHaveCount(1)
+
+		await page.locator('[data-test="manage-custom-stamps-btn"]').click()
+		await expect(dialogBody).toBeVisible()
+		await page.locator('[data-test="custom-stamp-new-btn"]').click()
+		await page.locator('[data-test="custom-stamp-mode-badge"]').click()
+		await page.locator('[data-test="badge-preset-SOLO"]').click()
+		await page.locator('[data-test="badge-frame-circle"]').click()
+		await page.locator('[data-test="custom-stamp-save-btn"]').click()
+		await expect.poll(() => savedStamps.length).toBe(3)
 	})
 })
