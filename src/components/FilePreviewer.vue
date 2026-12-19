@@ -25,6 +25,7 @@ import type { MusicFontId } from '../utils/musicFont'
 import type { EditorTool, EditorToolStyle } from '../composables/useAnnotationEditor'
 import { defaultFileBinaryCache, type FileBinaryCache } from '../utils/file-cache'
 import { hydratePdfCropCache, type NormalizedCropBox } from '../utils/pdfCrop'
+import { precomputeSongThumbnailsInIdle } from '../utils/pdf-thumbnail-cache'
 import {
 	getEffectiveStageBackground,
 	getScoreFilterCss,
@@ -252,6 +253,15 @@ function openInExternalViewer() {
 	openFileExternally(props.filePath)
 }
 
+let cancelIdleThumbPrecompute: (() => void) | null = null
+
+function stopIdleThumbPrecompute() {
+	if (cancelIdleThumbPrecompute) {
+		cancelIdleThumbPrecompute()
+		cancelIdleThumbPrecompute = null
+	}
+}
+
 const {
 	cleanupObserver,
 	cancelIdleCropPrefetch,
@@ -259,6 +269,7 @@ const {
 	clearRenderedStages,
 	renderPageThumbnail,
 	renderCurrentView,
+	renderedPageCache,
 } = usePdfStageRenderer({
 	pdfContainer,
 	pdfStage,
@@ -291,6 +302,16 @@ const {
 	mountAnnotationOverlay,
 	unmountAnnotationOverlay,
 	unmountAnnotationOverlays,
+	onIdleAfterPreload: ({ pdf, filePath, orderedPages, currentPage: pageNum, isStale }) => {
+		stopIdleThumbPrecompute()
+		cancelIdleThumbPrecompute = precomputeSongThumbnailsInIdle({
+			pdf,
+			fileKey: filePath,
+			orderedPages,
+			currentLogicalPage: pageNum,
+			isStale,
+		})
+	},
 })
 
 const {
@@ -355,9 +376,11 @@ const { syncObservedSize } = usePdfResizeObserver({
 })
 
 onUnmounted(() => {
+	stopIdleThumbPrecompute()
 	cancelIdleCropPrefetch()
 	unmountAnnotationOverlays()
 	cleanupObserver()
+	renderedPageCache.clear()
 	releaseChildCanvases(pdfStage.value)
 	disposeLoader()
 })
@@ -504,6 +527,7 @@ defineExpose({
 	wasRecentlyDragging,
 	canPanHorizontally,
 	getScrollContainer,
+	getCachedPdfDoc,
 	currentPage,
 	totalPages,
 	currentPageDisplay,

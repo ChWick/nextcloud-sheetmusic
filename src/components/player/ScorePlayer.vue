@@ -773,6 +773,7 @@ watch(currentIndex, () => {
 				:songs="setlistStripSongs"
 				:current-item-index="currentIndex"
 				:current-page="previewerRef?.currentPage ?? 1"
+				:get-shared-pdf-doc="(path) => previewerRef?.getCachedPdfDoc?.(path) ?? null"
 				@select="onJumpToPage"
 				@close="isPagePickerOpen = false"
 				@pause-auto-hide="pauseHudAutoHide"

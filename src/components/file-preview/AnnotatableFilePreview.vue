@@ -306,6 +306,7 @@ defineExpose({
 	wasRecentlyDragging: () => Boolean(filePreviewerRef.value?.wasRecentlyDragging?.()),
 	canPanHorizontally: () => Boolean(filePreviewerRef.value?.canPanHorizontally?.()),
 	getScrollContainer: () => filePreviewerRef.value?.getScrollContainer?.() ?? null,
+	getCachedPdfDoc: (path: string) => filePreviewerRef.value?.getCachedPdfDoc?.(path) ?? null,
 })
 </script>
 

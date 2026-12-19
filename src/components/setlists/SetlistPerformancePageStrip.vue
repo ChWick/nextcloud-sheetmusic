@@ -7,6 +7,13 @@ import { defaultFileBinaryCache } from '../../utils/file-cache'
 import { isPdfFile, toUint8Array } from '../../utils/file'
 import { parsePageOrder } from '../../utils/page-order'
 import { cleanupPdfJsPage, destroyPdfJsDocument, loadPdfJsDocument, releaseChildCanvases, renderPdfPageToCanvas } from '../../utils/pdfjs'
+import {
+	buildThumbnailCacheKey,
+	DEFAULT_THUMBNAIL_MAX_DPR,
+	DEFAULT_THUMBNAIL_WIDTH,
+	defaultPdfThumbnailCache,
+	drawThumbnailBlobToCanvas,
+} from '../../utils/pdf-thumbnail-cache'
 
 export interface SetlistStripSong {
 	itemIndex: number
@@ -17,11 +24,14 @@ export interface SetlistStripSong {
 	pageCount: number
 }
 
+const MAX_CONCURRENT_THUMB_RENDERS = 2
+
 const props = defineProps<{
 	open: boolean
 	songs: SetlistStripSong[]
 	currentItemIndex: number
 	currentPage: number
+	getSharedPdfDoc?: (filePath: string) => any | null
 }>()
 
 const emit = defineEmits<{
@@ -33,9 +43,12 @@ const emit = defineEmits<{
 
 const stripRef = ref<HTMLElement | null>(null)
 const resolvedPageCounts = ref<Record<number, number>>({})
-const pdfCache = new Map<string, Promise<any | null>>()
+const ownedPdfCache = new Map<string, Promise<any | null>>()
 const renderedKeys = new Set<string>()
 let observer: IntersectionObserver | null = null
+let stripGeneration = 0
+let activeRenderCount = 0
+const renderQueue: Array<() => Promise<void>> = []
 
 let isPointerDragging = false
 let pointerStartX = 0
@@ -102,11 +115,31 @@ function getSongPageCount(song: SetlistStripSong): number {
 	return Math.max(1, count)
 }
 
+function pumpRenderQueue() {
+	while (activeRenderCount < MAX_CONCURRENT_THUMB_RENDERS && renderQueue.length > 0) {
+		const job = renderQueue.shift()!
+		activeRenderCount++
+		void job().finally(() => {
+			activeRenderCount--
+			pumpRenderQueue()
+		})
+	}
+}
+
+function enqueueRenderJob(job: () => Promise<void>) {
+	renderQueue.push(job)
+	pumpRenderQueue()
+}
+
 function getPdfDocument(filePath: string): Promise<any | null> {
 	if (!isPdfFile(filePath)) {
 		return Promise.resolve(null)
 	}
-	const existing = pdfCache.get(filePath)
+	const shared = props.getSharedPdfDoc?.(filePath)
+	if (shared) {
+		return Promise.resolve(shared)
+	}
+	const existing = ownedPdfCache.get(filePath)
 	if (existing) return existing
 
 	const promise = (async () => {
@@ -126,40 +159,82 @@ function getPdfDocument(filePath: string): Promise<any | null> {
 		}
 	})()
 
-	pdfCache.set(filePath, promise)
+	ownedPdfCache.set(filePath, promise)
 	return promise
 }
 
-async function renderThumbnailForCanvas(canvas: HTMLCanvasElement, song: SetlistStripSong, logicalPage: number) {
+async function renderThumbnailForCanvas(
+	canvas: HTMLCanvasElement,
+	song: SetlistStripSong,
+	logicalPage: number,
+	generation: number,
+) {
 	const key = `${song.itemIndex}-${song.filePath}-${logicalPage}`
 	if (renderedKeys.has(key)) return
 	renderedKeys.add(key)
 
-	const pdf = await getPdfDocument(song.filePath)
-	if (!pdf || !props.open) return
+	const knownCount = getSongPageCount(song)
+	const initialOrdered = parsePageOrder(song.pageOrder, knownCount)
+	const initialIdx = Math.min(Math.max(1, logicalPage), initialOrdered.length) - 1
+	const initialPhysicalPage = initialOrdered[initialIdx] || 1
 
-	const ordered = parsePageOrder(song.pageOrder, pdf.numPages)
-	if (ordered.length > 0 && resolvedPageCounts.value[song.itemIndex] !== ordered.length) {
-		resolvedPageCounts.value = {
-			...resolvedPageCounts.value,
-			[song.itemIndex]: ordered.length,
+	// Fast path: draw from L1 memory or L2 IndexedDB thumbnail cache with zero PDF.js work
+	const fastCacheKey = buildThumbnailCacheKey(song.filePath, initialPhysicalPage, DEFAULT_THUMBNAIL_WIDTH)
+	const cachedEntry = await defaultPdfThumbnailCache.get(fastCacheKey)
+	if (generation !== stripGeneration || !props.open) return
+	if (cachedEntry) {
+		const painted = await drawThumbnailBlobToCanvas(cachedEntry, canvas)
+		if (painted) return
+	}
+
+	enqueueRenderJob(async () => {
+		if (generation !== stripGeneration || !props.open) return
+		const pdf = await getPdfDocument(song.filePath)
+		if (!pdf || generation !== stripGeneration || !props.open) return
+
+		const ordered = parsePageOrder(song.pageOrder, pdf.numPages)
+		if (ordered.length > 0 && resolvedPageCounts.value[song.itemIndex] !== ordered.length) {
+			resolvedPageCounts.value = {
+				...resolvedPageCounts.value,
+				[song.itemIndex]: ordered.length,
+			}
 		}
-	}
 
-	const idx = Math.min(Math.max(1, logicalPage), ordered.length) - 1
-	const physicalPage = ordered[idx] || 1
-	let page: any = null
-	try {
-		page = await pdf.getPage(physicalPage)
-		const baseViewport = page.getViewport({ scale: 1.0 })
-		const scale = 88 / Math.max(1, baseViewport.width)
-		const viewport = page.getViewport({ scale })
-		await renderPdfPageToCanvas(page, canvas, viewport, { applyCssSize: false })
-	} catch {
-		// Ignore thumbnail render error
-	} finally {
-		cleanupPdfJsPage(page)
-	}
+		const idx = Math.min(Math.max(1, logicalPage), ordered.length) - 1
+		const physicalPage = ordered[idx] || 1
+
+		const entry = await defaultPdfThumbnailCache.getOrRender({
+			pdf,
+			fileKey: song.filePath,
+			physicalPage,
+			targetWidth: DEFAULT_THUMBNAIL_WIDTH,
+			maxDpr: DEFAULT_THUMBNAIL_MAX_DPR,
+		})
+		if (generation !== stripGeneration || !props.open) return
+		if (entry) {
+			const painted = await drawThumbnailBlobToCanvas(entry, canvas)
+			if (painted) return
+		}
+
+		// Fallback if Blob encoding/decoding is unavailable in the environment
+		let page: any = null
+		try {
+			page = await pdf.getPage(physicalPage)
+			if (generation !== stripGeneration || !props.open) return
+			const baseViewport = page.getViewport({ scale: 1.0 })
+			const scale = DEFAULT_THUMBNAIL_WIDTH / Math.max(1, baseViewport.width)
+			const viewport = page.getViewport({ scale })
+			await renderPdfPageToCanvas(page, canvas, viewport, {
+				applyCssSize: false,
+				maxDpr: DEFAULT_THUMBNAIL_MAX_DPR,
+				imageSmoothingQuality: 'medium',
+			})
+		} catch {
+			// Ignore thumbnail render error
+		} finally {
+			cleanupPdfJsPage(page)
+		}
+	})
 }
 
 function cleanupObserver() {
@@ -170,10 +245,14 @@ function cleanupObserver() {
 }
 
 async function setupStripObserver() {
+	stripGeneration++
+	const generation = stripGeneration
+	renderQueue.length = 0
 	cleanupObserver()
 	renderedKeys.clear()
 	if (!props.open) return
 	await nextTick()
+	if (generation !== stripGeneration) return
 	const root = stripRef.value
 	if (!root) return
 
@@ -191,7 +270,7 @@ async function setupStripObserver() {
 			const page = Number(canvas.dataset.page)
 			const song = props.songs.find((s) => s.itemIndex === itemIndex)
 			if (song && page) {
-				renderThumbnailForCanvas(canvas, song, page)
+				void renderThumbnailForCanvas(canvas, song, page, generation)
 			}
 		}
 		return
@@ -206,7 +285,7 @@ async function setupStripObserver() {
 				const page = Number(canvas.dataset.page)
 				const song = props.songs.find((s) => s.itemIndex === itemIndex)
 				if (song && page) {
-					renderThumbnailForCanvas(canvas, song, page)
+					void renderThumbnailForCanvas(canvas, song, page, generation)
 				}
 				observer?.unobserve(canvas)
 			}
@@ -221,8 +300,10 @@ watch(
 	() => [props.open, props.songs],
 	([isOpen]) => {
 		if (isOpen) {
-			setupStripObserver()
+			void setupStripObserver()
 		} else {
+			stripGeneration++
+			renderQueue.length = 0
 			cleanupObserver()
 			releaseChildCanvases(stripRef.value)
 		}
@@ -231,15 +312,17 @@ watch(
 )
 
 onUnmounted(() => {
+	stripGeneration++
+	renderQueue.length = 0
 	cleanupObserver()
 	releaseChildCanvases(stripRef.value)
 	onStripPointerUp()
-	for (const promise of pdfCache.values()) {
+	for (const promise of ownedPdfCache.values()) {
 		void promise.then((pdf) => {
 			if (pdf) return destroyPdfJsDocument(pdf)
 		})
 	}
-	pdfCache.clear()
+	ownedPdfCache.clear()
 })
 </script>
 
