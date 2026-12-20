@@ -213,8 +213,32 @@
     :library-id="selectedLibrary"
     :initial-index="performanceStartIndex"
     :can-write="canWrite"
+    :can-inspect="canWrite"
+    @open-inspector="(song) => (inspectorSongId = song.id)"
     @updated-library="handleLibraryDataUpdate"
-    @close="isPerformanceMode = false" />
+    @close="inspectorSongId = null; isPerformanceMode = false" />
+
+  <SongInspectorDrawer
+    v-if="inspectorSongId !== null"
+    :open="inspectorSongId !== null"
+    :song="inspectedSong"
+    :all-songs="songs"
+    :library-id="selectedLibrary"
+    :composers="composers"
+    :books="books"
+    :collections="collections"
+    :artists="artists"
+    :genres="genres"
+    :keys="keys"
+    :custom-groups="customGroups"
+    :years="years"
+    :signatures="signatures"
+    :source-types="sourceTypes"
+    :voices="voices"
+    :arrangers="arrangers"
+    :can-write="canWrite"
+    @updated="handleLibraryDataUpdate"
+    @close="inspectorSongId = null" />
 
   <PdfExportDialog
     v-if="isBookletExportOpen"
@@ -252,6 +276,7 @@ const SongFilePreviewSidebar = defineAsyncComponent(() => import('./song-viewer/
 const PdfExportDialog = defineAsyncComponent(() => import('./PdfExportDialog.vue'))
 const AddSetlistItemDialog = defineAsyncComponent(() => import('./setlists/AddSetlistItemDialog.vue'))
 const SetlistPerformanceViewer = defineAsyncComponent(() => import('./setlists/SetlistPerformanceViewer.vue'))
+const SongInspectorDrawer = defineAsyncComponent(() => import('./song-editor/SongInspectorDrawer.vue'))
 import type { Setlist, SetlistFile, SetlistItem, Song } from '../types/song'
 import { useLibraryData } from '../composables/useLibraryData'
 import { isVoiceTacetForSong, useActiveVoicePreference } from '../composables/useActiveVoicePreference'
@@ -288,7 +313,30 @@ const props = withDefaults(
 
 const route = useRoute()
 const router = useRouter()
-const { songs, books, voices, loadLibraryData, handleLibraryDataUpdate } = useLibraryData()
+const {
+  songs,
+  composers,
+  books,
+  collections,
+  artists,
+  genres,
+  keys,
+  customGroups,
+  years,
+  signatures,
+  sourceTypes,
+  voices,
+  arrangers,
+  loadLibraryData,
+  handleLibraryDataUpdate,
+} = useLibraryData()
+
+const inspectorSongId = ref<number | null>(null)
+const inspectedSong = computed<Song | null>(() =>
+  inspectorSongId.value !== null
+    ? songs.value.find((s) => s.id === inspectorSongId.value) ?? null
+    : null,
+)
 const { activeVoiceId, setActiveVoiceId } = useActiveVoicePreference(
   () => props.selectedLibrary,
   () => selectedSetlist.value?.id,

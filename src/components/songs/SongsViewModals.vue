@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import type { LibraryData, SetlistItem, Song, Voice } from '../../types/song'
 import type { SmartCollection } from '../../utils/smart-collections'
@@ -12,10 +12,11 @@ const BatchDeleteSongsDialog = defineAsyncComponent(() => import('../BatchDelete
 const SongMergeDialog = defineAsyncComponent(() => import('../song-editor/SongMergeDialog.vue'))
 const SongHistoryModal = defineAsyncComponent(() => import('../SongHistoryModal.vue'))
 const SetlistPerformanceViewer = defineAsyncComponent(() => import('../setlists/SetlistPerformanceViewer.vue'))
+const SongInspectorDrawer = defineAsyncComponent(() => import('../song-editor/SongInspectorDrawer.vue'))
 const SmartCollectionEditorModal = defineAsyncComponent(() => import('./SmartCollectionEditorModal.vue'))
 const AddToSetlistDialog = defineAsyncComponent(() => import('../setlists/AddToSetlistDialog.vue'))
 
-defineProps<{
+const props = defineProps<{
 	selectedLibrary: number
 	canWrite: boolean
 	songs: Song[]
@@ -74,6 +75,13 @@ const emit = defineEmits<{
 	'close-playing-song': []
 	'close-smart-performance': []
 }>()
+
+const inspectorSongId = ref<number | null>(null)
+const inspectedSong = computed<Song | null>(() =>
+	inspectorSongId.value !== null
+		? props.songs.find((s) => s.id === inspectorSongId.value) ?? null
+		: null,
+)
 </script>
 
 <template>
@@ -161,14 +169,15 @@ const emit = defineEmits<{
 
 	<SetlistPerformanceViewer
 		v-if="playingSong"
-		:setlist-name="playingSong.title"
 		:items="playingSongItems"
 		:songs="[playingSong]"
 		:voices="voices"
 		:library-id="selectedLibrary"
 		:can-write="canWrite"
+		:can-inspect="canWrite"
+		@open-inspector="(song) => (inspectorSongId = song.id)"
 		@updated-library="emit('library-data-update', $event)"
-		@close="emit('close-playing-song')" />
+		@close="inspectorSongId = null; emit('close-playing-song')" />
 
 	<SetlistPerformanceViewer
 		v-if="isSmartPerformanceOpen && smartPerformanceItems.length > 0"
@@ -178,6 +187,20 @@ const emit = defineEmits<{
 		:voices="voices"
 		:library-id="selectedLibrary"
 		:can-write="canWrite"
+		:can-inspect="canWrite"
+		@open-inspector="(song) => (inspectorSongId = song.id)"
 		@updated-library="emit('library-data-update', $event)"
-		@close="emit('close-smart-performance')" />
+		@close="inspectorSongId = null; emit('close-smart-performance')" />
+
+	<SongInspectorDrawer
+		v-if="inspectorSongId !== null"
+		:open="inspectorSongId !== null"
+		:song="inspectedSong"
+		:all-songs="songs"
+		:library-id="selectedLibrary"
+		v-bind="entityListsProps"
+		:voices="voices"
+		:can-write="canWrite"
+		@updated="emit('library-data-update', $event)"
+		@close="inspectorSongId = null" />
 </template>
