@@ -228,6 +228,18 @@ const playback = useSongPlayback({
 	voicesCatalog: () => catalogVoices.value,
 })
 
+watch(
+	[isAudioPlayerOpen, () => playback.hasPlayback.value, () => playback.selectedSourceKey.value],
+	([open, hasPlayback, selectedKey]) => {
+		if (open && hasPlayback && playback.channels.value.length === 0) {
+			const key = selectedKey || playback.availableSources.value[0]?.key
+			if (key) {
+				void playback.selectSource(key, false)
+			}
+		}
+	},
+)
+
 const previewSidebarRef = ref<InstanceType<typeof SongFilePreviewSidebar> | null>(null)
 
 const audioPageTurnSync = useAudioPageTurnSync({

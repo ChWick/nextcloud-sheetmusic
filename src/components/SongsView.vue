@@ -305,7 +305,7 @@
     @close-catalog-import="isCatalogImportOpen = false"
     @close-public-domain-import="isPublicDomainImportOpen = false"
     @public-domain-imported="handlePublicDomainImported"
-    @close-playing-song="playingSong = null"
+    @close-playing-song="playingSongId = null"
     @close-smart-performance="isSmartPerformanceOpen = false" />
 </template>
 
@@ -707,7 +707,12 @@ function handleSongRowClick(song: Song) {
 }
 
 /** Open a song straight into the unified ScorePlayer ("?song=12&play=1"). */
-const playingSong = ref<Song | null>(null);
+const playingSongId = ref<number | null>(null);
+const playingSong = computed<Song | null>(() =>
+  playingSongId.value !== null
+    ? songs.value.find((s) => s.id === playingSongId.value) ?? null
+    : null,
+);
 const playingSongItems = computed<SetlistItem[]>(() =>
   playingSong.value
     ? [{
@@ -724,7 +729,7 @@ const playingSongItems = computed<SetlistItem[]>(() =>
 /** Open a song directly in Performance Mode over the list so closing returns to the exact list state. */
 function openSongPlay(song: Song) {
   isCreatingSong.value = false;
-  playingSong.value = song;
+  playingSongId.value = song.id;
   recordSongOpened(song.id);
 }
 

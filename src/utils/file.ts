@@ -38,7 +38,7 @@ const TEXT_SCORE_EXTENSIONS = [...CHORDPRO_EXTENSIONS, '.txt', '.text', '.md', '
 const MUSICXML_ABC_EXTENSIONS = ['.abc', '.musicxml', '.mxl', '.mxml', '.xml']
 const WEBMSCORE_EXTENSIONS = ['.mscz', '.mscx', '.gp', '.gp3', '.gp4', '.gp5', '.gpx', '.gtp', '.ptb']
 const MIDI_EXTENSIONS = ['.mid', '.midi', '.kar']
-const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav', '.weba']
+const AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav', '.weba', '.webm']
 const SOURCE_EXTENSIONS = ['.sib', '.musx', '.mus', '.dorico', '.tg', '.ly']
 
 export function isPdfFile(filename?: string | null, mimeType?: string | null): boolean {

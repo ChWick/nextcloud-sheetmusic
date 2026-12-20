@@ -53,4 +53,59 @@ describe('useSongPlayback pitch shift state', () => {
 
 		wrapper.unmount()
 	})
+
+	it('updates hasPlayback, availableSources, and selectedSourceKey when a first .webm recording is added', async () => {
+		const song = ref<Song>({
+			id: 10,
+			title: 'Recorded Piece',
+			files: [
+				{
+					id: 1001,
+					path: 'Songs/Recorded Piece/score.pdf',
+					category: 'score',
+					voiceIds: [],
+				},
+			],
+			voices: [],
+		} as unknown as Song)
+
+		let playback!: ReturnType<typeof useSongPlayback>
+		const Comp = defineComponent({
+			setup() {
+				playback = useSongPlayback({
+					song: () => song.value,
+				})
+				return () => null
+			},
+		})
+		const wrapper = mount(Comp)
+
+		expect(playback.hasPlayback.value).toBe(false)
+		expect(playback.availableSources.value).toHaveLength(0)
+		expect(playback.selectedSourceKey.value).toBe('')
+
+		// Adding the first .webm rehearsal take transitions hasPlayback to true and selects it
+		song.value = {
+			...song.value,
+			files: [
+				...song.value.files!,
+				{
+					id: 1002,
+					path: 'Songs/Recorded Piece/Take 1.webm',
+					category: 'audio',
+					audioRole: 'practice',
+					voiceIds: [],
+				},
+			],
+		} as unknown as Song
+		await wrapper.vm.$nextTick()
+
+		expect(playback.hasPlayback.value).toBe(true)
+		expect(playback.availableSources.value).toHaveLength(1)
+		expect(playback.availableSources.value[0].kind).toBe('audio')
+		expect(playback.selectedSourceKey.value).toBe('1002')
+		expect(playback.playbackFiles.value.fullMixFiles).toHaveLength(1)
+
+		wrapper.unmount()
+	})
 })

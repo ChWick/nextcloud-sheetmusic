@@ -328,14 +328,17 @@ const audioPageTurnSync = useAudioPageTurnSync({
 	},
 })
 
-watch(isAudioPlayerOpen, (open) => {
-	if (open && playback.hasPlayback.value && playback.channels.value.length === 0) {
-		const key = playback.selectedSourceKey.value ?? playback.availableSources.value[0]?.key
-		if (key) {
-			void playback.selectSource(key, false)
+watch(
+	[isAudioPlayerOpen, () => playback.hasPlayback.value, () => playback.selectedSourceKey.value],
+	([open, hasPlayback, selectedKey]) => {
+		if (open && hasPlayback && playback.channels.value.length === 0) {
+			const key = selectedKey || playback.availableSources.value[0]?.key
+			if (key) {
+				void playback.selectSource(key, false)
+			}
 		}
-	}
-})
+	},
+)
 
 async function handleAssignPlaybackFileVoice(fileId: number, voiceId: number | null) {
 	if (!currentSong.value || props.libraryId <= 0) return

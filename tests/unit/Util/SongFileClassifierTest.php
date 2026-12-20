@@ -54,6 +54,11 @@ final class SongFileClassifierTest extends TestCase {
 		self::assertSame(InternalSongFile::FILE_TYPE_AUDIO, $fullMix['type']);
 		self::assertSame(InternalSongFile::AUDIO_ROLE_FULL_MIX, $fullMix['audioRole']);
 
+		$webmTake = SongFileClassifier::classifyPath('Symphony - Rehearsal Take 2026-12-20.webm');
+		self::assertSame(InternalSongFile::FILE_TYPE_AUDIO, $webmTake['type']);
+		self::assertSame(InternalSongFile::CATEGORY_AUDIO, $webmTake['category']);
+		self::assertSame(InternalSongFile::AUDIO_ROLE_PRACTICE, $webmTake['audioRole']);
+
 		$sib = SongFileClassifier::classifyPath('Master Score.sib');
 		self::assertSame(InternalSongFile::FILE_TYPE_SOURCE, $sib['type']);
 		self::assertSame(InternalSongFile::CATEGORY_SOURCE, $sib['category']);

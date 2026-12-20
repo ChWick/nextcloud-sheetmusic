@@ -47,7 +47,7 @@ final class SongFileClassifier {
 				'category' => InternalSongFile::CATEGORY_AUDIO,
 				'audioRole' => InternalSongFile::AUDIO_ROLE_MIDI,
 			],
-			'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav', 'weba' => [
+			'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav', 'weba', 'webm' => [
 				'type' => InternalSongFile::FILE_TYPE_AUDIO,
 				'category' => InternalSongFile::CATEGORY_AUDIO,
 				'audioRole' => self::inferAudioRoleFromFilename($path),
