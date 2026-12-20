@@ -22,6 +22,7 @@ import LibraryPickerDialog from './components/LibraryPickerDialog.vue'
 import SongsView from './components/SongsView.vue'
 import NotFoundState from './components/NotFoundState.vue'
 import AppUpdateBanner from './components/AppUpdateBanner.vue'
+import AppBuildDebugOverlay from './components/AppBuildDebugOverlay.vue'
 import type { ShareImportResult } from './components/ShareTargetDialog.vue'
 import { consumeOfflineReturnState, useOnlineStatus } from './composables/useOnlineStatus'
 import { useProgressPolling } from './composables/useProgressPolling'
@@ -614,6 +615,7 @@ async function deleteLibrary() {
       @imported="handleShareTargetImported" />
 
     <AppUpdateBanner />
+    <AppBuildDebugOverlay />
   </div>
 </template>
 

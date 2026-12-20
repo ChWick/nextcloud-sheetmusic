@@ -22,6 +22,9 @@ export default createAppConfig(
 		extractLicenseInformation: false,
 		thirdPartyLicense: false,
 		config: {
+			define: {
+				__SHEETMUSIC_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+			},
 			build: {
 				reportCompressedSize: false,
 				sourcemap: false,

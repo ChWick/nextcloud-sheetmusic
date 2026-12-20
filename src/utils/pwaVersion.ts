@@ -49,6 +49,7 @@ let currentProgress: AppUpdateProgress = { ...INITIAL_PROGRESS }
 let activeRegistration: ServiceWorkerRegistration | null = null
 let swMessageListenerAttached = false
 let preloadErrorListenerAttached = false
+let userInitiatedReload = false
 
 function setUpdateProgress(next: Partial<AppUpdateProgress>): void {
 	currentProgress = { ...currentProgress, ...next }
@@ -178,10 +179,10 @@ export async function purgeStaleAppShellCaches(currentVersion = getAppAssetVersi
 	}
 }
 
-function triggerOneShotReload(version: string, reloadFn?: () => void): boolean {
+function triggerOneShotReload(version: string, reloadFn?: () => void, force = false): boolean {
 	try {
 		if (typeof sessionStorage !== 'undefined') {
-			if (sessionStorage.getItem(APP_RELOAD_GUARD_KEY) === version) {
+			if (!force && sessionStorage.getItem(APP_RELOAD_GUARD_KEY) === version) {
 				return false
 			}
 			sessionStorage.setItem(APP_RELOAD_GUARD_KEY, version)
@@ -192,7 +193,7 @@ function triggerOneShotReload(version: string, reloadFn?: () => void): boolean {
 
 	markReloading()
 
-	if (reloadFn) {
+	if (typeof reloadFn === 'function') {
 		reloadFn()
 		return true
 	}
@@ -248,13 +249,15 @@ export function watchServiceWorkerUpdate(
 	let hadController = Boolean(sw.controller)
 	swControllerListenerAttached = true
 	sw.addEventListener('controllerchange', () => {
-		if (!hadController) {
+		const isDifferentVersion = Boolean(currentProgress.version && currentProgress.version !== currentVersion)
+		if (!hadController && !userInitiatedReload && !isDifferentVersion) {
 			hadController = true
 			return
 		}
+		hadController = true
 		const targetVersion = currentProgress.version || currentVersion
 		persistAppVersion(currentProgress.version)
-		triggerOneShotReload(`sw:${targetVersion}`, reloadFn)
+		triggerOneShotReload(`sw:${targetVersion}`, reloadFn, userInitiatedReload)
 	})
 }
 
@@ -283,6 +286,13 @@ export function watchServiceWorkerProgress(): void {
 
 		if (data.stage === 'activated') {
 			markReloading(incomingVersion)
+			persistAppVersion(incomingVersion)
+			// Fallback reload in case controllerchange does not fire (e.g. after a hard reload where controller was null)
+			if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+				window.setTimeout(() => {
+					triggerOneShotReload(`sw:${incomingVersion}`, undefined, userInitiatedReload)
+				}, 400)
+			}
 			return
 		}
 
@@ -354,6 +364,8 @@ export function watchRegistrationForUpdates(reg: ServiceWorkerRegistration): voi
  * is waiting) so the user controls when the page reloads.
  */
 export async function applyPendingAppUpdate(reloadFn?: () => void): Promise<boolean> {
+	const safeReloadFn = typeof reloadFn === 'function' ? reloadFn : undefined
+	userInitiatedReload = true
 	const reg = await resolveServiceWorkerRegistration()
 
 	if (reg?.waiting) {
@@ -363,15 +375,15 @@ export async function applyPendingAppUpdate(reloadFn?: () => void): Promise<bool
 		// Fallback reload in case controllerchange does not fire promptly
 		if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
 			window.setTimeout(() => {
-				triggerOneShotReload(`sw:${currentProgress.version || getAppAssetVersion()}`, reloadFn)
-			}, 2500)
+				triggerOneShotReload(`sw:${currentProgress.version || getAppAssetVersion()}`, safeReloadFn, true)
+			}, 1500)
 		}
 		return true
 	}
 
 	const targetVersion = currentProgress.version || getAppAssetVersion()
 	await purgeStaleAppShellCaches(targetVersion)
-	return triggerOneShotReload(targetVersion, reloadFn)
+	return triggerOneShotReload(targetVersion, safeReloadFn, true)
 }
 
 /**
@@ -493,6 +505,7 @@ export function resetServiceWorkerWatcherForTest(): void {
 	swControllerListenerAttached = false
 	swMessageListenerAttached = false
 	preloadErrorListenerAttached = false
+	userInitiatedReload = false
 	activeRegistration = null
 	progressListeners.clear()
 	currentProgress = { ...INITIAL_PROGRESS }

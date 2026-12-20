@@ -316,9 +316,66 @@ describe('pwaVersion utils', () => {
 		expect(reload).not.toHaveBeenCalled()
 
 		// Fallback reload fires if controllerchange never arrives
-		vi.advanceTimersByTime(2500)
+		vi.advanceTimersByTime(1500)
 		expect(reload).toHaveBeenCalledTimes(1)
 		vi.useRealTimers()
+	})
+
+	it('reloads on controllerchange after a hard reload (controller initially null) when a newer version activates', async () => {
+		let controllerChangeCb: (() => void) | undefined
+		let messageCb: ((event: MessageEvent) => void) | undefined
+		Object.defineProperty(window.navigator, 'serviceWorker', {
+			configurable: true,
+			value: {
+				controller: null,
+				addEventListener: (event: string, cb: any) => {
+					if (event === 'controllerchange') controllerChangeCb = cb
+					if (event === 'message') messageCb = cb
+				},
+			},
+		})
+		document.body.innerHTML = '<div id="sheetmusic" data-asset-version="ver1"></div>'
+
+		const reload = vi.fn()
+		watchServiceWorkerUpdate('ver1', reload)
+		watchServiceWorkerProgress()
+
+		// Simulate update progress for a newer version arriving on a hard-reloaded tab
+		messageCb?.({
+			data: {
+				type: 'SW_UPDATE_PROGRESS',
+				version: 'ver2',
+				stage: 'waiting',
+				percent: 100,
+			},
+		} as MessageEvent)
+
+		// Even though initial controller was null, controllerchange for ver2 MUST reload
+		controllerChangeCb?.()
+		expect(reload).toHaveBeenCalledTimes(1)
+	})
+
+	it('still reloads on explicit applyPendingAppUpdate even if reload guard matches or a non-function event is passed', async () => {
+		document.body.innerHTML = '<div id="sheetmusic" data-asset-version="ver1"></div>'
+		sessionStorage.setItem('sheetmusic_reloaded_version', 'ver1')
+		const reloadSpy = vi.fn()
+		const originalLocation = window.location
+		Object.defineProperty(window, 'location', {
+			configurable: true,
+			value: { ...originalLocation, reload: reloadSpy },
+		})
+
+		try {
+			// Simulate Vue @click forwarding a MouseEvent as first arg
+			const applied = await applyPendingAppUpdate({ type: 'click' } as unknown as () => void)
+			expect(applied).toBe(true)
+			expect(reloadSpy).toHaveBeenCalledTimes(1)
+		} finally {
+			Object.defineProperty(window, 'location', {
+				configurable: true,
+				value: originalLocation,
+			})
+		}
 	})
 
 	it('recovers from vite:preloadError by purging stale caches and triggering a one-shot reload', async () => {

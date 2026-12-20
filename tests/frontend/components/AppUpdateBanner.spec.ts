@@ -99,4 +99,36 @@ describe('AppUpdateBanner.vue', () => {
 		await nextTick()
 		expect(wrapper.find('[data-test="app-update-banner"]').exists()).toBe(false)
 	})
+
+	it('triggers window.location.reload when clicking Reload instead of passing DOM event as reloadFn', async () => {
+		const reloadSpy = vi.fn()
+		const originalLocation = window.location
+		Object.defineProperty(window, 'location', {
+			configurable: true,
+			value: { ...originalLocation, reload: reloadSpy },
+		})
+
+		try {
+			const wrapper = mount(AppUpdateBanner)
+			messageCb?.({
+				data: {
+					type: 'SW_UPDATE_PROGRESS',
+					version: 'ver2',
+					stage: 'waiting',
+					percent: 100,
+				},
+			} as MessageEvent)
+			await nextTick()
+
+			await wrapper.find('[data-test="update-reload-btn"]').trigger('click')
+			await vi.waitFor(() => {
+				expect(reloadSpy).toHaveBeenCalledTimes(1)
+			})
+		} finally {
+			Object.defineProperty(window, 'location', {
+				configurable: true,
+				value: originalLocation,
+			})
+		}
+	})
 })

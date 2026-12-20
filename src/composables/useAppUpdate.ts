@@ -83,7 +83,7 @@ export function useAppUpdate() {
 		lastCheckResult,
 		progressDetail,
 		checkForUpdate,
-		applyUpdate: applyPendingAppUpdate,
+		applyUpdate: () => applyPendingAppUpdate(),
 		dismissUpdate: dismissAppUpdateBanner,
 	}
 }
