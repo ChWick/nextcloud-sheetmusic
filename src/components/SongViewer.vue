@@ -411,6 +411,12 @@ const sidebarBookmarks = computed(() => {
 	}))
 })
 
+const audioDialogTitle = computed(() => {
+	const base = t('sheetmusic', 'Audio, MIDI & Recorder')
+	const selected = playback.selectedSource.value?.label
+	return selected ? `${base} · ${selected}` : base
+})
+
 const playbackBarProps = computed(() => ({
 	visible: true,
 	hasPlayback: playback.hasPlayback.value,
@@ -589,7 +595,7 @@ defineExpose({
 
 				<NcDialog
 					v-if="isAudioPlayerOpen && (playback.hasPlayback.value || (canWrite && libraryId > 0))"
-					:name="t('sheetmusic', 'Audio, MIDI & Recorder')"
+					:name="audioDialogTitle"
 					size="normal"
 					@close="closeAudioPlayer"
 					@closing="closeAudioPlayer">

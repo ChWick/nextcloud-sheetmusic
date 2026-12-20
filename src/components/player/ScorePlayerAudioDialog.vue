@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import DraggableFloatingDialog from '../DraggableFloatingDialog.vue'
 import PlayerPlaybackBar from './PlayerPlaybackBar.vue'
@@ -6,7 +7,7 @@ import type { useAudioPageTurnSync } from '../../composables/useAudioPageTurnSyn
 import type { useSongPlayback } from '../../composables/useSongPlayback'
 import type { LibraryData, Voice } from '../../types/song'
 
-defineProps<{
+const props = defineProps<{
 	open: boolean
 	playback: ReturnType<typeof useSongPlayback>
 	pageSync?: ReturnType<typeof useAudioPageTurnSync> | null
@@ -20,6 +21,15 @@ defineProps<{
 	voices: Voice[]
 	canWrite: boolean
 }>()
+
+const selectedSourceLabel = computed(() => {
+	const direct = props.playback.selectedSource?.value?.label
+	if (direct) return direct
+	const sources = props.playback.availableSources?.value ?? []
+	if (sources.length === 0) return ''
+	const key = props.playback.selectedSourceKey?.value
+	return (sources.find((s) => s.key === key) ?? sources[0])?.label ?? ''
+})
 
 const emit = defineEmits<{
 	close: []
@@ -39,6 +49,14 @@ const emit = defineEmits<{
 		:initial-right="16"
 		dialog-test-id="performance-audio-player-dialog"
 		@close="emit('close')">
+		<template v-if="selectedSourceLabel" #headerExtra>
+			<span
+				:class="$style.selectedSourceBadge"
+				:title="selectedSourceLabel"
+				data-test="audio-dialog-selected-source">
+				· {{ selectedSourceLabel }}
+			</span>
+		</template>
 		<PlayerPlaybackBar
 			:visible="true"
 			:has-playback="playback.hasPlayback.value"
@@ -99,3 +117,15 @@ const emit = defineEmits<{
 			@resume-auto-hide="emit('resume-auto-hide')" />
 	</DraggableFloatingDialog>
 </template>
+
+<style module>
+.selectedSourceBadge {
+	font-size: 0.82rem;
+	font-weight: 400;
+	color: var(--color-text-maxcontrast);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 260px;
+}
+</style>

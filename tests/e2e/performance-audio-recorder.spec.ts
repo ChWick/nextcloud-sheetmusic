@@ -114,12 +114,17 @@ test.describe('ScorePlayer Audio, MIDI & Recorder', () => {
 		await expect(audioDialog.locator('[data-test="playback-toggle-btn"]')).toBeVisible()
 		await expect(audioDialog.locator('[data-test="playback-stop-btn"]')).toBeVisible()
 		await expect(audioDialog.locator('[data-test="playback-seek-slider"]')).toBeVisible()
+		await expect(audioDialog.locator('[data-test="audio-dialog-selected-source"]')).toContainText('Rehearsal Take 500.webm')
 
 		// Record and save a second take -> source selector should show both takes immediately
 		await recordAndSaveTake(page, audioDialog, 'Take 2')
 		const sourceSelector = audioDialog.locator('[data-test="playback-source-selector"]')
 		await expect(sourceSelector).toBeVisible()
 		await expect(sourceSelector.locator('[role="tab"]')).toHaveCount(2)
+
+		// Switching to the second take updates the title bar filename
+		await sourceSelector.locator('[role="tab"]').nth(1).click()
+		await expect(audioDialog.locator('[data-test="audio-dialog-selected-source"]')).toContainText('Rehearsal Take 501.webm')
 	})
 
 	test('immediately shows and loads newly saved recording when opened from Song detail view', async ({ page }) => {
