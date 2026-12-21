@@ -60,6 +60,36 @@ class InternalSongFileMapper {
 	}
 
 	/**
+	 * Fetch multiple song file records in a single query, keyed by file record ID.
+	 *
+	 * @param list<int> $ids
+	 * @return array<int, InternalSongFile>
+	 */
+	public function findByIds(array $ids): array {
+		$cleanIds = array_values(array_unique(array_filter(
+			array_map('intval', $ids),
+			static fn (int $id): bool => $id > 0,
+		)));
+		if ($cleanIds === []) {
+			return [];
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->in('id', $qb->createNamedParameter($cleanIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->orderBy('id', 'ASC');
+
+		$byId = [];
+		foreach ($this->fetchFiles($qb) as $file) {
+			if ($file->id !== null) {
+				$byId[$file->id] = $file;
+			}
+		}
+		return $byId;
+	}
+
+	/**
 	 * @return list<InternalSongFile>
 	 */
 	public function findAllForSong(int $songId, bool $includeDeleted = false): array {
@@ -75,6 +105,39 @@ class InternalSongFileMapper {
 		$qb->orderBy('id', 'ASC');
 
 		return $this->fetchFiles($qb);
+	}
+
+	/**
+	 * Fetch active (or all) files for multiple songs in a single query, grouped by song ID.
+	 *
+	 * @param list<int> $songIds
+	 * @return array<int, list<InternalSongFile>>
+	 */
+	public function findAllForSongs(array $songIds, bool $includeDeleted = false): array {
+		$cleanSongIds = array_values(array_unique(array_filter(
+			array_map('intval', $songIds),
+			static fn (int $id): bool => $id > 0,
+		)));
+		if ($cleanSongIds === []) {
+			return [];
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->in('song_id', $qb->createNamedParameter($cleanSongIds, IQueryBuilder::PARAM_INT_ARRAY)));
+
+		if (!$includeDeleted) {
+			$qb->andWhere($qb->expr()->isNull('deleted_at'));
+		}
+
+		$qb->orderBy('id', 'ASC');
+
+		$bySong = [];
+		foreach ($this->fetchFiles($qb) as $file) {
+			$bySong[$file->songId][] = $file;
+		}
+		return $bySong;
 	}
 
 	/**

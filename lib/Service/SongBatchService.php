@@ -66,11 +66,12 @@ class SongBatchService {
 
 		try {
 			['autoPaths' => $autoPaths, 'preset' => $preset, 'targetFolder' => $targetFolder] = $this->songFileService->resolveSyncContext($user, $targetLibraryId);
+			$cleanIds = array_values(array_map('intval', $songIds));
+			$initialSongsById = $this->internalSongMapper->findByIds($cleanIds);
 
-			foreach (array_values($songIds) as $index => $songId) {
+			foreach ($cleanIds as $index => $sid) {
 				$current = $index + 1;
-				$sid = (int)$songId;
-				$song = $this->internalSongMapper->findById($sid);
+				$song = $initialSongsById[$sid] ?? null;
 				if ($song === null || $song->libraryId !== $targetLibraryId) {
 					continue;
 				}
@@ -125,12 +126,21 @@ class SongBatchService {
 		}
 
 		try {
+			$cleanIds = array_values(array_unique(array_filter(
+				array_map('intval', $songIds),
+				static fn (int $id): bool => $id > 0,
+			)));
+			$songsById = $this->internalSongMapper->findByIds($cleanIds);
+
 			if ($deleteFiles) {
+				$filesBySongId = $this->internalSongFileMapper->findAllForSongs($cleanIds);
 				$userFolder = $this->rootFolder->getUserFolder($user->getUID());
-				foreach ($songIds as $songId) {
-					$songId = (int)$songId;
-					$songRecord = $this->internalSongMapper->findById($songId);
-					$files = $this->internalSongFileMapper->findAllForSong($songId);
+				foreach ($cleanIds as $songId) {
+					$songRecord = $songsById[$songId] ?? null;
+					if ($songRecord !== null && $songRecord->libraryId !== $targetLibraryId) {
+						continue;
+					}
+					$files = $filesBySongId[$songId] ?? [];
 					foreach ($files as $file) {
 						try {
 							$nodes = $userFolder->getById($file->fileId);
@@ -151,9 +161,11 @@ class SongBatchService {
 					}
 				}
 			}
-			foreach ($songIds as $songId) {
-				$songId = (int)$songId;
-				$song = $this->internalSongMapper->findById($songId);
+			foreach ($cleanIds as $songId) {
+				$song = $songsById[$songId] ?? null;
+				if ($song !== null && $song->libraryId !== $targetLibraryId) {
+					continue;
+				}
 				if ($song !== null) {
 					$this->songHistoryService?->recordSnapshot($song, InternalSongHistory::ACTION_DELETED, $user->getUID());
 				}

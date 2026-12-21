@@ -202,6 +202,17 @@ class EntityService {
 		}
 
 		try {
+			$normType = InternalEntityMapper::normalizeType($entityType);
+			$entity = $this->internalEntityMapper->findById($id);
+			$isVoiceOrInstrument = static fn (string $t): bool => $t === 'voice' || $t === 'instrument';
+			$typesMatch = $entity !== null && (
+				InternalEntityMapper::normalizeType($entity->type) === $normType
+				|| ($isVoiceOrInstrument(InternalEntityMapper::normalizeType($entity->type)) && $isVoiceOrInstrument($normType))
+			);
+			if ($entity === null || $entity->deletedAt !== null || $entity->libraryId !== $targetLibraryId || !$typesMatch) {
+				return null;
+			}
+
 			if (!$this->internalEntityMapper->delete($id)) {
 				return null;
 			}

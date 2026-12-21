@@ -218,6 +218,39 @@ class InternalSongMapper {
 		return InternalSong::fromRow($row);
 	}
 
+	/**
+	 * Fetch multiple songs in a single query, keyed by song ID.
+	 *
+	 * @param list<int> $ids
+	 * @return array<int, InternalSong>
+	 */
+	public function findByIds(array $ids): array {
+		$cleanIds = array_values(array_unique(array_filter(
+			array_map('intval', $ids),
+			static fn (int $id): bool => $id > 0,
+		)));
+		if ($cleanIds === []) {
+			return [];
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->in('id', $qb->createNamedParameter($cleanIds, IQueryBuilder::PARAM_INT_ARRAY)));
+
+		$result = $qb->executeQuery();
+		$songs = [];
+		while ($row = $result->fetchAssociative()) {
+			$song = InternalSong::fromRow($row);
+			if ($song->id !== null) {
+				$songs[$song->id] = $song;
+			}
+		}
+		$result->closeCursor();
+
+		return $songs;
+	}
+
 	public function findSong(int $songId, ?IUser $user = null): ?MobileSheetsSong {
 		$internalSong = $this->findById($songId);
 		if ($internalSong === null || $internalSong->deletedAt !== null) {

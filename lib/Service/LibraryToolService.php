@@ -233,11 +233,16 @@ class LibraryToolService {
 		$resetCount = 0;
 		$now = time();
 		$touchedSongs = [];
+		$resetFileIds = array_values(array_map(
+			static fn (array $item): int => (int)$item['file']->id,
+			$filesToReset,
+		));
+		$fileRecordsById = $this->internalSongFileMapper->findByIds($resetFileIds);
 
 		foreach ($filesToReset as $index => $item) {
 			$song = $item['song'];
 			$file = $item['file'];
-			$fileRecord = $this->internalSongFileMapper->findById((int)$file->id);
+			$fileRecord = $fileRecordsById[(int)$file->id] ?? null;
 			if ($fileRecord === null) {
 				continue;
 			}
@@ -269,8 +274,9 @@ class LibraryToolService {
 			$touchedSongs[$song->id] = $song;
 		}
 
+		$songRecordsById = $this->internalSongMapper->findByIds(array_keys($touchedSongs));
 		foreach ($touchedSongs as $song) {
-			$songRecord = $this->internalSongMapper->findById($song->id);
+			$songRecord = $songRecordsById[$song->id] ?? null;
 			if ($songRecord !== null) {
 				$songRecord->updatedAt = $now;
 				$this->internalSongMapper->update($songRecord);
