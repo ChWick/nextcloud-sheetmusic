@@ -145,7 +145,7 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * Healthcheck API endpoint.
+	 * An example API endpoint
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array{message: string}, array{}>
 	 *
