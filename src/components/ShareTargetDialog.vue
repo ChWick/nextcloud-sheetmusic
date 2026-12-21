@@ -2,6 +2,7 @@
 	<NcDialog v-if="open"
 	          :name="t('sheetmusic', 'Import Shared File')"
 	          size="normal"
+	          @closing="!isSubmitting && emit('close')"
 	          @close="!isSubmitting && emit('close')">
 		<div :class="$style.container">
 			<div :class="$style.fileSummary">

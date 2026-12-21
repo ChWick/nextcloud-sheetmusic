@@ -3,6 +3,7 @@
     v-if="open"
     :name="t('sheetmusic', 'Merge {entity}', { entity: singular }, { escape: false })"
     size="normal"
+    @closing="handleClose"
     @close="handleClose">
     <div :class="$style.dialogContent">
       <p :class="$style.description">

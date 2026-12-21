@@ -148,6 +148,7 @@ async function handleAdd() {
 		:name="t('sheetmusic', 'Add to setlist')"
 		size="normal"
 		data-test="add-to-setlist-dialog"
+		@closing="emit('close')"
 		@close="emit('close')">
 		<div :class="$style.body">
 			<p :class="$style.subtitle">{{ dialogSubtitle }}</p>

@@ -181,6 +181,7 @@ async function executeRevert() {
 		:name="dialogTitle"
 		size="large"
 		:class="$style.historyModal"
+		@closing="emit('update:open', false)"
 		@close="emit('update:open', false)">
 		<div :class="$style.container">
 			<div v-if="songTitle" :class="$style.songTitleHeader">
@@ -350,6 +351,7 @@ async function executeRevert() {
 		v-if="pendingRevertEntry"
 		:name="t('sheetmusic', 'Revert song revision')"
 		size="normal"
+		@closing="pendingRevertEntry = null"
 		@close="pendingRevertEntry = null">
 		<p>
 			{{ t('sheetmusic', 'Are you sure you want to revert "{title}" to the revision from {date}?', {

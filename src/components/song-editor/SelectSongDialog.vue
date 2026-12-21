@@ -135,6 +135,7 @@ function getSongSubtext(song: Song): string {
 		v-if="open"
 		:name="t('sheetmusic', 'Find Existing Song')"
 		size="large"
+		@closing="emit('update:open', false)"
 		@close="emit('update:open', false)">
 		<div :class="$style.dialogContent">
 			<p :class="$style.introText">

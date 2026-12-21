@@ -44,6 +44,7 @@ function handleClose() {
 		v-if="open"
 		:name="title"
 		size="normal"
+		@closing="handleClose"
 		@close="handleClose">
 		<p>{{ description }}</p>
 		<NcButton

@@ -134,6 +134,7 @@ async function confirmMove() {
 		:name="t('sheetmusic', 'Move file to another song')"
 		size="normal"
 		data-test="song-move-file-dialog"
+		@closing="closeDialog"
 		@close="closeDialog">
 		<div :class="$style.dialogBody">
 			<p :class="$style.intro">

@@ -91,5 +91,10 @@ describe('NameInputDialog.vue (real @nextcloud/vue mount)', () => {
 		const cancelBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Cancel')!
 		await cancelBtn.trigger('click')
 		expect(wrapper.emitted('close')).toHaveLength(1)
+
+		// Real @nextcloud/vue v9 NcDialog emits `closing` on Escape / close button
+		const ncDialog = wrapper.findComponent({ name: 'NcDialog' })
+		ncDialog.vm.$emit('closing')
+		expect(wrapper.emitted('close')).toHaveLength(2)
 	})
 })

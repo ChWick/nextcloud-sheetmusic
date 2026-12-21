@@ -248,6 +248,7 @@ async function confirmAddRelation() {
 			:name="t('sheetmusic', 'Add related song')"
 			size="normal"
 			data-test="add-related-song-dialog"
+			@closing="isAddDialogOpen = false"
 			@close="isAddDialogOpen = false">
 			<div :class="$style.addDialogBody">
 				<div :class="$style.songSelectWrap">

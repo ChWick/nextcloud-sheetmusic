@@ -234,6 +234,7 @@ function submit() {
 		:name="t('sheetmusic', 'Duplicate Songs Resolution')"
 		size="full"
 		:class="$style.mergeDialog"
+		@closing="emit('update:open', false)"
 		@close="emit('update:open', false)">
 
 		<!-- Mode Switcher -->

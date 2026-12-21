@@ -190,6 +190,7 @@ const actionOptions: { value: BatchAction; label: string }[] = [
 		v-if="open"
 		:name="t('sheetmusic', 'Batch edit {count} songs', { count: selectedCount }, { escape: false })"
 		size="normal"
+		@closing="handleClose"
 		@close="handleClose">
 		<div :class="$style.dialogContent">
 			<p :class="$style.intro">

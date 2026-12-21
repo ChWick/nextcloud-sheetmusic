@@ -214,6 +214,7 @@ function handleSave() {
 		v-if="isOpen"
 		:name="sublibrary ? t('sheetmusic', 'Edit Sub-Library') : t('sheetmusic', 'Create Sub-Library')"
 		size="normal"
+		@closing="!isSaving && emit('close')"
 		@close="!isSaving && emit('close')">
 		<div :class="$style.dialogBody">
 			<NcTextField

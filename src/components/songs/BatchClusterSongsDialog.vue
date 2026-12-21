@@ -136,6 +136,7 @@ async function confirmCluster() {
 		:name="t('sheetmusic', 'Group {count} related songs', { count: selectedSongs.length }, { escape: false })"
 		size="normal"
 		data-test="batch-cluster-songs-dialog"
+		@closing="closeDialog"
 		@close="closeDialog">
 		<div :class="$style.dialogBody">
 			<p :class="$style.intro">

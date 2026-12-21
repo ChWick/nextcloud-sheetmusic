@@ -144,6 +144,7 @@ function handleDelete() {
 	<NcDialog
 		:name="currentLibrary ? t('sheetmusic', 'Library Settings') : t('sheetmusic', 'Settings')"
 		size="normal"
+		@closing="emit('close')"
 		@close="emit('close')">
 		<div :class="$style.dialogBody">
 			<!-- Shared library banner if current user is not the owner -->

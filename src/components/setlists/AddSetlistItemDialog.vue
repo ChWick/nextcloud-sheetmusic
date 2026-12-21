@@ -3,6 +3,7 @@
     v-if="open"
     :name="t('sheetmusic', 'Add to setlist')"
     size="normal"
+    @closing="emit('close')"
     @close="emit('close')">
     <div :class="$style.addItemContent">
       <p>{{ t('sheetmusic', 'Select a song from your library:') }}</p>

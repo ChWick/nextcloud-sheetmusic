@@ -494,6 +494,7 @@ function handleClose() {
 		v-if="open"
 		:name="dialogTitle"
 		size="normal"
+		@closing="handleClose"
 		@close="handleClose">
 		<div :class="$style.body" data-test="pdf-export-dialog">
 			<!-- Source file (song mode) or Voice/part (setlist mode) -->

@@ -37,6 +37,7 @@ function handleCreate(file: SongFile) {
 		:name="t('sheetmusic', 'Assign voices')"
 		size="normal"
 		data-test="assign-voices-dialog"
+		@closing="emit('close')"
 		@close="emit('close')">
 		<div :class="$style.voiceDialogBody">
 			<p :class="$style.voiceDialogFileName">{{ getFileName(file.path) }}</p>
