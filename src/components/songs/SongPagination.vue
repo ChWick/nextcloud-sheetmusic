@@ -188,7 +188,6 @@ function handlePageSizeChange(option: { value: PageSize; label: string } | null)
 				:options="pageSizeSelectOptions"
 				label="label"
 				:clearable="false"
-				:searchable="false"
 				:input-label="t('sheetmusic', 'Items per page')"
 				:class="$style.pageSizeSelect"
 				data-test="pagination-page-size"

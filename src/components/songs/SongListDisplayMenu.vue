@@ -104,7 +104,6 @@ function toggleColumn(key: SongColumn) {
 						:options="sortOptions"
 						label="label"
 						:clearable="false"
-						:searchable="false"
 						:input-label="t('sheetmusic', 'Sort by')"
 						:class="$style.sortSelect"
 						data-test="song-list-sort-select"

@@ -329,7 +329,7 @@ button[type='button'].triggerBtn:hover {
 .countBadge {
 	padding: 1px 5px;
 	border-radius: 999px;
-	background: var(--color-primary-light, #e6f4fa);
+	background: var(--color-primary-element-light);
 	color: var(--color-primary-element, #0082c9);
 	font-size: 0.72rem;
 	font-weight: 600;
@@ -402,7 +402,7 @@ button[type='button'].triggerBtn:hover {
 }
 
 .layerRowActive {
-	background: var(--color-primary-light, #e6f4fa);
+	background: var(--color-primary-element-light);
 	border-color: var(--color-primary-element, #0082c9);
 }
 

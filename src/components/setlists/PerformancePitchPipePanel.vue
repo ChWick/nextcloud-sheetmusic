@@ -82,7 +82,7 @@ const emit = defineEmits<{
 .songKeyBadge {
 	padding: 2px 8px;
 	border-radius: 999px;
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	color: var(--color-main-text);
 	font-size: 0.75rem;
 	font-weight: 600;

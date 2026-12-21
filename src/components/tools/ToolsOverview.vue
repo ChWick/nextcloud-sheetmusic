@@ -80,7 +80,7 @@ function onSelect(toolId: string) {
 	width: 48px;
 	height: 48px;
 	border-radius: var(--border-radius-pill, 24px);
-	background-color: var(--color-primary-light, rgba(0, 130, 201, 0.1));
+	background-color: var(--color-primary-element-light));
 	color: var(--color-primary-element);
 	flex-shrink: 0;
 }

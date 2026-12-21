@@ -321,7 +321,7 @@ button[type='button'].presetBtn {
 
 button[type='button'].presetBtnActive {
 	border-color: var(--color-primary-element);
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	font-weight: 600;
 }
 </style>

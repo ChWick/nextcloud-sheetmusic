@@ -111,7 +111,7 @@ const breakAfterIndex = computed(() => {
 }
 
 .drawerItemActive {
-	background-color: var(--color-primary-light);
+	background-color: var(--color-primary-element-light);
 	font-weight: 600;
 }
 

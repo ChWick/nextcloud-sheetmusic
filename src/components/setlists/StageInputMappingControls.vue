@@ -309,7 +309,7 @@ button[type='button'].layoutBtn {
 
 button[type='button'].layoutBtnActive {
 	border-color: var(--color-primary-element);
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	font-weight: 600;
 }
 

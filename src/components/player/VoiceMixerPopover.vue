@@ -62,7 +62,6 @@ function voiceLabelForIds(ids: number[]): string {
 				:options="sources"
 				label="label"
 				:clearable="false"
-				:searchable="false"
 				:input-label="t('sheetmusic', 'Playback source')"
 				:class="$style.sourceSelect"
 				data-test="mixer-source-select"
@@ -131,7 +130,6 @@ function voiceLabelForIds(ids: number[]): string {
 							:options="voiceAssignOptions"
 							label="name"
 							:clearable="false"
-							:searchable="false"
 							:input-label="t('sheetmusic', 'Assign voice')"
 							:class="$style.voiceAssignSelect"
 							@update:model-value="(opt: { id: number | null } | null) => ch.fileId && emit('assignFileVoice', ch.fileId, opt?.id ?? null)" />
@@ -320,7 +318,7 @@ button[type='button'].panBtnActive {
 	font-weight: 600;
 	padding: 1px 6px;
 	border-radius: 999px;
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	color: var(--color-main-text);
 	white-space: nowrap;
 }
@@ -377,14 +375,14 @@ button[type='button'].msBtn {
 }
 
 button[type='button'].muteActive {
-	background: #d9534f;
-	border-color: #d9534f;
-	color: #ffffff;
+	background: var(--color-error);
+	border-color: var(--color-element-error, var(--color-error-text));
+	color: var(--color-error-text);
 }
 
 button[type='button'].soloActive {
-	background: #e09b00;
-	border-color: #e09b00;
-	color: #ffffff;
+	background: var(--color-warning);
+	border-color: var(--color-element-warning, var(--color-warning-text));
+	color: var(--color-warning-text);
 }
 </style>

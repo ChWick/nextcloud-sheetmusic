@@ -634,7 +634,7 @@ button[type='button'].chipBtn {
 }
 
 .chipBtn.active {
-	background: var(--color-primary-light, #e6f4fa);
+	background: var(--color-primary-element-light);
 	border-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element, #0082c9);
 	font-weight: 600;
@@ -719,7 +719,7 @@ button[type='button'].pickSpotBtn {
 	padding: 5px 8px;
 	border: 1px dashed var(--color-primary-element, #0082c9);
 	border-radius: 6px;
-	background: var(--color-primary-light, #e6f4fa);
+	background: var(--color-primary-element-light);
 	color: var(--color-main-text);
 	font-size: 0.78rem;
 	font-weight: 600;

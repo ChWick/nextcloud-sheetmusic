@@ -243,7 +243,7 @@ const emit = defineEmits<{
 
 .swatchBtnActive {
 	border-color: var(--color-primary-element);
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	font-weight: 600;
 }
 
@@ -320,6 +320,6 @@ const emit = defineEmits<{
 
 .scopeOptionActive {
 	border-color: var(--color-primary-element);
-	background-color: var(--color-primary-light);
+	background-color: var(--color-primary-element-light);
 }
 </style>

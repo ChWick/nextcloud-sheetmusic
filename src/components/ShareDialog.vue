@@ -320,7 +320,6 @@ onMounted(() => {
 					:options="permissionOptions"
 					label="label"
 					:clearable="false"
-					:searchable="false"
 					:disabled="isCreatingShare"
 					:input-label="t('sheetmusic', 'Permission')"
 					:class="$style.permSelect"
@@ -387,7 +386,6 @@ onMounted(() => {
 								:options="permissionOptions"
 								label="label"
 								:clearable="false"
-								:searchable="false"
 								:input-label="t('sheetmusic', 'Permission')"
 								:class="$style.permSelectSmall"
 								@update:model-value="(opt: { value: 'read' | 'write' } | null) => opt && updateSharePermission(share, opt.value)" />

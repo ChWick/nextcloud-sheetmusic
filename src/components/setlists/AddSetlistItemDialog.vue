@@ -79,7 +79,6 @@
               :options="bookmarkOptions"
               label="label"
               :clearable="false"
-              :searchable="false"
               :placeholder="t('sheetmusic', 'Select a bookmark…')"
               :input-label="t('sheetmusic', 'Bookmark')"
               :class="$style.selectBookmark"

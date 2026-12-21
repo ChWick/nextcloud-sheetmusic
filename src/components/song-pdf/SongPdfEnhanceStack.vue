@@ -163,7 +163,7 @@ const emit = defineEmits<{
 }
 
 .presetChip:hover {
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	color: var(--color-primary);
 }
 

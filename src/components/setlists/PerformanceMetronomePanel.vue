@@ -429,7 +429,7 @@ button[type='button'].optionBtn:hover {
 
 button[type='button'].optionBtnActive {
 	border-color: var(--color-primary-element);
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	font-weight: 600;
 }
 

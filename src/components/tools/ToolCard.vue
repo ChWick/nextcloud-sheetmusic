@@ -129,7 +129,7 @@ function onOpen() {
 	font-weight: 600;
 	padding: 2px 8px;
 	border-radius: var(--border-radius-pill, 10px);
-	background-color: var(--color-primary-light, rgba(0, 130, 201, 0.12));
+	background-color: var(--color-primary-element-light));
 	color: var(--color-primary-element);
 	text-transform: uppercase;
 	letter-spacing: 0.5px;

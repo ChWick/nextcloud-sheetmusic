@@ -192,8 +192,8 @@ const emit = defineEmits<{
 }
 
 .tabActive .badgeMuted {
-	background: rgba(255, 255, 255, 0.25);
-	color: #fff;
+	background: var(--color-main-background);
+	color: var(--color-main-text);
 }
 
 .actionsArea {

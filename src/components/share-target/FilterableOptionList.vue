@@ -125,7 +125,7 @@ const filteredItems = computed(() => {
 }
 
 .rowSelected {
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	font-weight: 600;
 }
 

@@ -166,7 +166,6 @@ function submit() {
 					:options="matchModeOptions"
 					label="label"
 					:clearable="false"
-					:searchable="false"
 					:input-label="t('sheetmusic', 'Match mode')"
 					data-test="smart-collection-match-mode" />
 			</div>
@@ -197,7 +196,6 @@ function submit() {
 						:options="ruleTypeSelectOptions"
 						label="label"
 						:clearable="false"
-						:searchable="false"
 						:input-label="t('sheetmusic', 'Rule type')"
 						:class="$style.ruleSelect"
 						:data-test="`smart-rule-type-${idx}`"

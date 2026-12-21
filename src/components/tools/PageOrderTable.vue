@@ -309,19 +309,22 @@ function nextPage() {
 }
 
 .rowWarning {
-	background: rgba(230, 126, 34, 0.04);
+	background: var(--color-warning);
+	color: var(--color-warning-text);
 }
 
 .rowWarning:hover {
-	background: rgba(230, 126, 34, 0.08);
+	background: var(--color-warning);
 }
 
 .rowSelected {
-	background: var(--color-primary-element-light, rgba(0, 130, 201, 0.08));
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 
 .rowSelected.rowWarning {
-	background: rgba(230, 126, 34, 0.12);
+	background: var(--color-warning);
+	box-shadow: inset 3px 0 0 var(--color-primary-element);
 }
 
 .colCheck {

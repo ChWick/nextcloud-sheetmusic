@@ -620,7 +620,7 @@ button[type='button'].toolBtn {
 }
 
 .toolBtn.active {
-	background: var(--color-primary-light, #e6f4fa);
+	background: var(--color-primary-element-light);
 	border-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element, #0082c9);
 	font-weight: 600;

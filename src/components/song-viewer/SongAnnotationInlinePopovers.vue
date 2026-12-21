@@ -414,10 +414,10 @@ watch(
 	width: 100%;
 	margin: 0;
 	padding: 5px 6px;
-	border: 1px dashed var(--color-primary-element, #0082c9);
+	border: 1px dashed var(--color-primary-element);
 	border-radius: 6px;
-	background: var(--color-primary-light, #e6f4fa);
-	color: var(--color-main-text, #222222);
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 	font-size: 11px;
 	font-weight: 600;
 	cursor: pointer;

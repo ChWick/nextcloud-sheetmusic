@@ -528,29 +528,29 @@ async function executeRevert() {
 }
 
 .badge_created {
-	background-color: rgba(46, 204, 113, 0.2);
-	color: #27ae60;
+	background-color: var(--color-success);
+	color: var(--color-success-text);
 }
 
 .badge_updated {
-	background-color: rgba(52, 152, 219, 0.2);
-	color: #2980b9;
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 
 .badge_synced {
-	background-color: rgba(155, 89, 182, 0.2);
-	color: #8e44ad;
+	background-color: var(--color-background-dark);
+	color: var(--color-main-text);
 }
 
 .badge_reverted,
 .badge_restored {
-	background-color: rgba(243, 156, 18, 0.2);
-	color: #d35400;
+	background-color: var(--color-warning);
+	color: var(--color-warning-text);
 }
 
 .badge_deleted {
-	background-color: rgba(231, 76, 60, 0.2);
-	color: #c0392b;
+	background-color: var(--color-error);
+	color: var(--color-error-text);
 }
 
 .currentBadge {

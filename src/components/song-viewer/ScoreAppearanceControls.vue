@@ -121,7 +121,7 @@ const emit = defineEmits<{
 
 .swatchBtnActive {
 	border-color: var(--color-primary-element);
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	font-weight: 600;
 }
 

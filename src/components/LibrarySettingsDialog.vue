@@ -413,7 +413,7 @@ function handleDelete() {
 }
 
 .badgeRead {
-	background-color: var(--color-primary-light, #e8f0fe);
+	background-color: var(--color-primary-element-light);
 	color: var(--color-primary-element, #1a73e8);
 }
 

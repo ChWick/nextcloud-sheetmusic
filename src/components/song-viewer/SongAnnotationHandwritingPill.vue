@@ -199,7 +199,7 @@ button[type='button'].actionBtn:hover {
 
 button[type='button'].candBtn.active,
 button[type='button'].actionBtn.active {
-	background: var(--color-primary-light, #e6f4fa);
+	background: var(--color-primary-element-light);
 	border-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element, #0082c9);
 }

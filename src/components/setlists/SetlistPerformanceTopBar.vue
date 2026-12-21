@@ -643,7 +643,7 @@ button[type='button'].layerItem:hover {
 }
 
 button[type='button'].menuItemActive {
-	background: var(--color-primary-light);
+	background: var(--color-primary-element-light);
 	border-color: var(--color-primary-element);
 	font-weight: 600;
 }
@@ -705,7 +705,7 @@ button[type='button'].unmappedBookmarkBtn {
 	min-height: 22px;
 	border: 1px dashed var(--color-primary-element, #0082c9);
 	border-radius: 999px;
-	background: var(--color-primary-light, rgba(0, 130, 201, 0.12));
+	background: var(--color-primary-element-light));
 	color: var(--color-primary-element, #0082c9);
 	font-size: 0.74rem;
 	font-weight: 600;

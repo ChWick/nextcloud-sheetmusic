@@ -216,7 +216,6 @@ function openSong(songId: number) {
 					:options="setlistScopeOptions"
 					label="label"
 					:clearable="false"
-					:searchable="false"
 					:input-label="t('sheetmusic', 'Focus setlist')"
 					:class="$style.select"
 					data-test="practice-setlist-scope"

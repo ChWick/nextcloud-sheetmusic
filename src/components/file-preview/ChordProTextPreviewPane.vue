@@ -443,7 +443,7 @@ button[type='button'].ctrlBtn.ctrlActive {
 .metaPill {
 	padding: 2px 10px;
 	border-radius: 999px;
-	background: var(--color-primary-light, rgba(0, 130, 201, 0.14));
+	background: var(--color-primary-element-light));
 	color: var(--color-primary-element, #0082c9);
 	font-size: 0.78em;
 	font-weight: 700;
