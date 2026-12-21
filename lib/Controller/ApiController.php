@@ -28,10 +28,7 @@ use OCP\IRequest;
 use OCP\IUserSession;
 
 /**
- * Thin backwards-compatible API controller facade delegating to domain controllers.
- *
- * HTTP routes in `appinfo/routes.php` resolve directly to the domain controllers;
- * this facade remains available for legacy callers and integration tests.
+ * Main API controller facade delegating to specialized domain controllers and services.
  *
  * @psalm-suppress UnusedClass
  */
