@@ -88,7 +88,7 @@ class SongCommentController extends OCSController {
 
 		$comment = $this->commentsManager->create('users', $user->getUID(), self::OBJECT_TYPE, (string)$songId);
 		$comment->setVerb('comment');
-		$comment->setMessage($text);
+		$comment->setMessage($text, self::MAX_MESSAGE_LENGTH);
 		$comment->setCreationDateTime(new \DateTime());
 		$this->commentsManager->save($comment);
 
