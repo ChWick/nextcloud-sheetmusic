@@ -295,11 +295,10 @@ import {
   remapBreaksOnRemove,
   saveSetlistBreaks,
   saveSetlistConcertPlan,
+  setlistTimingSyncVersion,
   type SetlistBreak,
   type SetlistConcertPlan,
 } from '../utils/setlist-timing'
-import { downloadSetlistPdf } from '../utils/setlist-pdf-export'
-import { downloadSetlistSpreadsheet } from '../utils/catalog-spreadsheet'
 
 const props = withDefaults(
   defineProps<{
@@ -474,16 +473,22 @@ const selectedConcertPlan = ref<SetlistConcertPlan>({ targetMinutes: null, moder
 const isExportingSetlistPdf = ref(false)
 
 watch(
-  () => [props.selectedLibrary, selectedSetlist.value?.id] as const,
+  () => [props.selectedLibrary, selectedSetlist.value?.id, setlistTimingSyncVersion.value] as const,
   ([libId, setlistId]) => {
     selectedSetlistBreaks.value = setlistId ? loadSetlistBreaks(libId, setlistId) : []
     selectedConcertPlan.value = setlistId
       ? loadSetlistConcertPlan(libId, setlistId)
       : { targetMinutes: null, moderationSeconds: 0 }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [props.selectedLibrary, selectedSetlist.value?.id] as const,
+  () => {
     previewingFile.value = null
     closeSongPreview()
   },
-  { immediate: true },
 )
 
 function handleUpdateConcertPlan(plan: SetlistConcertPlan) {
@@ -530,6 +535,7 @@ async function handleExportSetlistSpreadsheet(format: 'xlsx' | 'csv') {
     return
   }
   const songsById = new Map(songs.value.map((s) => [s.id, s]))
+  const { downloadSetlistSpreadsheet } = await import('../utils/catalog-spreadsheet')
   await downloadSetlistSpreadsheet(
     selectedSetlist.value.name,
     selectedSetlistItems.value,
@@ -546,6 +552,7 @@ async function handleExportSetlistPdf() {
   isExportingSetlistPdf.value = true
   try {
     const songsById = new Map(songs.value.map((s) => [s.id, s]))
+    const { downloadSetlistPdf } = await import('../utils/setlist-pdf-export')
     await downloadSetlistPdf({
       title: selectedSetlist.value.name,
       items: selectedSetlistItems.value,

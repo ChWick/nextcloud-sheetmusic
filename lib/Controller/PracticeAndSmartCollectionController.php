@@ -213,6 +213,8 @@ class PracticeAndSmartCollectionController extends OCSController {
 		'stage_input_mapping',
 		'active_voices',
 		'stylus_settings',
+		'setlist_breaks',
+		'setlist_concert_plans',
 	];
 
 	private const MAX_USER_PREFS_BYTES = 32768;

@@ -6,7 +6,7 @@
 import type { ComputedRef } from 'vue'
 import type { NormalizedPoint, SheetAnnotation } from '../types/annotation'
 import type { EditorTool, EditorToolStyle } from './useAnnotationEditor'
-import { getCurrentScope, onScopeDispose, ref, watch } from 'vue'
+import { getCurrentScope, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { createUuid } from './useAnnotationEditor'
 import { computeBoundingBoxFromPoints, VIEWBOX_WIDTH } from '../utils/annotation'
 import { cloneAnnotation, roundNorm } from '../utils/annotationTransform'
@@ -48,7 +48,7 @@ const SWAP_PILL_TIMEOUT_MS = 6000
  * and the post-conversion candidate swap / "Keep ink" pill.
  */
 export function useHandwritingInput(opts: UseHandwritingInputOptions) {
-	const pendingStrokes = ref<NormalizedPoint[][]>([])
+	const pendingStrokes = shallowRef<NormalizedPoint[][]>([])
 	const swapState = ref<HandwritingSwapState | null>(null)
 
 	let recognizeTimer: ReturnType<typeof setTimeout> | null = null

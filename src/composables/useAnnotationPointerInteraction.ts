@@ -4,7 +4,7 @@ import type {
 	SheetAnnotation,
 } from '../types/annotation'
 import type { EditorTool, EditorToolStyle } from './useAnnotationEditor'
-import { ref, watch } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import { useAnnotationInlineEditors } from './useAnnotationInlineEditors'
 import { useHandwritingInput } from './useHandwritingInput'
 import { useStylusSettings } from './useStylusSettings'
@@ -124,7 +124,7 @@ export function useAnnotationPointerInteraction(opts: UseAnnotationPointerIntera
 		onUpdate: opts.onUpdate,
 		onDelete: opts.onDelete,
 	})
-	const activeHandwritingStroke = ref<NormalizedPoint[]>([])
+	const activeHandwritingStroke = shallowRef<NormalizedPoint[]>([])
 	const activeTouchPointers = new Set<number>()
 	let capturedPointerId: number | null = null
 	let isMultiTouchGesture = false

@@ -19,6 +19,8 @@ export interface UserUiPreferences {
 	stage_input_mapping?: Record<string, unknown>
 	active_voices?: Record<string, number | null>
 	stylus_settings?: Record<string, unknown>
+	setlist_breaks?: Record<string, unknown>
+	setlist_concert_plans?: Record<string, unknown>
 }
 
 type PreferencesListener = (prefs: UserUiPreferences) => void

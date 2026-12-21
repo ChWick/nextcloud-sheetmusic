@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, getCurrentScope, onUnmounted, ref, watch, type Ref } from 'vue'
+import { computed, getCurrentScope, onUnmounted, ref, shallowRef, watch, type Ref } from 'vue'
 import {
 	batchSetlistFileAnnotations,
 	batchSongAnnotations,
@@ -143,8 +143,8 @@ export function useAnnotationEditor(
 
 	const toolStyle = ref<EditorToolStyle>(createDefaultToolStyle())
 
-	const undoStack = ref<HistoryAction[]>([])
-	const redoStack = ref<HistoryAction[]>([])
+	const undoStack = shallowRef<HistoryAction[]>([])
+	const redoStack = shallowRef<HistoryAction[]>([])
 
 	const canUndo = computed(() => undoStack.value.length > 0)
 	const canRedo = computed(() => redoStack.value.length > 0)

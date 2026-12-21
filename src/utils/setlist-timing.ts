@@ -3,8 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { ref } from 'vue'
 import type { SetlistItem } from '../types/song'
 import { formatDuration, splitDurationHms } from './song-formatter'
+import {
+	hydrateUserPreferences,
+	onUserPreferencesHydrated,
+	queueUserPreferencesUpdate,
+} from './user-preferences-sync'
 
 export interface SetlistBreak {
 	id: string
@@ -37,6 +43,90 @@ export const MIN_BREAK_MINUTES = 1
 export const MAX_BREAK_MINUTES = 180
 
 const STORAGE_PREFIX = 'sheetmusic:setlist-breaks:'
+
+/** Reactive version counter incremented when remote setlist timing preferences hydrate. */
+export const setlistTimingSyncVersion = ref(0)
+
+let syncListenerRegistered = false
+
+function ensureSetlistTimingSyncListener(): void {
+	if (syncListenerRegistered) return
+	syncListenerRegistered = true
+	onUserPreferencesHydrated((remote) => {
+		if (typeof window === 'undefined') return
+		let changed = false
+		if (remote.setlist_breaks && typeof remote.setlist_breaks === 'object') {
+			for (const [compoundKey, rawBreaks] of Object.entries(remote.setlist_breaks)) {
+				const normalized = normalizeSetlistBreaks(rawBreaks)
+				const storageKey = `${STORAGE_PREFIX}${compoundKey}`
+				try {
+					if (normalized.length === 0) {
+						if (window.localStorage.getItem(storageKey) !== null) {
+							window.localStorage.removeItem(storageKey)
+							changed = true
+						}
+					} else {
+						const encoded = JSON.stringify(normalized)
+						if (window.localStorage.getItem(storageKey) !== encoded) {
+							window.localStorage.setItem(storageKey, encoded)
+							changed = true
+						}
+					}
+				} catch {
+					// Ignore storage errors
+				}
+			}
+		}
+		if (remote.setlist_concert_plans && typeof remote.setlist_concert_plans === 'object') {
+			for (const [compoundKey, rawPlan] of Object.entries(remote.setlist_concert_plans)) {
+				const normalized = normalizeSetlistConcertPlan(rawPlan)
+				const storageKey = `${PLAN_STORAGE_PREFIX}${compoundKey}`
+				try {
+					if (normalized.targetMinutes === null && normalized.moderationSeconds === 0) {
+						if (window.localStorage.getItem(storageKey) !== null) {
+							window.localStorage.removeItem(storageKey)
+							changed = true
+						}
+					} else {
+						const encoded = JSON.stringify(normalized)
+						if (window.localStorage.getItem(storageKey) !== encoded) {
+							window.localStorage.setItem(storageKey, encoded)
+							changed = true
+						}
+					}
+				} catch {
+					// Ignore storage errors
+				}
+			}
+		}
+		if (changed) {
+			setlistTimingSyncVersion.value += 1
+		}
+	})
+}
+
+function collectStoredMap(prefix: string): Record<string, unknown> {
+	const map: Record<string, unknown> = {}
+	if (typeof window === 'undefined') return map
+	try {
+		for (let i = 0; i < window.localStorage.length; i++) {
+			const key = window.localStorage.key(i)
+			if (!key || !key.startsWith(prefix)) continue
+			const suffix = key.slice(prefix.length)
+			const raw = window.localStorage.getItem(key)
+			if (suffix && raw) {
+				map[suffix] = JSON.parse(raw)
+			}
+		}
+	} catch {
+		// Ignore parse/storage errors
+	}
+	return map
+}
+
+export function resetSetlistTimingSyncForTests(): void {
+	syncListenerRegistered = false
+}
 
 function getStorageKey(libraryId: number, setlistId: number): string {
 	return `${STORAGE_PREFIX}${libraryId}:${setlistId}`
@@ -82,7 +172,11 @@ export function normalizeSetlistBreaks(raw: unknown, itemCount?: number): Setlis
  * @param setlistId Setlist ID
  */
 export function loadSetlistBreaks(libraryId: number, setlistId: number): SetlistBreak[] {
+	// Touch reactive version counter so Vue computed/watch callers re-evaluate on remote hydration
+	void setlistTimingSyncVersion.value
 	if (typeof window === 'undefined' || libraryId < 0 || setlistId <= 0) return []
+	ensureSetlistTimingSyncListener()
+	void hydrateUserPreferences()
 	try {
 		const raw = window.localStorage.getItem(getStorageKey(libraryId, setlistId))
 		if (!raw) return []
@@ -93,7 +187,7 @@ export function loadSetlistBreaks(libraryId: number, setlistId: number): Setlist
 }
 
 /**
- * Persist break markers for a setlist to localStorage.
+ * Persist break markers for a setlist to localStorage and sync to server preferences.
  *
  * @param libraryId Library ID
  * @param setlistId Setlist ID
@@ -101,6 +195,7 @@ export function loadSetlistBreaks(libraryId: number, setlistId: number): Setlist
  */
 export function saveSetlistBreaks(libraryId: number, setlistId: number, breaks: readonly SetlistBreak[]): void {
 	if (typeof window === 'undefined' || libraryId < 0 || setlistId <= 0) return
+	ensureSetlistTimingSyncListener()
 	try {
 		const normalized = normalizeSetlistBreaks(breaks)
 		if (normalized.length === 0) {
@@ -108,6 +203,11 @@ export function saveSetlistBreaks(libraryId: number, setlistId: number, breaks: 
 		} else {
 			window.localStorage.setItem(getStorageKey(libraryId, setlistId), JSON.stringify(normalized))
 		}
+		const allBreaks = collectStoredMap(STORAGE_PREFIX)
+		if (normalized.length === 0) {
+			allBreaks[`${libraryId}:${setlistId}`] = []
+		}
+		queueUserPreferencesUpdate({ setlist_breaks: allBreaks })
 	} catch {
 		// Ignore quota / storage errors
 	}
@@ -287,9 +387,12 @@ export function normalizeSetlistConcertPlan(raw: unknown): SetlistConcertPlan {
  * @param setlistId Setlist ID
  */
 export function loadSetlistConcertPlan(libraryId: number, setlistId: number): SetlistConcertPlan {
+	void setlistTimingSyncVersion.value
 	if (typeof window === 'undefined' || libraryId < 0 || setlistId <= 0) {
 		return { targetMinutes: null, moderationSeconds: 0 }
 	}
+	ensureSetlistTimingSyncListener()
+	void hydrateUserPreferences()
 	try {
 		const raw = window.localStorage.getItem(getPlanStorageKey(libraryId, setlistId))
 		if (!raw) return { targetMinutes: null, moderationSeconds: 0 }
@@ -300,7 +403,7 @@ export function loadSetlistConcertPlan(libraryId: number, setlistId: number): Se
 }
 
 /**
- * Persist concert timing plan for a setlist to localStorage.
+ * Persist concert timing plan for a setlist to localStorage and sync to server preferences.
  *
  * @param libraryId Library ID
  * @param setlistId Setlist ID
@@ -308,6 +411,7 @@ export function loadSetlistConcertPlan(libraryId: number, setlistId: number): Se
  */
 export function saveSetlistConcertPlan(libraryId: number, setlistId: number, plan: SetlistConcertPlan): void {
 	if (typeof window === 'undefined' || libraryId < 0 || setlistId <= 0) return
+	ensureSetlistTimingSyncListener()
 	const normalized = normalizeSetlistConcertPlan(plan)
 	try {
 		if (normalized.targetMinutes === null && normalized.moderationSeconds === 0) {
@@ -315,6 +419,11 @@ export function saveSetlistConcertPlan(libraryId: number, setlistId: number, pla
 		} else {
 			window.localStorage.setItem(getPlanStorageKey(libraryId, setlistId), JSON.stringify(normalized))
 		}
+		const allPlans = collectStoredMap(PLAN_STORAGE_PREFIX)
+		if (normalized.targetMinutes === null && normalized.moderationSeconds === 0) {
+			allPlans[`${libraryId}:${setlistId}`] = { targetMinutes: null, moderationSeconds: 0 }
+		}
+		queueUserPreferencesUpdate({ setlist_concert_plans: allPlans })
 	} catch {
 		// Ignore quota errors
 	}

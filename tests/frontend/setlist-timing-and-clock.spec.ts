@@ -7,14 +7,20 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SetlistBreakRow from '../../src/components/setlists/SetlistBreakRow.vue'
 import StageClockBadge from '../../src/components/setlists/StageClockBadge.vue'
+import * as ocsApi from '../../src/api/ocs'
 import {
 	computeSetlistTiming,
 	formatStageDuration,
 	loadSetlistBreaks,
+	loadSetlistConcertPlan,
 	remapBreaksOnRemove,
+	resetSetlistTimingSyncForTests,
 	saveSetlistBreaks,
+	saveSetlistConcertPlan,
+	setlistTimingSyncVersion,
 	type SetlistBreak,
 } from '../../src/utils/setlist-timing'
+import { resetUserPreferencesSyncForTests } from '../../src/utils/user-preferences-sync'
 
 describe('setlist timing, break markers, and stage clock', () => {
 	beforeEach(() => {
@@ -123,5 +129,59 @@ describe('setlist timing, break markers, and stage clock', () => {
 		expect(wrapper.find('[data-test="stage-clock-popover"]').exists()).toBe(false)
 		await badge.trigger('click')
 		expect(wrapper.find('[data-test="stage-clock-popover"]').exists()).toBe(false)
+	})
+
+	it('hydrates and syncs setlist breaks and concert timing plans via server user preferences', async () => {
+		vi.useFakeTimers()
+		resetUserPreferencesSyncForTests()
+		resetSetlistTimingSyncForTests()
+		;(window as unknown as { OC?: Record<string, string> }).OC = {
+			requestToken: 'tok-sync',
+			currentUser: 'alice',
+		}
+
+		vi.spyOn(ocsApi, 'ocsGet').mockResolvedValue({
+			setlist_breaks: {
+				'3:99': [{ id: 'brk-1', afterIndex: 1, label: 'Pause', durationMinutes: 20 }],
+			},
+			setlist_concert_plans: {
+				'3:99': { targetMinutes: 90, moderationSeconds: 30 },
+			},
+		})
+		const putSpy = vi.spyOn(ocsApi, 'ocsPut').mockImplementation(async (_url, body: unknown) => {
+			return (body as { preferences?: Record<string, unknown> })?.preferences ?? {}
+		})
+
+		const beforeVer = setlistTimingSyncVersion.value
+		expect(loadSetlistBreaks(3, 99)).toEqual([])
+		await vi.runAllTimersAsync()
+
+		expect(setlistTimingSyncVersion.value).toBeGreaterThan(beforeVer)
+		expect(loadSetlistBreaks(3, 99)).toEqual([
+			{ id: 'brk-1', afterIndex: 1, label: 'Pause', durationMinutes: 20 },
+		])
+		expect(loadSetlistConcertPlan(3, 99)).toEqual({ targetMinutes: 90, moderationSeconds: 30 })
+
+		saveSetlistBreaks(3, 99, [{ id: 'brk-2', afterIndex: 0, label: 'Short Break', durationMinutes: 10 }])
+		saveSetlistConcertPlan(3, 99, { targetMinutes: 75, moderationSeconds: 15 })
+		vi.advanceTimersByTime(400)
+		await Promise.resolve()
+
+		expect(putSpy).toHaveBeenCalledTimes(1)
+		expect(putSpy.mock.calls[0]?.[1]).toEqual({
+			preferences: {
+				setlist_breaks: {
+					'3:99': [{ id: 'brk-2', afterIndex: 0, label: 'Short Break', durationMinutes: 10 }],
+				},
+				setlist_concert_plans: {
+					'3:99': { targetMinutes: 75, moderationSeconds: 15 },
+				},
+			},
+		})
+
+		delete (window as unknown as { OC?: unknown }).OC
+		resetUserPreferencesSyncForTests()
+		resetSetlistTimingSyncForTests()
+		vi.restoreAllMocks()
 	})
 })

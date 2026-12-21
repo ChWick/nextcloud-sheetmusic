@@ -316,8 +316,6 @@ import { loadState } from '@nextcloud/initial-state';
 import { ref, computed, defineAsyncComponent, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
-import SongEditor from '../components/SongEditor.vue';
-import SongViewer from '../components/SongViewer.vue';
 import SongFilterBar from '../components/SongFilterBar.vue';
 import ViewHeader from '../components/ViewHeader.vue';
 import NotFoundState from '../components/NotFoundState.vue';
@@ -326,8 +324,12 @@ import SongSelectionBanner from './songs/SongSelectionBanner.vue';
 import SongsViewHeaderControls from './songs/SongsViewHeaderControls.vue';
 import SongsViewModals from './songs/SongsViewModals.vue';
 
+const SongEditor = defineAsyncComponent(() => import('../components/SongEditor.vue'));
+const SongViewer = defineAsyncComponent(() => import('../components/SongViewer.vue'));
 const SongPdfModifier = defineAsyncComponent(() => import('../components/song-pdf/SongPdfModifier.vue'));
 const SongFilePreviewSidebar = defineAsyncComponent(() => import('./song-viewer/SongFilePreviewSidebar.vue'));
+const SongCardView = defineAsyncComponent(() => import('./songs/SongCardView.vue'));
+const SongSimpleListView = defineAsyncComponent(() => import('./songs/SongSimpleListView.vue'));
 import type { Song, LibraryData, SetlistItem } from '../types/song';
 import { sortSongs } from '../utils/song-formatter';
 import { buildSongGroupVisuals, groupSongsByCluster } from '../utils/song-group-visuals';
@@ -339,8 +341,6 @@ import { useSongMerge } from '../composables/useSongMerge';
 import { useSongListPreferences } from '../composables/useSongListPreferences';
 import { useSongBatchUpdate } from '../composables/useSongBatchUpdate';
 import SongTableView from './songs/SongTableView.vue';
-import SongCardView from './songs/SongCardView.vue';
-import SongSimpleListView from './songs/SongSimpleListView.vue';
 import SongPagination from './songs/SongPagination.vue';
 import SmartCollectionsBar from './songs/SmartCollectionsBar.vue';
 import { useSongPreviewSidebar } from '../composables/useSongPreviewSidebar';
@@ -370,9 +370,19 @@ const canWrite = computed(() => {
 });
 const autoPdfMetadata = computed(() => currentLibrary.value?.autoPdfMetadata ?? true);
 
-const songViewerRef = ref<InstanceType<typeof SongViewer> | null>(null);
-const songEditorRef = ref<InstanceType<typeof SongEditor> | null>(null);
-const createSongEditorRef = ref<InstanceType<typeof SongEditor> | null>(null);
+interface SongViewerExposed {
+  openAddToSetlist: () => void;
+  openExportPdf: () => void;
+  promptDelete: () => void;
+}
+interface SongEditorExposed {
+  promptDelete: () => void;
+  saveSong: (closeAfter?: boolean) => Promise<void> | void;
+}
+
+const songViewerRef = ref<SongViewerExposed | null>(null);
+const songEditorRef = ref<SongEditorExposed | null>(null);
+const createSongEditorRef = ref<SongEditorExposed | null>(null);
 
 const {
   viewMode,
