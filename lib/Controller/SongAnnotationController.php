@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Controller;
 
+use OCA\SheetMusic\Db\FileSettingsMapper;
 use OCA\SheetMusic\Db\InternalSetlistFileMapper;
 use OCA\SheetMusic\Db\InternalSongAnnotation;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
@@ -52,6 +53,7 @@ class SongAnnotationController extends OCSController {
 		private ?InternalSongMapper $songMapper = null,
 		private ?InternalSongFileMapper $songFileMapper = null,
 		private ?InternalSetlistFileMapper $setlistFileMapper = null,
+		private ?FileSettingsMapper $fileSettingsMapper = null,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -378,10 +380,12 @@ class SongAnnotationController extends OCSController {
 		if ($accessStatus !== null) {
 			return new DataResponse([], $accessStatus);
 		}
-		if ($fileId <= 0 || $this->config === null) {
+		if ($fileId <= 0 || ($this->fileSettingsMapper === null && $this->config === null)) {
 			return new DataResponse(['font' => 'bravura']);
 		}
-		$stored = $this->config->getAppValue($this->appName, self::FILE_MUSIC_FONT_CONFIG_PREFIX . $fileId, 'bravura');
+		$stored = $this->fileSettingsMapper !== null
+			? $this->fileSettingsMapper->getMusicFont($fileId, 'bravura')
+			: $this->config->getAppValue($this->appName, self::FILE_MUSIC_FONT_CONFIG_PREFIX . $fileId, 'bravura');
 		$font = in_array($stored, self::ALLOWED_MUSIC_FONTS, true) ? $stored : 'bravura';
 		return new DataResponse(['font' => $font]);
 	}
@@ -393,7 +397,7 @@ class SongAnnotationController extends OCSController {
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
 		}
-		if ($fileId <= 0 || $this->config === null) {
+		if ($fileId <= 0 || ($this->fileSettingsMapper === null && $this->config === null)) {
 			return new DataResponse(['error' => 'Invalid file ID'], Http::STATUS_BAD_REQUEST);
 		}
 		if ($this->libraryService !== null && !$this->canUserAccessFile($user, $fileId, true)) {
@@ -404,7 +408,11 @@ class SongAnnotationController extends OCSController {
 		if (!in_array($font, self::ALLOWED_MUSIC_FONTS, true)) {
 			return new DataResponse(['error' => 'Invalid music font'], Http::STATUS_BAD_REQUEST);
 		}
-		$this->config->setAppValue($this->appName, self::FILE_MUSIC_FONT_CONFIG_PREFIX . $fileId, $font);
+		if ($this->fileSettingsMapper !== null) {
+			$this->fileSettingsMapper->setMusicFont($fileId, $font);
+		} elseif ($this->config !== null) {
+			$this->config->setAppValue($this->appName, self::FILE_MUSIC_FONT_CONFIG_PREFIX . $fileId, $font);
+		}
 		return new DataResponse(['font' => $font]);
 	}
 
@@ -417,10 +425,12 @@ class SongAnnotationController extends OCSController {
 		if ($accessStatus !== null) {
 			return new DataResponse([], $accessStatus);
 		}
-		if ($fileId <= 0 || $this->config === null) {
+		if ($fileId <= 0 || ($this->fileSettingsMapper === null && $this->config === null)) {
 			return new DataResponse(['layers' => $this->sanitizeAnnotationLayers([])]);
 		}
-		$raw = $this->config->getAppValue($this->appName, self::FILE_ANNOTATION_LAYERS_CONFIG_PREFIX . $fileId, '');
+		$raw = $this->fileSettingsMapper !== null
+			? $this->fileSettingsMapper->getAnnotationLayersJson($fileId)
+			: $this->config->getAppValue($this->appName, self::FILE_ANNOTATION_LAYERS_CONFIG_PREFIX . $fileId, '');
 		if ($raw === '') {
 			return new DataResponse(['layers' => $this->sanitizeAnnotationLayers([])]);
 		}
@@ -436,7 +446,7 @@ class SongAnnotationController extends OCSController {
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
 		}
-		if ($fileId <= 0 || $this->config === null) {
+		if ($fileId <= 0 || ($this->fileSettingsMapper === null && $this->config === null)) {
 			return new DataResponse(['error' => 'Invalid file ID'], Http::STATUS_BAD_REQUEST);
 		}
 		if ($this->libraryService !== null && !$this->canUserAccessFile($user, $fileId, true)) {
@@ -451,7 +461,11 @@ class SongAnnotationController extends OCSController {
 		if ($encoded === false) {
 			return new DataResponse(['error' => 'Failed to encode layers'], Http::STATUS_BAD_REQUEST);
 		}
-		$this->config->setAppValue($this->appName, self::FILE_ANNOTATION_LAYERS_CONFIG_PREFIX . $fileId, $encoded);
+		if ($this->fileSettingsMapper !== null) {
+			$this->fileSettingsMapper->setAnnotationLayersJson($fileId, $encoded);
+		} elseif ($this->config !== null) {
+			$this->config->setAppValue($this->appName, self::FILE_ANNOTATION_LAYERS_CONFIG_PREFIX . $fileId, $encoded);
+		}
 		return new DataResponse(['layers' => $sanitized]);
 	}
 

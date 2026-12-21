@@ -886,10 +886,9 @@ class InternalSongMapper {
 
 		$voiceVariants = [];
 		try {
-			$config = \OC::$server->get(\OCP\IConfig::class);
-			$voiceVariants = (new \OCA\SheetMusic\Service\EntityMetadataStore($config))->getVoiceVariantsMap($libraryId);
+			$voiceVariants = (new \OCA\SheetMusic\Service\EntityMetadataStore(null, $this->db))->getVoiceVariantsMap($libraryId);
 		} catch (\Throwable) {
-			// Unit tests without full Nextcloud server container
+			// Ignore if table has not been migrated in isolated schema test
 		}
 		if ($voiceVariants !== []) {
 			foreach ($mergedVoices as $voiceObj) {

@@ -77,4 +77,31 @@ final class EntityMetadataStoreTest extends TestCase {
 		$leadSheet = $meta->setVoiceVariant(1, 9, ['clef' => 'G', 'transposition' => 'Bb', 'role' => 'lead_sheet']);
 		self::assertSame('lead_sheet', $leadSheet['role']);
 	}
+
+	public function testDatabaseBackedPersistenceAvoidsAppConfigAndCleansDefaults(): void {
+		$db = \OC::$server->get(\OCP\IDBConnection::class);
+		$config = $this->createMock(IConfig::class);
+		$config->expects(self::never())->method('setAppValue');
+
+		$libId = 998877;
+		$meta = new EntityMetadataStore($config, $db);
+		$meta->updateSetlistMeta($libId, 11, isDraft: false, clearReferenceBook: true);
+		$meta->setVoiceVariant($libId, 22, ['clef' => '', 'transposition' => '', 'role' => '']);
+
+		self::assertSame(['isDraft' => true, 'referenceBookId' => 5], $meta->updateSetlistMeta($libId, 11, isDraft: true, referenceBookId: 5));
+		self::assertSame(['isDraft' => true, 'referenceBookId' => 5], $meta->getSetlistMeta($libId, 11));
+
+		self::assertSame(['clef' => 'C', 'transposition' => 'F', 'role' => 'part'], $meta->setVoiceVariant($libId, 22, [
+			'clef' => 'C',
+			'transposition' => 'F',
+			'role' => 'part',
+		]));
+		self::assertSame('C', $meta->getVoiceVariantsMap($libId)[22]['clef']);
+
+		// Cleaning back to defaults deletes rows cleanly
+		$meta->updateSetlistMeta($libId, 11, isDraft: false, clearReferenceBook: true);
+		$meta->setVoiceVariant($libId, 22, ['clef' => '', 'transposition' => '', 'role' => '']);
+		self::assertSame([], $meta->getSetlistMetaMap($libId));
+		self::assertSame([], $meta->getVoiceVariantsMap($libId));
+	}
 }
