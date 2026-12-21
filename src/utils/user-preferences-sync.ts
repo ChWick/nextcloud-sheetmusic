@@ -41,7 +41,7 @@ export function canSyncUserPreferences(forceAllow = false): boolean {
 	if (forceAllow) return true
 	if (typeof window === 'undefined' || isEffectivelyOffline()) return false
 	try {
-		if (Boolean(loadState('sheetmusic', 'isPublicShare', false))) {
+		if (loadState('sheetmusic', 'isPublicShare', false)) {
 			return false
 		}
 	} catch {
