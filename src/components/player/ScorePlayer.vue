@@ -586,7 +586,6 @@ watch(currentIndex, () => {
 				:score-files="currentScoreFiles"
 				:selected-file-id="currentFile?.id ?? null"
 				:voices="allVoices"
-				:active-voice-id="activeVoiceId"
 				:bookmarks="resolvedPerformanceBookmarks"
 				:unmapped-bookmark="unmappedSetlistBookmark"
 				:current-page="previewerRef?.currentPage ?? 1"

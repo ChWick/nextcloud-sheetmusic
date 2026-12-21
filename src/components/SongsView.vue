@@ -86,7 +86,6 @@
       :initial-mode="(route.query.pdfMode as 'rotate' | 'split' | 'crop' | 'enhance' | 'bookmarks' | undefined)"
       :initial-fullscreen="route.query.fullscreen === '1'"
       :auto-pdf-metadata="autoPdfMetadata"
-      v-bind="entityListsProps"
       @saved="handlePdfModifierSaved"
       @cancel="closeModifyPdf" />
     <SongViewer
@@ -98,7 +97,6 @@
       :all-songs="songs"
       :library-id="selectedLibrary"
       :can-write="canWrite"
-      :initial-fullscreen="route.query.fullscreen === '1'"
       v-bind="entityListsProps"
       :voices="voices"
       @back="goBackToSongs"

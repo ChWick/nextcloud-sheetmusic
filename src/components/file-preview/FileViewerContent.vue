@@ -19,7 +19,6 @@ import type { ScoreColorMode } from '../../utils/performance-settings'
 
 const props = withDefaults(defineProps<{
 	file: Pick<SongFile, 'id' | 'path'> & { fileSize?: number | null }
-	files?: SongFile[]
 	filePath: string
 	fileName?: string
 	isPdf: boolean
@@ -31,19 +30,13 @@ const props = withDefaults(defineProps<{
 	canWrite?: boolean
 	isFullscreen?: boolean
 	bookmarks?: Bookmark[]
-	activeBookmarkPage?: number
 	scoreColorMode?: ScoreColorMode
 	scoreBrightness?: number
 	scoreSepia?: number
-	showPlay?: boolean
-	showBookmarks?: boolean
-	showModifyPdf?: boolean
-	showVersions?: boolean
 	showExternal?: boolean
 	showBack?: boolean
 	backLabel?: string
 }>(), {
-	files: () => [],
 	fileName: undefined,
 	pageOrder: undefined,
 	targetPage: undefined,
@@ -52,14 +45,9 @@ const props = withDefaults(defineProps<{
 	canWrite: true,
 	isFullscreen: false,
 	bookmarks: () => [],
-	activeBookmarkPage: undefined,
 	scoreColorMode: 'normal',
 	scoreBrightness: 100,
 	scoreSepia: 0,
-	showPlay: false,
-	showBookmarks: false,
-	showModifyPdf: false,
-	showVersions: false,
 	showExternal: true,
 	showBack: false,
 	backLabel: undefined,

@@ -155,16 +155,15 @@ function toggleColumn(key: SongColumn) {
 			<div :class="$style.section">
 				<div :class="$style.sectionLabel">{{ t('sheetmusic', 'Columns') }}</div>
 				<div :class="$style.columnsGrid">
-					<label
+					<NcCheckboxRadioSwitch
 						v-for="col in columnOptions"
 						:key="col.key"
-						:class="$style.columnOption">
-						<input
-							type="checkbox"
-							:checked="visibleColumns.includes(col.key)"
-							@change="toggleColumn(col.key)">
-						<span>{{ col.label }}</span>
-					</label>
+						type="checkbox"
+						:model-value="visibleColumns.includes(col.key)"
+						:class="$style.columnOption"
+						@update:model-value="toggleColumn(col.key)">
+						{{ col.label }}
+					</NcCheckboxRadioSwitch>
 				</div>
 			</div>
 	</ViewportPopover>

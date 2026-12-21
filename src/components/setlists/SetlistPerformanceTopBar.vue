@@ -45,7 +45,6 @@ const props = withDefaults(defineProps<{
 	scoreFiles?: SongFile[]
 	selectedFileId?: number | string | null
 	voices?: Voice[]
-	activeVoiceId?: number | null
 	bookmarks?: ResolvedPerformanceBookmark[]
 	unmappedBookmark?: { id: number; name: string } | null
 	currentPage?: number
@@ -63,13 +62,13 @@ const props = withDefaults(defineProps<{
 	isSetlistOverride: boolean
 }>(), {
 	setlistName: '',
+	bookmarkName: null,
 	showItemCounter: true,
 	songKeyLabel: null,
 	songTempo: null,
 	scoreFiles: () => [],
 	selectedFileId: null,
 	voices: () => [],
-	activeVoiceId: null,
 	bookmarks: () => [],
 	unmappedBookmark: null,
 	currentPage: 1,

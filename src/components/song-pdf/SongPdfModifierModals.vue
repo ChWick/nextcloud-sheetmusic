@@ -115,7 +115,6 @@ const emit = defineEmits<{
 		:initial-angle="pageRotations[rotateModalPage - 1] || 0"
 		:initial-crop-to-original-size="pageRotateCropToOriginal[rotateModalPage] || false"
 		:all-pages-count="totalPages"
-		:crop="pageCrops[rotateModalPage]"
 		@apply="(angle, scope, cropToOriginal) => emit('apply-custom-rotation', angle, scope, cropToOriginal)"
 		@change-page="rotateModalPage = $event" />
 

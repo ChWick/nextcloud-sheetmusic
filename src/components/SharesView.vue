@@ -348,7 +348,6 @@ watch(
 			:library-id="selectedLibrary"
 			:library-name="libraryDisplayName"
 			:sublibrary="activeSublibrary"
-			:sublibrary-path="activeSublibrary ? `${overview?.library.path}/SubLibraries/${activeSublibrary.slug}` : ''"
 			@close="onShareDialogClose" />
 	</div>
 </template>

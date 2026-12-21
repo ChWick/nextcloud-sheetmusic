@@ -21,7 +21,6 @@ const props = withDefaults(defineProps<{
 	allSongs?: Song[]
 	libraryId: number
 	voices?: Voice[]
-	activeVoiceId?: number | null
 	selectedFileId?: string | number | null
 	playingFileId?: string | number | null
 	isPlaybackPlaying?: boolean
@@ -29,7 +28,6 @@ const props = withDefaults(defineProps<{
 }>(), {
 	allSongs: () => [],
 	voices: () => [],
-	activeVoiceId: null,
 	selectedFileId: null,
 	playingFileId: null,
 	isPlaybackPlaying: false,

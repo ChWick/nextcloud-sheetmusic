@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import PageNavControls from '../PageNavControls.vue'
@@ -619,14 +620,24 @@ watch(
 			<div :class="$style.dialogFooter">
 				<div :class="$style.scopeSelection">
 					<span :class="$style.scopeLabel">{{ t('sheetmusic', 'Apply to:') }}</span>
-					<label :class="$style.radioLabel">
-						<input v-model="applyScope" type="radio" value="all" />
+					<NcCheckboxRadioSwitch
+						:model-value="applyScope"
+						type="radio"
+						name="enhanceScope"
+						value="all"
+						:class="$style.radioLabel"
+						@update:model-value="applyScope = 'all'">
 						{{ t('sheetmusic', 'All Pages ({total})', { total: totalPages }, { escape: false }) }}
-					</label>
-					<label :class="$style.radioLabel">
-						<input v-model="applyScope" type="radio" value="current" />
+					</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch
+						:model-value="applyScope"
+						type="radio"
+						name="enhanceScope"
+						value="current"
+						:class="$style.radioLabel"
+						@update:model-value="applyScope = 'current'">
 						{{ t('sheetmusic', 'Current Page Only (Page {page})', { page: pageNum }, { escape: false }) }}
-					</label>
+					</NcCheckboxRadioSwitch>
 				</div>
 
 				<div :class="$style.footerBtns">

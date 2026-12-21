@@ -187,6 +187,7 @@ function adjustTranspose(delta: number) {
 	<div
 		:class="[$style.pane, nightMode && $style.nightPane]"
 		:style="stageStyle"
+		:aria-label="fileName || undefined"
 		data-test="chordpro-preview-pane">
 		<div :class="$style.controlsBar">
 			<div :class="$style.controlGroup">

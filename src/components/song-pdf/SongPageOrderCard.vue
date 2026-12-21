@@ -16,7 +16,6 @@ const props = withDefaults(
 	defineProps<{
 		pageNum: number
 		sequenceIndex?: number | null
-		sequenceTotal?: number | null
 		thumbnailUrl?: string
 		occurrenceCount?: number
 		cardWidth?: number
@@ -28,7 +27,6 @@ const props = withDefaults(
 	}>(),
 	{
 		sequenceIndex: null,
-		sequenceTotal: null,
 		thumbnailUrl: '',
 		occurrenceCount: 0,
 		cardWidth: 160,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 
 withDefaults(
@@ -26,24 +27,24 @@ const emit = defineEmits<{
 		<!-- Scope selector -->
 		<div :class="$style.scopeSelector">
 			<span :class="$style.scopeLabel">{{ t('sheetmusic', 'Apply crop to:') }}</span>
-			<label :class="$style.radioOption">
-				<input
-					type="radio"
-					value="current"
-					name="cropScope"
-					:checked="applyScope === 'current'"
-					@change="emit('update:applyScope', 'current')">
-				<span>{{ t('sheetmusic', 'Page {page} only', { page: pageNum }, { escape: false }) }}</span>
-			</label>
-			<label :class="$style.radioOption">
-				<input
-					type="radio"
-					value="all"
-					name="cropScope"
-					:checked="applyScope === 'all'"
-					@change="emit('update:applyScope', 'all')">
-				<span>{{ t('sheetmusic', 'All pages ({count})', { count: allPagesCount }, { escape: false }) }}</span>
-			</label>
+			<NcCheckboxRadioSwitch
+				type="radio"
+				value="current"
+				name="cropScope"
+				:model-value="applyScope"
+				:class="$style.radioOption"
+				@update:model-value="emit('update:applyScope', 'current')">
+				{{ t('sheetmusic', 'Page {page} only', { page: pageNum }, { escape: false }) }}
+			</NcCheckboxRadioSwitch>
+			<NcCheckboxRadioSwitch
+				type="radio"
+				value="all"
+				name="cropScope"
+				:model-value="applyScope"
+				:class="$style.radioOption"
+				@update:model-value="emit('update:applyScope', 'all')">
+				{{ t('sheetmusic', 'All pages ({count})', { count: allPagesCount }, { escape: false }) }}
+			</NcCheckboxRadioSwitch>
 		</div>
 
 		<!-- Action buttons -->

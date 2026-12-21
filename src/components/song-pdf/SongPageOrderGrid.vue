@@ -223,7 +223,6 @@ function onDropEndZone(event: DragEvent) {
 						:key="`seq-${seqIdx}-${p}`"
 						:page-num="p"
 						:sequence-index="seqIdx"
-						:sequence-total="pageSequence.length"
 						:thumbnail-url="pageThumbnails[p]"
 						:occurrence-count="pageOccurrences[p] ?? 0"
 						:card-width="cardWidth"

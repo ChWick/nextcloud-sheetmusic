@@ -4,7 +4,7 @@ export type { OriginalSongAction } from './OriginalSongActionSelector.vue'
 </script>
 
 <script setup lang="ts">
-import type { Song, SongFile, Book, Composer, Collection, Artist, Genre, Arranger, Key, CustomGroup, Year, Signature, SourceType, Voice, LibraryData } from '../../types/song'
+import type { Song, SongFile, LibraryData } from '../../types/song'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { getPdfFiles, pickPrimarySongFile } from '../../utils/file'
@@ -36,34 +36,12 @@ const props = withDefaults(
 		autoPdfMetadata?: boolean
 		initialMode?: 'rotate' | 'split' | 'crop' | 'enhance' | 'bookmarks'
 		initialFullscreen?: boolean
-		books?: Book[]
-		composers?: Composer[]
-		collections?: Collection[]
-		artists?: Artist[]
-		genres?: Genre[]
-		keys?: Key[]
-		customGroups?: CustomGroup[]
-		years?: Year[]
-		signatures?: Signature[]
-		sourceTypes?: SourceType[]
-		voices?: Voice[]
-		arrangers?: Arranger[]
 	}>(),
 	{
+		fileId: undefined,
 		autoPdfMetadata: true,
+		initialMode: undefined,
 		initialFullscreen: false,
-		books: () => [],
-		composers: () => [],
-		collections: () => [],
-		artists: () => [],
-		genres: () => [],
-		keys: () => [],
-		customGroups: () => [],
-		years: () => [],
-		signatures: () => [],
-		sourceTypes: () => [],
-		voices: () => [],
-		arrangers: () => [],
 	},
 )
 

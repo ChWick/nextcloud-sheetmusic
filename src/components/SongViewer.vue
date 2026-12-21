@@ -78,7 +78,6 @@ const props = withDefaults(
 		arrangers?: Arranger[]
 		hideHeader?: boolean
 		canWrite?: boolean
-		initialFullscreen?: boolean
 	}>(),
 	{
 		song: null,
@@ -98,7 +97,6 @@ const props = withDefaults(
 		arrangers: () => [],
 		hideHeader: false,
 		canWrite: true,
-		initialFullscreen: false,
 	},
 )
 
@@ -645,7 +643,6 @@ defineExpose({
 					:all-songs="allSongs"
 					:library-id="libraryId"
 					:voices="catalogVoices"
-					:active-voice-id="activeVoiceId"
 					:selected-file-id="previewDialogFile?.id ?? null"
 					:playing-file-id="playback.selectedSourceKey.value"
 					:is-playback-playing="playback.isPlaying.value"

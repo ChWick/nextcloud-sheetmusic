@@ -12,7 +12,6 @@ import RestoreIcon from 'vue-material-design-icons/Restore.vue'
 import Grid from 'vue-material-design-icons/Grid.vue'
 import CrosshairsGps from 'vue-material-design-icons/CrosshairsGps.vue'
 import SongPdfRotateControls from './SongPdfRotateControls.vue'
-import type { PageCrop } from './crop-types'
 
 const props = defineProps<{
 	open: boolean
@@ -22,7 +21,6 @@ const props = defineProps<{
 	initialAngle?: number
 	initialCropToOriginalSize?: boolean
 	allPagesCount: number
-	crop?: PageCrop | null
 }>()
 
 const emit = defineEmits<{

@@ -25,13 +25,11 @@ const props = withDefaults(
 		libraryName?: string
 		ownerId?: string | null
 		sublibrary?: Sublibrary | null
-		sublibraryPath?: string
 	}>(),
 	{
 		libraryName: '',
 		ownerId: '',
 		sublibrary: null,
-		sublibraryPath: '',
 	},
 )
 

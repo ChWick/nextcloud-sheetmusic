@@ -340,7 +340,6 @@ watch(
 			v-if="isShareOpen && sharingSub"
 			:library-id="selectedLibrary"
 			:sublibrary="sharingSub"
-			:sublibrary-path="`${libraryFolderPath}/SubLibraries/${sharingSub.slug}`"
 			@close="isShareOpen = false" />
 	</div>
 </template>
