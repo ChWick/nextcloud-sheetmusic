@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import type { Setlist, SetlistFile, SetlistItem } from '../types/song'
 import {
@@ -20,8 +20,8 @@ import { formatDuration } from '../utils/song-formatter'
 export function useSetlists(getLibraryId: () => number) {
   const setlists = ref<Setlist[]>([])
   const selectedSetlist = ref<Setlist | null>(null)
-  const selectedSetlistItems = ref<SetlistItem[]>([])
-  const selectedSetlistFiles = ref<SetlistFile[]>([])
+  const selectedSetlistItems = shallowRef<SetlistItem[]>([])
+  const selectedSetlistFiles = shallowRef<SetlistFile[]>([])
 
   const isLoading = ref(false)
   const isLoadingItems = ref(false)
@@ -136,7 +136,7 @@ export function useSetlists(getLibraryId: () => number) {
       const updated = await apiUpdateSetlistItem(libraryId, selectedSetlist.value.id, itemId, { bookmarkId })
       const index = selectedSetlistItems.value.findIndex(it => it.id === itemId)
       if (index !== -1 && updated) {
-        selectedSetlistItems.value.splice(index, 1, updated)
+        selectedSetlistItems.value = selectedSetlistItems.value.map((it, idx) => (idx === index ? updated : it))
       }
     } catch (err: unknown) {
       errorMessage.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not update bookmark')
@@ -151,7 +151,7 @@ export function useSetlists(getLibraryId: () => number) {
       const updated = await apiUpdateSetlistItem(libraryId, selectedSetlist.value.id, itemId, { songId })
       const index = selectedSetlistItems.value.findIndex(it => it.id === itemId)
       if (index !== -1 && updated) {
-        selectedSetlistItems.value.splice(index, 1, updated)
+        selectedSetlistItems.value = selectedSetlistItems.value.map((it, idx) => (idx === index ? updated : it))
       }
     } catch (err: unknown) {
       errorMessage.value = err instanceof Error ? err.message : t('sheetmusic', 'Could not switch song version')

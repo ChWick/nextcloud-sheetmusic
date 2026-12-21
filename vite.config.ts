@@ -43,6 +43,24 @@ export default createAppConfig(
 							if (id.includes('node_modules/opensheetmusicdisplay') || id.includes('node_modules/vexflow')) {
 								return 'osmd'
 							}
+							if (id.includes('node_modules/@tonejs/midi') || id.includes('node_modules/midi-file')) {
+								return 'midi'
+							}
+							if (
+								id.includes('node_modules/highlight.js')
+								|| id.includes('node_modules/lowlight')
+								|| id.includes('node_modules/micromark')
+								|| id.includes('node_modules/mdast')
+								|| id.includes('node_modules/hast')
+								|| id.includes('node_modules/remark')
+								|| id.includes('node_modules/rehype')
+								|| id.includes('node_modules/unified')
+							) {
+								return 'richtext-vendor'
+							}
+							if (id.includes('src/utils/handwritingTemplates')) {
+								return 'handwriting-templates'
+							}
 						},
 					},
 				},

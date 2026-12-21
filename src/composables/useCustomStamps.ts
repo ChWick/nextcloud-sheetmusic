@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, ref } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { ocsGet, ocsPut } from '../api/ocs'
 import type { CustomStamp } from '../types/annotation'
 import { DEFAULT_CUSTOM_STAMP_CATEGORY, getCustomStampCategories } from '../utils/customStamps'
@@ -11,7 +11,7 @@ import { isEffectivelyOffline } from './useOnlineStatus'
 
 const STORAGE_KEY = 'sheetmusic:custom-stamps:v1'
 
-const sharedStamps = ref<CustomStamp[]>([])
+const sharedStamps = shallowRef<CustomStamp[]>([])
 let hasHydratedLocal = false
 let hasSyncedRemote = false
 

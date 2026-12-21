@@ -316,7 +316,6 @@ import { loadState } from '@nextcloud/initial-state';
 import { ref, computed, defineAsyncComponent, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
-import { downloadLibrarySpreadsheet } from '../utils/catalog-spreadsheet';
 import SongEditor from '../components/SongEditor.vue';
 import SongViewer from '../components/SongViewer.vue';
 import SongFilterBar from '../components/SongFilterBar.vue';
@@ -594,6 +593,7 @@ function handlePublicDomainImported(data: LibraryData, createdSongId: number) {
 }
 
 async function handleExportCatalog(format: 'xlsx' | 'csv') {
+  const { downloadLibrarySpreadsheet } = await import('../utils/catalog-spreadsheet');
   await downloadLibrarySpreadsheet(sortedSongs.value, 'sheetmusic-catalog', format);
 }
 

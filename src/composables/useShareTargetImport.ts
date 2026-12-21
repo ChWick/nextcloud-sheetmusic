@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import { apiDelete, apiGet, apiPost } from '../api/client'
@@ -21,8 +21,8 @@ export interface ShareImportResult {
  * selected share-target import action.
  */
 export function useShareTargetImport() {
-	const songs = ref<Song[]>([])
-	const setlists = ref<Setlist[]>([])
+	const songs = shallowRef<Song[]>([])
+	const setlists = shallowRef<Setlist[]>([])
 	const loadedLibraryId = ref(-1)
 	const isLoadingTargets = ref(false)
 	const isSubmitting = ref(false)

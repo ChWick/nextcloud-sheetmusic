@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, ref, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { fetchSetlistFileAnnotations } from '../api/annotations'
 import { getSetlistFileContentUrl } from '../api/setlists'
 import type { SheetAnnotation } from '../types/annotation'
@@ -18,7 +18,7 @@ export function useSetlistFileAnnotations(
 		enabled?: boolean
 	},
 ) {
-	const annotations = ref<SheetAnnotation[]>([])
+	const annotations = shallowRef<SheetAnnotation[]>([])
 
 	const isPdf = computed(() => {
 		const { file } = getTarget()

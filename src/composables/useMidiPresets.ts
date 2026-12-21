@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 import { ocsGet, ocsPut } from '../api/ocs'
 import type { MidiCommand, MidiPreset } from '../types/song'
 import { formatMidiCommandSummary } from '../utils/web-midi'
@@ -11,7 +11,7 @@ import { isEffectivelyOffline } from './useOnlineStatus'
 
 const STORAGE_KEY = 'sheetmusic:midi-presets:v1'
 
-const sharedPresets = ref<MidiPreset[]>([])
+const sharedPresets = shallowRef<MidiPreset[]>([])
 let hasHydratedLocal = false
 let hasSyncedRemote = false
 

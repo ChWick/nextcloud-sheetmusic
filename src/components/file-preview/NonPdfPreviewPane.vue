@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { getFileName } from '../../utils/file'
 import type { PreviewFileKind } from '../../utils/file-preview-kind'
 import { isNightScoreMode, type ScoreColorMode } from '../../utils/performance-settings'
+import type { XlsxSheet } from '../../types/ui-contracts'
 import AudioMidiPreviewPane from './AudioMidiPreviewPane.vue'
 import ChordProTextPreviewPane from './ChordProTextPreviewPane.vue'
-import DocxPreviewPane from './DocxPreviewPane.vue'
 import FileFallbackPreviewCard from './FileFallbackPreviewCard.vue'
 import ImagePreviewPane from './ImagePreviewPane.vue'
-import MusicXmlAbcPreviewPane from './MusicXmlAbcPreviewPane.vue'
-import XlsxPreviewPane, { type XlsxSheet } from './XlsxPreviewPane.vue'
+import XlsxPreviewPane from './XlsxPreviewPane.vue'
+
+const DocxPreviewPane = defineAsyncComponent(() => import('./DocxPreviewPane.vue'))
+const MusicXmlAbcPreviewPane = defineAsyncComponent(() => import('./MusicXmlAbcPreviewPane.vue'))
 
 const props = defineProps<{
 	kind: PreviewFileKind

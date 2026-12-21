@@ -29,7 +29,7 @@ import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import LinkVariantIcon from 'vue-material-design-icons/LinkVariant.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchSongAnnotations } from '../api/annotations'
 import { updateSongFileMeta } from '../api/songFiles'
@@ -45,18 +45,19 @@ import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { ensurePdfJsWorker } from '../utils/pdfjs'
 import PlayerPlaybackBar from './player/PlayerPlaybackBar.vue'
 import { useFileVersions } from './song-pdf/useFileVersions'
-import RelatedSongClusterPanel from './song-viewer/RelatedSongClusterPanel.vue'
 import SongBookmarksCard from './song-viewer/SongBookmarksCard.vue'
-import SongCommentsCard from './song-viewer/SongCommentsCard.vue'
 import SongFilePreviewSidebar from './song-viewer/SongFilePreviewSidebar.vue'
-import SongMidiCommandsCard from './song-viewer/SongMidiCommandsCard.vue'
 import SongReferenceLinksCard from './song-viewer/SongReferenceLinksCard.vue'
 import SongRelatedSongsCard from './song-viewer/SongRelatedSongsCard.vue'
 import SongViewerMetadata from './song-viewer/SongViewerMetadata.vue'
 import SongViewerModals from './song-viewer/SongViewerModals.vue'
 import SongVoiceFilesMatrix from './song-viewer/SongVoiceFilesMatrix.vue'
-import SongEditor from './SongEditor.vue'
 import { extractEntityLists } from './songs/song-view-columns'
+
+const RelatedSongClusterPanel = defineAsyncComponent(() => import('./song-viewer/RelatedSongClusterPanel.vue'))
+const SongCommentsCard = defineAsyncComponent(() => import('./song-viewer/SongCommentsCard.vue'))
+const SongMidiCommandsCard = defineAsyncComponent(() => import('./song-viewer/SongMidiCommandsCard.vue'))
+const SongEditor = defineAsyncComponent(() => import('./SongEditor.vue'))
 
 const props = withDefaults(
 	defineProps<{

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue'
 import { deleteSongAnnotation, fetchSongAnnotations, saveSongAnnotation } from '../api/annotations'
 import type { AnnotationLayer, SheetAnnotation } from '../types/annotation'
 import type { Song, SongFile } from '../types/song'
@@ -52,7 +52,7 @@ function getAnnotationCacheKey(songId: number, fileId: number): string {
  * @param opts Reactive song/file state and viewer callbacks
  */
 export function usePerformanceAnnotations(opts: UsePerformanceAnnotationsOptions) {
-	const annotations = ref<SheetAnnotation[]>([])
+	const annotations = shallowRef<SheetAnnotation[]>([])
 	const annotationLayers = ref<AnnotationLayer[]>(createDefaultAnnotationLayers())
 	const annotationsCache = new Map<string, SheetAnnotation[]>()
 	const pendingQuickDeleteUuids = new Set<string>()
