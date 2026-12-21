@@ -211,4 +211,24 @@ final class EntityServiceTest extends TestCase {
 		$result = $serviceWithSongSync->updateEntity($this->user, $this->libraryId, 'composers', (int)$composer['id'], 'J. S. Bach');
 		self::assertInstanceOf(LibraryData::class, $result);
 	}
+
+	public function testDeleteEntityRejectsEntityBelongingToAnotherLibraryOrMismatchedType(): void {
+		$otherLib = $this->createTestLibrary('OtherLib/mobilesheets.db');
+		$otherComposer = $this->service->createEntity($this->user, (int)$otherLib->id, 'composers', 'Foreign Composer');
+		$ownBook = $this->service->createEntity($this->user, $this->libraryId, 'books', 'My Fake Book');
+		self::assertNotNull($otherComposer);
+		self::assertNotNull($ownBook);
+
+		// Attempting to delete another library's entity via $this->libraryId must return null and leave it intact
+		self::assertNull($this->service->deleteEntity($this->user, $this->libraryId, 'composers', (int)$otherComposer['id']));
+		$stillThere = $this->entityMapper->findById((int)$otherComposer['id']);
+		self::assertNotNull($stillThere);
+		self::assertNull($stillThere->deletedAt);
+
+		// Attempting to delete a book via the 'composers' endpoint must return null and leave it intact
+		self::assertNull($this->service->deleteEntity($this->user, $this->libraryId, 'composers', (int)$ownBook['id']));
+		$bookStillThere = $this->entityMapper->findById((int)$ownBook['id']);
+		self::assertNotNull($bookStillThere);
+		self::assertNull($bookStillThere->deletedAt);
+	}
 }

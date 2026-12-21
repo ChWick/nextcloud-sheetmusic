@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
 	plugins: [vue()],
 	test: {
+		pool: 'vmThreads',
 		environment: 'happy-dom',
 		globals: true,
 		setupFiles: ['./tests/frontend/setup.ts'],

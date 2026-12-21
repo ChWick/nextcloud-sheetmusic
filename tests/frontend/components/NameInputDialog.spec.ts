@@ -7,23 +7,14 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import NameInputDialog from '../../../src/components/NameInputDialog.vue'
 
-const stubs = {
-	NcDialog: {
-		name: 'NcDialog',
-		props: ['name'],
-		emits: ['close'],
-		template: '<div data-test="dialog" :data-title="name"><slot /><slot name="actions" /></div>',
-	},
-	NcTextField: {
-		name: 'NcTextField',
-		props: ['modelValue', 'label', 'placeholder'],
-		emits: ['update:modelValue', 'keyup'],
-		template: '<input data-test="name-input" :value="modelValue" :placeholder="placeholder" @input="$emit(\'update:modelValue\', $event.target.value)" @keyup="$emit(\'keyup\', $event)" />',
-	},
-}
+describe('NameInputDialog.vue (real @nextcloud/vue mount)', () => {
+	const mountOpts = {
+		global: {
+			stubs: { teleport: true },
+		},
+	}
 
-describe('NameInputDialog.vue', () => {
-	it('does not render when closed and renders title, prompt, placeholder, and submit button when open', async () => {
+	it('does not render when closed and renders real NcDialog + NcTextField when open', async () => {
 		const wrapper = mount(NameInputDialog, {
 			props: {
 				open: false,
@@ -31,19 +22,27 @@ describe('NameInputDialog.vue', () => {
 				prompt: 'Enter a name:',
 				submitLabel: 'Create composer',
 				placeholder: 'e.g. Bach',
+				fieldLabel: 'Composer name',
 				name: '',
 				isSubmitting: false,
 				error: '',
 			},
-			global: { stubs },
+			...mountOpts,
 		})
-		expect(wrapper.find('[data-test="dialog"]').exists()).toBe(false)
+		expect(wrapper.text()).toBe('')
 
 		await wrapper.setProps({ open: true, name: 'Mozart' })
-		expect(wrapper.find('[data-test="dialog"]').attributes('data-title')).toBe('New composer')
+		expect(wrapper.text()).toContain('New composer')
 		expect(wrapper.text()).toContain('Enter a name:')
 		expect(wrapper.text()).toContain('Create composer')
-		expect(wrapper.find('[data-test="name-input"]').attributes('placeholder')).toBe('e.g. Bach')
+
+		const input = wrapper.find('input')
+		expect(input.exists()).toBe(true)
+		expect(input.attributes('placeholder')).toBe('e.g. Bach')
+		expect((input.element as HTMLInputElement).value).toBe('Mozart')
+
+		await input.setValue('Haydn')
+		expect(wrapper.emitted('update:name')?.[0]).toEqual(['Haydn'])
 	})
 
 	it('emits submit when valid and blocks submit when blank or submitting', async () => {
@@ -53,41 +52,43 @@ describe('NameInputDialog.vue', () => {
 				title: 'Rename setlist',
 				prompt: 'Enter a new name:',
 				submitLabel: 'Save',
+				fieldLabel: 'Setlist name',
 				name: '   ',
 				isSubmitting: false,
 				error: '',
 			},
-			global: { stubs },
+			...mountOpts,
 		})
 
-		const submitBtn = wrapper.findAll('button').find((b) => b.text() === 'Save')!
-		expect(submitBtn.attributes('disabled')).toBeDefined()
+		const findSaveBtn = () => wrapper.findAll('button').find((b) => b.text().trim() === 'Save')!
+		expect(findSaveBtn().attributes('disabled')).toBeDefined()
 
 		await wrapper.setProps({ name: 'Updated Gig' })
-		await submitBtn.trigger('click')
+		await findSaveBtn().trigger('click')
 		expect(wrapper.emitted('submit')).toHaveLength(1)
 
 		await wrapper.setProps({ isSubmitting: true })
-		await submitBtn.trigger('click')
+		await findSaveBtn().trigger('click')
 		expect(wrapper.emitted('submit')).toHaveLength(1)
 	})
 
-	it('renders error alert and emits close on cancel', async () => {
+	it('renders error alert and emits close on Cancel button', async () => {
 		const wrapper = mount(NameInputDialog, {
 			props: {
 				open: true,
 				title: 'New setlist',
 				prompt: 'Enter a name:',
 				submitLabel: 'Create',
+				fieldLabel: 'Setlist name',
 				name: 'Test',
 				isSubmitting: false,
 				error: 'Name already exists',
 			},
-			global: { stubs },
+			...mountOpts,
 		})
 
 		expect(wrapper.find('[role="alert"]').text()).toBe('Name already exists')
-		const cancelBtn = wrapper.findAll('button').find((b) => b.text() === 'Cancel')!
+		const cancelBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Cancel')!
 		await cancelBtn.trigger('click')
 		expect(wrapper.emitted('close')).toHaveLength(1)
 	})

@@ -88,6 +88,7 @@ const emit = defineEmits<{
 				<NcTextField
 					:model-value="searchQuery"
 					:value="searchQuery"
+					:label="t('sheetmusic', 'Search song or file')"
 					:placeholder="t('sheetmusic', 'Search song or file…')"
 					data-test="page-order-search"
 					@update:model-value="emit('update:searchQuery', String($event ?? ''))"

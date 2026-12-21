@@ -1,4 +1,4 @@
-import { onUnmounted, ref, type Ref } from 'vue'
+import { getCurrentInstance, onUnmounted, ref, type Ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { ensureAudioContextRunning, getSharedAudioContext } from '../utils/audio-engine'
 import {
@@ -205,9 +205,11 @@ export function useTuner(a4Hz: Ref<number>) {
 		}
 	}
 
-	onUnmounted(() => {
-		stop()
-	})
+	if (getCurrentInstance()) {
+		onUnmounted(() => {
+			stop()
+		})
+	}
 
 	return {
 		isListening,

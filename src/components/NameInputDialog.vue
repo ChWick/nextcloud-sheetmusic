@@ -3,6 +3,7 @@
 		v-if="open"
 		:name="title"
 		size="normal"
+		@closing="emit('close')"
 		@close="emit('close')">
 		<p>{{ prompt }}</p>
 		<NcTextField

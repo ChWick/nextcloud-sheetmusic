@@ -35,6 +35,7 @@ function handleClose() {
 		v-if="open"
 		:name="title"
 		size="normal"
+		@closing="handleClose"
 		@close="handleClose">
 		<slot />
 		<p v-if="error" :class="$style.error" role="alert">{{ error }}</p>

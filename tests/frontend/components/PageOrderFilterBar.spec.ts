@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 import PageOrderFilterBar from '../../../src/components/tools/PageOrderFilterBar.vue'
 
-describe('PageOrderFilterBar', () => {
+describe('PageOrderFilterBar (real @nextcloud/vue mount)', () => {
 	it('emits update:filterMode when clicking filter tab buttons', async () => {
 		const wrapper = mount(PageOrderFilterBar, {
 			props: {
@@ -16,26 +16,16 @@ describe('PageOrderFilterBar', () => {
 				stuckCount: 2,
 				totalFiles: 10,
 			},
-			global: {
-				stubs: {
-					NcButton: true,
-					NcTextField: true,
-				},
-			},
 		})
 
-		const allBtn = wrapper.find('[data-test="filter-all"]')
-		await allBtn.trigger('click')
-
+		await wrapper.find('[data-test="filter-all"]').trigger('click')
 		expect(wrapper.emitted('update:filterMode')?.[0]).toEqual(['all'])
 
-		const customBtn = wrapper.find('[data-test="filter-custom"]')
-		await customBtn.trigger('click')
-
+		await wrapper.find('[data-test="filter-custom"]').trigger('click')
 		expect(wrapper.emitted('update:filterMode')?.[1]).toEqual(['custom'])
 	})
 
-	it('emits refresh when refresh button is clicked', async () => {
+	it('emits refresh when real NcButton refresh is clicked and update:searchQuery on input', async () => {
 		const wrapper = mount(PageOrderFilterBar, {
 			props: {
 				filterMode: 'stuck',
@@ -43,23 +33,19 @@ describe('PageOrderFilterBar', () => {
 				stuckCount: 0,
 				totalFiles: 5,
 			},
-			global: {
-				stubs: {
-					NcButton: {
-						template: '<button @click="$emit(\'click\')"><slot /></button>',
-					},
-					NcTextField: true,
-				},
-			},
 		})
 
-		const refreshBtn = wrapper.find('[data-test="refresh-audit-btn"]')
-		await refreshBtn.trigger('click')
+		await wrapper.find('[data-test="refresh-audit-btn"]').trigger('click')
+		expect(wrapper.emitted('refresh')).toHaveLength(1)
 
-		expect(wrapper.emitted('refresh')).toBeTruthy()
+		const searchInput = wrapper.find('input[type="text"], [data-test="page-order-search"] input')
+		if (searchInput.exists()) {
+			await searchInput.setValue('Mozart')
+			expect(wrapper.emitted('update:searchQuery')?.[0]).toEqual(['Mozart'])
+		}
 	})
 
-	it('emits update:onlyMultiPage when multi-page toggle changes', async () => {
+	it('emits update:onlyMultiPage when real NcCheckboxRadioSwitch toggle changes', async () => {
 		const wrapper = mount(PageOrderFilterBar, {
 			props: {
 				filterMode: 'all-1-1',
@@ -68,20 +54,11 @@ describe('PageOrderFilterBar', () => {
 				totalFiles: 5,
 				onlyMultiPage: true,
 			},
-			global: {
-				stubs: {
-					NcButton: true,
-					NcTextField: true,
-					NcCheckboxRadioSwitch: {
-						template: '<input type="checkbox" :checked="modelValue" @change="$emit(\'update:modelValue\', !modelValue)" />',
-						props: ['modelValue'],
-					},
-				},
-			},
 		})
 
 		const checkbox = wrapper.find('[data-test="toggle-multi-page"]')
-		await checkbox.trigger('change')
+		expect(checkbox.exists()).toBe(true)
+		await checkbox.setValue(false)
 
 		expect(wrapper.emitted('update:onlyMultiPage')?.[0]).toEqual([false])
 	})

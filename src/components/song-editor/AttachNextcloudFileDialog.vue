@@ -40,6 +40,7 @@ function onActionChange(value: string) {
 	<NcDialog
 		v-if="open"
 		:name="title || t('sheetmusic', 'Attach Nextcloud PDF')"
+		@closing="emit('update:open', false); emit('cancel')"
 		@close="emit('update:open', false); emit('cancel')">
 		<p>
 			{{ prompt || t('sheetmusic', 'Attach {file} to this song?', { file: filename }, { escape: false }) }}
