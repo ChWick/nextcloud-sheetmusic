@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ConcertModeUnlockBadge from '../../../src/components/setlists/ConcertModeUnlockBadge.vue'
 
 function waitMs(ms: number): Promise<void> {
@@ -74,5 +74,43 @@ describe('ConcertModeUnlockBadge (real timers, no mocks)', () => {
 		await wrapper.vm.$nextTick()
 
 		expect(wrapper.emitted('unlock')).toHaveLength(1)
+	})
+})
+
+describe('ConcertModeUnlockBadge.vue (fake timers)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers()
+	})
+
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
+	it('flashes hint on short tap without unlocking, and emits unlock after holding for holdMs', async () => {
+		const wrapper = mount(ConcertModeUnlockBadge, {
+			props: { holdMs: 500 },
+		})
+
+		const btn = wrapper.find('[data-test="concert-mode-unlock-button"]')
+
+		// Short tap (200ms < 500ms) cancels unlock and flashes hint for 1800ms
+		await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 })
+		vi.advanceTimersByTime(200)
+		await btn.trigger('pointerup')
+
+		expect(wrapper.emitted('unlock')).toBeUndefined()
+		expect(wrapper.find('[data-test="concert-mode-hint"]').exists()).toBe(true)
+
+		vi.advanceTimersByTime(1800)
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="concert-mode-hint"]').exists()).toBe(false)
+
+		// Full 500ms hold emits unlock
+		await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 })
+		vi.advanceTimersByTime(500)
+		await btn.trigger('pointerup')
+
+		expect(wrapper.emitted('unlock')).toHaveLength(1)
+		wrapper.unmount()
 	})
 })

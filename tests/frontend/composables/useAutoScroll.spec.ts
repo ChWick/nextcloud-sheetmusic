@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { effectScope } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeAutoScrollPxPerSec, useAutoScroll } from '../../../src/composables/useAutoScroll'
 
 function createScrollableDiv(scrollHeight: number, clientHeight: number): HTMLDivElement {
@@ -119,5 +120,99 @@ describe('useAutoScroll (real timers & real DOM scrollTop)', () => {
 			{ autoScrollSpeed: 70, autoScrollDelay: 5 },
 		])
 		scroller.stop()
+	})
+})
+
+describe('useAutoScroll (fake timers & rAF)', () => {
+	let nowMs = 0
+	let rafQueue: FrameRequestCallback[] = []
+	let nextRafId = 1
+
+	function flushRaf(deltaMs: number) {
+		nowMs += deltaMs
+		const pending = [...rafQueue]
+		rafQueue = []
+		for (const cb of pending) {
+			cb(nowMs)
+		}
+	}
+
+	beforeEach(() => {
+		vi.useFakeTimers()
+		nowMs = 1000
+		rafQueue = []
+		nextRafId = 1
+		vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+			rafQueue.push(cb)
+			return nextRafId++
+		})
+		vi.stubGlobal('cancelAnimationFrame', () => {
+			rafQueue = []
+		})
+	})
+
+	afterEach(() => {
+		vi.unstubAllGlobals()
+		vi.useRealTimers()
+	})
+
+	it('computes calibrated duration speed and clamps direct speed', () => {
+		expect(computeAutoScrollPxPerSec('duration', 30, 1200, 60)).toBe(20)
+		expect(computeAutoScrollPxPerSec('speed', 9999, 1200, 60)).toBe(200)
+	})
+
+	it('counts down startDelaySeconds, scrolls fractionally via rAF, pauses/resumes, and stops at bottom', () => {
+		const container = {
+			scrollTop: 0,
+			scrollHeight: 200,
+			clientHeight: 100,
+		} as unknown as HTMLElement
+
+		const onBeforeStart = vi.fn()
+		const scope = effectScope()
+		const scroll = scope.run(() =>
+			useAutoScroll({
+				getContainer: () => container,
+				onBeforeStart,
+				initialSpeed: 50,
+				initialDelay: 2,
+			}),
+		)!
+
+		scroll.start()
+		expect(onBeforeStart).toHaveBeenCalledTimes(1)
+		expect(scroll.isRunning.value).toBe(false)
+		expect(scroll.countdownRemaining.value).toBe(2)
+		expect(scroll.isActive.value).toBe(true)
+
+		vi.advanceTimersByTime(1000)
+		expect(scroll.countdownRemaining.value).toBe(1)
+		expect(scroll.isRunning.value).toBe(false)
+
+		vi.advanceTimersByTime(1000)
+		expect(scroll.countdownRemaining.value).toBe(0)
+		expect(scroll.isRunning.value).toBe(true)
+
+		// First rAF primes lastFrameTime; subsequent 100ms frames at 50px/s advance 5px each
+		flushRaf(0)
+		flushRaf(100)
+		expect(container.scrollTop).toBe(5)
+
+		scroll.pause()
+		expect(scroll.isRunning.value).toBe(false)
+		expect(scroll.isPaused.value).toBe(true)
+
+		scroll.toggle() // resumes
+		expect(scroll.isRunning.value).toBe(true)
+
+		// Advance until reaching maxScroll (100px) -> auto-stops
+		flushRaf(0)
+		for (let i = 0; i < 25; i++) {
+			flushRaf(100)
+		}
+		expect(container.scrollTop).toBe(100)
+		expect(scroll.isRunning.value).toBe(false)
+
+		scope.stop()
 	})
 })
