@@ -42,7 +42,8 @@ class SongController extends OCSController {
 		}
 
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);

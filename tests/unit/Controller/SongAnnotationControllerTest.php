@@ -360,4 +360,103 @@ final class SongAnnotationControllerTest extends TestCase {
 		$resUnauth = $controller->saveFileAnnotationLayers(4455);
 		self::assertSame(Http::STATUS_UNAUTHORIZED, $resUnauth->getStatus());
 	}
+
+	public function testEnforcesPublicTokenAndCrossUserAuthorization(): void {
+		$logger = new \Psr\Log\NullLogger();
+		$libraryService = new \OCA\SheetMusic\Service\LibraryService(
+			$this->libraryMapper,
+			$this->rootFolder,
+			$logger,
+			exporter: $this->exporter,
+		);
+		$shareService = $this->createMock(\OCA\SheetMusic\Service\LibraryShareService::class);
+		$ownerLibrary = $this->libraryMapper->findById($this->song->libraryId);
+		self::assertNotNull($ownerLibrary);
+
+		$shareService->method('findLibraryByPublicToken')
+			->willReturnCallback(static fn (string $token) => $token === 'valid-public-token'
+				? ['library' => $ownerLibrary, 'sublibrary' => null]
+				: null);
+
+		$store = [];
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')
+			->willReturnCallback(static fn (string $app, string $key, string $default = '') => $store[$key] ?? $default);
+		$config->method('setAppValue')
+			->willReturnCallback(static function (string $app, string $key, string $value) use (&$store): void {
+				$store[$key] = $value;
+			});
+
+		$otherUser = $this->createMock(IUser::class);
+		$otherUser->method('getUID')->willReturn('intruder-user');
+
+		$controller = new SongAnnotationController(
+			'sheetmusic',
+			$this->request,
+			$this->annotationService,
+			$this->userSession,
+			null,
+			$shareService,
+			$config,
+			$libraryService,
+			$this->songMapper,
+			$this->songFileMapper,
+			new \OCA\SheetMusic\Db\InternalSetlistFileMapper($this->dbConn),
+		);
+
+		$songId = (int)$this->song->id;
+		$this->request->setParam('uuid', 'protected-ann-1');
+		$this->request->setParam('fileId', 4455);
+		$this->request->setParam('pageNumber', 1);
+		$this->request->setParam('type', 'drawing');
+		$savedRes = $controller->saveAnnotation($songId);
+		self::assertSame(Http::STATUS_OK, $savedRes->getStatus());
+		$savedId = (int)$savedRes->getData()->id;
+
+		// 1. Unauthenticated caller with bogus public token is rejected (403)
+		$this->userSession->setUser(null);
+		$this->request->setParam('token', 'forged-token');
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getAnnotations($songId)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getFileMusicFont(4455)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getFileAnnotationLayers(4455)->getStatus());
+
+		// 2. Valid public token for this library can read song annotations & file settings, but not another library's song
+		$this->request->setParam('token', 'valid-public-token');
+		self::assertSame(Http::STATUS_OK, $controller->getAnnotations($songId)->getStatus());
+		self::assertSame(Http::STATUS_OK, $controller->getFileMusicFont(4455)->getStatus());
+		self::assertSame(Http::STATUS_OK, $controller->getFileAnnotationLayers(4455)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getAnnotations(999999)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getFileMusicFont(999999)->getStatus());
+
+		// 3. Clear token: unauthenticated GET on file endpoints requires auth (401)
+		$this->request = new FakeRequest();
+		$controller = new SongAnnotationController(
+			'sheetmusic',
+			$this->request,
+			$this->annotationService,
+			$this->userSession,
+			null,
+			$shareService,
+			$config,
+			$libraryService,
+			$this->songMapper,
+			$this->songFileMapper,
+			new \OCA\SheetMusic\Db\InternalSetlistFileMapper($this->dbConn),
+		);
+		self::assertSame(Http::STATUS_UNAUTHORIZED, $controller->getFileMusicFont(4455)->getStatus());
+		self::assertSame(Http::STATUS_UNAUTHORIZED, $controller->getFileAnnotationLayers(4455)->getStatus());
+
+		// 4. Logged-in intruder without library access is blocked from reading, writing, batching, or deleting
+		$this->userSession->setUser($otherUser);
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getAnnotations($songId)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->saveAnnotation($songId)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->batchAnnotations($songId)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->deleteAnnotation($savedId)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getFileMusicFont(4455)->getStatus());
+		$this->request->setParam('font', 'leland');
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->saveFileMusicFont(4455)->getStatus());
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->getFileAnnotationLayers(4455)->getStatus());
+		$this->request->setParam('layers', [['id' => 1, 'name' => 'Hack', 'visible' => true, 'order' => 1]]);
+		self::assertSame(Http::STATUS_FORBIDDEN, $controller->saveFileAnnotationLayers(4455)->getStatus());
+	}
 }

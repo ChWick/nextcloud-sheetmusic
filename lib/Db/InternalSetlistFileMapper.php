@@ -128,6 +128,25 @@ class InternalSetlistFileMapper {
 		$qb->executeStatement();
 	}
 
+	/**
+	 * @return list<InternalSetlistFile>
+	 */
+	public function findByOcFileId(int $ocFileId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->eq('oc_file_id', $qb->createNamedParameter($ocFileId, IQueryBuilder::PARAM_INT)));
+
+		$result = $qb->executeQuery();
+		$files = [];
+		while ($row = $result->fetchAssociative()) {
+			$files[] = InternalSetlistFile::fromRow($row);
+		}
+		$result->closeCursor();
+
+		return $files;
+	}
+
 	public function deleteForSetlist(int $setlistId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete(self::TABLE_NAME)

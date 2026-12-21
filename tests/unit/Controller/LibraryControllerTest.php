@@ -284,6 +284,36 @@ final class LibraryControllerTest extends TestCase {
 		$this->assertSame(['sublibraries' => []], $listResAfter->getData());
 	}
 
+	public function testSublibraryEndpointsEnforceLibraryOwnershipAndParentId(): void {
+		$library = $this->createTestLibrary('Owner Sublib Lib');
+		$libId = (int)$library->id;
+		$secondLib = $this->createTestLibrary('Second Owner Lib');
+		$secondLibId = (int)$secondLib->id;
+
+		$created = $this->controller->createSublibrary($libId, 'Strings', 'strings')->getData();
+		$subId = (int)$created->id;
+
+		// Updating or deleting via a mismatched parent libraryId returns 404
+		$this->assertSame(
+			Http::STATUS_NOT_FOUND,
+			$this->controller->updateSublibrary($secondLibId, $subId, 'Tampered', 'tampered')->getStatus(),
+		);
+		$this->assertSame(
+			Http::STATUS_NOT_FOUND,
+			$this->controller->deleteSublibrary($secondLibId, $subId)->getStatus(),
+		);
+
+		// Another logged-in user without access gets 403 across read/create/update/delete
+		$intruder = $this->createMock(IUser::class);
+		$intruder->method('getUID')->willReturn('intruder');
+		$this->userSession->setUser($intruder);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->getSublibraries($libId)->getStatus());
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->createSublibrary($libId, 'X', 'x')->getStatus());
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->updateSublibrary($libId, $subId, 'X', 'x')->getStatus());
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->deleteSublibrary($libId, $subId)->getStatus());
+	}
+
 	public function testShareEndpointsCrud(): void {
 		$userFolder = $this->rootFolder->getUserFolder('admin');
 		if (!$userFolder->nodeExists('ShareFolder')) {

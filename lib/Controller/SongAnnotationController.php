@@ -9,9 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Controller;
 
+use OCA\SheetMusic\Db\InternalSetlistFileMapper;
 use OCA\SheetMusic\Db\InternalSongAnnotation;
+use OCA\SheetMusic\Db\InternalSongFileMapper;
+use OCA\SheetMusic\Db\InternalSongMapper;
+use OCA\SheetMusic\Service\LibraryService;
+use OCA\SheetMusic\Service\LibraryShareService;
 use OCA\SheetMusic\Service\SetlistService;
-use OCA\SheetMusic\Service\ShareService;
 use OCA\SheetMusic\Service\SongAnnotationService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -23,6 +27,7 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IConfig;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserSession;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
@@ -41,8 +46,12 @@ class SongAnnotationController extends OCSController {
 		private SongAnnotationService $annotationService,
 		private IUserSession $userSession,
 		private ?SetlistService $setlistService = null,
-		private ?ShareService $shareService = null,
+		private ?LibraryShareService $shareService = null,
 		private ?IConfig $config = null,
+		private ?LibraryService $libraryService = null,
+		private ?InternalSongMapper $songMapper = null,
+		private ?InternalSongFileMapper $songFileMapper = null,
+		private ?InternalSetlistFileMapper $setlistFileMapper = null,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -53,15 +62,31 @@ class SongAnnotationController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/songs/{songId}/annotations')]
 	public function getAnnotations(int $songId, ?int $fileId = null): DataResponse {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
+			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
+			if ($info === null) {
+				return new DataResponse([], Http::STATUS_FORBIDDEN);
+			}
+			if ($this->songMapper !== null) {
+				$song = $this->songMapper->findById($songId);
+				if ($song === null || $song->deletedAt !== null || $song->libraryId !== (int)$info['library']->id) {
+					return new DataResponse([], Http::STATUS_FORBIDDEN);
+				}
+			}
 			$annotations = $this->annotationService->getAnnotationsForSong($songId, $fileId);
 			return new DataResponse($annotations);
 		}
 
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$accessStatus = $this->verifySongAccess($user, $songId, false);
+		if ($accessStatus !== null) {
+			return new DataResponse([], $accessStatus);
 		}
 
 		$annotations = $this->annotationService->getAnnotationsForSong($songId, $fileId);
@@ -78,6 +103,11 @@ class SongAnnotationController extends OCSController {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
 		}
 
+		$accessStatus = $this->verifySongAccess($user, $songId, true);
+		if ($accessStatus !== null) {
+			return new DataResponse([], $accessStatus);
+		}
+
 		$params = $this->request->getParams();
 		$annotation = $this->buildAnnotationFromParams($songId, $params);
 		$saved = $this->annotationService->saveAnnotation($annotation);
@@ -90,6 +120,11 @@ class SongAnnotationController extends OCSController {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+
+		$accessStatus = $this->verifySongAccess($user, $songId, true);
+		if ($accessStatus !== null) {
+			return new DataResponse([], $accessStatus);
 		}
 
 		return new DataResponse($this->processAnnotationBatch($songId, null, $this->request->getParams()));
@@ -121,9 +156,13 @@ class SongAnnotationController extends OCSController {
 				continue;
 			}
 			$intId = (int)$id;
+			$existing = $this->annotationService->findAnnotationById($intId);
 			if ($forcedFileId !== null) {
-				$existing = $this->annotationService->findAnnotationById($intId);
 				if ($existing === null || $existing->fileId !== $forcedFileId) {
+					continue;
+				}
+			} elseif ($songId > 0) {
+				if ($existing === null || $existing->songId !== $songId) {
 					continue;
 				}
 			}
@@ -181,7 +220,8 @@ class SongAnnotationController extends OCSController {
 		}
 
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
@@ -252,6 +292,21 @@ class SongAnnotationController extends OCSController {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
 		}
 
+		if ($this->libraryService !== null) {
+			$existing = $this->annotationService->findAnnotationById($id);
+			if ($existing === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
+			if ($existing->songId > 0) {
+				$accessStatus = $this->verifySongAccess($user, $existing->songId, true);
+				if ($accessStatus !== null) {
+					return new DataResponse([], $accessStatus);
+				}
+			} elseif (!$this->canUserAccessFile($user, $existing->fileId, true)) {
+				return new DataResponse([], Http::STATUS_FORBIDDEN);
+			}
+		}
+
 		$this->annotationService->deleteAnnotation($id);
 		return new DataResponse(['success' => true]);
 	}
@@ -319,6 +374,10 @@ class SongAnnotationController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/files/{fileId}/music-font')]
 	public function getFileMusicFont(int $fileId): DataResponse {
+		$accessStatus = $this->verifyPublicOrUserFileReadAccess($fileId);
+		if ($accessStatus !== null) {
+			return new DataResponse([], $accessStatus);
+		}
 		if ($fileId <= 0 || $this->config === null) {
 			return new DataResponse(['font' => 'bravura']);
 		}
@@ -337,6 +396,9 @@ class SongAnnotationController extends OCSController {
 		if ($fileId <= 0 || $this->config === null) {
 			return new DataResponse(['error' => 'Invalid file ID'], Http::STATUS_BAD_REQUEST);
 		}
+		if ($this->libraryService !== null && !$this->canUserAccessFile($user, $fileId, true)) {
+			return new DataResponse([], Http::STATUS_FORBIDDEN);
+		}
 		$rawFont = $this->request->getParam('font');
 		$font = is_string($rawFont) ? trim($rawFont) : '';
 		if (!in_array($font, self::ALLOWED_MUSIC_FONTS, true)) {
@@ -351,6 +413,10 @@ class SongAnnotationController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/files/{fileId}/annotation-layers')]
 	public function getFileAnnotationLayers(int $fileId): DataResponse {
+		$accessStatus = $this->verifyPublicOrUserFileReadAccess($fileId);
+		if ($accessStatus !== null) {
+			return new DataResponse([], $accessStatus);
+		}
 		if ($fileId <= 0 || $this->config === null) {
 			return new DataResponse(['layers' => $this->sanitizeAnnotationLayers([])]);
 		}
@@ -373,6 +439,9 @@ class SongAnnotationController extends OCSController {
 		if ($fileId <= 0 || $this->config === null) {
 			return new DataResponse(['error' => 'Invalid file ID'], Http::STATUS_BAD_REQUEST);
 		}
+		if ($this->libraryService !== null && !$this->canUserAccessFile($user, $fileId, true)) {
+			return new DataResponse([], Http::STATUS_FORBIDDEN);
+		}
 		$rawLayers = $this->request->getParam('layers');
 		if (!is_array($rawLayers)) {
 			return new DataResponse(['error' => 'Invalid layers payload'], Http::STATUS_BAD_REQUEST);
@@ -384,6 +453,111 @@ class SongAnnotationController extends OCSController {
 		}
 		$this->config->setAppValue($this->appName, self::FILE_ANNOTATION_LAYERS_CONFIG_PREFIX . $fileId, $encoded);
 		return new DataResponse(['layers' => $sanitized]);
+	}
+
+	private function verifySongAccess(IUser $user, int $songId, bool $requireWrite): ?int {
+		if ($this->libraryService === null || $this->songMapper === null) {
+			return null;
+		}
+		$song = $this->songMapper->findById($songId);
+		if ($song === null || $song->deletedAt !== null) {
+			return Http::STATUS_NOT_FOUND;
+		}
+		if ($requireWrite) {
+			return $this->libraryService->resolveWritableLibraryId($user->getUID(), $song->libraryId) !== null
+				? null
+				: Http::STATUS_FORBIDDEN;
+		}
+		$library = $this->libraryService->getAccessibleLibrary($user->getUID(), $song->libraryId);
+		if ($library === null || !$this->libraryService->canReadLibrary($user->getUID(), $library)) {
+			return Http::STATUS_FORBIDDEN;
+		}
+		return null;
+	}
+
+	private function verifyPublicOrUserFileReadAccess(int $fileId): ?int {
+		$user = $this->userSession->getUser();
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+
+		if ($publicToken !== null && $publicToken !== '') {
+			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
+			if ($info === null) {
+				return Http::STATUS_FORBIDDEN;
+			}
+			$libraryId = (int)$info['library']->id;
+			if ($this->hasFileResolutionMappers() && !in_array($libraryId, $this->resolveLibraryIdsForFile($fileId), true)) {
+				return Http::STATUS_FORBIDDEN;
+			}
+			return null;
+		}
+
+		if ($user === null) {
+			return Http::STATUS_UNAUTHORIZED;
+		}
+
+		if ($this->libraryService !== null && !$this->canUserAccessFile($user, $fileId, false)) {
+			return Http::STATUS_FORBIDDEN;
+		}
+
+		return null;
+	}
+
+	private function hasFileResolutionMappers(): bool {
+		return ($this->songFileMapper !== null && $this->songMapper !== null) || $this->setlistFileMapper !== null;
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private function resolveLibraryIdsForFile(int $fileId): array {
+		if ($fileId <= 0) {
+			return [];
+		}
+		$libraryIds = [];
+		if ($this->songFileMapper !== null && $this->songMapper !== null) {
+			$candidates = $this->songFileMapper->findByFileId($fileId);
+			$byRowId = $this->songFileMapper->findById($fileId);
+			if ($byRowId !== null && $byRowId->deletedAt === null) {
+				$candidates[] = $byRowId;
+			}
+			foreach ($candidates as $sf) {
+				$song = $this->songMapper->findById($sf->songId);
+				if ($song !== null && $song->deletedAt === null) {
+					$libraryIds[$song->libraryId] = true;
+				}
+			}
+		}
+		if ($this->setlistFileMapper !== null) {
+			foreach ($this->setlistFileMapper->findByOcFileId($fileId) as $setlistFile) {
+				$libraryIds[$setlistFile->libraryId] = true;
+			}
+			$bySetlistRow = $this->setlistFileMapper->findById($fileId);
+			if ($bySetlistRow !== null) {
+				$libraryIds[$bySetlistRow->libraryId] = true;
+			}
+		}
+		return array_keys($libraryIds);
+	}
+
+	private function canUserAccessFile(IUser $user, int $fileId, bool $requireWrite): bool {
+		if ($this->libraryService === null || !$this->hasFileResolutionMappers()) {
+			return true;
+		}
+		$uid = $user->getUID();
+		foreach ($this->resolveLibraryIdsForFile($fileId) as $libraryId) {
+			if ($requireWrite) {
+				if ($this->libraryService->resolveWritableLibraryId($uid, $libraryId) !== null) {
+					return true;
+				}
+			} else {
+				$lib = $this->libraryService->getAccessibleLibrary($uid, $libraryId);
+				if ($lib !== null && $this->libraryService->canReadLibrary($uid, $lib)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

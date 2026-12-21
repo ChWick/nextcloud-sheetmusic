@@ -42,7 +42,8 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists')]
 	public function getSetlists(int $libraryId): DataResponse {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
@@ -71,7 +72,8 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists/{id}')]
 	public function getSetlist(int $libraryId, int $id): DataResponse {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
@@ -366,7 +368,8 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists/{id}/files')]
 	public function getSetlistFiles(int $libraryId, int $id): DataResponse {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
@@ -449,7 +452,8 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists/{id}/files/{fileId}/content')]
 	public function getSetlistFileContent(int $libraryId, int $id, int $fileId): Response {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);

@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Controller;
 
+use OCA\SheetMusic\Db\InternalSetlistFileMapper;
+use OCA\SheetMusic\Db\InternalSongFileMapper;
+use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Service\EntityService;
 use OCA\SheetMusic\Service\LibraryIntegrityService;
 use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\LibraryShareService;
+use OCA\SheetMusic\Service\LibraryToolService;
 use OCA\SheetMusic\Service\SetlistService;
 use OCA\SheetMusic\Service\SongAnnotationService;
 use OCA\SheetMusic\Service\SongFileService;
 use OCA\SheetMusic\Service\SongHistoryService;
 use OCA\SheetMusic\Service\SongService;
+use OCA\SheetMusic\Service\SublibraryService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -21,6 +26,7 @@ use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
+use OCP\IConfig;
 use OCP\IRequest;
 use OCP\IUserSession;
 use OCP\Share\IShare;
@@ -51,18 +57,43 @@ class ApiController extends OCSController {
 		?SetlistService $setlistService = null,
 		?SongAnnotationService $songAnnotationService = null,
 		?LibraryShareService $libraryShareService = null,
+		?LibraryToolService $libraryToolService = null,
+		?SublibraryService $sublibraryService = null,
+		?IConfig $config = null,
+		?InternalSongMapper $songMapper = null,
+		?InternalSongFileMapper $songFileMapper = null,
+		?InternalSetlistFileMapper $setlistFileMapper = null,
 	) {
 		parent::__construct($appName, $request);
 
-		$shareService = $libraryShareService ?? (\OC::$server !== null && \OC::$server->has(LibraryShareService::class) ? \OC::$server->get(LibraryShareService::class) : null);
+		$resolveOptional = static function (string $class): mixed {
+			if (\OC::$server !== null && \OC::$server->has($class)) {
+				try {
+					return \OC::$server->get($class);
+				} catch (\Throwable) {
+					return null;
+				}
+			}
+			return null;
+		};
+
+		$shareService = $libraryShareService ?? $resolveOptional(LibraryShareService::class);
+		$resolvedSetlistService = $setlistService ?? $resolveOptional(SetlistService::class) ?? \OC::$server->get(SetlistService::class);
+		$resolvedToolService = $libraryToolService ?? $resolveOptional(LibraryToolService::class);
+		$resolvedSublibraryService = $sublibraryService ?? $resolveOptional(SublibraryService::class);
+		$resolvedConfig = $config ?? $resolveOptional(IConfig::class);
+		$resolvedSongMapper = $songMapper ?? $resolveOptional(InternalSongMapper::class);
+		$resolvedSongFileMapper = $songFileMapper ?? $resolveOptional(InternalSongFileMapper::class);
+		$resolvedSetlistFileMapper = $setlistFileMapper ?? $resolveOptional(InternalSetlistFileMapper::class);
+
 		$this->libraryController = new LibraryController(
 			$appName,
 			$request,
 			$libraryService,
 			$userSession,
 			$libraryIntegrityService,
-			null,
-			null,
+			$resolvedToolService,
+			$resolvedSublibraryService,
 			$shareService,
 		);
 		$this->songController = new SongController($appName, $request, $songService, $userSession, $songHistoryService, $shareService);
@@ -71,7 +102,7 @@ class ApiController extends OCSController {
 		$this->setlistController = new SetlistController(
 			$appName,
 			$request,
-			$setlistService ?? \OC::$server->get(SetlistService::class),
+			$resolvedSetlistService,
 			$userSession,
 			$shareService,
 		);
@@ -80,6 +111,13 @@ class ApiController extends OCSController {
 			$request,
 			$songAnnotationService ?? \OC::$server->get(SongAnnotationService::class),
 			$userSession,
+			$resolvedSetlistService,
+			$shareService,
+			$resolvedConfig,
+			$libraryService,
+			$resolvedSongMapper,
+			$resolvedSongFileMapper,
+			$resolvedSetlistFileMapper,
 		);
 	}
 

@@ -43,7 +43,8 @@ class LibraryController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries')]
 	public function getLibraries(): DataResponse {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
@@ -324,7 +325,8 @@ class LibraryController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{id}/sublibraries')]
 	public function getSublibraries(int $id): DataResponse {
 		$user = $this->userSession->getUser();
-		$publicToken = $this->request->getHeader('X-Public-Share-Token') ?? $this->request->getParam('token');
+		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
+		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
 
 		if ($publicToken !== null && $publicToken !== '') {
 			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
@@ -344,6 +346,11 @@ class LibraryController extends OCSController {
 			return new DataResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
 
+		$library = $this->libraryService->getAccessibleLibrary($user->getUID(), $id);
+		if ($library === null || !$this->libraryService->canReadLibrary($user->getUID(), $library)) {
+			return new DataResponse([], Http::STATUS_FORBIDDEN);
+		}
+
 		return new DataResponse([
 			'sublibraries' => $this->sublibraryService->getSublibraries($id),
 		]);
@@ -359,6 +366,10 @@ class LibraryController extends OCSController {
 
 		if ($this->sublibraryService === null) {
 			return new DataResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+
+		if ($this->libraryService->resolveWritableLibraryId($user->getUID(), $id) !== $id) {
+			return new DataResponse([], Http::STATUS_FORBIDDEN);
 		}
 
 		$filters = (array)$this->request->getParam('filters', $filters);
@@ -379,6 +390,15 @@ class LibraryController extends OCSController {
 			return new DataResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
 
+		if ($this->libraryService->resolveWritableLibraryId($user->getUID(), $id) !== $id) {
+			return new DataResponse([], Http::STATUS_FORBIDDEN);
+		}
+
+		$existing = $this->sublibraryService->getSublibrary($subId);
+		if ($existing === null || $existing->libraryId !== $id) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		}
+
 		$filters = (array)$this->request->getParam('filters', $filters);
 		$sublib = $this->sublibraryService->updateSublibrary($subId, $name, $slug, $filters);
 
@@ -395,6 +415,15 @@ class LibraryController extends OCSController {
 
 		if ($this->sublibraryService === null) {
 			return new DataResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+
+		if ($this->libraryService->resolveWritableLibraryId($user->getUID(), $id) !== $id) {
+			return new DataResponse([], Http::STATUS_FORBIDDEN);
+		}
+
+		$existing = $this->sublibraryService->getSublibrary($subId);
+		if ($existing === null || $existing->libraryId !== $id) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
 		}
 
 		$success = $this->sublibraryService->deleteSublibrary($subId);
