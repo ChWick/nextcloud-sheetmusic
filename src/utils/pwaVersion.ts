@@ -213,6 +213,10 @@ export async function syncAppVersionAndReloadIfNeeded(
 	currentVersion = getAppAssetVersion(),
 	reloadFn?: () => void,
 ): Promise<boolean> {
+	if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+		return false
+	}
+
 	await purgeStaleAppShellCaches(currentVersion)
 
 	if (typeof localStorage === 'undefined') {
@@ -405,12 +409,17 @@ export function attachPreloadErrorRecovery(reloadFn?: () => void): () => void {
 	}
 	preloadErrorListenerAttached = true
 	const onPreloadError = (event: Event) => {
+		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+			return
+		}
 		event.preventDefault()
 		void (async () => {
 			const serverMeta = await fetchServerAppVersion().catch(() => null)
-			const targetVersion = serverMeta?.assetVersion || `preload:${getAppAssetVersion()}`
-			await purgeStaleAppShellCaches(targetVersion)
-			triggerOneShotReload(targetVersion, reloadFn)
+			if (!serverMeta?.assetVersion) {
+				return
+			}
+			await purgeStaleAppShellCaches(serverMeta.assetVersion)
+			triggerOneShotReload(serverMeta.assetVersion, reloadFn)
 		})()
 	}
 	window.addEventListener('vite:preloadError', onPreloadError)

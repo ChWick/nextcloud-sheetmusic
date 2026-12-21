@@ -23,6 +23,7 @@ import SongsView from './components/SongsView.vue'
 import NotFoundState from './components/NotFoundState.vue'
 import AppUpdateBanner from './components/AppUpdateBanner.vue'
 import AppBuildDebugOverlay from './components/AppBuildDebugOverlay.vue'
+import OfflineSetlistsView from './components/setlists/OfflineSetlistsView.vue'
 import type { ShareImportResult } from './components/ShareTargetDialog.vue'
 import { consumeOfflineReturnState, useOnlineStatus } from './composables/useOnlineStatus'
 import { useProgressPolling } from './composables/useProgressPolling'
@@ -37,7 +38,6 @@ const TrashView = defineAsyncComponent(() => import('./components/TrashView.vue'
 const LibrarySettingsDialog = defineAsyncComponent(() => import('./components/LibrarySettingsDialog.vue'))
 const ShareDialog = defineAsyncComponent(() => import('./components/ShareDialog.vue'))
 const ShareTargetDialog = defineAsyncComponent(() => import('./components/ShareTargetDialog.vue'))
-const OfflineSetlistsView = defineAsyncComponent(() => import('./components/setlists/OfflineSetlistsView.vue'))
 import { clearShareTargetParam, consumePendingShare, getShareTokenParam, hasShareTargetParam } from './utils/shareTarget'
 import { initOfflineSetlistsAutoSync } from './utils/offlineSetlists'
 

@@ -380,6 +380,7 @@ describe('pwaVersion utils', () => {
 
 	it('recovers from vite:preloadError by purging stale caches and triggering a one-shot reload', async () => {
 		document.body.innerHTML = '<div id="sheetmusic" data-asset-version="ver1"></div>'
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
 		Object.defineProperty(globalThis, 'caches', {
 			configurable: true,
 			value: {
@@ -409,5 +410,78 @@ describe('pwaVersion utils', () => {
 
 		cleanup()
 		fetchSpy.mockRestore()
+	})
+
+	it('does not purge caches or reload on vite:preloadError when offline', async () => {
+		document.body.innerHTML = '<div id="sheetmusic" data-asset-version="ver1"></div>'
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false })
+		const deleteCache = vi.fn().mockResolvedValue(true)
+		Object.defineProperty(globalThis, 'caches', {
+			configurable: true,
+			value: {
+				keys: vi.fn().mockResolvedValue(['sheetmusic-app-shell-ver1']),
+				delete: deleteCache,
+			},
+		})
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Offline'))
+
+		const reload = vi.fn()
+		const cleanup = attachPreloadErrorRecovery(reload)
+		const ev = new Event('vite:preloadError', { cancelable: true })
+		window.dispatchEvent(ev)
+
+		await new Promise(resolve => setTimeout(resolve, 20))
+		expect(deleteCache).not.toHaveBeenCalled()
+		expect(reload).not.toHaveBeenCalled()
+		expect(fetchSpy).not.toHaveBeenCalled()
+
+		cleanup()
+		fetchSpy.mockRestore()
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
+	})
+
+	it('does not purge caches or reload on vite:preloadError when server version check fails', async () => {
+		document.body.innerHTML = '<div id="sheetmusic" data-asset-version="ver1"></div>'
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
+		const deleteCache = vi.fn().mockResolvedValue(true)
+		Object.defineProperty(globalThis, 'caches', {
+			configurable: true,
+			value: {
+				keys: vi.fn().mockResolvedValue(['sheetmusic-app-shell-ver1']),
+				delete: deleteCache,
+			},
+		})
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+		const reload = vi.fn()
+		const cleanup = attachPreloadErrorRecovery(reload)
+		window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+
+		await new Promise(resolve => setTimeout(resolve, 20))
+		expect(deleteCache).not.toHaveBeenCalled()
+		expect(reload).not.toHaveBeenCalled()
+
+		cleanup()
+		fetchSpy.mockRestore()
+	})
+
+	it('skips cache purge and reload in syncAppVersionAndReloadIfNeeded when offline', async () => {
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false })
+		const deleteCache = vi.fn().mockResolvedValue(true)
+		Object.defineProperty(globalThis, 'caches', {
+			configurable: true,
+			value: {
+				keys: vi.fn().mockResolvedValue(['sheetmusic-app-shell-ver1']),
+				delete: deleteCache,
+			},
+		})
+		localStorage.setItem(APP_VERSION_STORAGE_KEY, 'ver1')
+		const reload = vi.fn()
+
+		expect(await syncAppVersionAndReloadIfNeeded('ver2', reload)).toBe(false)
+		expect(deleteCache).not.toHaveBeenCalled()
+		expect(reload).not.toHaveBeenCalled()
+
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true })
 	})
 })

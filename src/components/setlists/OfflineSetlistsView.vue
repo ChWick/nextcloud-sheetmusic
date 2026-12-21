@@ -100,7 +100,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import { translate as t } from '@nextcloud/l10n'
 import CloudOffOutline from 'vue-material-design-icons/CloudOffOutline.vue'
@@ -113,10 +113,11 @@ import type { Library } from '../../types/library'
 import type { Setlist, SetlistFile, SetlistItem, Song } from '../../types/song'
 import { getOfflineSetlistMap, type OfflineSetlistRecord, readOfflineCachedJson } from '../../utils/offlineSetlists'
 import SetlistDetailHeader from './SetlistDetailHeader.vue'
-import SetlistFilePreviewDialog from './SetlistFilePreviewDialog.vue'
 import SetlistFilesSection from './SetlistFilesSection.vue'
 import SetlistItemsTable from './SetlistItemsTable.vue'
-import SetlistPerformanceViewer from './SetlistPerformanceViewer.vue'
+
+const SetlistFilePreviewDialog = defineAsyncComponent(() => import('./SetlistFilePreviewDialog.vue'))
+const SetlistPerformanceViewer = defineAsyncComponent(() => import('./SetlistPerformanceViewer.vue'))
 
 interface OfflineLibraryGroup {
 	libraryId: number

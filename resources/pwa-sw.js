@@ -126,7 +126,7 @@ function isSheetmusicEntryJs(url) {
 	return (
 		url.pathname.endsWith('/js/sheetmusic-main.mjs')
 		|| url.pathname.endsWith('/js/sheetmusic-pwa.mjs')
-		|| /\/js\/pdfjs-[^/]+\.chunk\.mjs$/.test(url.pathname)
+		|| /\/sheetmusic\/js\/[^/]+\.chunk\.mjs$/.test(url.pathname)
 	)
 }
 
@@ -148,6 +148,8 @@ function toCleanNavigationResponse(response) {
 		return response
 	}
 	const headers = new Headers(response.headers)
+	headers.delete('content-encoding')
+	headers.delete('content-length')
 	headers.set('cache-control', 'no-cache')
 	return new Response(response.body, {
 		status: response.status,
@@ -194,6 +196,26 @@ async function serveCachedOfflineResponse(request) {
 		const fallback = await findCachedNavigationFallback(shellCache)
 		if (fallback) {
 			return toCleanNavigationResponse(fallback)
+		}
+	}
+
+	// Fall back to any other app-shell cache (e.g. if a newer SW precached under a new
+	// version while this SW is still active, or an older cache was purged mid-session).
+	const allKeys = await caches.keys()
+	const otherShellKeys = allKeys.filter(
+		(key) => key.startsWith(APP_SHELL_CACHE_PREFIX) && key !== APP_SHELL_CACHE,
+	)
+	for (const key of otherShellKeys) {
+		const otherCache = await caches.open(key)
+		const match = await otherCache.match(request, matchOpts)
+		if (match) {
+			return request.mode === 'navigate' ? toCleanNavigationResponse(match) : match
+		}
+		if (request.mode === 'navigate') {
+			const fallback = await findCachedNavigationFallback(otherCache)
+			if (fallback) {
+				return toCleanNavigationResponse(fallback)
+			}
 		}
 	}
 
@@ -445,6 +467,75 @@ async function fetchRevalidatedRequest(request) {
 	return fetch(request.url, init)
 }
 
+function buildOfflineNavigationFallbackResponse() {
+	const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet Music — Offline</title>
+<style>
+	:root { color-scheme: light dark; }
+	body {
+		margin: 0;
+		min-height: 100vh;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+		background: #f5f5f5;
+		color: #222;
+		padding: 24px;
+		box-sizing: border-box;
+	}
+	@media (prefers-color-scheme: dark) {
+		body { background: #181818; color: #ebebeb; }
+		.card { background: #242424; border-color: #3a3a3a; }
+		p { color: #bdbdbd; }
+	}
+	.card {
+		max-width: 420px;
+		width: 100%;
+		background: #fff;
+		border: 1px solid #ddd;
+		border-radius: 12px;
+		padding: 24px;
+		text-align: center;
+		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+	}
+	h1 { margin: 0 0 12px; font-size: 1.25rem; }
+	p { margin: 0 0 20px; line-height: 1.5; color: #555; font-size: 0.95rem; }
+	button {
+		appearance: none;
+		border: 0;
+		border-radius: 8px;
+		padding: 10px 20px;
+		font: inherit;
+		font-weight: 600;
+		background: #0082c9;
+		color: #fff;
+		cursor: pointer;
+	}
+</style>
+</head>
+<body>
+	<main class="card">
+		<h1>You are offline</h1>
+		<p>Sheet Music could not load because the offline app shell is not cached on this device yet. Reconnect to the internet and reload once to enable offline access.</p>
+		<button type="button" onclick="location.reload()">Retry</button>
+	</main>
+</body>
+</html>`
+	return new Response(html, {
+		status: 503,
+		statusText: 'Service Unavailable',
+		headers: {
+			'Content-Type': 'text/html; charset=utf-8',
+			'Cache-Control': 'no-store',
+		},
+	})
+}
+
 async function handleOfflineAwareGet(request, url) {
 	const isEntryRequest = shouldRevalidateEntryRequest(request, url)
 
@@ -497,6 +588,10 @@ async function handleOfflineAwareGet(request, url) {
 		const cached = await serveCachedOfflineResponse(request)
 		if (cached) {
 			return cached
+		}
+
+		if (request.mode === 'navigate') {
+			return buildOfflineNavigationFallbackResponse()
 		}
 
 		return new Response('Offline', { status: 503, statusText: 'Service Unavailable' })
