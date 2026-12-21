@@ -122,8 +122,8 @@ export function createMergedDraft(songA?: Song, songB?: Song): SongEditableDraft
 
 	const entities = {} as Record<SongEntityProp, SelectOption[]>
 	for (const col of ENTITY_COLUMNS) {
-		const listA = (songA as Record<string, unknown>)[col.songProp] as { id: number; name?: string; title?: string; year?: number }[] | undefined
-		const listB = (songB as Record<string, unknown>)[col.songProp] as { id: number; name?: string; title?: string; year?: number }[] | undefined
+		const listA = songA[col.songProp] as { id: number; name?: string; title?: string; year?: number }[] | undefined
+		const listB = songB[col.songProp] as { id: number; name?: string; title?: string; year?: number }[] | undefined
 		entities[col.songProp] = areEntitiesEqual(listA, listB) ? toSelectOptions(listA) : []
 	}
 
@@ -154,7 +154,7 @@ export function copyFieldIntoDraft(draft: SongEditableDraft, field: FieldName, s
 	}
 	const entityCol = ENTITY_COLUMNS.find(c => c.songProp === field)
 	if (entityCol) {
-		const list = (source as Record<string, unknown>)[entityCol.songProp] as { id: number; name?: string; title?: string; year?: number }[] | undefined
+		const list = source[entityCol.songProp] as { id: number; name?: string; title?: string; year?: number }[] | undefined
 		draft.entities[entityCol.songProp] = toSelectOptions(list)
 		return
 	}

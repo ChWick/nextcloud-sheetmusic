@@ -208,7 +208,9 @@ export function useScorePlayerControls(options: ScorePlayerControlsOptions) {
 
 	async function toggleFullscreen() {
 		try {
-			const target = document.documentElement?.requestFullscreen ? document.documentElement : options.rootRef.value
+			const target = typeof document.documentElement?.requestFullscreen === 'function'
+				? document.documentElement
+				: options.rootRef.value
 			if (!document.fullscreenElement && target?.requestFullscreen) {
 				await target.requestFullscreen()
 			} else if (document.fullscreenElement && document.exitFullscreen) {

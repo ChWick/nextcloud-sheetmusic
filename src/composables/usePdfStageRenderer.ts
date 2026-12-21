@@ -731,7 +731,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 				placeholders,
 				preRenderedPlaceholders: Array.from(preRenderIndices)
 					.map((idx) => placeholders[idx])
-					.filter((el): el is HTMLElement => Boolean(el)),
+					.filter((el): el is HTMLDivElement => Boolean(el)),
 				renderedPlaceholders,
 				isStale: () => renderId !== currentRenderId,
 				renderPage: (pageNum, targetEl, onRenderTask) => renderPage(pageNum, targetEl, false, onRenderTask),

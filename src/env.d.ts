@@ -1,0 +1,9 @@
+/// <reference types="vite/client" />
+
+declare const __SHEETMUSIC_BUILD_TIME__: string
+
+declare module '*.vue' {
+	import type { DefineComponent } from 'vue'
+	const component: DefineComponent<Record<string, any>, Record<string, any>, any>
+	export default component
+}

@@ -25,6 +25,7 @@ export interface FilterOptions {
 	sourceTypes?: SourceType[]
 	sourcetypes?: SourceType[]
 	voices?: Voice[]
+	instruments?: Voice[]
 	arrangers?: Arranger[]
 	sublibraries?: Sublibrary[]
 }

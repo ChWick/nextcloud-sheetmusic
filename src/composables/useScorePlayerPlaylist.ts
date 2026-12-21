@@ -12,7 +12,7 @@ import { isPdfFile } from '../utils/file'
 import { preloadCachedBinaryFile } from '../utils/file-binary'
 import { getFileVersionToken, getVersionedFileUrl } from '../utils/file-version'
 import { resolveBookmarkPageBounds } from '../utils/page-order'
-import type { SetlistStripSong } from '../components/setlists/SetlistPerformancePageStrip.vue'
+import type { SetlistStripSong } from '../types/ui-contracts'
 import type { SetlistFile, SetlistItem, Song, SongFile, Voice } from '../types/song'
 
 export interface ScorePlayerPlaylistOptions {

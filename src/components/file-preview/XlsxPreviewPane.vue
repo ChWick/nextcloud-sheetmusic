@@ -4,15 +4,9 @@
   -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import type { XlsxCellValue, XlsxSheet } from '../../types/ui-contracts'
 
-export type XlsxCellValue = string | number | boolean | null | undefined
-
-export interface XlsxSheet {
-	name: string
-	rows?: XlsxCellValue[][]
-	/** @deprecated Legacy HTML table fallback parsed safely into plain text cells without v-html. */
-	html?: string
-}
+export type { XlsxCellValue, XlsxSheet }
 
 const MAX_RENDERED_ROWS = 1000
 const MAX_RENDERED_COLS = 100

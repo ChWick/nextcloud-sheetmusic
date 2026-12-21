@@ -477,7 +477,7 @@ export function applyOperation(img: ImageBuffer, op: ScanOperation): ImageBuffer
 				softness: op.softness,
 			})
 		case 'compression':
-			return applyCompression(img, op)
+			return 'format' in op ? applyCompression(img, op as CompressionOp) : cloneImageBuffer(img)
 		default:
 			return cloneImageBuffer(img)
 	}
@@ -502,10 +502,11 @@ export function applyPipeline(
 	let current = img
 	for (const op of operations) {
 		if (op.enabled) {
-			if (options?.skipJpegSimulation && op.type === 'compression' && op.format === 'jpeg') {
-				if ((op.colorMode ?? 'grayscale') === 'grayscale') {
+			if (options?.skipJpegSimulation && op.type === 'compression' && 'format' in op && op.format === 'jpeg') {
+				const compOp = op as CompressionOp
+				if ((compOp.colorMode ?? 'grayscale') === 'grayscale') {
 					current = applyCompression(current, {
-						...op,
+						...compOp,
 						format: 'grayscale-8bit',
 					})
 				}

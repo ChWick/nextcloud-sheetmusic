@@ -2,7 +2,7 @@ import type { ComputedRef, Ref } from 'vue'
 import { ref, watch } from 'vue'
 import type { SheetAnnotation } from '../types/annotation'
 import type { EditorToolStyle } from './useAnnotationEditor'
-import type { SideBySideLinkResult } from '../components/song-viewer/SongLinkPickerModal.vue'
+import type { SideBySideLinkResult } from '../types/ui-contracts'
 import { roundNorm } from '../utils/annotationTransform'
 import {
 	buildLinkDrafts,

@@ -3,7 +3,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { apiGet, apiPost } from '../../api/client'
 import type { LibraryData } from '../../types/song'
-import type { FileVersionInfo } from './SongPdfVersionsModal.vue'
+import type { FileVersionInfo } from './pdf-ui-types'
 
 export interface UseFileVersionsOptions {
 	libraryId: MaybeRefOrGetter<number | undefined>

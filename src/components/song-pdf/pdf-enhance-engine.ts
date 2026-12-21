@@ -145,8 +145,8 @@ export function resolveActiveCompressionOp(options: EnhancePageOptions): Compres
 	if (options.operations) {
 		for (let i = options.operations.length - 1; i >= 0; i--) {
 			const op = options.operations[i]
-			if (op.enabled && op.type === 'compression') {
-				return op
+			if (op.enabled && op.type === 'compression' && 'format' in op) {
+				return op as CompressionOp
 			}
 		}
 	}

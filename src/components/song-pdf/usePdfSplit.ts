@@ -9,9 +9,12 @@ import { getFileName } from '../../utils/file'
 import { expandPageRange, nextTwoClickPageRange } from '../../utils/page-range'
 import type { LibraryData, Song, SongFile } from '../../types/song'
 import { ENTITY_COLUMNS, SONG_SCALAR_FIELDS } from '../songs/song-view-columns'
-import type { OriginalSongAction } from './OriginalSongActionSelector.vue'
-import { getSegmentColor, type SplitSegment } from './SongPdfSplitSidebar.vue'
-import type { SplitSegmentSummary } from './SongPdfPageCard.vue'
+import {
+	getSegmentColor,
+	type OriginalSongAction,
+	type SplitSegment,
+	type SplitSegmentSummary,
+} from './pdf-ui-types'
 import { pruneUnreferencedPdfObjects } from './pdf-enhance-engine'
 
 export function getExtractedPageNumbers(segments: SplitSegment[], totalPages: number): Set<number> {

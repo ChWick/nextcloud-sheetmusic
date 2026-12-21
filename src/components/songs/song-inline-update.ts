@@ -46,11 +46,11 @@ export async function executeInlineSongUpdate(
 				options: ((libraryData as any)[col.songProp] ?? (song as any)[col.songProp] ?? []) as Array<{ id: number, name?: string, title?: string }>,
 			})),
 			async (endpoint, labelField, label) => {
-				const res = await apiPost(endpoint as any, {
+				const res = await (apiPost as any)(endpoint, {
 					libraryId,
 					[labelField]: label,
-				} as any)
-				return res.data.ocs.data.id
+				})
+				return Number(res.data.ocs.data.id)
 			},
 		)
 

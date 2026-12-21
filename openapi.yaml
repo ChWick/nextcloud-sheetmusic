@@ -54,6 +54,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeDeletedLibrary'
 
+  /api/libraries/progress/{progressId}:
+    get:
+      summary: Poll long-running library/batch progress
+      parameters:
+        - name: progressId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Progress status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeProgressStatus'
+
   /api/songs:
     get:
       summary: Load all songs and filter entities for a library
@@ -62,7 +79,9 @@ paths:
           in: query
           required: true
           schema:
-            type: integer
+            oneOf:
+              - type: integer
+              - type: string
       responses:
         '200':
           description: Library data
@@ -78,6 +97,7 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: true
               required:
                 - libraryId
                 - title
@@ -110,6 +130,78 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeCreatedSongData'
 
+  /api/songs/merge:
+    post:
+      summary: Merge two songs into one
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated library data after merge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/songs/resolve-both:
+    post:
+      summary: Keep and update both songs when resolving duplicates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated library data after resolving both songs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/songs-batch-delete:
+    post:
+      summary: Batch delete songs in a library
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated library data after batch deletion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/songs-batch-cluster:
+    post:
+      summary: Link or unlink multiple songs in a group cluster
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated library data after clustering
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
   /api/songs/{id}:
     post:
       summary: Update a song in a library
@@ -125,9 +217,7 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-                - libraryId
-                - title
+              additionalProperties: true
               properties:
                 libraryId:
                   type: integer
@@ -234,6 +324,12 @@ paths:
       requestBody:
         required: true
         content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
           multipart/form-data:
             schema:
               type: object
@@ -575,12 +671,415 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeLibraryData'
 
+  /api/genres:
+    post:
+      summary: Create a genre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created genre ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/genres/{id}:
+    delete:
+      summary: Delete a genre
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/keys:
+    post:
+      summary: Create a musical key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created key ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/keys/{id}:
+    delete:
+      summary: Delete a musical key
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/customgroups:
+    post:
+      summary: Create a custom group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created custom group ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/customgroups/{id}:
+    delete:
+      summary: Delete a custom group
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/years:
+    post:
+      summary: Create a year
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId]
+              additionalProperties: true
+              properties:
+                libraryId: { type: integer }
+                year: { oneOf: [{ type: integer }, { type: string }] }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created year ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/years/{id}:
+    delete:
+      summary: Delete a year
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/signatures:
+    post:
+      summary: Create a time signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created signature ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/signatures/{id}:
+    delete:
+      summary: Delete a time signature
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/sourcetypes:
+    post:
+      summary: Create a source type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId]
+              additionalProperties: true
+              properties:
+                libraryId: { type: integer }
+                type: { type: string }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created source type ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/sourcetypes/{id}:
+    delete:
+      summary: Delete a source type
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/voices:
+    post:
+      summary: Create a voice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created voice ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/voices/{id}:
+    delete:
+      summary: Delete a voice
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/voices/{id}/variant:
+    post:
+      summary: Save voice variant metadata
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/instruments:
+    post:
+      summary: Create an instrument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created instrument ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/instruments/{id}:
+    delete:
+      summary: Delete an instrument
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/arrangers:
+    post:
+      summary: Create an arranger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, name]
+              properties:
+                libraryId: { type: integer }
+                name: { type: string }
+      responses:
+        '200':
+          description: Created arranger ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
+
+  /api/arrangers/{id}:
+    delete:
+      summary: Delete an arranger
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: libraryId, in: query, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/books/{id}/duplicate:
+    post:
+      summary: Duplicate a book
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/entities/{id}:
+    post:
+      summary: Rename or update an entity
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
+  /api/entities/merge:
+    post:
+      summary: Merge duplicate entities
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+
   /api/import-metadata:
     post:
       summary: Read metadata prefill from an uploaded PDF
       requestBody:
         required: true
         content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
           multipart/form-data:
             schema:
               type: object
@@ -636,6 +1135,9 @@ components:
           type: integer
         title:
           type: string
+        songNumber:
+          type: string
+          nullable: true
 
     Collection:
       type: object
@@ -667,6 +1169,8 @@ components:
       properties:
         id:
           type: integer
+        fileId:
+          type: integer
         path:
           type: string
         pageOrder:
@@ -674,6 +1178,22 @@ components:
           nullable: true
         pageCount:
           type: integer
+        isPrimary:
+          type: boolean
+        updatedAt:
+          type: integer
+          nullable: true
+        category:
+          type: string
+          enum: [score, audio, source, supplemental]
+        audioRole:
+          type: string
+          nullable: true
+          enum: [full_mix, backing, stem, practice, midi]
+        voiceIds:
+          type: array
+          items:
+            type: integer
 
     Song:
       type: object
@@ -963,3 +1483,36 @@ components:
               $ref: '#/components/schemas/OcsMeta'
             data:
               $ref: '#/components/schemas/SongPrefill'
+
+    ProgressStatus:
+      type: object
+      required:
+        - status
+      additionalProperties: true
+      properties:
+        status:
+          type: string
+        phase:
+          type: string
+        current:
+          type: integer
+        total:
+          type: integer
+        message:
+          type: string
+
+    OcsEnvelopeProgressStatus:
+      type: object
+      required:
+        - ocs
+      properties:
+        ocs:
+          type: object
+          required:
+            - meta
+            - data
+          properties:
+            meta:
+              $ref: '#/components/schemas/OcsMeta'
+            data:
+              $ref: '#/components/schemas/ProgressStatus'

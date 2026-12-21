@@ -1,19 +1,9 @@
 <script lang="ts">
 import { formatFileSize } from '../../utils/file'
+import { formatTimestamp, type FileVersionInfo } from './pdf-ui-types'
 
-export { formatFileSize }
-
-export interface FileVersionInfo {
-	revision: number
-	timestamp: number
-	size: number
-}
-
-export function formatTimestamp(timestamp: number): string {
-	if (!timestamp) return ''
-	const d = new Date(timestamp * 1000)
-	return d.toLocaleString()
-}
+export { formatFileSize, formatTimestamp }
+export type { FileVersionInfo }
 </script>
 
 <script setup lang="ts">

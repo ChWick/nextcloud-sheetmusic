@@ -82,6 +82,7 @@ export type SongExternalIds = Partial<Record<'imslp' | 'mutopia' | 'wikidata' | 
 export type AudioFile = { id: number; songId: number; title: string; file: string }
 export type SongFile = components['schemas']['SongFile'] & {
 	fileId?: number
+	isPrimary?: boolean
 	updatedAt?: number | null
 	cropBoxes?: Record<string, NormalizedCropBox> | null
 	category?: FileCategory
@@ -132,7 +133,29 @@ export interface AudioPageTurnCue {
 
 export type AudioPageTurnCuesMap = Record<string, AudioPageTurnCue[]>
 
-export type Song = components['schemas']['Song'] & SongEntityLists & {
+export interface SongNote {
+	id?: number
+	songId?: number
+	note: string
+	title?: string
+	align?: number
+	textSize?: number
+}
+
+export interface SongTempo {
+	id?: number
+	songId?: number
+	tempo: number
+	index?: number
+}
+
+export type Song = Omit<components['schemas']['Song'], 'files' | keyof SongEntityLists> & SongEntityLists & {
+	files?: SongFile[]
+	notes?: SongNote[]
+	tempos?: SongTempo[]
+	tempo?: number | null
+	updatedAt?: number | null
+	parentSongId?: number | null
 	bookmarks?: Bookmark[]
 	audioFiles?: AudioFile[]
 	stars?: number | null
@@ -155,10 +178,10 @@ export type Song = components['schemas']['Song'] & SongEntityLists & {
 	audioPageTurnCues?: AudioPageTurnCuesMap
 	externalIds?: SongExternalIds
 }
-export type LibraryData = components['schemas']['LibraryData'] & SongEntityLists & {
+export type LibraryData = Omit<components['schemas']['LibraryData'], 'songs' | keyof SongEntityLists> & SongEntityLists & {
 	songs: Song[]
 }
-export type CreatedSongData = components['schemas']['CreatedSongData'] & SongEntityLists & {
+export type CreatedSongData = Omit<components['schemas']['CreatedSongData'], 'songs' | keyof SongEntityLists> & SongEntityLists & {
 	songs: Song[]
 }
 export type FileLogLevel = components['schemas']['FileLogLevel']
@@ -241,6 +264,7 @@ export interface SetlistItem {
 	bookmarkId?: number | null
 	preferredFileId?: number | null
 	position: number
+	title?: string | null
 	songTitle?: string | null
 	bookmarkName?: string | null
 	pageNum?: number | null

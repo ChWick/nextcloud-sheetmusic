@@ -59,7 +59,6 @@ export async function loadPdfJsDocument(
 		standardFontDataUrl,
 		wasmUrl,
 		disableAutoFetch: true,
-		isEvalSupported: false,
 		...extraOptions,
 	}).promise
 }
@@ -288,16 +287,16 @@ export const MAX_ZOOM_HIGH_RES_CACHE = 12
  * Insert or refresh a key in a bounded LRU record, returning a new record object
  * with oldest entries evicted beyond `maxEntries`.
  */
-export function setBoundedRecordEntry<T>(
-	record: Record<number, T>,
-	order: Set<number>,
-	key: number,
+export function setBoundedRecordEntry<T, K extends PropertyKey = number>(
+	record: Record<K, T>,
+	order: Set<K>,
+	key: K,
 	value: T,
 	maxEntries = MAX_ZOOM_HIGH_RES_CACHE,
-): Record<number, T> {
+): Record<K, T> {
 	order.delete(key)
 	order.add(key)
-	const next: Record<number, T> = {
+	const next: Record<K, T> = {
 		...record,
 		[key]: value,
 	}

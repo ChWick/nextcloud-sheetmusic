@@ -4,24 +4,24 @@
  */
 
 import { FilePickerClosed, getFilePickerBuilder } from '@nextcloud/dialogs'
-import type { Node } from '@nextcloud/files'
+import type { INode } from '@nextcloud/files'
 
 export interface PickSingleNodeOptions {
 	title: string
-	canPick: (node: Node) => boolean
-	filter?: (node: Node) => boolean
+	canPick: (node: INode) => boolean
+	filter?: (node: INode) => boolean
 	allowDirectories?: boolean
-	selectLabel: (node: Node) => string
+	selectLabel: (node: INode) => string
 	emptyLabel: string
 }
 
 export interface PickNodesOptions {
 	title: string
-	canPick: (node: Node) => boolean
-	filter?: (node: Node) => boolean
+	canPick: (node: INode) => boolean
+	filter?: (node: INode) => boolean
 	allowDirectories?: boolean
 	multiSelect?: boolean
-	selectLabel: (nodes: Node[]) => string
+	selectLabel: (nodes: INode[]) => string
 	emptyLabel: string
 }
 
@@ -30,7 +30,7 @@ export interface PickNodesOptions {
  * Returns the picked nodes, or `null` if the user dismissed the picker.
  * Re-throws unexpected errors so callers can display an error message.
  */
-export async function pickNextcloudNodes(options: PickNodesOptions): Promise<Node[] | null> {
+export async function pickNextcloudNodes(options: PickNodesOptions): Promise<INode[] | null> {
 	let builder = getFilePickerBuilder(options.title)
 		.setMultiSelect(options.multiSelect ?? true)
 		.setCanPick(options.canPick)
@@ -69,7 +69,7 @@ export async function pickNextcloudNodes(options: PickNodesOptions): Promise<Nod
  * Returns the picked node, or `null` if the user dismissed the picker.
  * Re-throws unexpected errors so callers can display an error message.
  */
-export async function pickSingleNextcloudNode(options: PickSingleNodeOptions): Promise<Node | null> {
+export async function pickSingleNextcloudNode(options: PickSingleNodeOptions): Promise<INode | null> {
 	const picked = await pickNextcloudNodes({
 		title: options.title,
 		canPick: options.canPick,
@@ -84,8 +84,8 @@ export async function pickSingleNextcloudNode(options: PickSingleNodeOptions): P
 
 export interface PickNodeWithActionOptions {
 	title: string
-	canPick: (node: Node) => boolean
-	filter?: (node: Node) => boolean
+	canPick: (node: INode) => boolean
+	filter?: (node: INode) => boolean
 	copyLabel: string
 	moveLabel: string
 }
@@ -104,7 +104,7 @@ const MOVE_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height
  */
 export async function pickNextcloudNodesWithAction(
 	options: PickNodesWithActionOptions,
-): Promise<{ nodes: Node[]; action: 'copy' | 'move' } | null> {
+): Promise<{ nodes: INode[]; action: 'copy' | 'move' } | null> {
 	let chosenAction: 'copy' | 'move' = 'copy'
 	let builder = getFilePickerBuilder(options.title)
 		.setMultiSelect(options.multiSelect ?? true)
@@ -156,7 +156,7 @@ export async function pickNextcloudNodesWithAction(
  */
 export async function pickSingleNextcloudNodeWithAction(
 	options: PickNodeWithActionOptions,
-): Promise<{ node: Node; action: 'copy' | 'move' } | null> {
+): Promise<{ node: INode; action: 'copy' | 'move' } | null> {
 	const result = await pickNextcloudNodesWithAction({
 		...options,
 		multiSelect: false,

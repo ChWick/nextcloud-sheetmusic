@@ -2,7 +2,7 @@ import { ref, watch } from 'vue'
 import { DEFAULT_VISIBLE_COLUMNS, type SongColumn } from '../types/song'
 import type { SortKey, SortOrder } from '../utils/song-formatter'
 import type { ViewMode } from '../components/songs/song-view-columns'
-import type { PageSize } from '../components/songs/SongPagination.vue'
+import type { PageSize } from '../types/ui-contracts'
 
 export type SongClickMode = 'hub' | 'player'
 

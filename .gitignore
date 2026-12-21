@@ -10,5 +10,7 @@
 /node_modules/
 /js/
 /css/
+/dist/
+/.vitest/
 /playwright-report/
 /test-results/

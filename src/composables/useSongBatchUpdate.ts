@@ -6,7 +6,7 @@ import { describeRequestFailure } from '../utils/api'
 import { useProgressPolling } from './useProgressPolling'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
 import { resolveSongEntityIds } from '../components/song-editor/entity-utils'
-import type { BatchUpdatePayload } from '../components/song-editor/BatchSongEditorDialog.vue'
+import type { BatchUpdatePayload } from '../types/ui-contracts'
 import type { LibraryData } from '../types/song'
 
 export function useSongBatchUpdate(options: {
@@ -51,7 +51,7 @@ export function useSongBatchUpdate(options: {
 					idField: col.idField,
 					endpoint: col.endpoint,
 					labelField: col.nameKey,
-					selected: (payload[col.songProp]?.newLabels ?? []).map((label) => ({ [col.nameKey]: label })),
+					selected: (payload[col.songProp]?.newLabels ?? []).map((label: string) => ({ [col.nameKey]: label })),
 					options: ((options.entityListsProps.value as any)[col.songProp] ?? []) as Array<{ id: number; name?: string; title?: string }>,
 				}))
 
@@ -59,11 +59,11 @@ export function useSongBatchUpdate(options: {
 				const createdByField = await resolveSongEntityIds(
 					selectionsToCreate,
 					async (endpoint, labelField, label) => {
-						const res = await apiPost(endpoint as any, {
+						const res = await (apiPost as any)(endpoint, {
 							libraryId: options.selectedLibrary.value,
 							[labelField]: label,
-						} as any)
-						return res.data.ocs.data.id
+						})
+						return Number(res.data.ocs.data.id)
 					},
 				)
 				for (const col of ENTITY_COLUMNS) {

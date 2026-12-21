@@ -79,7 +79,7 @@ export function useSetlistOfflineSync(options: {
 			})
 			refreshOfflineMap()
 			if (synced.hasChanges) {
-				showInfo(t('sheetmusic', 'Offline setlist "{name}" synced with latest changes.', { name: synced.setlistName }))
+				showInfo(t('sheetmusic', 'Offline setlist "{name}" synced with latest changes.', { name: synced.setlistName ?? '' }))
 			}
 		} catch {
 			showError(t('sheetmusic', 'Could not sync offline setlist.'))

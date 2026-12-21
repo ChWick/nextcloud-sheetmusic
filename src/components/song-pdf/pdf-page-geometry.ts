@@ -113,7 +113,7 @@ export function cropImageBuffer(img: ImageBuffer, crop: PageCrop): ImageBuffer {
 	}
 
 	const ch = img.channels
-	const out = new Uint8Array(sw * sh * ch)
+	const out = new Uint8ClampedArray(sw * sh * ch)
 	const srcRowStride = img.width * ch
 	const dstRowStride = sw * ch
 

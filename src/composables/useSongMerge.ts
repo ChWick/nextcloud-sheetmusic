@@ -5,7 +5,7 @@ import { apiPost } from '../api/client'
 import { OCS_JSON_HEADERS, ocsPost } from '../api/ocs'
 import { extractApiErrorMessage } from '../utils/api'
 import type { IntegrityIssue, LibraryData, Song } from '../types/song'
-import type { MergedSongData, ResolveBothSongData } from '../components/song-editor/SongMergeDialog.vue'
+import type { MergedSongData, ResolveBothSongData } from '../components/song-editor/song-merge-utils'
 
 export interface UseSongMergeOptions {
 	selectedLibrary: Ref<number>

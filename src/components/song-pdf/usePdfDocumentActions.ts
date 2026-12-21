@@ -5,7 +5,7 @@ import type { PdfPageResolutionSummary } from './pdf-enhance-engine'
 import type { ScanOperation } from './scan-types'
 import type { JoinLayout, JoinPagePlacementBox } from './pdf-join-engine'
 import type { PageOrientation, PaperSizeId } from './pdf-place-on-page-engine'
-import type { PlaceOnPageModalResult } from './SongPdfPlaceOnPageModal.vue'
+import type { PlaceOnPageModalResult } from './pdf-ui-types'
 import { nextTick, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { PDFDocument } from 'pdf-lib'
@@ -221,7 +221,7 @@ export function usePdfDocumentActions(options: UsePdfDocumentActionsOptions) {
 
 			await reloadRenderedPdf(newBytes, pdfDoc.getPageCount())
 
-			const paperLabel = PAPER_SIZES[placeOptions.paperSize]?.label ?? 'A4'
+			const paperLabel = PAPER_SIZES[placeOptions.paperSize as PaperSizeId]?.label ?? 'A4'
 			const msg = placeOptions.scope === 'all' && pageNums.length > 1
 				? t('sheetmusic', 'Placed all {count} pages onto {size} in "{title}".', {
 					count: pageNums.length,

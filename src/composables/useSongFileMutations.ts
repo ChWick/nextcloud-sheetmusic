@@ -250,6 +250,9 @@ export function useSongFileMutations(options: UseSongFileMutationsOptions) {
 		try {
 			const url = getVersionedFileUrl(file.path, getFileVersionToken(file, song))
 			const bytes = await fetchCachedBinaryFile(url)
+			if (!bytes) {
+				throw new Error(t('sheetmusic', 'Failed to download image file.'))
+			}
 			const pdfFile = await convertImageBytesToPdf(bytes, getFileName(file.path))
 			const res = await uploadSongFile(
 				libraryId,

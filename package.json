@@ -11,6 +11,7 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:frontend": "vitest run",
+    "typecheck": "tsc --noEmit",
     "watch": "vite --mode development build --watch"
   },
   "browserslist": [
@@ -30,7 +31,6 @@
     "vue": "^3.5.44",
     "vue-material-design-icons": "^5.4.0",
     "vue-router": "^5.5.0",
-    "watch": "^1.0.2",
     "webmscore": "^1.2.1",
     "xlsx": "^0.18.5"
   },

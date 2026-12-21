@@ -13,7 +13,7 @@ function cleanMatchingFiles(dir: string, pattern: RegExp): void {
 
 export default createAppConfig(
 	{
-		main: resolve(join('src', 'main.js')),
+		main: resolve(join('src', 'main.ts')),
 		pwa: resolve(join('src', 'pwa-init.ts')),
 	},
 	{
@@ -53,7 +53,7 @@ export default createAppConfig(
 					buildStart() {
 						cleanMatchingFiles('js', /\.chunk\.mjs$/)
 						cleanMatchingFiles('css', /\.chunk\.css$/)
-						cleanMatchingFiles('dist', /^pdf\.worker\.min-.*\.mjs$/)
+						cleanMatchingFiles('dist', /\.(mjs|js|css)$/)
 					},
 				},
 				{

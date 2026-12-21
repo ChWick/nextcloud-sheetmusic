@@ -76,9 +76,9 @@ export function countMatchingSongs(
 	filters: Record<string, string[] | string> | undefined | null,
 	songs: Song[] | { value?: Song[] } | undefined | null,
 ): number | null {
-	const list = Array.isArray(songs)
+	const list: Song[] | null = Array.isArray(songs)
 		? songs
-		: (songs && typeof songs === 'object' && 'value' in songs && Array.isArray((songs as any).value) ? (songs as any).value : null)
+		: (songs && typeof songs === 'object' && 'value' in songs && Array.isArray(songs.value) ? songs.value : null)
 
 	if (!list || list.length === 0) {
 		return null

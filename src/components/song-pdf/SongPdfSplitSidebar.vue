@@ -1,25 +1,8 @@
 <script lang="ts">
-export interface SplitSegment {
-	id: string
-	title: string
-	startPage: number
-	endPage: number
-}
+import { getSegmentColor, segmentColors, type SplitSegment } from './pdf-ui-types'
 
-export const segmentColors = [
-	'#3b82f6', // blue
-	'#10b981', // emerald
-	'#f59e0b', // amber
-	'#8b5cf6', // purple
-	'#ec4899', // pink
-	'#06b6d4', // cyan
-	'#84cc16', // lime
-	'#f97316', // orange
-]
-
-export function getSegmentColor(segIndex: number): string {
-	return segmentColors[segIndex % segmentColors.length]
-}
+export { getSegmentColor, segmentColors }
+export type { SplitSegment }
 </script>
 
 <script setup lang="ts">

@@ -4,7 +4,7 @@ interface WakeLockSentinelLike {
 	release: () => Promise<void>
 }
 
-interface NavigatorWithWakeLock extends Navigator {
+interface NavigatorWithWakeLock extends Omit<Navigator, 'wakeLock'> {
 	wakeLock?: {
 		request: (type: 'screen') => Promise<WakeLockSentinelLike>
 	}

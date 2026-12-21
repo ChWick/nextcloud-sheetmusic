@@ -6,7 +6,7 @@
 import type { ComputedRef } from 'vue'
 import type { NormalizedPoint, SheetAnnotation } from '../types/annotation'
 import type { EditorTool, EditorToolStyle } from './useAnnotationEditor'
-import type { PendingLinkEdit, PendingTextEdit } from '../components/song-viewer/SongAnnotationInlinePopovers.vue'
+import type { PendingLinkEdit, PendingTextEdit } from '../types/ui-contracts'
 import { ref } from 'vue'
 import { roundNorm } from '../utils/annotationTransform'
 import { buildLinkDrafts, resolveLinkLabel } from '../utils/annotationLinks'

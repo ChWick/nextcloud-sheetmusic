@@ -6,7 +6,7 @@ import { apiPost } from '../../api/client'
 import type { BookmarkFilePage, LibraryData, Song, SongFile } from '../../types/song'
 import { describeRequestFailure } from '../../utils/api'
 import { nextTwoClickPageRange } from '../../utils/page-range'
-import type { BookmarkPageSummary } from '../song-pdf/SongPdfPageCard.vue'
+import type { BookmarkPageSummary } from '../song-pdf/pdf-ui-types'
 import { ENTITY_COLUMNS } from '../songs/song-view-columns'
 
 export interface DraftBookmark {
@@ -280,8 +280,10 @@ export function useSongBookmarksEditor(options: UseSongBookmarksEditorOptions) {
 				}),
 			}
 
-			const response = await apiPost<any>(`/api/songs/${song.id}`, payload)
-			const libraryData: LibraryData = response?.data?.ocs?.data ?? response?.data
+			const response = await apiPost('/api/songs/{id}', payload, {
+				pathParams: { id: song.id },
+			})
+			const libraryData: LibraryData = (response?.data as any)?.ocs?.data ?? (response?.data as any)
 			showSuccess(t('sheetmusic', 'Bookmarks saved'))
 			options.onUpdated(libraryData)
 			options.onClose()

@@ -15,7 +15,7 @@ import {
 	getInterleavedStartDoubleSpread,
 	getLastDoubleSpread,
 } from '../utils/page-turn'
-import type { XlsxSheet } from '../components/file-preview/XlsxPreviewPane.vue'
+import type { XlsxSheet } from '../types/ui-contracts'
 
 const TRANSITION_SPINNER_DELAY_MS = 180
 const LARGE_PDF_ZERO_COPY_BYTES = 24 * 1024 * 1024

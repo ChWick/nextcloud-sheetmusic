@@ -1,9 +1,9 @@
 {
-	"extends": "@vue/tsconfig",
-	"include": ["./src/**/*.ts", "./src/**/*.vue"],
+	"extends": "@vue/tsconfig/tsconfig.dom.json",
+	"include": ["./src/**/*.ts", "./src/**/*.d.ts", "./src/**/*.vue"],
 	"compilerOptions": {
 		"erasableSyntaxOnly": true,
-		"outDir": "js",
-		"rootDir": "src"
-	},
+		"noEmit": true,
+		"skipLibCheck": true
+	}
 }

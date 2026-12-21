@@ -57,7 +57,7 @@ export interface AnnotationStyle {
 	stroke?: string
 	strokeWidth?: number
 	opacity?: number
-	blendMode?: 'normal' | 'multiply'
+	blendMode?: 'normal' | 'multiply' | 'screen'
 	color?: string
 	fill?: string
 	backgroundColor?: string
@@ -135,6 +135,7 @@ export interface SheetAnnotation {
 	/** 0-indexed page number */
 	pageNumber: number
 	layerIndex?: number
+	layerId?: number
 	type: AnnotationType
 	/** Normalized [0..1] bounding box */
 	x: number
