@@ -280,10 +280,15 @@ export function useSongBookmarksEditor(options: UseSongBookmarksEditorOptions) {
 				}),
 			}
 
-			const response = await apiPost('/api/songs/{id}', payload, {
-				pathParams: { id: song.id },
-			})
-			const libraryData: LibraryData = (response?.data as any)?.ocs?.data ?? (response?.data as any)
+			const postSong = apiPost as unknown as (
+				path: string,
+				body: unknown,
+			) => Promise<{ data?: { ocs?: { data?: LibraryData } } | LibraryData }>
+			const response = await postSong(`/api/songs/${song.id}`, payload)
+			const rawData = response?.data
+			const libraryData: LibraryData = (rawData && typeof rawData === 'object' && 'ocs' in rawData && rawData.ocs?.data)
+				? rawData.ocs.data
+				: rawData as LibraryData
 			showSuccess(t('sheetmusic', 'Bookmarks saved'))
 			options.onUpdated(libraryData)
 			options.onClose()
