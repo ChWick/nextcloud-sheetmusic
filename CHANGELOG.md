@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2026-12-21
+
+### Added
+
+- **Custom Stamps & Web MIDI Presets**: Added per-user Custom Stamps (drawing, Text Badge generator, rotation, PDF export, and JSON pack import/export) and Web MIDI presets with MIDI Learn, output routing, page-turn send, and song selection.
+- **Server-Synced Preferences & Inspector in Players**: Synced UI, voice, and stage input preferences server-side via Nextcloud DB tables, enabled the Song Inspector drawer directly from Songs list and Setlist players, and added server-precomputed PDF thumbnails with IndexedDB page-strip caching.
+
+### Changed
+
+- **Frontend & Backend Performance**: Code-split heavy views and vendor chunks, migrated per-file/entity metadata out of global `oc_appconfig`, batched song/file queries, and wrapped multi-step writes in transactions.
+
+### Fixed
+
+- **Offline Mode & PWA Reliability**: Prevented offline `vite:preloadError` recovery from purging the app-shell cache and reloading into a plain `"Offline"` screen, statically bundled `OfflineSetlistsView`, recursively precached transitive `.chunk.mjs` modules, added cross-version app-shell fallback and styled offline HTML fallback in the Service Worker, and fixed the app updater reload flow.
+- **Security & UI Stability**: Enforced library authorization checks and public share token fallback, bound `@closing` across `@nextcloud/vue` v9 `NcDialog` modals, and repaired checkbox bindings and theme tokens.
+
 ## [0.2.1] - 2026-12-07
 
 ### Added
