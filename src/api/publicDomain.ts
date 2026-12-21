@@ -19,6 +19,7 @@ export interface ImslpEditionSummary {
 	imageType: string
 	imslpId?: string
 	previewUrl?: string
+	editor?: string
 }
 
 export interface PublicDomainSearchResult {
