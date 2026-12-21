@@ -1,0 +1,566 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\SheetMusic\Db;
+
+use OCA\SheetMusic\Service\EntityMetadataStore;
+use OCA\SheetMusic\Service\SublibraryService;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
+use OCA\SheetMusic\Util\SongAudioPageTurnCues;
+use OCA\SheetMusic\Util\SongProvenance;
+use OCA\SheetMusic\Util\SongReferenceLinks;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\IRootFolder;
+use OCP\IDBConnection;
+use OCP\IUser;
+
+/**
+ * Assembles hydrated `LibraryData` and `MobileSheetsSong` / `MobileSheetsFile` DTOs
+ * from internal DB records and resolves user/public WebDAV mount paths.
+ */
+class LibraryDataAssembler {
+	public function __construct(
+		private IDBConnection $db,
+		private ?InternalEntityMapper $entityMapper = null,
+		private ?InternalSongFileMapper $songFileMapper = null,
+		private ?IRootFolder $rootFolder = null,
+		private ?InternalSongBookmarkMapper $bookmarkMapper = null,
+		private ?SublibraryService $sublibraryService = null,
+		private ?LibraryMapper $libraryMapper = null,
+	) {
+	}
+
+	/**
+	 * WebDAV path of every file id as the user sees it, keyed by file id.
+	 *
+	 * @param list<int> $fileIds
+	 * @return array<int, string>
+	 */
+	public function resolveFileNodePaths(array $fileIds, ?IUser $user): array {
+		if ($fileIds === []) {
+			return [];
+		}
+
+		$uid = $user?->getUID() ?? '';
+		$webdavRoot = MobileSheetsPathResolver::WEBDAV_ROOT . '/' . $uid;
+
+		$userFolder = null;
+		$homeStorageId = null;
+		$homePrefix = 'files';
+		if ($user !== null && $this->rootFolder !== null) {
+			try {
+				$userFolder = $this->rootFolder->getUserFolder($uid);
+				$homeStorageId = $userFolder->getMountPoint()->getNumericStorageId();
+				$homePrefix = trim($userFolder->getInternalPath(), '/');
+			} catch (\Throwable) {
+				$userFolder = null;
+				$homeStorageId = null;
+			}
+		}
+
+		$paths = [];
+		$dirMap = [];
+		try {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('fileid', 'path', 'storage')
+				->from('filecache')
+				->where($qb->expr()->in('fileid', $qb->createNamedParameter($fileIds, IQueryBuilder::PARAM_INT_ARRAY)));
+			$result = $qb->executeQuery();
+			$rows = $result->fetchAllAssociative();
+			$result->closeCursor();
+		} catch (\Throwable) {
+			return [];
+		}
+
+		foreach ($rows as $r) {
+			$fileId = (int)$r['fileid'];
+			$cachePath = ltrim((string)$r['path'], '/');
+			$storageId = (int)$r['storage'];
+
+			if ($homeStorageId !== null && $storageId === $homeStorageId && str_starts_with($cachePath, $homePrefix . '/')) {
+				$paths[$fileId] = $webdavRoot . '/' . substr($cachePath, strlen($homePrefix) + 1);
+				continue;
+			}
+
+			if ($userFolder === null) {
+				$p = str_starts_with($cachePath, 'files/') ? substr($cachePath, 6) : $cachePath;
+				$paths[$fileId] = $webdavRoot . '/' . $p;
+				continue;
+			}
+
+			$cacheDir = dirname($cachePath);
+			$dirKey = $storageId . ':' . $cacheDir;
+			if (isset($dirMap[$dirKey])) {
+				$dir = $dirMap[$dirKey];
+				$paths[$fileId] = $webdavRoot . '/' . ($dir === '' ? '' : $dir . '/') . basename($cachePath);
+				continue;
+			}
+
+			try {
+				$node = $userFolder->getFirstNodeById($fileId);
+				if ($node === null) {
+					continue;
+				}
+				$relative = $userFolder->getRelativePath($node->getPath());
+				if ($relative === null) {
+					continue;
+				}
+				$relative = trim($relative, '/');
+				$paths[$fileId] = $webdavRoot . '/' . $relative;
+
+				$mountRoot = rtrim($node->getMountPoint()->getMountPoint(), '/');
+				if ($mountRoot !== rtrim($node->getPath(), '/')) {
+					$relDir = dirname($relative);
+					$dirMap[$dirKey] = $relDir === '.' ? '' : $relDir;
+				}
+			} catch (\Throwable) {
+				// Unreachable for this user: reported as missing
+			}
+		}
+
+		return $paths;
+	}
+
+	/**
+	 * Hydrate a single active song record into a `MobileSheetsSong` DTO.
+	 */
+	public function assembleSingleSong(InternalSong $internalSong, ?IUser $user = null): MobileSheetsSong {
+		$sid = (int)$internalSong->id;
+		$entitiesByType = [];
+		$entitiesById = [];
+		if ($this->entityMapper !== null) {
+			foreach ($this->entityMapper->findEntityLinksForSongOrderedByLink($sid) as $linkItem) {
+				$entity = $linkItem['entity'];
+				if ($entity->id !== null) {
+					$entitiesById[(int)$entity->id] = $entity;
+				}
+				$normType = InternalEntityMapper::normalizeType($entity->type);
+				$entitiesByType[$normType][] = $entity->toMobileSheetsEntity($normType, $linkItem['entryNumber']);
+			}
+		}
+
+		$files = $this->songFileMapper !== null
+			? $this->songFileMapper->findAllForSong($sid)
+			: [];
+		if ($this->entityMapper !== null && $files !== []) {
+			$missingVoiceIds = [];
+			foreach ($files as $f) {
+				foreach ($f->voiceIds as $vid) {
+					if (!isset($entitiesById[$vid])) {
+						$missingVoiceIds[] = $vid;
+					}
+				}
+			}
+			if ($missingVoiceIds !== []) {
+				foreach ($this->entityMapper->findByIds($missingVoiceIds) as $vid => $voiceEnt) {
+					$entitiesById[$vid] = $voiceEnt;
+				}
+			}
+		}
+		$fileIds = array_values(array_unique(array_filter(array_column($files, 'fileId'))));
+		$uid = $user?->getUID() ?? '';
+		$fileNodePaths = $user !== null ? $this->resolveFileNodePaths($fileIds, $user) : [];
+
+		$songFiles = [];
+		foreach ($files as $file) {
+			$path = $fileNodePaths[$file->fileId]
+				?? (MobileSheetsPathResolver::WEBDAV_ROOT . '/' . $uid . '/file_' . $file->fileId . '.pdf');
+			$songFiles[] = $this->buildMobileSheetsFile($file, $path);
+		}
+
+		$songBookmarks = $this->bookmarkMapper !== null
+			? $this->bookmarkMapper->findForSong($sid)
+			: [];
+
+		$clusterIds = (new InternalSongClusterMapper($this->db))->findClusterIdsForSong($sid);
+		$attributes = (new InternalSongAttributeMapper($this->db))->findAllForSong($sid);
+
+		return $this->buildMobileSheetsSong(
+			$internalSong,
+			$songFiles,
+			$entitiesByType,
+			$songBookmarks,
+			$entitiesById,
+			$clusterIds,
+			$attributes,
+		);
+	}
+
+	/**
+	 * Hydrate full `LibraryData` for a library (optionally filtered by sublibrary or virtual share).
+	 *
+	 * @param list<InternalSong> $songs
+	 */
+	public function assembleLibraryData(
+		int $libraryId,
+		array $songs,
+		?IUser $user = null,
+		?string $publicToken = null,
+		?InternalLibrary $library = null,
+		?InternalSublibrary $sublibrary = null,
+	): LibraryData {
+		$entities = $this->entityMapper !== null
+			? $this->entityMapper->findAllForLibrary($libraryId)
+			: [];
+
+		$groupedEntities = [];
+		$entitiesById = [];
+
+		foreach ($entities as $e) {
+			$eid = (int)$e->id;
+			$entitiesById[$eid] = $e;
+			$type = InternalEntityMapper::normalizeType($e->type);
+			$groupedEntities[$type][] = $e->toMobileSheetsEntity($type);
+		}
+
+		$songEntities = [];
+		$songEntityNumbers = [];
+		if ($this->entityMapper !== null) {
+			$links = $this->entityMapper->findAllSongEntityLinksForLibrary($libraryId);
+			foreach ($links as $link) {
+				$normType = InternalEntityMapper::normalizeType($link->type);
+				$songEntities[$link->songId][$normType][] = $link->entityId;
+				if ($link->entryNumber !== null && $link->entryNumber !== '') {
+					$songEntityNumbers[$link->songId][$link->entityId] = $link->entryNumber;
+				}
+			}
+		}
+
+		$files = $this->songFileMapper !== null
+			? $this->songFileMapper->findAllForLibrary($libraryId)
+			: [];
+
+		$songBookmarks = $this->bookmarkMapper !== null
+			? $this->bookmarkMapper->findAllForLibrary($libraryId)
+			: [];
+
+		if ($sublibrary !== null && $this->sublibraryService !== null) {
+			$matchingIds = $this->sublibraryService->getMatchingSongIds($sublibrary);
+			$songs = array_values(array_filter($songs, static fn (InternalSong $s): bool => isset($matchingIds[(int)$s->id])));
+			$files = array_values(array_filter($files, static fn (InternalSongFile $f): bool => isset($matchingIds[(int)$f->songId])));
+			$songBookmarks = array_values(array_filter($songBookmarks, static fn (InternalSongBookmark $b): bool => isset($matchingIds[(int)$b->songId])));
+			$songEntities = array_intersect_key($songEntities, $matchingIds);
+
+			$subVoiceIds = $this->sublibraryService->getSublibraryVoiceIds($sublibrary);
+			if ($subVoiceIds !== []) {
+				$strictVoiceFilter = $this->sublibraryService->isStrictVoiceFilter($sublibrary);
+				if ($strictVoiceFilter) {
+					$files = array_values(array_filter(
+						$files,
+						static fn (InternalSongFile $f): bool => $f->voiceIds === [] || array_intersect($f->voiceIds, $subVoiceIds) !== [],
+					));
+				}
+				usort($files, static function (InternalSongFile $a, InternalSongFile $b) use ($subVoiceIds): int {
+					$aMatch = array_intersect($a->voiceIds, $subVoiceIds) !== [] ? 0 : 1;
+					$bMatch = array_intersect($b->voiceIds, $subVoiceIds) !== [] ? 0 : 1;
+					if ($aMatch !== $bMatch) {
+						return $aMatch <=> $bMatch;
+					}
+					return ((int)$a->id) <=> ((int)$b->id);
+				});
+			}
+		}
+
+		$fileIds = array_values(array_unique(array_filter(array_column($files, 'fileId'))));
+		$uid = $user?->getUID() ?? '';
+		$fileNodePaths = [];
+		if ($publicToken !== null && $library !== null) {
+			$fileNodePaths = $this->resolveVirtualFileNodePaths($files, $library, publicToken: $publicToken, parentLibraryId: $libraryId);
+		} elseif ($user !== null) {
+			$fileNodePaths = $this->resolveFileNodePaths($fileIds, $user);
+			if ($library !== null && ($library->sublibraryId !== null || $sublibrary !== null)) {
+				$virtualPaths = $this->resolveVirtualFileNodePaths($files, $library, user: $user, parentLibraryId: $libraryId);
+				foreach ($virtualPaths as $fid => $p) {
+					$fileNodePaths[$fid] = $p;
+				}
+			} elseif ($library !== null && $library->isShared) {
+				$virtualPaths = $this->resolveVirtualFileNodePaths($files, $library, user: $user, parentLibraryId: $libraryId);
+				foreach ($virtualPaths as $fid => $p) {
+					$fileNodePaths[$fid] ??= $p;
+				}
+			}
+		}
+
+		$songFiles = [];
+		foreach ($files as $file) {
+			$path = $fileNodePaths[$file->fileId] ?? ($publicToken !== null
+				? ('/public.php/dav/files/' . $publicToken . '/file_' . $file->fileId . '.pdf')
+				: (MobileSheetsPathResolver::WEBDAV_ROOT . '/' . $uid . '/file_' . $file->fileId . '.pdf'));
+			$songFiles[$file->songId][] = $this->buildMobileSheetsFile($file, $path);
+		}
+
+		$songClustersBySongId = (new InternalSongClusterMapper($this->db))->findAllClusterIdsForLibrary($libraryId);
+		$attributesBySongId = (new InternalSongAttributeMapper($this->db))->findAllForLibrary($libraryId);
+
+		$resultSongs = [];
+		foreach ($songs as $song) {
+			$sid = (int)$song->id;
+			$resolvedEntities = [];
+			foreach ($songEntities[$sid] ?? [] as $type => $ids) {
+				foreach ($ids as $id) {
+					if (isset($entitiesById[$id])) {
+						$entryNumber = $songEntityNumbers[$sid][$id] ?? null;
+						$resolvedEntities[$type][] = $entitiesById[$id]->toMobileSheetsEntity($type, $entryNumber);
+					}
+				}
+			}
+
+			$resultSongs[] = $this->buildMobileSheetsSong(
+				$song,
+				$songFiles[$sid] ?? [],
+				$resolvedEntities,
+				$songBookmarks[$sid] ?? [],
+				$entitiesById,
+				$songClustersBySongId[$sid] ?? [],
+				$attributesBySongId[$sid] ?? [],
+			);
+		}
+
+		$mergedVoices = array_values(array_merge(
+			$groupedEntities['voice'] ?? [],
+			$groupedEntities['instrument'] ?? [],
+		));
+
+		$voiceVariants = [];
+		try {
+			$voiceVariants = (new EntityMetadataStore(null, $this->db))->getVoiceVariantsMap($libraryId);
+		} catch (\Throwable) {
+			// Ignore if table has not been migrated in isolated schema test
+		}
+		if ($voiceVariants !== []) {
+			foreach ($mergedVoices as $voiceObj) {
+				if ($voiceObj instanceof MobileSheetsCustomGroup && isset($voiceVariants[$voiceObj->id])) {
+					$v = $voiceVariants[$voiceObj->id];
+					$voiceObj->clef = $v['clef'] !== '' ? $v['clef'] : null;
+					$voiceObj->transposition = $v['transposition'] !== '' ? $v['transposition'] : null;
+					$voiceObj->role = $v['role'] !== '' ? $v['role'] : null;
+				}
+			}
+		}
+
+		return new LibraryData(
+			songs: $resultSongs,
+			composers: $groupedEntities['composer'] ?? [],
+			books: $groupedEntities['book'] ?? [],
+			collections: $groupedEntities['collection'] ?? [],
+			artists: $groupedEntities['artist'] ?? [],
+			genres: $groupedEntities['genre'] ?? [],
+			keys: $groupedEntities['key'] ?? [],
+			customGroups: $groupedEntities['customgroup'] ?? [],
+			years: $groupedEntities['year'] ?? [],
+			signatures: $groupedEntities['signature'] ?? [],
+			sourceTypes: $groupedEntities['sourcetype'] ?? [],
+			arrangers: $groupedEntities['arranger'] ?? [],
+			voices: $mergedVoices,
+		);
+	}
+
+	/**
+	 * @param list<InternalSongFile> $files
+	 * @return array<int, string>
+	 */
+	private function resolveVirtualFileNodePaths(
+		array $files,
+		InternalLibrary $library,
+		?IUser $user = null,
+		?string $publicToken = null,
+		?int $parentLibraryId = null,
+	): array {
+		if ($files === [] || $this->rootFolder === null) {
+			return [];
+		}
+
+		$paths = [];
+		try {
+			$ownerUserId = $library->ownerId ?? $library->userId;
+			$ownerFolder = $this->rootFolder->getUserFolder($ownerUserId);
+			$libraryMapper = $this->libraryMapper ?? new LibraryMapper($this->db);
+			$parentLib = $parentLibraryId !== null ? $libraryMapper->findById($parentLibraryId) : null;
+			$parentPath = $parentLib !== null ? $parentLib->path : $library->path;
+			if (str_contains($parentPath, ' / ')) {
+				$parts = explode(' / ', $parentPath, 2);
+				$parentPath = $parts[0];
+			}
+			$libPath = InternalLibrary::normalizeFolderPath($parentPath);
+			$baseNode = $libPath === '' ? $ownerFolder : $ownerFolder->get($libPath);
+
+			$prefix = $publicToken !== null
+				? ('/public.php/dav/files/' . $publicToken)
+				: (MobileSheetsPathResolver::WEBDAV_ROOT . '/' . ($user?->getUID() ?? '') . (trim($library->path, '/') === '' ? '' : '/' . trim($library->path, '/')));
+
+			foreach ($files as $file) {
+				try {
+					$rootNodes = $this->rootFolder->getById($file->fileId);
+					if (!empty($rootNodes)) {
+						$rel = $baseNode->getRelativePath($rootNodes[0]->getPath());
+						if ($rel !== null && $rel !== false) {
+							$paths[$file->fileId] = $prefix . '/' . ltrim($rel, '/');
+						}
+					}
+				} catch (\Throwable) {
+					// Missing file
+				}
+			}
+		} catch (\Throwable) {
+			// Folder lookup failed
+		}
+
+		return $paths;
+	}
+
+	private static function toMilliseconds(?int $timestamp): ?int {
+		if ($timestamp === null || $timestamp <= 0) {
+			return null;
+		}
+		return $timestamp < 100000000000 ? $timestamp * 1000 : $timestamp;
+	}
+
+	private function buildMobileSheetsFile(InternalSongFile $file, string $path): MobileSheetsFile {
+		return new MobileSheetsFile(
+			id: (int)$file->id,
+			path: $path,
+			pageOrder: $file->pageOrder,
+			pageCount: (int)$file->pageCount,
+			fileId: (int)$file->fileId,
+			updatedAt: self::toMilliseconds($file->updatedAt),
+			cropBoxes: $file->getCropBoxesMap(),
+			category: $file->category,
+			audioRole: $file->audioRole,
+			voiceIds: $file->voiceIds,
+		);
+	}
+
+	/**
+	 * @param list<MobileSheetsFile> $files
+	 * @param array<string, list<object>> $entitiesByType
+	 * @param list<InternalSongBookmark> $bookmarks
+	 * @param array<int, InternalEntity> $entitiesById
+	 * @param list<string> $clusterIds
+	 * @param array<string, string> $attributes
+	 */
+	private function buildMobileSheetsSong(
+		InternalSong $song,
+		array $files,
+		array $entitiesByType,
+		array $bookmarks,
+		array $entitiesById = [],
+		array $clusterIds = [],
+		array $attributes = [],
+	): MobileSheetsSong {
+		$fileProvenanceMap = SongProvenance::decodeFileProvenanceMapJson(
+			$attributes[SongProvenance::ATTR_FILE_PROVENANCE] ?? null,
+		);
+		$hydratedFiles = $fileProvenanceMap === []
+			? $files
+			: array_map(
+				static function (MobileSheetsFile $f) use ($fileProvenanceMap): MobileSheetsFile {
+					$prov = $fileProvenanceMap[(string)$f->id] ?? null;
+					if ($prov === null) {
+						return $f;
+					}
+					return new MobileSheetsFile(
+						id: $f->id,
+						path: $f->path,
+						pageOrder: $f->pageOrder,
+						pageCount: $f->pageCount,
+						fileId: $f->fileId,
+						updatedAt: $f->updatedAt,
+						cropBoxes: $f->cropBoxes,
+						category: $f->category,
+						audioRole: $f->audioRole,
+						voiceIds: $f->voiceIds,
+						provenance: $prov,
+					);
+				},
+				$files,
+			);
+
+		$voicesById = [];
+		foreach (array_merge($entitiesByType['voice'] ?? [], $entitiesByType['instrument'] ?? []) as $entObj) {
+			if ($entObj instanceof MobileSheetsCustomGroup) {
+				$voicesById[$entObj->id] = $entObj;
+			}
+		}
+		foreach ($files as $file) {
+			foreach ($file->voiceIds as $voiceId) {
+				if (!isset($voicesById[$voiceId]) && isset($entitiesById[$voiceId])) {
+					$entObj = $entitiesById[$voiceId]->toMobileSheetsEntity('voice');
+					if ($entObj instanceof MobileSheetsCustomGroup) {
+						$voicesById[$voiceId] = $entObj;
+					}
+				}
+			}
+		}
+
+		$effectiveSongNumber = '';
+		foreach ($entitiesByType['book'] ?? [] as $bookObj) {
+			if ($bookObj instanceof MobileSheetsBook && $bookObj->songNumber !== null && $bookObj->songNumber !== '') {
+				$effectiveSongNumber = $bookObj->songNumber;
+				break;
+			}
+		}
+		if ($effectiveSongNumber === '' && !empty($entitiesByType['book']) && $song->songNumber !== null) {
+			$effectiveSongNumber = $song->songNumber;
+		}
+
+		return new MobileSheetsSong(
+			id: (int)$song->id,
+			title: $song->title,
+			files: $hydratedFiles,
+			composers: $entitiesByType['composer'] ?? [],
+			books: $entitiesByType['book'] ?? [],
+			collections: $entitiesByType['collection'] ?? [],
+			artists: $entitiesByType['artist'] ?? [],
+			genres: $entitiesByType['genre'] ?? [],
+			keys: $entitiesByType['key'] ?? [],
+			customGroups: $entitiesByType['customgroup'] ?? [],
+			years: $entitiesByType['year'] ?? [],
+			signatures: $entitiesByType['signature'] ?? [],
+			sourceTypes: $entitiesByType['sourcetype'] ?? [],
+			bookmarks: array_map(
+				static fn (InternalSongBookmark $bm) => $bm->toMobileSheetsBookmark(),
+				$bookmarks,
+			),
+			audioFiles: [],
+			lastModified: self::toMilliseconds($song->updatedAt),
+			dateCreated: self::toMilliseconds($song->createdAt),
+			stars: $song->rating,
+			difficulty: $song->difficulty,
+			duration: $song->duration,
+			keywords: $song->keywords ?? '',
+			custom: $song->notes ?? '',
+			custom2: '',
+			sortTitle: $song->sortTitle ?? '',
+			opus: $song->opus ?? '',
+			catalogNumber: $song->catalogNumber ?? '',
+			songNumber: $effectiveSongNumber,
+			arrangers: $entitiesByType['arranger'] ?? [],
+			folderId: $song->folderId,
+			voices: array_values($voicesById),
+			midiCommands: $song->getMidiCommands(),
+			clusterIds: $clusterIds,
+			publisher: $attributes[SongReferenceLinks::ATTR_PUBLISHER] ?? '',
+			proId: $attributes[SongReferenceLinks::ATTR_PRO_ID] ?? '',
+			medleyContents: $attributes[SongReferenceLinks::ATTR_MEDLEY_CONTENTS] ?? '',
+			referenceAudioLinks: SongReferenceLinks::decodeJson(
+				$attributes[SongReferenceLinks::ATTR_REFERENCE_AUDIO_LINKS] ?? null,
+			),
+			audioPageTurnCues: SongAudioPageTurnCues::decodeJson(
+				$attributes[SongAudioPageTurnCues::ATTR_AUDIO_PAGE_TURN_CUES] ?? null,
+			),
+			externalIds: SongProvenance::decodeExternalIdsJson(
+				$attributes[SongProvenance::ATTR_EXTERNAL_IDS] ?? null,
+			),
+		);
+	}
+}
