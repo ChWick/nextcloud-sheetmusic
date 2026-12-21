@@ -33,6 +33,10 @@ const props = withDefaults(defineProps<{
 	scoreColorMode?: ScoreColorMode
 	scoreBrightness?: number
 	scoreSepia?: number
+	showPlay?: boolean
+	showBookmarks?: boolean
+	showModifyPdf?: boolean
+	showVersions?: boolean
 	showExternal?: boolean
 	showBack?: boolean
 	backLabel?: string
@@ -48,6 +52,10 @@ const props = withDefaults(defineProps<{
 	scoreColorMode: 'normal',
 	scoreBrightness: 100,
 	scoreSepia: 0,
+	showPlay: false,
+	showBookmarks: false,
+	showModifyPdf: false,
+	showVersions: false,
 	showExternal: true,
 	showBack: false,
 	backLabel: undefined,

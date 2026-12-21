@@ -4,14 +4,14 @@ import type { SheetAnnotation } from '../../types/annotation'
 import type { Bookmark, LibraryData, SetlistItem, Song, SongFile, Voice } from '../../types/song'
 import type { FileVersionInfo } from '../song-pdf/SongPdfVersionsModal.vue'
 import DeleteSongDialog from '../DeleteSongDialog.vue'
+import SongInspectorDrawer from '../song-editor/SongInspectorDrawer.vue'
+import SongBookmarksDialog from './SongBookmarksDialog.vue'
 
 const PdfExportDialog = defineAsyncComponent(() => import('../PdfExportDialog.vue'))
 const AddToSetlistDialog = defineAsyncComponent(() => import('../setlists/AddToSetlistDialog.vue'))
 const SetlistPerformanceViewer = defineAsyncComponent(() => import('../setlists/SetlistPerformanceViewer.vue'))
-const SongInspectorDrawer = defineAsyncComponent(() => import('../song-editor/SongInspectorDrawer.vue'))
 const SongPdfMergeModal = defineAsyncComponent(() => import('../song-pdf/SongPdfMergeModal.vue'))
 const SongPdfVersionsModal = defineAsyncComponent(() => import('../song-pdf/SongPdfVersionsModal.vue'))
-const SongBookmarksDialog = defineAsyncComponent(() => import('./SongBookmarksDialog.vue'))
 
 defineProps<{
 	song: Song | null
