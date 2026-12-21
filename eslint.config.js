@@ -11,6 +11,9 @@ export default [
 		files: ['**/*.{js,ts,vue}'],
 		rules: {
 			'jsdoc/require-jsdoc': 'off',
+			'jsdoc/require-param': 'off',
+			'jsdoc/require-param-description': 'off',
+			'jsdoc/require-returns': 'off',
 			'jsdoc/check-tag-names': 'off',
 			'vue/first-attribute-linebreak': 'off',
 			'vue/html-indent': 'off',

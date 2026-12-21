@@ -3,6 +3,11 @@ import { DEFAULT_VISIBLE_COLUMNS, type SongColumn } from '../types/song'
 import type { SortKey, SortOrder } from '../utils/song-formatter'
 import type { ViewMode } from '../components/songs/song-view-columns'
 import type { PageSize } from '../types/ui-contracts'
+import {
+	hydrateUserPreferences,
+	onUserPreferencesHydrated,
+	queueUserPreferencesUpdate,
+} from '../utils/user-preferences-sync'
 
 export type SongClickMode = 'hub' | 'player'
 
@@ -60,20 +65,49 @@ export function useSongListPreferences() {
 		localStorage.getItem('sheetmusic_song_group_related') === '1',
 	)
 
+	let isHydratingRemote = false
+	onUserPreferencesHydrated((remote) => {
+		isHydratingRemote = true
+		try {
+			if (remote.song_view_mode) viewMode.value = remote.song_view_mode as ViewMode
+			if (remote.song_sort_key) sortKey.value = remote.song_sort_key as SortKey
+			if (remote.song_sort_order) sortOrder.value = remote.song_sort_order as SortOrder
+			if (Array.isArray(remote.song_visible_columns) && remote.song_visible_columns.length > 0) {
+				visibleColumns.value = remote.song_visible_columns as SongColumn[]
+			}
+			if (remote.songs_page_size === 'all' || (typeof remote.songs_page_size === 'number' && remote.songs_page_size > 0)) {
+				pageSize.value = remote.songs_page_size
+			}
+			if (remote.song_click_mode === 'player' || remote.song_click_mode === 'hub') {
+				songClickMode.value = remote.song_click_mode
+			}
+			if (typeof remote.song_group_related === 'boolean') {
+				groupRelatedSongs.value = remote.song_group_related
+			}
+		} finally {
+			isHydratingRemote = false
+		}
+	})
+	void hydrateUserPreferences()
+
 	watch(viewMode, (newMode) => {
 		localStorage.setItem('sheetmusic_song_view_mode', newMode)
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ song_view_mode: newMode })
 	})
 
 	watch(sortKey, (newKey) => {
 		localStorage.setItem('sheetmusic_song_sort_key', newKey)
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ song_sort_key: newKey })
 	})
 
 	watch(sortOrder, (newOrder) => {
 		localStorage.setItem('sheetmusic_song_sort_order', newOrder)
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ song_sort_order: newOrder })
 	})
 
 	watch(visibleColumns, (newCols) => {
 		localStorage.setItem('sheetmusic_song_visible_columns', JSON.stringify(newCols))
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ song_visible_columns: [...newCols] })
 	}, { deep: true })
 
 	watch(pageSize, (newSize) => {
@@ -82,6 +116,7 @@ export function useSongListPreferences() {
 		} catch {
 			// ignore storage errors
 		}
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ songs_page_size: newSize })
 	})
 
 	watch(songClickMode, (mode) => {
@@ -90,6 +125,7 @@ export function useSongListPreferences() {
 		} catch {
 			// ignore storage errors
 		}
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ song_click_mode: mode })
 	})
 
 	watch(groupRelatedSongs, (enabled) => {
@@ -98,6 +134,7 @@ export function useSongListPreferences() {
 		} catch {
 			// ignore storage errors
 		}
+		if (!isHydratingRemote) queueUserPreferencesUpdate({ song_group_related: enabled })
 	})
 
 	return {

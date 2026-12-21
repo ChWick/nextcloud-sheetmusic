@@ -196,4 +196,64 @@ final class PracticeAndSmartCollectionControllerTest extends TestCase {
 		);
 		self::assertSame(Http::STATUS_BAD_REQUEST, $emptyNameController->saveSmartCollection(4)->getStatus());
 	}
+
+	public function testUserPreferencesGetAndUpdateFilterAllowedKeysAndScopeToUser(): void {
+		$storedJson = '';
+		$config = $this->createMock(IConfig::class);
+		$config->method('getUserValue')
+			->willReturnCallback(static function (string $uid, string $app, string $key, string $default = '') use (&$storedJson): string {
+				return ($uid === 'alice' && $app === 'sheetmusic' && $key === 'ui_preferences' && $storedJson !== '')
+					? $storedJson
+					: $default;
+			});
+		$config->method('setUserValue')
+			->willReturnCallback(static function (string $uid, string $app, string $key, string $val) use (&$storedJson): void {
+				if ($uid === 'alice' && $app === 'sheetmusic' && $key === 'ui_preferences') {
+					$storedJson = $val;
+				}
+			});
+
+		$unauthController = new PracticeAndSmartCollectionController(
+			'sheetmusic',
+			$this->createRequestWithParams([]),
+			$this->createMock(PracticeSessionMapper::class),
+			$this->createMock(SmartCollectionMapper::class),
+			$config,
+			$this->createUserSession(null),
+		);
+		self::assertSame(Http::STATUS_UNAUTHORIZED, $unauthController->getUserPreferences()->getStatus());
+		self::assertSame(Http::STATUS_UNAUTHORIZED, $unauthController->updateUserPreferences()->getStatus());
+
+		$controller = new PracticeAndSmartCollectionController(
+			'sheetmusic',
+			$this->createRequestWithParams([
+				'preferences' => [
+					'song_view_mode' => 'cards',
+					'songs_page_size' => 100,
+					'song_group_related' => true,
+					'disallowed_arbitrary_key' => 'ignored',
+				],
+			]),
+			$this->createMock(PracticeSessionMapper::class),
+			$this->createMock(SmartCollectionMapper::class),
+			$config,
+			$this->createUserSession('alice'),
+		);
+
+		$saveRes = $controller->updateUserPreferences();
+		self::assertSame(Http::STATUS_OK, $saveRes->getStatus());
+		self::assertSame([
+			'song_view_mode' => 'cards',
+			'songs_page_size' => 100,
+			'song_group_related' => true,
+		], $saveRes->getData());
+
+		$getRes = $controller->getUserPreferences();
+		self::assertSame(Http::STATUS_OK, $getRes->getStatus());
+		self::assertSame([
+			'song_view_mode' => 'cards',
+			'songs_page_size' => 100,
+			'song_group_related' => true,
+		], $getRes->getData());
+	}
 }

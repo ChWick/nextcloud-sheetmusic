@@ -1,4 +1,9 @@
 import { computed, reactive, toRef } from 'vue'
+import {
+	hydrateUserPreferences,
+	onUserPreferencesHydrated,
+	queueUserPreferencesUpdate,
+} from '../utils/user-preferences-sync'
 import type { Song, SongFile, Voice } from '../types/song'
 import {
 	inferFileCategory,
@@ -14,6 +19,31 @@ const STORAGE_PREFIX = 'sheetmusic:active-voice:v1:'
 
 const activeVoiceByLibrary = reactive<Record<number, number | null>>({})
 const activeVoiceBySetlist = reactive<Record<string, number | null | undefined>>({})
+
+onUserPreferencesHydrated((remote) => {
+	if (!remote.active_voices || typeof remote.active_voices !== 'object') return
+	for (const [rawKey, val] of Object.entries(remote.active_voices)) {
+		if (rawKey.includes(':setlist:')) {
+			activeVoiceBySetlist[rawKey] = typeof val === 'number' && val > 0 ? val : null
+		} else {
+			const libId = Number.parseInt(rawKey, 10)
+			if (Number.isFinite(libId) && libId > 0) {
+				activeVoiceByLibrary[libId] = typeof val === 'number' && val > 0 ? val : null
+			}
+		}
+	}
+})
+
+function syncVoicesToRemote(): void {
+	const merged: Record<string, number | null> = {}
+	for (const [k, v] of Object.entries(activeVoiceByLibrary)) {
+		if (v !== undefined) merged[k] = v
+	}
+	for (const [k, v] of Object.entries(activeVoiceBySetlist)) {
+		if (v !== undefined) merged[k] = v
+	}
+	queueUserPreferencesUpdate({ active_voices: merged })
+}
 
 function setlistKey(libraryId: number, setlistId: number): string {
 	return `${libraryId}:setlist:${setlistId}`
@@ -43,6 +73,8 @@ function writeStoredVoiceId(libraryId: number, voiceId: number | null): void {
 	} catch {
 		// Ignore storage quota errors
 	}
+	syncVoicesToRemote()
+	void hydrateUserPreferences()
 }
 
 function readStoredSetlistVoiceId(libraryId: number, setlistId: number): number | null | undefined {
@@ -70,6 +102,8 @@ function writeStoredSetlistVoiceId(libraryId: number, setlistId: number, voiceId
 	} catch {
 		// Ignore storage quota errors
 	}
+	syncVoicesToRemote()
+	void hydrateUserPreferences()
 }
 
 /**

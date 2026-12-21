@@ -511,6 +511,16 @@ return [
 			'requirements' => ['libraryId' => '\d+'],
 		],
 		[
+			'name' => 'PracticeAndSmartCollection#getUserPreferences',
+			'url' => '/api/user/preferences',
+			'verb' => 'GET',
+		],
+		[
+			'name' => 'PracticeAndSmartCollection#updateUserPreferences',
+			'url' => '/api/user/preferences',
+			'verb' => 'PUT',
+		],
+		[
 			'name' => 'Setlist#updateSetlistMeta',
 			'url' => '/api/libraries/{libraryId}/setlists/{id}/meta',
 			'verb' => 'POST',

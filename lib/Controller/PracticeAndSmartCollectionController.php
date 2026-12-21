@@ -201,6 +201,86 @@ class PracticeAndSmartCollectionController extends OCSController {
 		return new DataResponse($map);
 	}
 
+	private const ALLOWED_USER_PREF_KEYS = [
+		'song_view_mode',
+		'song_sort_key',
+		'song_sort_order',
+		'song_visible_columns',
+		'songs_page_size',
+		'song_click_mode',
+		'song_group_related',
+		'stage_clock_mode',
+		'stage_input_mapping',
+		'active_voices',
+		'stylus_settings',
+	];
+
+	private const MAX_USER_PREFS_BYTES = 32768;
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/user/preferences')]
+	public function getUserPreferences(): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		return new DataResponse($this->loadUserPreferencesMap($user->getUID()));
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'PUT', url: '/api/user/preferences')]
+	public function updateUserPreferences(): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		$incoming = $this->request->getParam('preferences');
+		if (!is_array($incoming)) {
+			return new DataResponse(['error' => 'Invalid preferences payload'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$current = $this->loadUserPreferencesMap($user->getUID());
+		foreach ($incoming as $key => $value) {
+			if (!is_string($key) || !in_array($key, self::ALLOWED_USER_PREF_KEYS, true)) {
+				continue;
+			}
+			if ($value === null) {
+				unset($current[$key]);
+			} elseif (is_scalar($value) || is_array($value)) {
+				$current[$key] = $value;
+			}
+		}
+
+		$encoded = json_encode($current, JSON_UNESCAPED_UNICODE);
+		if ($encoded === false || strlen($encoded) > self::MAX_USER_PREFS_BYTES) {
+			return new DataResponse(['error' => 'Preferences payload too large'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$this->config->setUserValue($user->getUID(), $this->appName, 'ui_preferences', $encoded);
+		return new DataResponse($current);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function loadUserPreferencesMap(string $userId): array {
+		$raw = $this->config->getUserValue($userId, $this->appName, 'ui_preferences', '');
+		if ($raw === '') {
+			return [];
+		}
+		$decoded = json_decode($raw, true);
+		if (!is_array($decoded)) {
+			return [];
+		}
+		$out = [];
+		foreach ($decoded as $k => $v) {
+			if (is_string($k) && in_array($k, self::ALLOWED_USER_PREF_KEYS, true)) {
+				$out[$k] = $v;
+			}
+		}
+		return $out;
+	}
+
 	/**
 	 * @return array<string, int>
 	 */

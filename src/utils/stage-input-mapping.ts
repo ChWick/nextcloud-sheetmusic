@@ -167,18 +167,22 @@ export function loadStageInputMapping(): StageInputMapping {
 	}
 }
 
+import { queueUserPreferencesUpdate } from './user-preferences-sync'
+
 /**
- * Save stage input mapping to localStorage.
+ * Save stage input mapping to localStorage and sync to server preferences.
  *
  * @param mapping Validated stage input mapping
  */
 export function saveStageInputMapping(mapping: StageInputMapping): void {
 	if (typeof window === 'undefined') return
+	const clean = validateStageInputMapping(mapping)
 	try {
-		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(validateStageInputMapping(mapping)))
+		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clean))
 	} catch {
 		// Ignore storage quota errors
 	}
+	queueUserPreferencesUpdate({ stage_input_mapping: clean as unknown as Record<string, unknown> })
 }
 
 /**
