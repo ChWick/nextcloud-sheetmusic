@@ -56,7 +56,7 @@ export function useSongPreviewSidebar(options: UseSongPreviewSidebarOptions = {}
 		if (!previewFile.value || !previewSong.value) return ''
 		return getVersionedFileUrl(
 			previewFile.value.path,
-			getFileVersionToken(previewFile.value, previewSong.value.lastModified),
+			getFileVersionToken(previewFile.value, previewSong.value),
 		)
 	})
 

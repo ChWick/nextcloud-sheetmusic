@@ -153,7 +153,11 @@ export function useFilePreviewLoader(options: UseFilePreviewLoaderOptions) {
 			const workbook = XLSX.read(binaryData, { type: 'array' })
 			xlsxSheets.value = workbook.SheetNames.map((name) => ({
 				name,
-				html: XLSX.utils.sheet_to_html(workbook.Sheets[name], { editable: false }),
+				rows: XLSX.utils.sheet_to_json(workbook.Sheets[name], {
+					header: 1,
+					defval: '',
+					blankrows: false,
+				}) as Array<Array<string | number | boolean | null>>,
 			}))
 			return
 		}

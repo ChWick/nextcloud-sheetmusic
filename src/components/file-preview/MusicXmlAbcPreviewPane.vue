@@ -527,9 +527,9 @@ onUnmounted(() => {
 					<NcActionCheckbox
 						v-for="inst in instruments"
 						:key="inst.index"
-						:checked="inst.visible"
+						:model-value="inst.visible"
 						:disabled="inst.visible && visiblePartsCount <= 1"
-						@update:checked="toggleInstrumentVisibility(inst.index, $event)">
+						@update:model-value="toggleInstrumentVisibility(inst.index, Boolean($event))">
 						{{ inst.name }}
 					</NcActionCheckbox>
 				</NcActions>
@@ -582,18 +582,18 @@ onUnmounted(() => {
 						<TuneVariantIcon :size="16" />
 					</template>
 					<NcActionCheckbox
-						:checked="horizontalMode"
-						@update:checked="setHorizontalMode($event)">
+						:model-value="horizontalMode"
+						@update:model-value="setHorizontalMode(Boolean($event))">
 						{{ t('sheetmusic', 'Single horizontal line') }}
 					</NcActionCheckbox>
 					<NcActionCheckbox
-						:checked="showLyrics"
-						@update:checked="setShowLyrics($event)">
+						:model-value="showLyrics"
+						@update:model-value="setShowLyrics(Boolean($event))">
 						{{ t('sheetmusic', 'Show lyrics') }}
 					</NcActionCheckbox>
 					<NcActionCheckbox
-						:checked="showChordSymbols"
-						@update:checked="setShowChordSymbols($event)">
+						:model-value="showChordSymbols"
+						@update:model-value="setShowChordSymbols(Boolean($event))">
 						{{ t('sheetmusic', 'Show chord symbols') }}
 					</NcActionCheckbox>
 				</NcActions>

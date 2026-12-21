@@ -45,4 +45,36 @@ describe('XlsxPreviewPane', () => {
 		})
 		expect(wrapper.html()).toContain('Fresh')
 	})
+
+	it('renders structured rows directly and strips unsafe HTML/scripts without v-html', () => {
+		const wrapper = mount(XlsxPreviewPane, {
+			props: {
+				sheets: [
+					{
+						name: 'Structured',
+						rows: [['Title', 'Composer'], ['<img src=x onerror=alert(1)>', 'J.S. Bach']],
+					},
+					{
+						name: 'LegacyUntrustedHtml',
+						html: '<script>window.__xss = 1</script><table><tr><td><a href="javascript:alert(1)">Click</a></td><td><img src=x onerror=alert(1)>Safe</td></tr></table>',
+					},
+				],
+			},
+		})
+
+		expect(wrapper.find('script').exists()).toBe(false)
+		expect(wrapper.find('img').exists()).toBe(false)
+		expect(wrapper.text()).toContain('<img src=x onerror=alert(1)>')
+		expect(wrapper.text()).toContain('J.S. Bach')
+
+		// Switch to legacy HTML fallback tab and ensure no raw anchor/img/script elements are mounted
+		wrapper.findAll('[role="tab"]')[1].trigger('click')
+		return wrapper.vm.$nextTick().then(() => {
+			expect(wrapper.find('a').exists()).toBe(false)
+			expect(wrapper.find('img').exists()).toBe(false)
+			expect(wrapper.find('script').exists()).toBe(false)
+			expect(wrapper.text()).toContain('Click')
+			expect(wrapper.text()).toContain('Safe')
+		})
+	})
 })

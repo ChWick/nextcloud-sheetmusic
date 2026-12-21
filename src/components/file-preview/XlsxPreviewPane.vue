@@ -3,12 +3,19 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
   -->
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+
+export type XlsxCellValue = string | number | boolean | null | undefined
 
 export interface XlsxSheet {
 	name: string
-	html: string
+	rows?: XlsxCellValue[][]
+	/** @deprecated Legacy HTML table fallback parsed safely into plain text cells without v-html. */
+	html?: string
 }
+
+const MAX_RENDERED_ROWS = 1000
+const MAX_RENDERED_COLS = 100
 
 const props = defineProps<{
 	sheets: XlsxSheet[]
@@ -22,6 +29,37 @@ watch(
 		activeSheetIndex.value = 0
 	},
 )
+
+function parseLegacyHtmlRows(rawHtml: string): string[][] {
+	if (!rawHtml || typeof DOMParser === 'undefined') {
+		return []
+	}
+	const doc = new DOMParser().parseFromString(rawHtml, 'text/html')
+	const trs = Array.from(doc.querySelectorAll('tr'))
+	return trs.slice(0, MAX_RENDERED_ROWS).map((tr) =>
+		Array.from(tr.querySelectorAll('th, td'))
+			.slice(0, MAX_RENDERED_COLS)
+			.map((cell) => cell.textContent ?? ''),
+	)
+}
+
+const activeRows = computed<string[][]>(() => {
+	const sheet = props.sheets[activeSheetIndex.value]
+	if (!sheet) {
+		return []
+	}
+	if (Array.isArray(sheet.rows)) {
+		return sheet.rows.slice(0, MAX_RENDERED_ROWS).map((row) =>
+			(Array.isArray(row) ? row : [])
+				.slice(0, MAX_RENDERED_COLS)
+				.map((cell) => (cell === null || cell === undefined ? '' : String(cell))),
+		)
+	}
+	if (typeof sheet.html === 'string') {
+		return parseLegacyHtmlRows(sheet.html)
+	}
+	return []
+})
 </script>
 
 <template>
@@ -38,11 +76,17 @@ watch(
 				{{ sheet.name }}
 			</button>
 		</div>
-		<!-- eslint-disable-next-line vue/no-v-html -->
 		<div
 			v-if="props.sheets[activeSheetIndex]"
-			:class="$style.xlsxSheetContent"
-			v-html="props.sheets[activeSheetIndex].html" />
+			:class="$style.xlsxSheetContent">
+			<table v-if="activeRows.length > 0">
+				<tbody>
+					<tr v-for="(row, rIdx) in activeRows" :key="rIdx">
+						<td v-for="(cell, cIdx) in row" :key="cIdx">{{ cell }}</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
 	</div>
 </template>
 

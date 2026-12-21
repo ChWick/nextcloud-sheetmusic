@@ -122,4 +122,30 @@ describe('SongAnnotationStylusDialog.vue', () => {
 
 		wrapper.unmount()
 	})
+
+	it('toggles all four stylus NcCheckboxRadioSwitch controls via v-model', async () => {
+		const wrapper = mount(SongAnnotationStylusDialog, {
+			global: { stubs: { teleport: true } },
+		})
+
+		const { settings } = useStylusSettings()
+		const initialStylusOnly = settings.value.stylusOnlyDrawing
+		const initialAutoPalm = settings.value.autoPalmRejection
+		const initialEraser = settings.value.hardwareEraser
+		const initialLockZoom = settings.value.lockTouchZoomWhileAnnotating
+
+		await wrapper.find('[data-test="stylus-only-switch"]').setValue(!initialStylusOnly)
+		expect(settings.value.stylusOnlyDrawing).toBe(!initialStylusOnly)
+
+		await wrapper.find('[data-test="auto-palm-switch"]').setValue(!initialAutoPalm)
+		expect(settings.value.autoPalmRejection).toBe(!initialAutoPalm)
+
+		await wrapper.find('[data-test="hardware-eraser-switch"]').setValue(!initialEraser)
+		expect(settings.value.hardwareEraser).toBe(!initialEraser)
+
+		await wrapper.find('[data-test="lock-touch-zoom-switch"]').setValue(!initialLockZoom)
+		expect(settings.value.lockTouchZoomWhileAnnotating).toBe(!initialLockZoom)
+
+		wrapper.unmount()
+	})
 })

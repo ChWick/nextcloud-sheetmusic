@@ -82,17 +82,17 @@ function handleResetAll() {
 				<div :class="$style.toggles">
 					<NcCheckboxRadioSwitch
 						type="switch"
-						:checked="settings.stylusOnlyDrawing"
+						:model-value="settings.stylusOnlyDrawing"
 						data-test="stylus-only-switch"
-						@update:checked="updateSettings({ stylusOnlyDrawing: $event })">
+						@update:model-value="updateSettings({ stylusOnlyDrawing: Boolean($event) })">
 						{{ t('sheetmusic', 'Stylus-only drawing (ignore finger touches so you can scroll & zoom)') }}
 					</NcCheckboxRadioSwitch>
 
 					<NcCheckboxRadioSwitch
 						type="switch"
-						:checked="settings.autoPalmRejection"
+						:model-value="settings.autoPalmRejection"
 						data-test="auto-palm-switch"
-						@update:checked="updateSettings({ autoPalmRejection: $event })">
+						@update:model-value="updateSettings({ autoPalmRejection: Boolean($event) })">
 						<span>
 							{{ t('sheetmusic', 'Auto-enable palm rejection when a stylus is detected') }}
 							<span v-if="penDetected" :class="$style.badge">
@@ -103,17 +103,17 @@ function handleResetAll() {
 
 					<NcCheckboxRadioSwitch
 						type="switch"
-						:checked="settings.hardwareEraser"
+						:model-value="settings.hardwareEraser"
 						data-test="hardware-eraser-switch"
-						@update:checked="updateSettings({ hardwareEraser: $event })">
+						@update:model-value="updateSettings({ hardwareEraser: Boolean($event) })">
 						{{ t('sheetmusic', 'Use stylus eraser end to erase annotations') }}
 					</NcCheckboxRadioSwitch>
 
 					<NcCheckboxRadioSwitch
 						type="switch"
-						:checked="settings.lockTouchZoomWhileAnnotating"
+						:model-value="settings.lockTouchZoomWhileAnnotating"
 						data-test="lock-touch-zoom-switch"
-						@update:checked="updateSettings({ lockTouchZoomWhileAnnotating: $event })">
+						@update:model-value="updateSettings({ lockTouchZoomWhileAnnotating: Boolean($event) })">
 						{{ t('sheetmusic', 'Lock touch zoom & pan while annotating (prevents palm jitter)') }}
 					</NcCheckboxRadioSwitch>
 				</div>

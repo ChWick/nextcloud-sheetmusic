@@ -33,7 +33,7 @@ describe('useSongPreviewSidebar', () => {
 
 		expect(state.previewSong.value?.id).toBe(10)
 		expect(state.previewFile.value?.id).toBe(2)
-		expect(state.previewFileUrl.value).toContain('/Noten/Violin.pdf')
+		expect(state.previewFileUrl.value).toBe('/Noten/Violin.pdf?v=2%401700000000')
 		expect(state.previewTargetPage.value).toBe(5)
 		expect(state.previewSubname.value).toBe('Beethoven Symphony 5 · II. Andante')
 	})

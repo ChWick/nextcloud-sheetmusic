@@ -6,12 +6,15 @@ import type { Song, SongFile } from '../types/song'
  * This identifier is dynamic and only changes when the file or song is actually modified,
  * preventing redundant re-downloads during regular navigation.
  */
-export function getFileVersionToken(file?: SongFile | null, song?: Song | null): string {
+export function getFileVersionToken(file?: SongFile | null, song?: Song | number | null): string {
 	if (!file) {
 		return ''
 	}
 	const fileId = file.fileId ?? file.id
-	const version = file.updatedAt ?? song?.lastModified ?? song?.updatedAt ?? 1
+	const songVersion = typeof song === 'number'
+		? song
+		: (song?.lastModified ?? (song as { updatedAt?: number } | null | undefined)?.updatedAt)
+	const version = file.updatedAt ?? songVersion ?? 1
 	return `${fileId}@${version}`
 }
 
