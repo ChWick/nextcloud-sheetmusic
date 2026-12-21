@@ -191,17 +191,22 @@ class InternalSetlistItemMapper {
 	 * @param list<int> $itemIds Ordered list of item IDs
 	 */
 	public function reorder(int $setlistId, array $itemIds): void {
-		$now = time();
-		foreach ($itemIds as $index => $itemId) {
-			$qb = $this->db->getQueryBuilder();
-			$qb->update(self::TABLE_NAME)
-				->set('position', $qb->createNamedParameter($index, IQueryBuilder::PARAM_INT))
-				->set('updated_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-				->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qb->expr()->eq('setlist_id', $qb->createNamedParameter($setlistId, IQueryBuilder::PARAM_INT)));
-
-			$qb->executeStatement();
+		if ($itemIds === []) {
+			return;
 		}
+		$now = time();
+		TransactionHelper::runInTransaction($this->db, function () use ($setlistId, $itemIds, $now): void {
+			foreach ($itemIds as $index => $itemId) {
+				$qb = $this->db->getQueryBuilder();
+				$qb->update(self::TABLE_NAME)
+					->set('position', $qb->createNamedParameter($index, IQueryBuilder::PARAM_INT))
+					->set('updated_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+					->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId, IQueryBuilder::PARAM_INT)))
+					->andWhere($qb->expr()->eq('setlist_id', $qb->createNamedParameter($setlistId, IQueryBuilder::PARAM_INT)));
+
+				$qb->executeStatement();
+			}
+		});
 	}
 
 	public function getNextPosition(int $setlistId): int {

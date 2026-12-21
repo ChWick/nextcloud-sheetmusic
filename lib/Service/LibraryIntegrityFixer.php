@@ -344,7 +344,6 @@ class LibraryIntegrityFixer {
 					$this->fileManager->regenerateSongFilePaths($issue->songId, $user, $targetFolder, $databasePath, $hashCodes);
 					$processedSongs[$issue->songId] = true;
 					$fixedCount++;
-					$this->libraryMapper->touch($libraryId);
 				} catch (\Throwable $e) {
 					$this->logger->warning(sprintf('Cannot auto-fix naming rule for song ID %d during batch fix: %s', $issue->songId, $e->getMessage()));
 					$songName = $issue->songTitle ?? ('song ID ' . $issue->songId);
@@ -353,7 +352,6 @@ class LibraryIntegrityFixer {
 			} elseif ($issue->type === IntegrityIssue::TYPE_DUPLICATE_ENTITY_ASSIGNMENT && $issue->songId !== null) {
 				try {
 					$removed = $this->internalEntityMapper->removeDuplicateSongEntityAssignments($libraryId, $issue->songId);
-					$this->libraryMapper->touch($libraryId);
 					if ($removed > 0) {
 						$fixedCount++;
 					}
@@ -385,7 +383,6 @@ class LibraryIntegrityFixer {
 						$details['keepId'],
 						$details['duplicateIds'],
 					);
-					$this->libraryMapper->touch($libraryId);
 					if ($merged > 0) {
 						$fixedCount++;
 					}

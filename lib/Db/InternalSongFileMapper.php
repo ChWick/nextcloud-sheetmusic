@@ -243,22 +243,24 @@ class InternalSongFileMapper {
 			static fn (int $v): bool => $v > 0,
 		)));
 
-		$qbDel = $this->db->getQueryBuilder();
-		$qbDel->delete(self::VOICE_JUNCTION_TABLE_NAME)
-			->where($qbDel->expr()->eq('song_file_id', $qbDel->createNamedParameter($songFileId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
-
-		$now = time();
-		foreach ($cleanIds as $voiceId) {
-			$qbIns = $this->db->getQueryBuilder();
-			$qbIns->insert(self::VOICE_JUNCTION_TABLE_NAME)
-				->values([
-					'song_file_id' => $qbIns->createNamedParameter($songFileId, IQueryBuilder::PARAM_INT),
-					'voice_id' => $qbIns->createNamedParameter($voiceId, IQueryBuilder::PARAM_INT),
-					'created_at' => $qbIns->createNamedParameter($now, IQueryBuilder::PARAM_INT),
-				])
+		TransactionHelper::runInTransaction($this->db, function () use ($songFileId, $cleanIds): void {
+			$qbDel = $this->db->getQueryBuilder();
+			$qbDel->delete(self::VOICE_JUNCTION_TABLE_NAME)
+				->where($qbDel->expr()->eq('song_file_id', $qbDel->createNamedParameter($songFileId, IQueryBuilder::PARAM_INT)))
 				->executeStatement();
-		}
+
+			$now = time();
+			foreach ($cleanIds as $voiceId) {
+				$qbIns = $this->db->getQueryBuilder();
+				$qbIns->insert(self::VOICE_JUNCTION_TABLE_NAME)
+					->values([
+						'song_file_id' => $qbIns->createNamedParameter($songFileId, IQueryBuilder::PARAM_INT),
+						'voice_id' => $qbIns->createNamedParameter($voiceId, IQueryBuilder::PARAM_INT),
+						'created_at' => $qbIns->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+					])
+					->executeStatement();
+			}
+		});
 	}
 
 	/**

@@ -130,100 +130,102 @@ class InternalSongBookmarkMapper {
 	 * @param list<array{id?: int|null, name?: string, pageNum?: int, page_num?: int, endPage?: int|null, end_page?: int|null, position?: int, showInLibrary?: int, show_in_library?: int}> $bookmarks
 	 */
 	public function setBookmarksForSong(int $songId, array $bookmarks): void {
-		$existing = $this->findForSong($songId);
-		$existingById = [];
-		foreach ($existing as $bm) {
-			if ($bm->id !== null) {
-				$existingById[$bm->id] = $bm;
-			}
-		}
-
-		$now = time();
-		$position = 0;
-		$keptIds = [];
-
-		foreach ($bookmarks as $bm) {
-			$name = trim((string)($bm['name'] ?? ''));
-			if ($name === '') {
-				continue;
+		TransactionHelper::runInTransaction($this->db, function () use ($songId, $bookmarks): void {
+			$existing = $this->findForSong($songId);
+			$existingById = [];
+			foreach ($existing as $bm) {
+				if ($bm->id !== null) {
+					$existingById[$bm->id] = $bm;
+				}
 			}
 
-			$pageNum = isset($bm['pageNum']) ? (int)$bm['pageNum'] : (isset($bm['page_num']) ? (int)$bm['page_num'] : 1);
-			if ($pageNum < 1) {
-				$pageNum = 1;
-			}
+			$now = time();
+			$position = 0;
+			$keptIds = [];
 
-			$endPage = null;
-			if (isset($bm['endPage']) && $bm['endPage'] !== null && $bm['endPage'] !== '') {
-				$endPage = (int)$bm['endPage'];
-			} elseif (isset($bm['end_page']) && $bm['end_page'] !== null && $bm['end_page'] !== '') {
-				$endPage = (int)$bm['end_page'];
-			}
+			foreach ($bookmarks as $bm) {
+				$name = trim((string)($bm['name'] ?? ''));
+				if ($name === '') {
+					continue;
+				}
 
-			if ($endPage !== null && $endPage < $pageNum) {
-				$endPage = $pageNum;
-			}
+				$pageNum = isset($bm['pageNum']) ? (int)$bm['pageNum'] : (isset($bm['page_num']) ? (int)$bm['page_num'] : 1);
+				if ($pageNum < 1) {
+					$pageNum = 1;
+				}
 
-			$pos = isset($bm['position']) ? (int)$bm['position'] : $position;
-			$showInLib = isset($bm['showInLibrary']) ? (int)$bm['showInLibrary'] : (isset($bm['show_in_library']) ? (int)$bm['show_in_library'] : 1);
+				$endPage = null;
+				if (isset($bm['endPage']) && $bm['endPage'] !== null && $bm['endPage'] !== '') {
+					$endPage = (int)$bm['endPage'];
+				} elseif (isset($bm['end_page']) && $bm['end_page'] !== null && $bm['end_page'] !== '') {
+					$endPage = (int)$bm['end_page'];
+				}
 
-			$id = isset($bm['id']) && is_numeric($bm['id']) ? (int)$bm['id'] : null;
-			if ($id === null) {
-				foreach ($existingById as $existId => $existBm) {
-					if (!isset($keptIds[$existId]) && $existBm->name === $name) {
-						$id = $existId;
-						break;
+				if ($endPage !== null && $endPage < $pageNum) {
+					$endPage = $pageNum;
+				}
+
+				$pos = isset($bm['position']) ? (int)$bm['position'] : $position;
+				$showInLib = isset($bm['showInLibrary']) ? (int)$bm['showInLibrary'] : (isset($bm['show_in_library']) ? (int)$bm['show_in_library'] : 1);
+
+				$id = isset($bm['id']) && is_numeric($bm['id']) ? (int)$bm['id'] : null;
+				if ($id === null) {
+					foreach ($existingById as $existId => $existBm) {
+						if (!isset($keptIds[$existId]) && $existBm->name === $name) {
+							$id = $existId;
+							break;
+						}
 					}
 				}
-			}
 
-			if ($id !== null && isset($existingById[$id])) {
-				$existingBm = $existingById[$id];
-				$existingBm->name = $name;
-				$existingBm->pageNum = $pageNum;
-				$existingBm->endPage = $endPage;
-				$existingBm->position = $pos;
-				$existingBm->showInLibrary = $showInLib;
-				$existingBm->updatedAt = $now;
-				$this->update($existingBm);
-				$keptIds[$id] = true;
-				if (array_key_exists('filePages', $bm) && is_array($bm['filePages'])) {
-					$this->syncBookmarkFilePages($id, $bm['filePages'], $now);
-				}
-			} else {
-				$newBm = new InternalSongBookmark(
-					id: $id,
-					songId: $songId,
-					name: $name,
-					pageNum: $pageNum,
-					endPage: $endPage,
-					position: $pos,
-					showInLibrary: $showInLib,
-					createdAt: $now,
-					updatedAt: $now,
-				);
-				$this->insert($newBm);
-				if ($newBm->id !== null) {
-					$keptIds[$newBm->id] = true;
+				if ($id !== null && isset($existingById[$id])) {
+					$existingBm = $existingById[$id];
+					$existingBm->name = $name;
+					$existingBm->pageNum = $pageNum;
+					$existingBm->endPage = $endPage;
+					$existingBm->position = $pos;
+					$existingBm->showInLibrary = $showInLib;
+					$existingBm->updatedAt = $now;
+					$this->update($existingBm);
+					$keptIds[$id] = true;
 					if (array_key_exists('filePages', $bm) && is_array($bm['filePages'])) {
-						$this->syncBookmarkFilePages($newBm->id, $bm['filePages'], $now);
+						$this->syncBookmarkFilePages($id, $bm['filePages'], $now);
+					}
+				} else {
+					$newBm = new InternalSongBookmark(
+						id: $id,
+						songId: $songId,
+						name: $name,
+						pageNum: $pageNum,
+						endPage: $endPage,
+						position: $pos,
+						showInLibrary: $showInLib,
+						createdAt: $now,
+						updatedAt: $now,
+					);
+					$this->insert($newBm);
+					if ($newBm->id !== null) {
+						$keptIds[$newBm->id] = true;
+						if (array_key_exists('filePages', $bm) && is_array($bm['filePages'])) {
+							$this->syncBookmarkFilePages($newBm->id, $bm['filePages'], $now);
+						}
 					}
 				}
+				$position++;
 			}
-			$position++;
-		}
 
-		foreach ($existing as $bm) {
-			if ($bm->id !== null && !isset($keptIds[$bm->id])) {
-				$this->delete($bm->id);
+			foreach ($existing as $bm) {
+				if ($bm->id !== null && !isset($keptIds[$bm->id])) {
+					$this->delete($bm->id);
+				}
 			}
-		}
 
-		$touchQb = $this->db->getQueryBuilder();
-		$touchQb->update('sheetmusic_songs')
-			->set('updated_at', $touchQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-			->where($touchQb->expr()->eq('id', $touchQb->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
+			$touchQb = $this->db->getQueryBuilder();
+			$touchQb->update('sheetmusic_songs')
+				->set('updated_at', $touchQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+				->where($touchQb->expr()->eq('id', $touchQb->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
+				->executeStatement();
+		});
 	}
 
 	public function findById(int $id): ?InternalSongBookmark {

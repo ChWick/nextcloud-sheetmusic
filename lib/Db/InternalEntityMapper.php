@@ -51,6 +51,37 @@ class InternalEntityMapper {
 		return InternalEntity::fromRow($row);
 	}
 
+	/**
+	 * @param list<int> $ids
+	 * @return array<int, InternalEntity>
+	 */
+	public function findByIds(array $ids, bool $includeDeleted = false): array {
+		$cleanIds = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
+		if ($cleanIds === []) {
+			return [];
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->in('id', $qb->createNamedParameter($cleanIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		if (!$includeDeleted) {
+			$qb->andWhere($qb->expr()->isNull('deleted_at'));
+		}
+
+		$result = $qb->executeQuery();
+		$byId = [];
+		while ($row = $result->fetchAssociative()) {
+			$ent = InternalEntity::fromRow($row);
+			if ($ent->id !== null) {
+				$byId[(int)$ent->id] = $ent;
+			}
+		}
+		$result->closeCursor();
+
+		return $byId;
+	}
+
 	public function findByName(int $libraryId, string $type, string $name): ?InternalEntity {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
@@ -445,86 +476,88 @@ class InternalEntityMapper {
 	 * @param list<int> $duplicateIds
 	 */
 	public function mergeEntities(int $libraryId, string $type, int $keepId, array $duplicateIds): int {
-		$mergedCount = 0;
-		$now = time();
-		$affectedSongIds = [];
-		foreach ($duplicateIds as $dupId) {
-			if ($dupId === $keepId) {
-				continue;
-			}
-
-			// Find all songs linked to dupId (preserving entry_number if keepId doesn't have one)
-			$qbDupLinks = $this->db->getQueryBuilder();
-			$qbDupLinks->select('song_id', 'entry_number')
-				->from(self::JUNCTION_TABLE_NAME)
-				->where($qbDupLinks->expr()->eq('entity_id', $qbDupLinks->createNamedParameter($dupId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qbDupLinks->expr()->isNull('deleted_at'))
-				->orderBy('id', 'ASC');
-			$dupLinks = $qbDupLinks->executeQuery()->fetchAllAssociative();
-			foreach ($dupLinks as $dupLink) {
-				$songId = (int)$dupLink['song_id'];
-				$dupEntryNum = isset($dupLink['entry_number']) && trim((string)$dupLink['entry_number']) !== ''
-					? trim((string)$dupLink['entry_number'])
-					: null;
-				$this->linkSongEntity($songId, $keepId, $dupEntryNum, updateEntryNumber: $dupEntryNum !== null);
-				$this->unlinkSongEntity($songId, $dupId);
-				$affectedSongIds[$songId] = true;
-			}
-
-			// Re-point any per-file voice assignments from dupId to keepId
-			$fvQb = $this->db->getQueryBuilder();
-			$fvQb->select('fv.id', 'fv.song_file_id', 'f.song_id')
-				->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME, 'fv')
-				->leftJoin('fv', InternalSongFileMapper::TABLE_NAME, 'f', $fvQb->expr()->eq('fv.song_file_id', 'f.id'))
-				->where($fvQb->expr()->eq('fv.voice_id', $fvQb->createNamedParameter($dupId, IQueryBuilder::PARAM_INT)));
-			$fvRows = $fvQb->executeQuery()->fetchAllAssociative();
-			foreach ($fvRows as $fvRow) {
-				$sfId = (int)$fvRow['song_file_id'];
-				if (isset($fvRow['song_id']) && $fvRow['song_id'] !== null) {
-					$affectedSongIds[(int)$fvRow['song_id']] = true;
+		return TransactionHelper::runInTransaction($this->db, function () use ($keepId, $duplicateIds): int {
+			$mergedCount = 0;
+			$now = time();
+			$affectedSongIds = [];
+			foreach ($duplicateIds as $dupId) {
+				if ($dupId === $keepId) {
+					continue;
 				}
-				$chkQb = $this->db->getQueryBuilder();
-				$chkQb->select('id')
-					->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
-					->where($chkQb->expr()->eq('song_file_id', $chkQb->createNamedParameter($sfId, IQueryBuilder::PARAM_INT)))
-					->andWhere($chkQb->expr()->eq('voice_id', $chkQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)))
-					->setMaxResults(1);
-				if ($chkQb->executeQuery()->fetchOne() !== false) {
-					$delFv = $this->db->getQueryBuilder();
-					$delFv->delete(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
-						->where($delFv->expr()->eq('id', $delFv->createNamedParameter((int)$fvRow['id'], IQueryBuilder::PARAM_INT)))
-						->executeStatement();
-				} else {
-					$upFv = $this->db->getQueryBuilder();
-					$upFv->update(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
-						->set('voice_id', $upFv->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
-						->where($upFv->expr()->eq('id', $upFv->createNamedParameter((int)$fvRow['id'], IQueryBuilder::PARAM_INT)))
-						->executeStatement();
+
+				// Find all songs linked to dupId (preserving entry_number if keepId doesn't have one)
+				$qbDupLinks = $this->db->getQueryBuilder();
+				$qbDupLinks->select('song_id', 'entry_number')
+					->from(self::JUNCTION_TABLE_NAME)
+					->where($qbDupLinks->expr()->eq('entity_id', $qbDupLinks->createNamedParameter($dupId, IQueryBuilder::PARAM_INT)))
+					->andWhere($qbDupLinks->expr()->isNull('deleted_at'))
+					->orderBy('id', 'ASC');
+				$dupLinks = $qbDupLinks->executeQuery()->fetchAllAssociative();
+				foreach ($dupLinks as $dupLink) {
+					$songId = (int)$dupLink['song_id'];
+					$dupEntryNum = isset($dupLink['entry_number']) && trim((string)$dupLink['entry_number']) !== ''
+						? trim((string)$dupLink['entry_number'])
+						: null;
+					$this->linkSongEntity($songId, $keepId, $dupEntryNum, updateEntryNumber: $dupEntryNum !== null);
+					$this->unlinkSongEntity($songId, $dupId);
+					$affectedSongIds[$songId] = true;
+				}
+
+				// Re-point any per-file voice assignments from dupId to keepId
+				$fvQb = $this->db->getQueryBuilder();
+				$fvQb->select('fv.id', 'fv.song_file_id', 'f.song_id')
+					->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME, 'fv')
+					->leftJoin('fv', InternalSongFileMapper::TABLE_NAME, 'f', $fvQb->expr()->eq('fv.song_file_id', 'f.id'))
+					->where($fvQb->expr()->eq('fv.voice_id', $fvQb->createNamedParameter($dupId, IQueryBuilder::PARAM_INT)));
+				$fvRows = $fvQb->executeQuery()->fetchAllAssociative();
+				foreach ($fvRows as $fvRow) {
+					$sfId = (int)$fvRow['song_file_id'];
+					if (isset($fvRow['song_id']) && $fvRow['song_id'] !== null) {
+						$affectedSongIds[(int)$fvRow['song_id']] = true;
+					}
+					$chkQb = $this->db->getQueryBuilder();
+					$chkQb->select('id')
+						->from(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+						->where($chkQb->expr()->eq('song_file_id', $chkQb->createNamedParameter($sfId, IQueryBuilder::PARAM_INT)))
+						->andWhere($chkQb->expr()->eq('voice_id', $chkQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)))
+						->setMaxResults(1);
+					if ($chkQb->executeQuery()->fetchOne() !== false) {
+						$delFv = $this->db->getQueryBuilder();
+						$delFv->delete(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+							->where($delFv->expr()->eq('id', $delFv->createNamedParameter((int)$fvRow['id'], IQueryBuilder::PARAM_INT)))
+							->executeStatement();
+					} else {
+						$upFv = $this->db->getQueryBuilder();
+						$upFv->update(InternalSongFileMapper::VOICE_JUNCTION_TABLE_NAME)
+							->set('voice_id', $upFv->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
+							->where($upFv->expr()->eq('id', $upFv->createNamedParameter((int)$fvRow['id'], IQueryBuilder::PARAM_INT)))
+							->executeStatement();
+					}
+				}
+
+				// Delete duplicate entity
+				$this->delete($dupId);
+				$mergedCount++;
+			}
+
+			if ($mergedCount > 0) {
+				$qbKeep = $this->db->getQueryBuilder();
+				$qbKeep->update(self::TABLE_NAME)
+					->set('updated_at', $qbKeep->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+					->where($qbKeep->expr()->eq('id', $qbKeep->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)));
+				$qbKeep->executeStatement();
+
+				if ($affectedSongIds !== []) {
+					$qbSongs = $this->db->getQueryBuilder();
+					$qbSongs->update('sheetmusic_songs')
+						->set('updated_at', $qbSongs->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+						->where($qbSongs->expr()->in('id', $qbSongs->createNamedParameter(array_keys($affectedSongIds), IQueryBuilder::PARAM_INT_ARRAY)));
+					$qbSongs->executeStatement();
 				}
 			}
 
-			// Delete duplicate entity
-			$this->delete($dupId);
-			$mergedCount++;
-		}
-
-		if ($mergedCount > 0) {
-			$qbKeep = $this->db->getQueryBuilder();
-			$qbKeep->update(self::TABLE_NAME)
-				->set('updated_at', $qbKeep->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-				->where($qbKeep->expr()->eq('id', $qbKeep->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)));
-			$qbKeep->executeStatement();
-
-			if ($affectedSongIds !== []) {
-				$qbSongs = $this->db->getQueryBuilder();
-				$qbSongs->update('sheetmusic_songs')
-					->set('updated_at', $qbSongs->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-					->where($qbSongs->expr()->in('id', $qbSongs->createNamedParameter(array_keys($affectedSongIds), IQueryBuilder::PARAM_INT_ARRAY)));
-				$qbSongs->executeStatement();
-			}
-		}
-
-		return $mergedCount;
+			return $mergedCount;
+		});
 	}
 
 	/**
@@ -538,39 +571,41 @@ class InternalEntityMapper {
 			return;
 		}
 
-		// Preserve existing per-link entry_number values before replacing sequence
-		$existingNumbers = [];
-		$qbExisting = $this->db->getQueryBuilder();
-		$qbExisting->select('song_id', 'entry_number')
-			->from(self::JUNCTION_TABLE_NAME)
-			->where($qbExisting->expr()->eq('entity_id', $qbExisting->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qbExisting->expr()->isNull('deleted_at'));
-		foreach ($qbExisting->executeQuery()->fetchAllAssociative() as $row) {
-			if (isset($row['entry_number']) && trim((string)$row['entry_number']) !== '') {
-				$existingNumbers[(int)$row['song_id']] = trim((string)$row['entry_number']);
+		TransactionHelper::runInTransaction($this->db, function () use ($entityId, $orderedSongIds): void {
+			// Preserve existing per-link entry_number values before replacing sequence
+			$existingNumbers = [];
+			$qbExisting = $this->db->getQueryBuilder();
+			$qbExisting->select('song_id', 'entry_number')
+				->from(self::JUNCTION_TABLE_NAME)
+				->where($qbExisting->expr()->eq('entity_id', $qbExisting->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbExisting->expr()->isNull('deleted_at'));
+			foreach ($qbExisting->executeQuery()->fetchAllAssociative() as $row) {
+				if (isset($row['entry_number']) && trim((string)$row['entry_number']) !== '') {
+					$existingNumbers[(int)$row['song_id']] = trim((string)$row['entry_number']);
+				}
 			}
-		}
 
-		// Hard delete existing junction rows for this entity
-		$qbDel = $this->db->getQueryBuilder();
-		$qbDel->delete(self::JUNCTION_TABLE_NAME)
-			->where($qbDel->expr()->eq('entity_id', $qbDel->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)));
-		$qbDel->executeStatement();
+			// Hard delete existing junction rows for this entity
+			$qbDel = $this->db->getQueryBuilder();
+			$qbDel->delete(self::JUNCTION_TABLE_NAME)
+				->where($qbDel->expr()->eq('entity_id', $qbDel->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)));
+			$qbDel->executeStatement();
 
-		$now = time();
-		foreach ($orderedSongIds as $songId) {
-			$entryNum = $existingNumbers[$songId] ?? null;
-			$qbIns = $this->db->getQueryBuilder();
-			$qbIns->insert(self::JUNCTION_TABLE_NAME)
-				->values([
-					'song_id' => $qbIns->createNamedParameter($songId, IQueryBuilder::PARAM_INT),
-					'entity_id' => $qbIns->createNamedParameter($entityId, IQueryBuilder::PARAM_INT),
-					'entry_number' => $qbIns->createNamedParameter($entryNum, $entryNum === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
-					'created_at' => $qbIns->createNamedParameter($now, IQueryBuilder::PARAM_INT),
-					'deleted_at' => $qbIns->createNamedParameter(null, IQueryBuilder::PARAM_NULL),
-				]);
-			$qbIns->executeStatement();
-		}
+			$now = time();
+			foreach ($orderedSongIds as $songId) {
+				$entryNum = $existingNumbers[$songId] ?? null;
+				$qbIns = $this->db->getQueryBuilder();
+				$qbIns->insert(self::JUNCTION_TABLE_NAME)
+					->values([
+						'song_id' => $qbIns->createNamedParameter($songId, IQueryBuilder::PARAM_INT),
+						'entity_id' => $qbIns->createNamedParameter($entityId, IQueryBuilder::PARAM_INT),
+						'entry_number' => $qbIns->createNamedParameter($entryNum, $entryNum === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
+						'created_at' => $qbIns->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+						'deleted_at' => $qbIns->createNamedParameter(null, IQueryBuilder::PARAM_NULL),
+					]);
+				$qbIns->executeStatement();
+			}
+		});
 	}
 
 	/**

@@ -53,29 +53,31 @@ class CustomStampMapper {
 		$sanitized = self::sanitizeStamps(array_slice($rawStamps, 0, self::MAX_STAMPS));
 		$now = time();
 
-		$delQb = $this->db->getQueryBuilder();
-		$delQb->delete(self::TABLE_NAME)
-			->where($delQb->expr()->eq('user_id', $delQb->createNamedParameter($userId)))
-			->executeStatement();
-
-		foreach ($sanitized as $sortOrder => $stamp) {
-			$insQb = $this->db->getQueryBuilder();
-			$insQb->insert(self::TABLE_NAME)
-				->values([
-					'user_id' => $insQb->createNamedParameter($userId),
-					'client_id' => $insQb->createNamedParameter(mb_substr((string)$stamp['id'], 0, 64)),
-					'name' => $insQb->createNamedParameter(mb_substr((string)$stamp['name'], 0, 255)),
-					'category' => $insQb->createNamedParameter(mb_substr((string)$stamp['category'], 0, 64)),
-					'kind' => $insQb->createNamedParameter((string)$stamp['kind']),
-					'content' => $insQb->createNamedParameter((string)$stamp['content']),
-					'aspect_ratio' => $insQb->createNamedParameter((float)$stamp['aspectRatio']),
-					'tintable' => $insQb->createNamedParameter((bool)$stamp['tintable'], IQueryBuilder::PARAM_BOOL),
-					'sort_order' => $insQb->createNamedParameter($sortOrder, IQueryBuilder::PARAM_INT),
-					'created_at' => $insQb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
-					'updated_at' => $insQb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
-				])
+		TransactionHelper::runInTransaction($this->db, function () use ($userId, $sanitized, $now): void {
+			$delQb = $this->db->getQueryBuilder();
+			$delQb->delete(self::TABLE_NAME)
+				->where($delQb->expr()->eq('user_id', $delQb->createNamedParameter($userId)))
 				->executeStatement();
-		}
+
+			foreach ($sanitized as $sortOrder => $stamp) {
+				$insQb = $this->db->getQueryBuilder();
+				$insQb->insert(self::TABLE_NAME)
+					->values([
+						'user_id' => $insQb->createNamedParameter($userId),
+						'client_id' => $insQb->createNamedParameter(mb_substr((string)$stamp['id'], 0, 64)),
+						'name' => $insQb->createNamedParameter(mb_substr((string)$stamp['name'], 0, 255)),
+						'category' => $insQb->createNamedParameter(mb_substr((string)$stamp['category'], 0, 64)),
+						'kind' => $insQb->createNamedParameter((string)$stamp['kind']),
+						'content' => $insQb->createNamedParameter((string)$stamp['content']),
+						'aspect_ratio' => $insQb->createNamedParameter((float)$stamp['aspectRatio']),
+						'tintable' => $insQb->createNamedParameter((bool)$stamp['tintable'], IQueryBuilder::PARAM_BOOL),
+						'sort_order' => $insQb->createNamedParameter($sortOrder, IQueryBuilder::PARAM_INT),
+						'created_at' => $insQb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+						'updated_at' => $insQb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+					])
+					->executeStatement();
+			}
+		});
 
 		return $sanitized;
 	}

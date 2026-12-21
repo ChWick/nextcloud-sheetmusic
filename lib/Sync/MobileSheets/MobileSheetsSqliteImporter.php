@@ -134,61 +134,66 @@ class MobileSheetsSqliteImporter {
 
 		$isFreshLibrary = $this->songMapper->findAllForLibrary($lib->id, includeDeleted: true) === [];
 
-		// 1. Entities
-		$this->entityMerger->mergeEntities($db, $lib->id, $syncMeta, $stats);
+		\OCA\SheetMusic\Db\TransactionHelper::runInTransaction(
+			$this->songMapper->getDb(),
+			function () use ($db, $lib, $user, $syncMeta, &$stats, &$updatedSongClientIds, $isFreshLibrary, $onProgress, $sublibrary): void {
+				// 1. Entities
+				$this->entityMerger->mergeEntities($db, (int)$lib->id, $syncMeta, $stats);
 
-		// 2. Songs
-		$this->mergeSongs($db, $lib->id, $syncMeta, $stats, $updatedSongClientIds, $onProgress);
+				// 2. Songs
+				$this->mergeSongs($db, (int)$lib->id, $syncMeta, $stats, $updatedSongClientIds, $onProgress);
 
-		// 3. Song-Entity Links
-		$this->entityMerger->mergeSongEntityLinks($db, $lib->id, $updatedSongClientIds, $syncMeta);
+				// 3. Song-Entity Links
+				$this->entityMerger->mergeSongEntityLinks($db, (int)$lib->id, $updatedSongClientIds, $syncMeta);
 
-		// If this is a sublibrary sync, enforce the sublibrary filter invariant ("Prevent Dropping")
-		if ($sublibrary !== null && $this->sublibraryService !== null) {
-			$uploadedSongIds = MobileSheetsTableHelper::getTableIdSet($db, 'Songs');
-			foreach (array_keys($uploadedSongIds) as $clientId) {
-				$song = $this->songMapper->findByClientId($lib->id, (int)$clientId);
-				if ($song !== null && $song->id !== null) {
-					if ($this->sublibraryService->ensureSongMatchesSublibrary($sublibrary, (int)$song->id)) {
-						$song->updatedAt = time();
-						$this->songMapper->update($song);
-						$updatedSongClientIds[$clientId] = true;
+				// If this is a sublibrary sync, enforce the sublibrary filter invariant ("Prevent Dropping")
+				if ($sublibrary !== null && $this->sublibraryService !== null) {
+					$uploadedSongIds = MobileSheetsTableHelper::getTableIdSet($db, 'Songs');
+					foreach (array_keys($uploadedSongIds) as $clientId) {
+						$song = $this->songMapper->findByClientId((int)$lib->id, (int)$clientId);
+						if ($song !== null && $song->id !== null) {
+							if ($this->sublibraryService->ensureSongMatchesSublibrary($sublibrary, (int)$song->id)) {
+								$song->updatedAt = time();
+								$this->songMapper->update($song);
+								$updatedSongClientIds[$clientId] = true;
+							}
+						}
 					}
 				}
-			}
-		}
 
-		// 4. Files
-		$uploadedFileNodeIds = [];
-		$uploadedSongFileIds = [];
-		$this->mergeFiles($db, $lib, $user, $syncMeta, $stats, $uploadedFileNodeIds, $uploadedSongFileIds, $isFreshLibrary, $onProgress);
+				// 4. Files
+				$uploadedFileNodeIds = [];
+				$uploadedSongFileIds = [];
+				$this->mergeFiles($db, $lib, $user, $syncMeta, $stats, $uploadedFileNodeIds, $uploadedSongFileIds, $isFreshLibrary, $onProgress);
 
-		// 5. Deletions (Tombstones) if sync metadata is present
-		if ($syncMeta->hasMetadata) {
-			$this->processDeletions($db, $lib->id, $user, $syncMeta, $stats, $updatedSongClientIds, $uploadedFileNodeIds, $uploadedSongFileIds, $sublibrary);
-		}
-
-		// 6. Bookmarks
-		$this->mergeBookmarks($db, $lib->id, $updatedSongClientIds, $syncMeta, $isFreshLibrary);
-
-		// 7. Annotations
-		$this->mergeAnnotations($db, $lib, $updatedSongClientIds);
-
-		// 8. Misc Tables (Setlists, Bookmarks, AudioFiles, etc.)
-		$this->mergeMiscTables($db, $lib, $user, $stats);
-
-		// 9. Update library modified timestamp
-		$this->libraryMapper->touch($lib->id);
-
-		// 8. Snapshot synced songs into history
-		if ($this->songHistoryService !== null && !empty($updatedSongClientIds)) {
-			foreach (array_keys($updatedSongClientIds) as $clientId) {
-				$song = $this->songMapper->findByClientId($lib->id, (int)$clientId);
-				if ($song !== null) {
-					$this->songHistoryService->recordSnapshot($song, InternalSongHistory::ACTION_SYNCED, $user?->getUID());
+				// 5. Deletions (Tombstones) if sync metadata is present
+				if ($syncMeta->hasMetadata) {
+					$this->processDeletions($db, (int)$lib->id, $user, $syncMeta, $stats, $updatedSongClientIds, $uploadedFileNodeIds, $uploadedSongFileIds, $sublibrary);
 				}
-			}
-		}
+
+				// 6. Bookmarks
+				$this->mergeBookmarks($db, (int)$lib->id, $updatedSongClientIds, $syncMeta, $isFreshLibrary);
+
+				// 7. Annotations
+				$this->mergeAnnotations($db, $lib, $updatedSongClientIds);
+
+				// 8. Misc Tables (Setlists, Bookmarks, AudioFiles, etc.)
+				$this->mergeMiscTables($db, $lib, $user, $stats);
+
+				// 9. Update library modified timestamp
+				$this->libraryMapper->touch((int)$lib->id);
+
+				// 10. Snapshot synced songs into history
+				if ($this->songHistoryService !== null && !empty($updatedSongClientIds)) {
+					foreach (array_keys($updatedSongClientIds) as $clientId) {
+						$song = $this->songMapper->findByClientId((int)$lib->id, (int)$clientId);
+						if ($song !== null) {
+							$this->songHistoryService->recordSnapshot($song, InternalSongHistory::ACTION_SYNCED, $user?->getUID());
+						}
+					}
+				}
+			},
+		);
 
 		return $stats;
 	}

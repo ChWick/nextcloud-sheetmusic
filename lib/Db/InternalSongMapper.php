@@ -240,13 +240,11 @@ class InternalSongMapper {
 		$entitiesByType = [];
 		$entitiesById = [];
 		if ($this->entityMapper !== null) {
-			foreach ($this->entityMapper->findAllForLibrary($internalSong->libraryId) as $libEntity) {
-				if ($libEntity->id !== null) {
-					$entitiesById[(int)$libEntity->id] = $libEntity;
-				}
-			}
 			foreach ($this->entityMapper->findEntityLinksForSongOrderedByLink($sid) as $linkItem) {
 				$entity = $linkItem['entity'];
+				if ($entity->id !== null) {
+					$entitiesById[(int)$entity->id] = $entity;
+				}
 				$normType = InternalEntityMapper::normalizeType($entity->type);
 				$entitiesByType[$normType][] = $entity->toMobileSheetsEntity($normType, $linkItem['entryNumber']);
 			}
@@ -255,6 +253,21 @@ class InternalSongMapper {
 		$files = $this->songFileMapper !== null
 			? $this->songFileMapper->findAllForSong($sid)
 			: [];
+		if ($this->entityMapper !== null && $files !== []) {
+			$missingVoiceIds = [];
+			foreach ($files as $f) {
+				foreach ($f->voiceIds as $vid) {
+					if (!isset($entitiesById[$vid])) {
+						$missingVoiceIds[] = $vid;
+					}
+				}
+			}
+			if ($missingVoiceIds !== []) {
+				foreach ($this->entityMapper->findByIds($missingVoiceIds) as $vid => $voiceEnt) {
+					$entitiesById[$vid] = $voiceEnt;
+				}
+			}
+		}
 		$fileIds = array_values(array_unique(array_filter(array_column($files, 'fileId'))));
 		$uid = $user?->getUID() ?? '';
 		$fileNodePaths = $user !== null ? $this->resolveFileNodePaths($fileIds, $user) : [];
@@ -499,100 +512,106 @@ class InternalSongMapper {
 		return $qb->executeStatement() > 0;
 	}
 
+	public function getDb(): IDBConnection {
+		return $this->db;
+	}
+
 	public function mergeSongs(int $libraryId, int $keepId, int $droppedId): void {
 		if ($keepId === $droppedId) {
 			return;
 		}
 
-		$now = time();
+		TransactionHelper::runInTransaction($this->db, function () use ($libraryId, $keepId, $droppedId): void {
+			$now = time();
 
-		// 1. Move files from droppedId to keepId, deduplicating shared file_ids
-		if ($this->songFileMapper !== null) {
-			$keepFiles = $this->songFileMapper->findAllForSong($keepId);
-			$keepFileIds = [];
-			foreach ($keepFiles as $kf) {
-				if ($kf->fileId > 0) {
-					$keepFileIds[$kf->fileId] = true;
-				}
-			}
-
-			$droppedFiles = $this->songFileMapper->findAllForSong($droppedId);
-			foreach ($droppedFiles as $df) {
-				if ($df->id === null) {
-					continue;
-				}
-				if ($df->fileId > 0 && isset($keepFileIds[$df->fileId])) {
-					$this->songFileMapper->delete($df->id);
-				} else {
-					$qbMoveFile = $this->db->getQueryBuilder();
-					$qbMoveFile->update(InternalSongFileMapper::TABLE_NAME)
-						->set('song_id', $qbMoveFile->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
-						->set('updated_at', $qbMoveFile->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-						->where($qbMoveFile->expr()->eq('id', $qbMoveFile->createNamedParameter($df->id, IQueryBuilder::PARAM_INT)));
-					$qbMoveFile->executeStatement();
-					if ($df->fileId > 0) {
-						$keepFileIds[$df->fileId] = true;
+			// 1. Move files from droppedId to keepId, deduplicating shared file_ids
+			if ($this->songFileMapper !== null) {
+				$keepFiles = $this->songFileMapper->findAllForSong($keepId);
+				$keepFileIds = [];
+				foreach ($keepFiles as $kf) {
+					if ($kf->fileId > 0) {
+						$keepFileIds[$kf->fileId] = true;
 					}
 				}
+
+				$droppedFiles = $this->songFileMapper->findAllForSong($droppedId);
+				foreach ($droppedFiles as $df) {
+					if ($df->id === null) {
+						continue;
+					}
+					if ($df->fileId > 0 && isset($keepFileIds[$df->fileId])) {
+						$this->songFileMapper->delete($df->id);
+					} else {
+						$qbMoveFile = $this->db->getQueryBuilder();
+						$qbMoveFile->update(InternalSongFileMapper::TABLE_NAME)
+							->set('song_id', $qbMoveFile->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
+							->set('updated_at', $qbMoveFile->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+							->where($qbMoveFile->expr()->eq('id', $qbMoveFile->createNamedParameter($df->id, IQueryBuilder::PARAM_INT)));
+						$qbMoveFile->executeStatement();
+						if ($df->fileId > 0) {
+							$keepFileIds[$df->fileId] = true;
+						}
+					}
+				}
+			} else {
+				$qbFiles = $this->db->getQueryBuilder();
+				$qbFiles->update(InternalSongFileMapper::TABLE_NAME)
+					->set('song_id', $qbFiles->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
+					->set('updated_at', $qbFiles->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+					->where($qbFiles->expr()->eq('song_id', $qbFiles->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)))
+					->andWhere($qbFiles->expr()->isNull('deleted_at'));
+				$qbFiles->executeStatement();
 			}
-		} else {
-			$qbFiles = $this->db->getQueryBuilder();
-			$qbFiles->update(InternalSongFileMapper::TABLE_NAME)
-				->set('song_id', $qbFiles->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
-				->set('updated_at', $qbFiles->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-				->where($qbFiles->expr()->eq('song_id', $qbFiles->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qbFiles->expr()->isNull('deleted_at'));
-			$qbFiles->executeStatement();
-		}
 
-		// 2. Move entity links from droppedId to keepId (preserving per-book entry_number)
-		if ($this->entityMapper !== null) {
-			$droppedLinks = $this->entityMapper->findEntityLinksForSongOrderedByLink($droppedId);
-			$keepBookNumbers = $this->entityMapper->findBookNumbersForSong($keepId);
-			foreach ($droppedLinks as $linkItem) {
-				$entId = (int)$linkItem['entity']->id;
-				$entryNum = $linkItem['entryNumber'];
-				$shouldSetNum = $entryNum !== null && !isset($keepBookNumbers[$entId]);
-				$this->entityMapper->linkSongEntity($keepId, $entId, $entryNum, updateEntryNumber: $shouldSetNum);
-				$this->entityMapper->unlinkSongEntity($droppedId, $entId, true);
+			// 2. Move entity links from droppedId to keepId (preserving per-book entry_number)
+			if ($this->entityMapper !== null) {
+				$droppedLinks = $this->entityMapper->findEntityLinksForSongOrderedByLink($droppedId);
+				$keepBookNumbers = $this->entityMapper->findBookNumbersForSong($keepId);
+				foreach ($droppedLinks as $linkItem) {
+					$entId = (int)$linkItem['entity']->id;
+					$entryNum = $linkItem['entryNumber'];
+					$shouldSetNum = $entryNum !== null && !isset($keepBookNumbers[$entId]);
+					$this->entityMapper->linkSongEntity($keepId, $entId, $entryNum, updateEntryNumber: $shouldSetNum);
+					$this->entityMapper->unlinkSongEntity($droppedId, $entId, true);
+				}
 			}
-		}
 
-		// 2a. Merge cluster memberships from droppedId into keepId
-		(new InternalSongClusterMapper($this->db))->mergeSongs($libraryId, $keepId, $droppedId);
+			// 2a. Merge cluster memberships from droppedId into keepId
+			(new InternalSongClusterMapper($this->db))->mergeSongs($libraryId, $keepId, $droppedId);
 
-		// 2b. Move bookmarks from droppedId to keepId
-		$bmQb = $this->db->getQueryBuilder();
-		$bmQb->update(InternalSongBookmarkMapper::TABLE_NAME)
-			->set('song_id', $bmQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
-			->set('updated_at', $bmQb->createNamedParameter(time(), IQueryBuilder::PARAM_INT))
-			->where($bmQb->expr()->eq('song_id', $bmQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)));
-		$bmQb->executeStatement();
+			// 2b. Move bookmarks from droppedId to keepId
+			$bmQb = $this->db->getQueryBuilder();
+			$bmQb->update(InternalSongBookmarkMapper::TABLE_NAME)
+				->set('song_id', $bmQb->createNamedParameter($keepId, IQueryBuilder::PARAM_INT))
+				->set('updated_at', $bmQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+				->where($bmQb->expr()->eq('song_id', $bmQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)));
+			$bmQb->executeStatement();
 
-		// 3. Remove attributes and misc_data of dropped song, bump keepId updated_at, and delete dropped song
-		$droppedSong = $this->findById($droppedId);
-		if ($droppedSong !== null) {
-			$miscQb = $this->db->getQueryBuilder();
-			$miscQb->update(InternalMiscMapper::DATA_TABLE_NAME)
-				->set('deleted_at', $miscQb->createNamedParameter(time(), IQueryBuilder::PARAM_INT))
-				->set('updated_at', $miscQb->createNamedParameter(time(), IQueryBuilder::PARAM_INT))
-				->where($miscQb->expr()->eq('library_id', $miscQb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
-				->andWhere($miscQb->expr()->eq('song_uuid', $miscQb->createNamedParameter($droppedSong->uuid, IQueryBuilder::PARAM_STR)));
-			$miscQb->executeStatement();
-		}
+			// 3. Remove attributes and misc_data of dropped song, bump keepId updated_at, and delete dropped song
+			$droppedSong = $this->findById($droppedId);
+			if ($droppedSong !== null) {
+				$miscQb = $this->db->getQueryBuilder();
+				$miscQb->update(InternalMiscMapper::DATA_TABLE_NAME)
+					->set('deleted_at', $miscQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+					->set('updated_at', $miscQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+					->where($miscQb->expr()->eq('library_id', $miscQb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+					->andWhere($miscQb->expr()->eq('song_uuid', $miscQb->createNamedParameter($droppedSong->uuid, IQueryBuilder::PARAM_STR)));
+				$miscQb->executeStatement();
+			}
 
-		$attrQb = $this->db->getQueryBuilder();
-		$attrQb->delete(InternalSongAttributeMapper::TABLE_NAME)
-			->where($attrQb->expr()->eq('song_id', $attrQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)));
-		$attrQb->executeStatement();
+			$attrQb = $this->db->getQueryBuilder();
+			$attrQb->delete(InternalSongAttributeMapper::TABLE_NAME)
+				->where($attrQb->expr()->eq('song_id', $attrQb->createNamedParameter($droppedId, IQueryBuilder::PARAM_INT)));
+			$attrQb->executeStatement();
 
-		$qbKeep = $this->db->getQueryBuilder();
-		$qbKeep->update(self::TABLE_NAME)
-			->set('updated_at', $qbKeep->createNamedParameter(time(), IQueryBuilder::PARAM_INT))
-			->where($qbKeep->expr()->eq('id', $qbKeep->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)));
-		$qbKeep->executeStatement();
+			$qbKeep = $this->db->getQueryBuilder();
+			$qbKeep->update(self::TABLE_NAME)
+				->set('updated_at', $qbKeep->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+				->where($qbKeep->expr()->eq('id', $qbKeep->createNamedParameter($keepId, IQueryBuilder::PARAM_INT)));
+			$qbKeep->executeStatement();
 
-		$this->delete($droppedId);
+			$this->delete($droppedId);
+		});
 	}
 
 	/**
