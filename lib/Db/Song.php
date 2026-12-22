@@ -13,7 +13,6 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsAudioFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBookmark;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
@@ -28,14 +27,14 @@ class Song {
 	 * @param list<MobileSheetsFile> $files
 	 * @param list<MobileSheetsComposer> $composers
 	 * @param list<MobileSheetsBook> $books
-	 * @param list<MobileSheetsCollection> $collections
+	 * @param list<MobileSheetsCustomGroup> $works
 	 * @param list<MobileSheetsArtist> $artists
 	 * @param list<MobileSheetsGenre> $genres
 	 * @param list<MobileSheetsKey> $keys
-	 * @param list<MobileSheetsCustomGroup> $customGroups
+	 * @param list<MobileSheetsCustomGroup> $tags
 	 * @param list<MobileSheetsYear> $years
 	 * @param list<MobileSheetsSignature> $signatures
-	 * @param list<MobileSheetsSourceType> $sourceTypes
+	 * @param list<MobileSheetsSourceType> $versionLabels
 	 * @param list<MobileSheetsBookmark> $bookmarks
 	 * @param list<MobileSheetsAudioFile> $audioFiles
 	 * @param list<MobileSheetsCustomGroup> $voices
@@ -49,14 +48,14 @@ class Song {
 		public readonly array $files = [],
 		public readonly array $composers = [],
 		public readonly array $books = [],
-		public readonly array $collections = [],
+		public readonly array $works = [],
 		public readonly array $artists = [],
 		public readonly array $genres = [],
 		public readonly array $keys = [],
-		public readonly array $customGroups = [],
+		public readonly array $tags = [],
 		public readonly array $years = [],
 		public readonly array $signatures = [],
-		public readonly array $sourceTypes = [],
+		public readonly array $versionLabels = [],
 		public readonly array $bookmarks = [],
 		public readonly array $audioFiles = [],
 		public readonly ?int $lastModified = null,

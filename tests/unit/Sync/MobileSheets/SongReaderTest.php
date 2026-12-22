@@ -69,14 +69,14 @@ final class SongReaderTest extends TestCase {
 		self::assertCount(2, $data->songs);
 		self::assertCount(2, $data->composers);
 		self::assertCount(1, $data->books);
-		self::assertCount(1, $data->collections);
+		self::assertCount(0, $data->works);
 		self::assertCount(1, $data->artists);
 		self::assertCount(1, $data->genres);
 		self::assertCount(1, $data->keys);
-		self::assertCount(1, $data->customGroups);
+		self::assertCount(1, $data->tags);
 		self::assertCount(1, $data->years);
 		self::assertCount(1, $data->signatures);
-		self::assertCount(1, $data->sourceTypes);
+		self::assertCount(1, $data->versionLabels);
 
 		$zebra = $data->songs[1]; // ordered alphabetically by Title: Alpha, Zebra
 		self::assertSame('Zebra', $zebra->title);

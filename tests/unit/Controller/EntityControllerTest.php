@@ -62,7 +62,8 @@ final class EntityControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createComposer(null, 'Bach')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createComposer($this->libraryId, '  ')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createBook($this->libraryId, null)->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createCollection(null, 'Jazz')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createWork(null, 'Carmen')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createTag(null, 'Audition')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createArtist($this->libraryId, '')->getStatus());
 	}
 
@@ -143,33 +144,33 @@ final class EntityControllerTest extends TestCase {
 	}
 
 	public function testUpdateEntityValidatesParamsHandlesNotFoundConflictAndRenames(): void {
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(0, $this->libraryId, 'collections', 'Jazz')->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(1, null, 'collections', 'Jazz')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(0, $this->libraryId, 'tags', 'Jazz')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(1, null, 'tags', 'Jazz')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(1, $this->libraryId, '', 'Jazz')->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(1, $this->libraryId, 'collections', '  ')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateEntity(1, $this->libraryId, 'tags', '  ')->getStatus());
 
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->updateEntity(999999, $this->libraryId, 'collections', 'Jazz')->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->updateEntity(999999, $this->libraryId, 'tags', 'Jazz')->getStatus());
 
 		$col1 = $this->entityMapper->insert(new InternalEntity(
 			uuid: 'upd-col-1',
 			libraryId: $this->libraryId,
-			type: 'collection',
+			type: 'tag',
 			name: 'Baroque',
 		));
 		$col2 = $this->entityMapper->insert(new InternalEntity(
 			uuid: 'upd-col-2',
 			libraryId: $this->libraryId,
-			type: 'collection',
+			type: 'tag',
 			name: 'Classical',
 		));
 
 		// Duplicate name -> 409 Conflict
-		$conflictRes = $this->controller->updateEntity($col1->id, $this->libraryId, 'collections', 'Classical');
+		$conflictRes = $this->controller->updateEntity($col1->id, $this->libraryId, 'tags', 'Classical');
 		$this->assertSame(Http::STATUS_CONFLICT, $conflictRes->getStatus());
 		$this->assertArrayHasKey('error', $conflictRes->getData());
 
-		// Rename collection -> 200 OK
-		$okRes = $this->controller->updateEntity($col1->id, $this->libraryId, 'collections', 'Early Baroque');
+		// Rename tag -> 200 OK
+		$okRes = $this->controller->updateEntity($col1->id, $this->libraryId, 'tags', 'Early Baroque');
 		$this->assertSame(Http::STATUS_OK, $okRes->getStatus());
 		$reloaded = $this->entityMapper->findById($col1->id);
 		$this->assertSame('Early Baroque', $reloaded?->name);

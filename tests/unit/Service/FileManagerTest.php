@@ -207,7 +207,7 @@ final class FileManagerTest extends TestCase {
 		$entitySets = [
 			['composers', 'Composer', 'Name', 'ComposerSongs', 'ComposerId'],
 			['books', 'Books', 'Title', 'BookSongs', 'BookId'],
-			['collections', 'Collections', 'Name', 'CollectionSong', 'CollectionId'],
+			['works', 'Collections', 'Name', 'CollectionSong', 'CollectionId'],
 			['artists', 'Artists', 'Name', 'ArtistsSongs', 'ArtistId'],
 		];
 		foreach ($entitySets as [$property, $table, $column, $linkTable, $linkColumn]) {
@@ -1476,7 +1476,8 @@ final class FileManagerTest extends TestCase {
 			'title' => 'Take Five',
 			'composers' => [],
 			'books' => [],
-			'collections' => ['Jazz'],
+			'works' => ['Jazz'],
+			'tags' => [],
 			'artists' => [],
 		], PdfMetadataService::prefillFor($this->files['Noten/song.pdf']));
 		// The bytes changed, so the file facts have to follow them.

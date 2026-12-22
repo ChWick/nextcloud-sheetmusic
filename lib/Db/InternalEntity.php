@@ -11,7 +11,6 @@ namespace OCA\SheetMusic\Db;
 
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsGenre;
@@ -88,15 +87,15 @@ class InternalEntity {
 		return match ($normType) {
 			'composer' => new MobileSheetsComposer($id, $this->name),
 			'book' => new MobileSheetsBook($id, $this->name, $entryNumber),
-			'collection' => new MobileSheetsCollection($id, $this->name),
+			'work' => new MobileSheetsCustomGroup($id, $this->name),
+			'tag' => new MobileSheetsCustomGroup($id, $this->name),
 			'setlist' => new MobileSheetsSetlist($id, $this->name),
 			'artist' => new MobileSheetsArtist($id, $this->name),
 			'genre' => new MobileSheetsGenre($id, $this->name),
 			'key' => new MobileSheetsKey($id, $this->name),
-			'customgroup' => new MobileSheetsCustomGroup($id, $this->name),
 			'year' => new MobileSheetsYear($id, (int)$this->name),
 			'signature' => new MobileSheetsSignature($id, $this->name),
-			'sourcetype' => new MobileSheetsSourceType($id, $this->name),
+			'versionlabel' => new MobileSheetsSourceType($id, $this->name),
 			'instrument' => new MobileSheetsCustomGroup($id, $this->name),
 			'voice' => new MobileSheetsCustomGroup($id, $this->name),
 			'arranger' => new MobileSheetsCustomGroup($id, $this->name),

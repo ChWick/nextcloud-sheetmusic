@@ -431,7 +431,7 @@ class LibraryReconciler {
 	}
 
 	/**
-	 * @param array{title: string, composers: list<string>, books: list<string>, collections: list<string>, artists: list<string>} $pdfMetadata
+	 * @param array{title: string, composers: list<string>, books: list<string>, works: list<string>, tags: list<string>, artists: list<string>} $pdfMetadata
 	 * @param array<string, array<string, int>> $entityCache
 	 */
 	private function assignPdfEntitiesToSong(
@@ -446,8 +446,9 @@ class LibraryReconciler {
 
 		$mapping = [
 			'composer' => $pdfMetadata['composers'] ?? [],
-			'collection' => $pdfMetadata['collections'] ?? [],
 			'book' => $pdfMetadata['books'] ?? [],
+			'work' => $pdfMetadata['works'] ?? [],
+			'tag' => $pdfMetadata['tags'] ?? [],
 			'artist' => $pdfMetadata['artists'] ?? [],
 		];
 

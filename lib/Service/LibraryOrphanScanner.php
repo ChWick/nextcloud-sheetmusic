@@ -290,7 +290,7 @@ class LibraryOrphanScanner {
 		$candidates = $matched;
 		$entityExtractors = [
 			static fn (Song $s): array => array_map(static fn ($c) => $c->name, $s->composers),
-			static fn (Song $s): array => array_map(static fn ($col) => $col->name, $s->collections),
+			static fn (Song $s): array => array_map(static fn ($w) => $w->name, $s->works),
 			static fn (Song $s): array => array_map(static fn ($a) => $a->name, $s->artists),
 			static fn (Song $s): array => array_map(static fn ($b) => $b->title, $s->books),
 			static function (Song $s): array {
@@ -338,7 +338,7 @@ class LibraryOrphanScanner {
 				return ["No. {$num}", "No.{$num}", $num];
 			},
 			static fn (Song $s): array => array_map(static fn ($g) => $g->name, $s->genres),
-			static fn (Song $s): array => array_map(static fn ($cg) => $cg->name, $s->customGroups),
+			static fn (Song $s): array => array_map(static fn ($t) => $t->name, $s->tags),
 		];
 
 		foreach ($entityExtractors as $extractor) {

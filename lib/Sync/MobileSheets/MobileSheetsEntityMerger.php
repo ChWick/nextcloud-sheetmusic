@@ -244,14 +244,14 @@ class MobileSheetsEntityMerger {
 			$knownClientIds = array_unique(array_merge(
 				array_keys($songsByEntityClientId),
 				array_keys($allEntityIdsByType[$type] ?? []),
-				($type === 'customgroup') ? array_keys($allEntityIdsByType['instrument'] ?? []) : []
+				($type === 'tag') ? array_keys($allEntityIdsByType['instrument'] ?? []) : []
 			));
 
 			foreach ($knownClientIds as $eClientId) {
 				$internalEntityId = null;
-				if ($type === 'customgroup') {
+				if ($type === 'tag') {
 					$internalEntityId = $entityIdByClientAndType['instrument:' . $eClientId]
-						?? $entityIdByClientAndType['customgroup:' . $eClientId]
+						?? $entityIdByClientAndType['tag:' . $eClientId]
 						?? null;
 				} else {
 					$internalEntityId = $entityIdByClientAndType[$type . ':' . $eClientId] ?? null;
@@ -293,17 +293,17 @@ class MobileSheetsEntityMerger {
 				}
 
 				$clientEntityIds = $linksBySongClientId[$songClientId] ?? [];
-				if ($type === 'customgroup') {
-					$internalCustomGroupIds = [];
+				if ($type === 'tag') {
+					$internalTagIds = [];
 					$internalInstrumentIds = [];
 					foreach ($clientEntityIds as $cId) {
 						if (isset($entityIdByClientAndType['instrument:' . $cId])) {
 							$internalInstrumentIds[] = $entityIdByClientAndType['instrument:' . $cId];
-						} elseif (isset($entityIdByClientAndType['customgroup:' . $cId])) {
-							$internalCustomGroupIds[] = $entityIdByClientAndType['customgroup:' . $cId];
+						} elseif (isset($entityIdByClientAndType['tag:' . $cId])) {
+							$internalTagIds[] = $entityIdByClientAndType['tag:' . $cId];
 						}
 					}
-					$this->entityMapper->setSongEntitiesForType($song->id, 'customgroup', $internalCustomGroupIds);
+					$this->entityMapper->setSongEntitiesForType($song->id, 'tag', $internalTagIds);
 					$this->entityMapper->setSongEntitiesForType($song->id, 'instrument', $internalInstrumentIds);
 				} else {
 					$internalEntityIds = [];

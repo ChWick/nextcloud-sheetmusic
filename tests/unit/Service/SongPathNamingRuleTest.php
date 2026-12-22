@@ -147,7 +147,7 @@ final class SongPathNamingRuleTest extends TestCase {
 			id: 15,
 			title: 'Tune',
 			composers: [new MobileSheetsComposer(1, 'Miles Davis')],
-			collections: [new MobileSheetsCollection(2, 'Jazz Standards')],
+			works: [new MobileSheetsCollection(2, 'Jazz Standards')],
 		);
 
 		$path = SongPathNamingRule::createTargetPath($song, '.pdf', preset: SongPathNamingRule::PRESET_COLLECTION);

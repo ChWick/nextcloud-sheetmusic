@@ -614,16 +614,16 @@ class InternalEntityMapper {
 		$t = strtolower(trim($type));
 		return match ($t) {
 			'composers' => 'composer',
-			'books' => 'book',
-			'collections' => 'collection',
+			'books', 'collections', 'collection' => 'book',
+			'works' => 'work',
+			'tags', 'customgroups', 'customgroup' => 'tag',
 			'setlists' => 'setlist',
 			'artists' => 'artist',
 			'genres' => 'genre',
 			'keys' => 'key',
-			'customgroups' => 'customgroup',
 			'years' => 'year',
 			'signatures' => 'signature',
-			'sourcetypes' => 'sourcetype',
+			'versionlabels', 'sourcetypes', 'sourcetype' => 'versionlabel',
 			'instruments' => 'instrument',
 			'voices' => 'voice',
 			'arrangers' => 'arranger',
@@ -640,15 +640,15 @@ class InternalEntityMapper {
 			return match ($norm) {
 				'composer' => 'composers',
 				'book' => 'books',
-				'collection' => 'collections',
+				'work' => 'works',
+				'tag' => 'tags',
 				'setlist' => 'setlists',
 				'artist' => 'artists',
 				'genre' => 'genres',
 				'key' => 'keys',
-				'customgroup' => 'custom groups',
 				'year' => 'years',
 				'signature' => 'time signatures',
-				'sourcetype' => 'source types',
+				'versionlabel' => 'version labels',
 				'instrument' => 'instruments',
 				'voice' => 'voices',
 				'arranger' => 'arrangers',
@@ -657,9 +657,8 @@ class InternalEntityMapper {
 		}
 
 		return match ($norm) {
-			'customgroup' => 'custom group',
 			'signature' => 'time signature',
-			'sourcetype' => 'source type',
+			'versionlabel' => 'version label',
 			default => $norm,
 		};
 	}

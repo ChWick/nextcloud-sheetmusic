@@ -173,7 +173,7 @@ class SongSnapshotHelper {
 		$currentEntities = $this->entityMapper->findEntitiesForSong($songId);
 		$currentTypes = array_unique(array_map(static fn ($e) => InternalEntityMapper::normalizeType($e->type), $currentEntities));
 		$allTypes = array_unique(array_merge(
-			['composer', 'artist', 'book', 'collection', 'genre', 'key', 'customgroup', 'year', 'signature', 'sourcetype', 'instrument', 'arranger'],
+			['composer', 'artist', 'book', 'work', 'genre', 'key', 'tag', 'year', 'signature', 'versionlabel', 'instrument', 'voice', 'arranger'],
 			array_keys($snapEntities),
 			$currentTypes
 		));
@@ -315,14 +315,14 @@ class SongSnapshotHelper {
 		$entityLabels = [
 			'composer' => 'Composers',
 			'artist' => 'Artists',
-			'collection' => 'Collections',
+			'work' => 'Works',
 			'book' => 'Books',
 			'genre' => 'Genres',
 			'key' => 'Keys',
-			'customgroup' => 'Custom Groups',
+			'tag' => 'Tags',
 			'year' => 'Years',
 			'signature' => 'Time Signatures',
-			'sourcetype' => 'Source Types',
+			'versionlabel' => 'Version Labels',
 			'instrument' => 'Instruments',
 			'arranger' => 'Arrangers',
 		];

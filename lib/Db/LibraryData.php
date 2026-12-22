@@ -11,7 +11,6 @@ namespace OCA\SheetMusic\Db;
 
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsGenre;
@@ -25,14 +24,14 @@ class LibraryData implements \JsonSerializable {
 	 * @param list<Song> $songs
 	 * @param list<MobileSheetsComposer> $composers
 	 * @param list<MobileSheetsBook> $books
-	 * @param list<MobileSheetsCollection> $collections
+	 * @param list<MobileSheetsCustomGroup> $works
 	 * @param list<MobileSheetsArtist> $artists
 	 * @param list<MobileSheetsGenre> $genres
 	 * @param list<MobileSheetsKey> $keys
-	 * @param list<MobileSheetsCustomGroup> $customGroups
+	 * @param list<MobileSheetsCustomGroup> $tags
 	 * @param list<MobileSheetsYear> $years
 	 * @param list<MobileSheetsSignature> $signatures
-	 * @param list<MobileSheetsSourceType> $sourceTypes
+	 * @param list<MobileSheetsSourceType> $versionLabels
 	 * @param list<object> $arrangers
 	 * @param list<object> $voices
 	 */
@@ -40,14 +39,14 @@ class LibraryData implements \JsonSerializable {
 		public array $songs = [],
 		public array $composers = [],
 		public array $books = [],
-		public array $collections = [],
+		public array $works = [],
 		public array $artists = [],
 		public array $genres = [],
 		public array $keys = [],
-		public array $customGroups = [],
+		public array $tags = [],
 		public array $years = [],
 		public array $signatures = [],
-		public array $sourceTypes = [],
+		public array $versionLabels = [],
 		public array $arrangers = [],
 		public ?int $createdSongId = null,
 		public array $voices = [],
@@ -62,14 +61,14 @@ class LibraryData implements \JsonSerializable {
 			songs: $data['songs'] ?? [],
 			composers: $data['composers'] ?? [],
 			books: $data['books'] ?? [],
-			collections: $data['collections'] ?? [],
+			works: $data['works'] ?? [],
 			artists: $data['artists'] ?? [],
 			genres: $data['genres'] ?? [],
 			keys: $data['keys'] ?? [],
-			customGroups: $data['customGroups'] ?? [],
+			tags: $data['tags'] ?? [],
 			years: $data['years'] ?? [],
 			signatures: $data['signatures'] ?? [],
-			sourceTypes: $data['sourceTypes'] ?? [],
+			versionLabels: $data['versionLabels'] ?? [],
 			arrangers: $data['arrangers'] ?? [],
 			createdSongId: isset($data['createdSongId']) ? (int)$data['createdSongId'] : null,
 			voices: $data['voices'] ?? ($data['instruments'] ?? []),
@@ -84,14 +83,14 @@ class LibraryData implements \JsonSerializable {
 			'songs' => $this->songs,
 			'composers' => $this->composers,
 			'books' => $this->books,
-			'collections' => $this->collections,
+			'works' => $this->works,
 			'artists' => $this->artists,
 			'genres' => $this->genres,
 			'keys' => $this->keys,
-			'customGroups' => $this->customGroups,
+			'tags' => $this->tags,
 			'years' => $this->years,
 			'signatures' => $this->signatures,
-			'sourceTypes' => $this->sourceTypes,
+			'versionLabels' => $this->versionLabels,
 			'voices' => $this->voices,
 			'arrangers' => $this->arrangers,
 		];

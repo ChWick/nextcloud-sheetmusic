@@ -36,7 +36,7 @@ final class PdfMetadataServiceTest extends TestCase {
 			'Composer' => 'Joe Henderson',
 			'Artist' => 'Miles Davis',
 			'Books' => 'Real Book',
-			'Collection' => 'Jazz',
+			'Work' => 'Jazz',
 		], PdfMetadataService::fieldsFor($song));
 	}
 
@@ -116,7 +116,8 @@ final class PdfMetadataServiceTest extends TestCase {
 			'title' => 'New title',
 			'composers' => [],
 			'books' => [],
-			'collections' => [],
+			'works' => [],
+			'tags' => [],
 			'artists' => ['Miles Davis'],
 		], PdfMetadataService::prefillFor($updated));
 	}
@@ -146,7 +147,8 @@ final class PdfMetadataServiceTest extends TestCase {
 			'title' => 'Imported',
 			'composers' => ['A', 'B'],
 			'books' => ['Real Book'],
-			'collections' => [],
+			'works' => [],
+			'tags' => [],
 			'artists' => ['Solo'],
 		], PdfMetadataService::prefillFor($pdf));
 	}
@@ -183,7 +185,8 @@ final class PdfMetadataServiceTest extends TestCase {
 			'title' => 'Blue Bossa',
 			'composers' => ['Joe Henderson'],
 			'books' => ['Real Book'],
-			'collections' => ['Jazz'],
+			'works' => ['Jazz'],
+			'tags' => [],
 			'artists' => ['Miles Davis'],
 		], PdfMetadataService::prefillFor($updated));
 	}
@@ -196,8 +199,9 @@ final class PdfMetadataServiceTest extends TestCase {
 		self::assertSame([
 			'title' => 'Imported',
 			'composers' => ['A', 'B'],
-			'books' => ['Real Book'],
-			'collections' => ['Jazz'],
+			'books' => ['Real Book', 'Jazz'],
+			'works' => [],
+			'tags' => [],
 			'artists' => ['Solo'],
 		], PdfMetadataService::prefillFor($pdf));
 	}
@@ -207,7 +211,8 @@ final class PdfMetadataServiceTest extends TestCase {
 			'title' => 'Solo',
 			'composers' => [],
 			'books' => [],
-			'collections' => [],
+			'works' => [],
+			'tags' => [],
 			'artists' => [],
 		], PdfMetadataService::prefillFor(self::minimalPdf('', '/Title (Solo)')));
 	}

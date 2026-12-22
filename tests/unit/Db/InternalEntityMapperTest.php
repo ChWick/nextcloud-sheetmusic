@@ -277,11 +277,13 @@ final class InternalEntityMapperTest extends TestCase {
 	public function testGetLabel(): void {
 		self::assertSame('composer', InternalEntityMapper::getLabel('composers'));
 		self::assertSame('composers', InternalEntityMapper::getLabel('composer', true));
-		self::assertSame('custom group', InternalEntityMapper::getLabel('customgroups'));
-		self::assertSame('custom groups', InternalEntityMapper::getLabel('customgroups', true));
+		self::assertSame('work', InternalEntityMapper::getLabel('works'));
+		self::assertSame('works', InternalEntityMapper::getLabel('work', true));
+		self::assertSame('tag', InternalEntityMapper::getLabel('tags'));
+		self::assertSame('tags', InternalEntityMapper::getLabel('tag', true));
 		self::assertSame('time signature', InternalEntityMapper::getLabel('signatures'));
 		self::assertSame('time signatures', InternalEntityMapper::getLabel('signature', true));
-		self::assertSame('source type', InternalEntityMapper::getLabel('sourcetype'));
-		self::assertSame('source types', InternalEntityMapper::getLabel('sourcetypes', true));
+		self::assertSame('version label', InternalEntityMapper::getLabel('versionlabel'));
+		self::assertSame('version labels', InternalEntityMapper::getLabel('versionlabels', true));
 	}
 }

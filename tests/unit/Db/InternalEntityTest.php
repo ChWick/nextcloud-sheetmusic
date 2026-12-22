@@ -12,7 +12,6 @@ namespace Db;
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsGenre;
@@ -29,8 +28,10 @@ final class InternalEntityTest extends TestCase {
 			['composers', 'Bach', MobileSheetsComposer::class, 'name', 'Bach'],
 			['book', 'Real Book', MobileSheetsBook::class, 'title', 'Real Book'],
 			['books', 'Real Book', MobileSheetsBook::class, 'title', 'Real Book'],
-			['collection', 'Jazz', MobileSheetsCollection::class, 'name', 'Jazz'],
-			['collections', 'Jazz', MobileSheetsCollection::class, 'name', 'Jazz'],
+			['work', 'Carmen', MobileSheetsCustomGroup::class, 'name', 'Carmen'],
+			['works', 'Carmen', MobileSheetsCustomGroup::class, 'name', 'Carmen'],
+			['tag', 'Audition', MobileSheetsCustomGroup::class, 'name', 'Audition'],
+			['tags', 'Audition', MobileSheetsCustomGroup::class, 'name', 'Audition'],
 			['artist', 'Miles Davis', MobileSheetsArtist::class, 'name', 'Miles Davis'],
 			['artists', 'Miles Davis', MobileSheetsArtist::class, 'name', 'Miles Davis'],
 			['genre', 'Bebop', MobileSheetsGenre::class, 'name', 'Bebop'],

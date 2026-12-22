@@ -131,7 +131,7 @@ final class MobileSheetsEntityConfig {
 			'linkCol' => 'BookId',
 		],
 		'Collections' => [
-			'type' => 'collection',
+			'type' => 'book',
 			'nameCol' => 'Name',
 			'linkTable' => 'CollectionSong',
 			'linkCol' => 'CollectionId',
@@ -161,7 +161,7 @@ final class MobileSheetsEntityConfig {
 			'linkCol' => 'KeyId',
 		],
 		'CustomGroup' => [
-			'type' => 'customgroup',
+			'type' => 'tag',
 			'nameCol' => 'Name',
 			'linkTable' => 'CustomGroupSongs',
 			'linkCol' => 'GroupId',
@@ -185,7 +185,7 @@ final class MobileSheetsEntityConfig {
 			'linkCol' => 'SourceTypeId',
 		],
 		'SourceType' => [
-			'type' => 'sourcetype',
+			'type' => 'versionlabel',
 			'nameCol' => 'Type',
 			'linkTable' => 'SourceTypeSongs',
 			'linkCol' => 'SourceTypeId',

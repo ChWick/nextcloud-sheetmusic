@@ -257,17 +257,17 @@ final class MobileSheetsSqliteImporterTest extends TestCase {
 		self::assertSame('instrument', $organ->type);
 		self::assertSame('Organ', $organ->name);
 
-		$trio = $this->entityMapper->findByClientId((int)$library->id, 'customgroup', 20);
+		$trio = $this->entityMapper->findByClientId((int)$library->id, 'tag', 20);
 		self::assertNotNull($trio);
-		self::assertSame('customgroup', $trio->type);
+		self::assertSame('tag', $trio->type);
 		self::assertSame('Jazz Trio', $trio->name);
 
 		$song = $this->songMapper->findByClientId((int)$library->id, 1);
 		self::assertNotNull($song);
 		$instrumentIds = $this->entityMapper->findEntityIdsForSong((int)$song->id, 'instrument');
 		self::assertSame([(int)$organ->id], $instrumentIds);
-		$customGroupIds = $this->entityMapper->findEntityIdsForSong((int)$song->id, 'customgroup');
-		self::assertSame([(int)$trio->id], $customGroupIds);
+		$tagIds = $this->entityMapper->findEntityIdsForSong((int)$song->id, 'tag');
+		self::assertSame([(int)$trio->id], $tagIds);
 	}
 
 	public function testImportAndExportProducesEquivalentDatabaseAndHashmap(): void {

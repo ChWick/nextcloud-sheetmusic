@@ -13,7 +13,7 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 class InternalSongClusterMapper {
-	public const TABLE_NAME = 'sheetmusic_song_clusters';
+	public const TABLE_NAME = 'sheetmusic_song_versions';
 
 	public function __construct(
 		private IDBConnection $db,
@@ -25,7 +25,7 @@ class InternalSongClusterMapper {
 	 */
 	public function findClusterIdsForSong(int $songId): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('cluster_id')
+		$qb->select('version_group_id')
 			->from(self::TABLE_NAME)
 			->where($qb->expr()->eq('song_id', $qb->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
 			->orderBy('id', 'ASC');
@@ -33,7 +33,7 @@ class InternalSongClusterMapper {
 		$result = $qb->executeQuery();
 		$ids = [];
 		while ($row = $result->fetchAssociative()) {
-			$ids[] = (string)$row['cluster_id'];
+			$ids[] = (string)$row['version_group_id'];
 		}
 		$result->closeCursor();
 
@@ -45,7 +45,7 @@ class InternalSongClusterMapper {
 	 */
 	public function findAllClusterIdsForLibrary(int $libraryId): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('song_id', 'cluster_id')
+		$qb->select('song_id', 'version_group_id')
 			->from(self::TABLE_NAME)
 			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
 			->orderBy('id', 'ASC');
@@ -53,7 +53,7 @@ class InternalSongClusterMapper {
 		$result = $qb->executeQuery();
 		$map = [];
 		while ($row = $result->fetchAssociative()) {
-			$map[(int)$row['song_id']][] = (string)$row['cluster_id'];
+			$map[(int)$row['song_id']][] = (string)$row['version_group_id'];
 		}
 		$result->closeCursor();
 
@@ -124,7 +124,7 @@ class InternalSongClusterMapper {
 		$qbCheck = $this->db->getQueryBuilder();
 		$qbCheck->select('id')
 			->from(self::TABLE_NAME)
-			->where($qbCheck->expr()->eq('cluster_id', $qbCheck->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)))
+			->where($qbCheck->expr()->eq('version_group_id', $qbCheck->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)))
 			->andWhere($qbCheck->expr()->eq('song_id', $qbCheck->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
 			->setMaxResults(1);
 		if ($qbCheck->executeQuery()->fetchOne() !== false) {
@@ -135,7 +135,7 @@ class InternalSongClusterMapper {
 		$qb->insert(self::TABLE_NAME)
 			->values([
 				'library_id' => $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT),
-				'cluster_id' => $qb->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR),
+				'version_group_id' => $qb->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR),
 				'song_id' => $qb->createNamedParameter($songId, IQueryBuilder::PARAM_INT),
 				'created_at' => $qb->createNamedParameter(time(), IQueryBuilder::PARAM_INT),
 			]);
@@ -164,7 +164,7 @@ class InternalSongClusterMapper {
 	public function removeSongFromCluster(string $clusterId, int $songId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete(self::TABLE_NAME)
-			->where($qb->expr()->eq('cluster_id', $qb->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)))
+			->where($qb->expr()->eq('version_group_id', $qb->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->eq('song_id', $qb->createNamedParameter($songId, IQueryBuilder::PARAM_INT)));
 		$qb->executeStatement();
 
@@ -199,12 +199,12 @@ class InternalSongClusterMapper {
 		$qbCount = $this->db->getQueryBuilder();
 		$qbCount->select($qbCount->func()->count('id'))
 			->from(self::TABLE_NAME)
-			->where($qbCount->expr()->eq('cluster_id', $qbCount->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)));
+			->where($qbCount->expr()->eq('version_group_id', $qbCount->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)));
 		$count = (int)$qbCount->executeQuery()->fetchOne();
 		if ($count < 2) {
 			$qbDel = $this->db->getQueryBuilder();
 			$qbDel->delete(self::TABLE_NAME)
-				->where($qbDel->expr()->eq('cluster_id', $qbDel->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)));
+				->where($qbDel->expr()->eq('version_group_id', $qbDel->createNamedParameter($clusterId, IQueryBuilder::PARAM_STR)));
 			$qbDel->executeStatement();
 		}
 	}

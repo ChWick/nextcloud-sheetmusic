@@ -40,7 +40,7 @@ class PdfMetadataService {
 	 * writes, plus "Album" - the field MobileSheets maps "Books" to on import,
 	 * so a file that came back out of MobileSheets is read just as well.
 	 */
-	private const READ_KEYS = ['Title', 'Author', 'Composer', 'Artist', 'Books', 'Album', 'Collection'];
+	private const READ_KEYS = ['Title', 'Author', 'Composer', 'Artist', 'Books', 'Album', 'Collection', 'Work', 'Tags'];
 
 	private function __construct() {
 	}
@@ -73,14 +73,17 @@ class PdfMetadataService {
 
 		$books = self::join(array_map(static fn ($book): string => $book->title, $song->books));
 		if ($books !== '') {
-			// "Books" is the name the field travels under; MobileSheets maps it
-			// to the song's album on import.
 			$fields['Books'] = $books;
 		}
 
-		$collections = self::join(array_map(static fn ($collection): string => $collection->name, $song->collections));
-		if ($collections !== '') {
-			$fields['Collection'] = $collections;
+		$works = self::join(array_map(static fn ($work): string => $work->name, $song->works));
+		if ($works !== '') {
+			$fields['Work'] = $works;
+		}
+
+		$tags = self::join(array_map(static fn ($tag): string => $tag->name, $song->tags));
+		if ($tags !== '') {
+			$fields['Tags'] = $tags;
 		}
 
 		return $fields;
@@ -286,11 +289,9 @@ class PdfMetadataService {
 
 	/**
 	 * The information a new song can be prefilled with, read from a PDF's
-	 * document properties. The values a song holds several of - composers,
-	 * books, collections, artists - come back as one entry per name, because
-	 * that is how the editor turns them into entities.
+	 * document properties.
 	 *
-	 * @return array{title: string, composers: list<string>, books: list<string>, collections: list<string>, artists: list<string>}
+	 * @return array{title: string, composers: list<string>, books: list<string>, works: list<string>, tags: list<string>, artists: list<string>}
 	 * @throws \RuntimeException when the file is not a readable PDF
 	 */
 	public static function prefillFor(string $content): array {
@@ -299,25 +300,22 @@ class PdfMetadataService {
 		// Author and Composer both spell the composers; a file carries one or
 		// the other depending on who wrote it, so both are read back together.
 		$composers = self::splitNames(($fields['Composer'] ?? '') . ';' . ($fields['Author'] ?? ''));
+		$books = self::splitNames(
+			($fields['Books'] ?? $fields['Album'] ?? '') . ';' . ($fields['Collection'] ?? ''),
+		);
 
 		return [
 			'title' => $fields['Title'] ?? '',
 			'composers' => $composers,
-			// "Books" travels to the album on import, so either name is a book.
-			'books' => self::splitNames($fields['Books'] ?? $fields['Album'] ?? ''),
-			'collections' => self::splitNames($fields['Collection'] ?? ''),
+			'books' => $books,
+			'works' => self::splitNames($fields['Work'] ?? ''),
+			'tags' => self::splitNames($fields['Tags'] ?? ''),
 			'artists' => self::splitNames($fields['Artist'] ?? ''),
 		];
 	}
 
 	/**
 	 * Whether the PDF already carries exactly the document properties of $song.
-	 *
-	 * Both sides are normalized the way a write/read round trip normalizes them -
-	 * values joined with "; ", then split, trimmed and deduplicated - so a file
-	 * that was written from this song before compares equal and is not written
-	 * again. That keeps repeated sync runs from piling up incremental revisions
-	 * in a file that is already up to date.
 	 *
 	 * @throws \RuntimeException when the file is not a readable PDF
 	 */
@@ -326,7 +324,8 @@ class PdfMetadataService {
 			'title' => $song->title,
 			'composers' => self::normalizedNames($song->composers, 'name'),
 			'books' => self::normalizedNames($song->books, 'title'),
-			'collections' => self::normalizedNames($song->collections, 'name'),
+			'works' => self::normalizedNames($song->works, 'name'),
+			'tags' => self::normalizedNames($song->tags, 'name'),
 			'artists' => self::normalizedNames($song->artists, 'name'),
 		];
 	}

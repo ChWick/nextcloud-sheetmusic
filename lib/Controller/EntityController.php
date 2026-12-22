@@ -79,9 +79,9 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'POST', url: '/api/collections')]
-	public function createCollection(?int $libraryId = null, ?string $name = null): DataResponse {
-		return $this->handleCreate('collection', $libraryId, $this->resolveParam($name, 'name'));
+	#[ApiRoute(verb: 'POST', url: '/api/works')]
+	public function createWork(?int $libraryId = null, ?string $name = null): DataResponse {
+		return $this->handleCreate('work', $libraryId, $this->resolveParam($name, 'name'));
 	}
 
 	#[NoAdminRequired]
@@ -103,9 +103,9 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'POST', url: '/api/customgroups')]
-	public function createCustomGroup(?int $libraryId = null, ?string $name = null): DataResponse {
-		return $this->handleCreate('customgroup', $libraryId, $this->resolveParam($name, 'name'));
+	#[ApiRoute(verb: 'POST', url: '/api/tags')]
+	public function createTag(?int $libraryId = null, ?string $name = null): DataResponse {
+		return $this->handleCreate('tag', $libraryId, $this->resolveParam($name, 'name'));
 	}
 
 	#[NoAdminRequired]
@@ -121,9 +121,9 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'POST', url: '/api/sourcetypes')]
-	public function createSourceType(?int $libraryId = null, ?string $name = null): DataResponse {
-		return $this->handleCreate('sourcetype', $libraryId, $this->resolveParam($name, 'name', 'type'));
+	#[ApiRoute(verb: 'POST', url: '/api/versionlabels')]
+	public function createVersionLabel(?int $libraryId = null, ?string $name = null): DataResponse {
+		return $this->handleCreate('versionlabel', $libraryId, $this->resolveParam($name, 'name', 'type'));
 	}
 
 	#[NoAdminRequired]
@@ -157,9 +157,9 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'DELETE', url: '/api/collections/{id}')]
-	public function deleteCollection(int $id, ?int $libraryId = null): DataResponse {
-		return $this->handleDelete('collections', $id, $libraryId);
+	#[ApiRoute(verb: 'DELETE', url: '/api/works/{id}')]
+	public function deleteWork(int $id, ?int $libraryId = null): DataResponse {
+		return $this->handleDelete('works', $id, $libraryId);
 	}
 
 	#[NoAdminRequired]
@@ -181,9 +181,9 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'DELETE', url: '/api/customgroups/{id}')]
-	public function deleteCustomGroup(int $id, ?int $libraryId = null): DataResponse {
-		return $this->handleDelete('customgroups', $id, $libraryId);
+	#[ApiRoute(verb: 'DELETE', url: '/api/tags/{id}')]
+	public function deleteTag(int $id, ?int $libraryId = null): DataResponse {
+		return $this->handleDelete('tags', $id, $libraryId);
 	}
 
 	#[NoAdminRequired]
@@ -199,9 +199,9 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'DELETE', url: '/api/sourcetypes/{id}')]
-	public function deleteSourceType(int $id, ?int $libraryId = null): DataResponse {
-		return $this->handleDelete('sourcetypes', $id, $libraryId);
+	#[ApiRoute(verb: 'DELETE', url: '/api/versionlabels/{id}')]
+	public function deleteVersionLabel(int $id, ?int $libraryId = null): DataResponse {
+		return $this->handleDelete('versionlabels', $id, $libraryId);
 	}
 
 	#[NoAdminRequired]

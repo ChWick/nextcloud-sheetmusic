@@ -53,7 +53,7 @@ class EntityService {
 			if ($normType === 'year') {
 				$result['year'] = (int)$nameOrTitle;
 			}
-			if ($normType === 'sourcetype') {
+			if ($normType === 'versionlabel') {
 				$result['type'] = $nameOrTitle;
 			}
 			return $result;
@@ -193,7 +193,7 @@ class EntityService {
 	}
 
 	/**
-	 * @param 'composers'|'books'|'collections'|'artists'|'genres'|'keys'|'customgroups'|'years'|'signatures'|'sourcetypes'|'instruments'|'arrangers' $entityType
+	 * @param 'composers'|'books'|'works'|'artists'|'genres'|'keys'|'tags'|'years'|'signatures'|'versionlabels'|'instruments'|'voices'|'arrangers' $entityType
 	 */
 	public function deleteEntity(IUser $user, int $libraryId, string $entityType, int $id): ?LibraryData {
 		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);

@@ -194,7 +194,7 @@ class SongPathNamingRule {
 			}
 		}
 
-		$sourceTypeNames = self::extractNonEmptyEntityNames($song->sourceTypes);
+		$sourceTypeNames = self::extractNonEmptyEntityNames($song->versionLabels);
 		foreach ($sourceTypeNames as $source) {
 			if (preg_match('/classical|urtext|henle|b[aä]renreiter|breitkopf|peters/i', $source) === 1) {
 				return true;
@@ -687,12 +687,12 @@ class SongPathNamingRule {
 		$artistStr = self::joinEntityNames($artistNames);
 
 		$primaryBookInfo = self::resolvePrimaryBookAndNumber($song);
-		$collectionNames = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->collections));
+		$workNames = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->works));
 
 		$book = $primaryBookInfo['book'];
 		$primaryBookNumber = $primaryBookInfo['songNumber'];
 		$hasBooks = $book !== '';
-		$collection = $collectionNames === [] ? '' : self::normalizeGeneratedPathSegment($collectionNames[0]);
+		$collection = $workNames === [] ? '' : self::normalizeGeneratedPathSegment($workNames[0]);
 		$collBook = $book !== '' ? $book : $collection;
 
 		$songTitlePart = self::buildSongTitlePart($song, false, $primaryBookNumber, $hasBooks);

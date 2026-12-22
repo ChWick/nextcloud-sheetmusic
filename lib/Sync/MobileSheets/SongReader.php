@@ -197,14 +197,14 @@ class SongReader extends AbstractDatabaseMapper {
 			songs: $songs,
 			composers: $composers,
 			books: $books,
-			collections: $collections,
+			works: [],
 			artists: $artists,
 			genres: $genres,
 			keys: $keys,
-			customGroups: $customGroups,
+			tags: $customGroups,
 			years: $years,
 			signatures: $signatures,
-			sourceTypes: $sourceTypes,
+			versionLabels: $sourceTypes,
 			voices: $instruments,
 		);
 	}
