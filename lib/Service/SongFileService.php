@@ -14,12 +14,11 @@ use OCA\SheetMusic\Db\InternalSongHistory;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Listener\SheetMusicFileEventListener;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Util\SongFileClassifier;
 use OCA\SheetMusic\Util\SongProvenance;
 use OCP\Files\File;
@@ -168,7 +167,7 @@ class SongFileService {
 		}
 
 		try {
-			return MobileSheetsPdfMetadata::prefillFor($content);
+			return PdfMetadataService::prefillFor($content);
 		} catch (\Throwable $exception) {
 			$this->logger->info('Could not read the metadata of an imported PDF', [
 				'exception' => $exception,
@@ -667,7 +666,7 @@ class SongFileService {
 		string $databasePath = '',
 		int $songId = 0,
 		?int $libraryId = null,
-		?MobileSheetsSong $resolvedSong = null,
+		?Song $resolvedSong = null,
 	): void {
 		$this->syncService()->syncSongFileMetadata($user, $databasePath, $songId, $libraryId, $resolvedSong);
 	}
@@ -900,7 +899,7 @@ class SongFileService {
 		?bool $autoPaths = null,
 		?string $preset = null,
 		?Folder $targetFolder = null,
-	): ?MobileSheetsSong {
+	): ?Song {
 		return $this->syncService()->regenerateSongFilePathsIfEnabled($user, $songId, $targetLibraryId, $autoPaths, $preset, $targetFolder);
 	}
 

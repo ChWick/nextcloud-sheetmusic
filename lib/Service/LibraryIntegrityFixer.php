@@ -684,7 +684,7 @@ class LibraryIntegrityFixer {
 		string $databasePath,
 		\OCP\IUser $user,
 		?MobileSheetsHashCodesFile $hashCodes,
-		?\OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong $preloadedSong = null,
+		?\OCA\SheetMusic\Db\Song $preloadedSong = null,
 	): void {
 		if ($issue->songId === null || $issue->fileId === null) {
 			throw new \RuntimeException('The PDF metadata issue does not identify a song and file.');

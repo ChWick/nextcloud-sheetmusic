@@ -158,7 +158,7 @@ class PublicDomainImportServiceTest extends TestCase {
 
 		$afterUpload = new LibraryData();
 		$afterUpload->songs = [
-			new \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong(
+			new \OCA\SheetMusic\Db\Song(
 				id: 99,
 				title: 'Sonata No. 1',
 				files: [

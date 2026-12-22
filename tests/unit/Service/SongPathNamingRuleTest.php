@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Service;
 
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\NoNamingRuleException;
 use OCA\SheetMusic\Service\SongPathNamingRule;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
@@ -17,7 +18,6 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsYear;
 use PHPUnit\Framework\TestCase;
 
@@ -37,7 +37,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testFileIndexPrefixAndCount(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 1,
 			title: 'Multi File Song',
 			files: [
@@ -56,7 +56,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathWithComposerBookAndKey(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 10,
 			title: 'Autumn Leaves',
 			composers: [new MobileSheetsComposer(1, 'Joseph Kosma')],
@@ -69,7 +69,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathWithArtistOnlyInAuto(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 11,
 			title: 'Wonderwall',
 			artists: [new MobileSheetsArtist(1, 'Oasis')],
@@ -87,7 +87,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathWithBothModernSongDefaultsToArtistInAuto(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 12,
 			title: 'Come Together',
 			composers: [
@@ -113,7 +113,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathWithBothClassicalSongDefaultsToComposerInAuto(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 13,
 			title: 'Symphony No. 5',
 			opus: 'Op. 67',
@@ -131,7 +131,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathWithBookOnlyInAuto(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 14,
 			title: 'All of Me',
 			books: [new MobileSheetsBook(1, 'The Real Book')],
@@ -143,7 +143,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathWithCollectionPreset(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 15,
 			title: 'Tune',
 			composers: [new MobileSheetsComposer(1, 'Miles Davis')],
@@ -155,7 +155,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsThrowsWhenPresetIsDisabled(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 16,
 			title: 'Any Song',
 			composers: [new MobileSheetsComposer(1, 'Bach')],
@@ -166,19 +166,19 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsThrowsWhenNoNamingEntityExists(): void {
-		$song = new MobileSheetsSong(id: 1, title: 'No Composer Song');
+		$song = new Song(id: 1, title: 'No Composer Song');
 		$this->expectException(NoNamingRuleException::class);
 		SongPathNamingRule::createTargetPaths($song, '.pdf');
 	}
 
 	public function testConflictResolutionViaKeyDAndF(): void {
-		$sonataD = new MobileSheetsSong(
+		$sonataD = new Song(
 			id: 20,
 			title: 'Sonata',
 			composers: [new MobileSheetsComposer(1, 'Beethoven')],
 			keys: [new MobileSheetsKey(1, 'D')],
 		);
-		$sonataF = new MobileSheetsSong(
+		$sonataF = new Song(
 			id: 21,
 			title: 'Sonata',
 			composers: [new MobileSheetsComposer(1, 'Beethoven')],
@@ -194,14 +194,14 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testConflictResolutionViaOpusAndCatalogNumber(): void {
-		$mozart = new MobileSheetsSong(
+		$mozart = new Song(
 			id: 22,
 			title: 'Sonata',
 			catalogNumber: 'KV 545',
 			composers: [new MobileSheetsComposer(1, 'Mozart')],
 			keys: [new MobileSheetsKey(1, 'C')],
 		);
-		$beethoven = new MobileSheetsSong(
+		$beethoven = new Song(
 			id: 23,
 			title: 'Sonata',
 			opus: 'Op. 10 No. 3',
@@ -217,13 +217,13 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testConflictResolutionViaYearAndSongNumber(): void {
-		$hymn = new MobileSheetsSong(
+		$hymn = new Song(
 			id: 24,
 			title: 'Amazing Grace',
 			songNumber: '142',
 			composers: [new MobileSheetsComposer(1, 'John Newton')],
 		);
-		$songWithYear = new MobileSheetsSong(
+		$songWithYear = new Song(
 			id: 25,
 			title: 'Autumn Leaves',
 			composers: [new MobileSheetsComposer(2, 'Joseph Kosma')],
@@ -239,7 +239,7 @@ final class SongPathNamingRuleTest extends TestCase {
 
 	public function testSmartDeduplicationPreventsRedundancy(): void {
 		// When the user already typed "in D" or "KV 545" or "(1958)" into the title
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 26,
 			title: 'Sonata in D, KV 545 (1958)',
 			catalogNumber: 'KV 545',
@@ -290,25 +290,25 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testCreateTargetPathRetainsKeyWhenTitleContainsWordStartingWithKeyLetter(): void {
-		$songDay = new MobileSheetsSong(
+		$songDay = new Song(
 			id: 30,
 			title: 'Night and Day',
 			composers: [new MobileSheetsComposer(1, 'Cole Porter')],
 			keys: [new MobileSheetsKey(1, 'D')],
 		);
-		$songForYou = new MobileSheetsSong(
+		$songForYou = new Song(
 			id: 31,
 			title: 'Song For You',
 			artists: [new MobileSheetsArtist(1, 'Leon Russell')],
 			keys: [new MobileSheetsKey(2, 'F')],
 		);
-		$songDecember = new MobileSheetsSong(
+		$songDecember = new Song(
 			id: 32,
 			title: 'Dancing in December',
 			artists: [new MobileSheetsArtist(2, 'Taylor')],
 			keys: [new MobileSheetsKey(3, 'D')],
 		);
-		$songLifetime = new MobileSheetsSong(
+		$songLifetime = new Song(
 			id: 33,
 			title: 'Once in a Lifetime',
 			artists: [new MobileSheetsArtist(3, 'Talking Heads')],
@@ -334,27 +334,27 @@ final class SongPathNamingRuleTest extends TestCase {
 		$hymnalBook = new MobileSheetsBook(1, 'Gotteslob');
 		$bachBook = new MobileSheetsBook(2, 'Well-Tempered Clavier');
 
-		$song1 = new MobileSheetsSong(
+		$song1 = new Song(
 			id: 101,
 			title: 'Lobe den Herren',
 			songNumber: '392',
 			composers: [new MobileSheetsComposer(1, 'Joachim Neander')],
 			books: [$hymnalBook],
 		);
-		$song2 = new MobileSheetsSong(
+		$song2 = new Song(
 			id: 102,
 			title: 'O Haupt voll Blut',
 			songNumber: '289',
 			composers: [new MobileSheetsComposer(2, 'Johann Sebastian Bach')],
 			books: [$hymnalBook],
 		);
-		$song3 = new MobileSheetsSong(
+		$song3 = new Song(
 			id: 103,
 			title: 'Prelude in C',
 			composers: [new MobileSheetsComposer(2, 'Johann Sebastian Bach')],
 			books: [$bachBook],
 		);
-		$song4 = new MobileSheetsSong(
+		$song4 = new Song(
 			id: 104,
 			title: 'Fugue in C',
 			composers: [new MobileSheetsComposer(2, 'johann sebastian bach')],
@@ -372,20 +372,20 @@ final class SongPathNamingRuleTest extends TestCase {
 	public function testMultiComposerBookPlacesSongsDirectlyUnderBookWithSongNumberPrefix(): void {
 		$hymnalBook = new MobileSheetsBook(1, 'Gotteslob');
 
-		$withNumber = new MobileSheetsSong(
+		$withNumber = new Song(
 			id: 201,
 			title: 'Lobe den Herren',
 			songNumber: '392',
 			composers: [new MobileSheetsComposer(1, 'Joachim Neander')],
 			books: [$hymnalBook],
 		);
-		$withoutNumber = new MobileSheetsSong(
+		$withoutNumber = new Song(
 			id: 202,
 			title: 'O Haupt voll Blut',
 			composers: [new MobileSheetsComposer(2, 'J. S. Bach')],
 			books: [$hymnalBook],
 		);
-		$alreadyPrefixed = new MobileSheetsSong(
+		$alreadyPrefixed = new Song(
 			id: 203,
 			title: '392 - Lobe den Herren',
 			songNumber: '392',
@@ -423,7 +423,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	public function testMultiBookSongUsesMatchingNumberForChosenBookFolder(): void {
 		$deBook = new MobileSheetsBook(1, 'Deutsches Gotteslob', '392');
 		$chBook = new MobileSheetsBook(2, 'Schweizerisches Gotteslob', '201');
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 301,
 			title: 'Lobe den Herren',
 			songNumber: '392', // Legacy scalar reflects first book (DE), while longest book folder is CH
@@ -441,7 +441,7 @@ final class SongPathNamingRuleTest extends TestCase {
 	}
 
 	public function testAlphabeticalPresetBucketsByFirstLetterAndStaysBookNeutral(): void {
-		$hymn = new MobileSheetsSong(
+		$hymn = new Song(
 			id: 401,
 			title: 'Lobe den Herren',
 			books: [
@@ -449,8 +449,8 @@ final class SongPathNamingRuleTest extends TestCase {
 				new MobileSheetsBook(2, 'Deutsches Gotteslob', '392'),
 			],
 		);
-		$umlaut = new MobileSheetsSong(id: 402, title: 'Über allen Gipfeln');
-		$numbered = new MobileSheetsSong(id: 403, title: '10,000 Reasons');
+		$umlaut = new Song(id: 402, title: 'Über allen Gipfeln');
+		$numbered = new Song(id: 403, title: '10,000 Reasons');
 
 		self::assertSame(
 			'Songs/L/Lobe den Herren',

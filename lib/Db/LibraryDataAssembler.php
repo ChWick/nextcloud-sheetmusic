@@ -15,7 +15,6 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Util\SongAudioPageTurnCues;
 use OCA\SheetMusic\Util\SongProvenance;
 use OCA\SheetMusic\Util\SongReferenceLinks;
@@ -25,7 +24,7 @@ use OCP\IDBConnection;
 use OCP\IUser;
 
 /**
- * Assembles hydrated `LibraryData` and `MobileSheetsSong` / `MobileSheetsFile` DTOs
+ * Assembles hydrated `LibraryData` and `Song` / `MobileSheetsFile` DTOs
  * from internal DB records and resolves user/public WebDAV mount paths.
  */
 class LibraryDataAssembler {
@@ -132,9 +131,9 @@ class LibraryDataAssembler {
 	}
 
 	/**
-	 * Hydrate a single active song record into a `MobileSheetsSong` DTO.
+	 * Hydrate a single active song record into a `Song` DTO.
 	 */
-	public function assembleSingleSong(InternalSong $internalSong, ?IUser $user = null): MobileSheetsSong {
+	public function assembleSingleSong(InternalSong $internalSong, ?IUser $user = null): Song {
 		$sid = (int)$internalSong->id;
 		$entitiesByType = [];
 		$entitiesById = [];
@@ -456,7 +455,7 @@ class LibraryDataAssembler {
 		array $entitiesById = [],
 		array $clusterIds = [],
 		array $attributes = [],
-	): MobileSheetsSong {
+	): Song {
 		$fileProvenanceMap = SongProvenance::decodeFileProvenanceMapJson(
 			$attributes[SongProvenance::ATTR_FILE_PROVENANCE] ?? null,
 		);
@@ -513,7 +512,7 @@ class LibraryDataAssembler {
 			$effectiveSongNumber = $song->songNumber;
 		}
 
-		return new MobileSheetsSong(
+		return new Song(
 			id: (int)$song->id,
 			title: $song->title,
 			files: $hydratedFiles,

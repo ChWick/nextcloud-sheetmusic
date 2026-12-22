@@ -52,7 +52,6 @@ try {
 
 // Register class aliases for backwards compatibility with legacy namespaces
 $legacyAliases = [
-	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong' => 'OCA\SheetMusic\Db\MobileSheetsSong',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile' => 'OCA\SheetMusic\Db\MobileSheetsFile',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer' => 'OCA\SheetMusic\Db\MobileSheetsComposer',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook' => 'OCA\SheetMusic\Db\MobileSheetsBook',
@@ -80,7 +79,6 @@ $legacyAliases = [
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver' => 'OCA\SheetMusic\Service\MobileSheetsPathResolver',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPath' => 'OCA\SheetMusic\Service\MobileSheetsPath',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf' => 'OCA\SheetMusic\Service\MobileSheetsPdf',
-	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata' => 'OCA\SheetMusic\Service\MobileSheetsPdfMetadata',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfSecurity' => 'OCA\SheetMusic\Service\MobileSheetsPdfSecurity',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts' => 'OCA\SheetMusic\Service\MobileSheetsFileFacts',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileLogEntry' => 'OCA\SheetMusic\Service\MobileSheetsFileLogEntry',

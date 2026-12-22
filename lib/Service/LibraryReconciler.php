@@ -20,7 +20,6 @@ use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
 use OCA\SheetMusic\Util\SongFileClassifier;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -228,7 +227,7 @@ class LibraryReconciler {
 
 					if ($importPdfMetadata) {
 						try {
-							$pdfMetadata = MobileSheetsPdfMetadata::prefillFor($content);
+							$pdfMetadata = PdfMetadataService::prefillFor($content);
 						} catch (\Throwable $e) {
 							$this->logger->info('Could not parse PDF metadata: ' . $filename, ['exception' => $e]);
 						}

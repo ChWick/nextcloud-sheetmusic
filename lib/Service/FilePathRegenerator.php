@@ -12,6 +12,7 @@ namespace OCA\SheetMusic\Service;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Listener\SheetMusicFileEventListener;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
@@ -20,7 +21,6 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPath;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\SongMapper;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -131,7 +131,7 @@ class FilePathRegenerator {
 	 * @param list<MobileSheetsFileLogEntry>|null $log
 	 */
 	public function regenerateSongFolder(
-		MobileSheetsSong $song,
+		Song $song,
 		int $folderId,
 		IUser $user,
 		Folder $targetFolder,
@@ -275,7 +275,7 @@ class FilePathRegenerator {
 	 * @throws SyncException when stored path cannot be resolved or database update fails
 	 */
 	public function regenerateFilePath(
-		MobileSheetsSong $song,
+		Song $song,
 		MobileSheetsFile $file,
 		IUser $user,
 		Folder $targetFolder,
@@ -718,7 +718,7 @@ class FilePathRegenerator {
 		string $baseRelative,
 		Folder $userFolder,
 		IUser $user,
-		MobileSheetsSong $song,
+		Song $song,
 		MobileSheetsFile $file,
 		string $sourceWebdav,
 		string $databasePath,

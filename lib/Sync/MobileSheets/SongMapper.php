@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Sync\MobileSheets;
 
 use OCA\SheetMusic\Db\LibraryData;
+use OCA\SheetMusic\Db\Song;
 use PDO;
 use Psr\Log\LoggerInterface;
 
@@ -64,13 +65,13 @@ class SongMapper extends AbstractDatabaseMapper {
 
 	/**
 	 * @param int|null $songId when given, only that song is returned
-	 * @return list<MobileSheetsSong>
+	 * @return list<Song>
 	 */
 	public function findSongs(string $databasePath, ?int $songId = null): array {
 		return $this->songReader->findSongs($databasePath, $songId);
 	}
 
-	public function findSong(string $databasePath, int $songId): ?MobileSheetsSong {
+	public function findSong(string $databasePath, int $songId): ?Song {
 		return $this->songReader->findSong($databasePath, $songId);
 	}
 

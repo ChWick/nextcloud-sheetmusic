@@ -10,13 +10,13 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Tests\Unit\Service;
 
 use OCA\SheetMusic\Db\InternalSongFile;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\FileMetadataSyncer;
+use OCA\SheetMusic\Service\PdfMetadataService;
 use OCA\SheetMusic\Service\SyncException;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileLogEntry;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\Files\Folder;
 use OCP\IUser;
 use PHPUnit\Framework\TestCase;
@@ -58,7 +58,7 @@ final class FileMetadataSyncerTest extends TestCase {
 	}
 
 	public function testSkipsNonPdfFiles(): void {
-		$song = new MobileSheetsSong(1, 'Backing Track', []);
+		$song = new Song(1, 'Backing Track', []);
 		$file = new MobileSheetsFile(10, '/remote.php/dav/files/admin/TestMetaSyncDir/track.mp3');
 
 		$code = $this->syncer->syncMetadataIntoFile($song, $file, $this->user, '');
@@ -66,7 +66,7 @@ final class FileMetadataSyncerTest extends TestCase {
 	}
 
 	public function testRejectsStoredPathOutsideUserWebdavRoot(): void {
-		$song = new MobileSheetsSong(1, 'Outside', []);
+		$song = new Song(1, 'Outside', []);
 		$file = new MobileSheetsFile(10, '/outside/other-user/score.pdf');
 
 		try {
@@ -78,7 +78,7 @@ final class FileMetadataSyncerTest extends TestCase {
 	}
 
 	public function testThrowsWhenTargetPdfIsMissingOrEmpty(): void {
-		$song = new MobileSheetsSong(1, 'Missing Score', []);
+		$song = new Song(1, 'Missing Score', []);
 		$missing = new MobileSheetsFile(11, '/remote.php/dav/files/admin/TestMetaSyncDir/missing.pdf');
 
 		try {
@@ -115,7 +115,7 @@ final class FileMetadataSyncerTest extends TestCase {
 			updatedAt: 1000,
 		));
 
-		$songDto = new MobileSheetsSong(
+		$songDto = new Song(
 			(int)$internalSong->id,
 			'Blue Bossa',
 			[],
@@ -133,7 +133,7 @@ final class FileMetadataSyncerTest extends TestCase {
 		self::assertSame(MobileSheetsFileLogEntry::CODE_METADATA_UPDATED, $firstCode);
 
 		$writtenBytes = $pdfNode->getContent();
-		$prefill = MobileSheetsPdfMetadata::prefillFor($writtenBytes);
+		$prefill = PdfMetadataService::prefillFor($writtenBytes);
 		self::assertSame('Blue Bossa', $prefill['title']);
 		self::assertSame(['Kenny Dorham'], $prefill['composers']);
 

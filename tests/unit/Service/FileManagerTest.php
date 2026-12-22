@@ -14,7 +14,9 @@ use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\FileManager;
+use OCA\SheetMusic\Service\PdfMetadataService;
 use OCA\SheetMusic\Service\SyncException;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
@@ -25,8 +27,6 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileLogEntry;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\SongMapper;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -201,7 +201,7 @@ final class FileManagerTest extends TestCase {
 		);
 	}
 
-	private function storeSong(MobileSheetsSong $song): void {
+	private function storeSong(Song $song): void {
 		$db = $this->databaseFixture['connection'];
 		$db->prepare('INSERT OR REPLACE INTO Songs (Id, Title) VALUES (?, ?)')->execute([$song->id, $song->title]);
 		$entitySets = [
@@ -242,8 +242,8 @@ final class FileManagerTest extends TestCase {
 	}
 
 	/** A song whose files belong in "Jazz/Jazz - Take Five.pdf". */
-	private function collectionSong(): MobileSheetsSong {
-		return new MobileSheetsSong(
+	private function collectionSong(): Song {
+		return new Song(
 			1,
 			'Take Five',
 			[],
@@ -255,7 +255,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsIncludesKeyInTitleWhenKeyIsPresent(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[],
@@ -279,7 +279,7 @@ final class FileManagerTest extends TestCase {
 		$expected = ['C♯m', 'D♭', 'F♯', 'B♭', 'G♭m', 'C♯ minor', 'E♭ major', 'A♯m', 'D♭'];
 
 		foreach ($keys as $index => $keyName) {
-			$song = new MobileSheetsSong(
+			$song = new Song(
 				1,
 				'Take Five',
 				[],
@@ -301,7 +301,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsDoesNotRewriteAccidentalLettersInOtherNames(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Blue',
 			[],
@@ -320,7 +320,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsNormalizesCrossPlatformInvalidNames(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Song * Name. ',
 			[],
@@ -339,7 +339,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsPrefixesWindowsReservedDirectoryNames(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[],
@@ -353,7 +353,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsShortensLongNamesWithoutCuttingTheExtension(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			str_repeat('é', 150),
 			[],
@@ -369,7 +369,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsAvoidsNextcloudReservedUploadSuffixes(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[new MobileSheetsFile(1, '/remote.php/dav/files/admin/Noten/source/song.part')],
@@ -421,12 +421,12 @@ final class FileManagerTest extends TestCase {
 	#[DataProvider('hostilePathNameCases')]
 	public function testCreateTargetPathsHandlesHostileNamesInEveryComponent(string $name): void {
 		$cases = [
-			'title' => new MobileSheetsSong(1, $name, [], [new MobileSheetsComposer(1, 'Bach')]),
-			'composer' => new MobileSheetsSong(1, 'Take Five', [], [new MobileSheetsComposer(1, $name)]),
-			'artist fallback' => new MobileSheetsSong(1, 'Take Five', [], [], [], [], [new MobileSheetsArtist(1, $name)]),
-			'book' => new MobileSheetsSong(1, 'Take Five', [], [new MobileSheetsComposer(1, 'Bach')], [new MobileSheetsBook(1, $name)]),
-			'collection' => new MobileSheetsSong(1, 'Take Five', [], [], [], [new MobileSheetsCollection(1, $name)]),
-			'key' => new MobileSheetsSong(1, 'Take Five', [], [new MobileSheetsComposer(1, 'Bach')], [], [], [], [], [new MobileSheetsKey(1, $name)]),
+			'title' => new Song(1, $name, [], [new MobileSheetsComposer(1, 'Bach')]),
+			'composer' => new Song(1, 'Take Five', [], [new MobileSheetsComposer(1, $name)]),
+			'artist fallback' => new Song(1, 'Take Five', [], [], [], [], [new MobileSheetsArtist(1, $name)]),
+			'book' => new Song(1, 'Take Five', [], [new MobileSheetsComposer(1, 'Bach')], [new MobileSheetsBook(1, $name)]),
+			'collection' => new Song(1, 'Take Five', [], [], [], [new MobileSheetsCollection(1, $name)]),
+			'key' => new Song(1, 'Take Five', [], [new MobileSheetsComposer(1, 'Bach')], [], [], [], [], [new MobileSheetsKey(1, $name)]),
 		];
 
 		foreach ($cases as $component => $song) {
@@ -456,7 +456,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsHandlesSeveralBrokenNamesTogether(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			"...\xFF Song. ",
 			[],
@@ -491,12 +491,12 @@ final class FileManagerTest extends TestCase {
 		for ($byte = 0; $byte <= 0xFF; $byte++) {
 			$name = chr($byte);
 			$cases = [
-				new MobileSheetsSong(1, $name, [], [new MobileSheetsComposer(1, 'Composer')]),
-				new MobileSheetsSong(1, 'Title', [], [new MobileSheetsComposer(1, $name)]),
-				new MobileSheetsSong(1, 'Title', [], [], [], [], [new MobileSheetsArtist(1, $name)]),
-				new MobileSheetsSong(1, 'Title', [], [new MobileSheetsComposer(1, 'Composer')], [new MobileSheetsBook(1, $name)]),
-				new MobileSheetsSong(1, 'Title', [], [], [], [new MobileSheetsCollection(1, $name)]),
-				new MobileSheetsSong(1, 'Title', [], [new MobileSheetsComposer(1, 'Composer')], [], [], [], [], [new MobileSheetsKey(1, $name)]),
+				new Song(1, $name, [], [new MobileSheetsComposer(1, 'Composer')]),
+				new Song(1, 'Title', [], [new MobileSheetsComposer(1, $name)]),
+				new Song(1, 'Title', [], [], [], [], [new MobileSheetsArtist(1, $name)]),
+				new Song(1, 'Title', [], [new MobileSheetsComposer(1, 'Composer')], [new MobileSheetsBook(1, $name)]),
+				new Song(1, 'Title', [], [], [], [new MobileSheetsCollection(1, $name)]),
+				new Song(1, 'Title', [], [new MobileSheetsComposer(1, 'Composer')], [], [], [], [], [new MobileSheetsKey(1, $name)]),
 			];
 
 			foreach ($cases as $song) {
@@ -517,7 +517,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testCreateTargetPathsHandlesBrokenExtensions(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[],
@@ -575,7 +575,7 @@ final class FileManagerTest extends TestCase {
 
 	/** Run the method under test for a file stored at $sourceRelative. */
 	private function regenerate(
-		MobileSheetsSong $song,
+		Song $song,
 		string $sourceRelative,
 		int $fileId = 7,
 		?string $databasePath = null,
@@ -623,7 +623,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testMovesToNormalizedGeneratedPathBeforeCreatingFolders(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[],
@@ -810,7 +810,7 @@ final class FileManagerTest extends TestCase {
 		$this->files = ['Noten/source/SomeFile.pdf' => 'PAYLOAD'];
 		$this->folders = ['Noten' => true, 'Noten/source' => true];
 
-		$this->regenerate(new MobileSheetsSong(2, 'Untitled'), 'Noten/source/SomeFile.pdf');
+		$this->regenerate(new Song(2, 'Untitled'), 'Noten/source/SomeFile.pdf');
 
 		self::assertSame(
 			[['from' => 'Noten/source/SomeFile.pdf', 'to' => 'Noten/Songs/Untitled/SomeFile.pdf']],
@@ -822,7 +822,7 @@ final class FileManagerTest extends TestCase {
 		$this->files = ['Noten/deep/nested/SomeFile.pdf' => 'PAYLOAD'];
 		$this->folders = ['Noten' => true, 'Noten/deep' => true, 'Noten/deep/nested' => true];
 
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			3,
 			'Blue',
 			[],
@@ -905,7 +905,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testDoesNotNumberASingleFileSong(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[new MobileSheetsFile(11, $this->sourceWebdav('Noten/source/SomeFile.pdf'))],
@@ -924,7 +924,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testNumbersEachFileOfAMultiFileSongAndKeepsThemApart(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[
@@ -964,7 +964,7 @@ final class FileManagerTest extends TestCase {
 	public function testLeavesAFileUnnumberedWhenItIsNotPartOfTheSong(): void {
 		// A file that is not listed on the song cannot be numbered; leaving it
 		// unprefixed is safe because every listed file gets its own index.
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[
@@ -990,7 +990,7 @@ final class FileManagerTest extends TestCase {
 		foreach (range(1, 12) as $position) {
 			$files[] = new MobileSheetsFile(100 + $position, $this->sourceWebdav("Noten/source/f$position.pdf"));
 		}
-		$song = new MobileSheetsSong(1, 'Take Five', $files, [], [], [new MobileSheetsCollection(1, 'Jazz')], []);
+		$song = new Song(1, 'Take Five', $files, [], [], [new MobileSheetsCollection(1, 'Jazz')], []);
 
 		self::assertSame('001 ', fileIndexPrefix(fileIndexOf($song, $files[0]), count($files)));
 		self::assertSame('009 ', fileIndexPrefix(fileIndexOf($song, $files[8]), count($files)));
@@ -1004,7 +1004,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testSortsAndJoinsMultipleComposersAlphabetically(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			10,
 			'Postludium',
 			[],
@@ -1023,7 +1023,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testSelectsLongestCollectionNameForStableFilePath(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			11,
 			'Postludium',
 			[],
@@ -1045,7 +1045,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testNumbersFilesOfAMultiFileSongWithAComposerAndBook(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			2,
 			'Blue',
 			[
@@ -1081,7 +1081,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testDoesNotPrependNumberPrefixIfFileExtensionsDiffer(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			3,
 			'Blue',
 			[
@@ -1216,7 +1216,7 @@ final class FileManagerTest extends TestCase {
 	}
 
 	public function testFallsBackToTheArtistWhenThereIsNoComposer(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			4,
 			'Shape of You',
 			[],
@@ -1246,7 +1246,7 @@ final class FileManagerTest extends TestCase {
 	 * A FileManager wired for the bulk regenerateFilePaths(): the library node
 	 * resolves from the fake tree and findSongs() serves the given songs.
 	 *
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 */
 	private function makeBulkFileManager(array $songs, ?LoggerInterface $logger = null): FileManager {
 		$storage = $this->createMock(IStorage::class);
@@ -1323,7 +1323,7 @@ final class FileManagerTest extends TestCase {
 
 	public function testRegenerateFilePathsProcessesEverySongFile(): void {
 		$fileManager = $this->makeBulkFileManager([
-			new MobileSheetsSong(
+			new Song(
 				1,
 				'Take Five',
 				[new MobileSheetsFile(11, $this->sourceWebdav('Noten/source/SomeFile.pdf'))],
@@ -1353,7 +1353,7 @@ final class FileManagerTest extends TestCase {
 	public function testRegenerateFilePathsLogsEveryFileAndKeepsGoing(): void {
 		$fileManager = $this->makeBulkFileManager([
 			// Missing on disk, so this one fails...
-			new MobileSheetsSong(
+			new Song(
 				1,
 				'Broken',
 				[new MobileSheetsFile(11, $this->sourceWebdav('Noten/source/MissingFile.pdf'))],
@@ -1363,7 +1363,7 @@ final class FileManagerTest extends TestCase {
 				[],
 			),
 			// ...and must not stop this one from being moved.
-			new MobileSheetsSong(
+			new Song(
 				2,
 				'Take Five',
 				[new MobileSheetsFile(22, $this->sourceWebdav('Noten/source/SomeFile.pdf'))],
@@ -1414,7 +1414,7 @@ final class FileManagerTest extends TestCase {
 	 */
 	public function testRegenerateFilePathsGradesANoNamingRuleAsAWarning(): void {
 		$fileManager = $this->makeBulkFileManager([
-			new MobileSheetsSong(
+			new Song(
 				1,
 				'Untitled',
 				[new MobileSheetsFile(11, $this->sourceWebdav('Noten/source/SomeFile.pdf'))],
@@ -1439,7 +1439,7 @@ final class FileManagerTest extends TestCase {
 		$logger->expects($this->never())->method('error');
 
 		$fileManager = $this->makeBulkFileManager([
-			new MobileSheetsSong(
+			new Song(
 				1,
 				'Broken',
 				[new MobileSheetsFile(11, $this->sourceWebdav('Noten/source/MissingFile.pdf'))],
@@ -1478,7 +1478,7 @@ final class FileManagerTest extends TestCase {
 			'books' => [],
 			'collections' => ['Jazz'],
 			'artists' => [],
-		], MobileSheetsPdfMetadata::prefillFor($this->files['Noten/song.pdf']));
+		], PdfMetadataService::prefillFor($this->files['Noten/song.pdf']));
 		// The bytes changed, so the file facts have to follow them.
 		self::assertSame(
 			[['fileId' => 7, 'path' => $this->sourceWebdav('Noten/song.pdf')]],
@@ -1490,9 +1490,9 @@ final class FileManagerTest extends TestCase {
 	public function testSyncMetadataSkipsAFileThatAlreadyMatchesTheSong(): void {
 		$song = $this->collectionSong();
 		$this->files = [
-			'Noten/song.pdf' => MobileSheetsPdfMetadata::withInfo(
+			'Noten/song.pdf' => PdfMetadataService::withInfo(
 				self::minimalPdf(),
-				MobileSheetsPdfMetadata::fieldsFor($song),
+				PdfMetadataService::fieldsFor($song),
 			),
 		];
 		$this->folders = ['Noten' => true];
@@ -1691,7 +1691,7 @@ final class FileManagerTest extends TestCase {
 	public function testRegenerateSongFilePathsNumbersANewlyAddedFileLast(): void {
 		// One file was already regenerated, a second one was just uploaded next to the
 		// library database and recorded with the highest Id.
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[
@@ -1730,7 +1730,7 @@ final class FileManagerTest extends TestCase {
 		$hashFile = $this->writeHashCodesFile([[$source, '1', '2', '3']]);
 		$hashCodes = MobileSheetsHashCodesFile::parse($hashFile, new NullLogger());
 
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Take Five',
 			[new MobileSheetsFile(11, $source)],
@@ -1755,7 +1755,7 @@ final class FileManagerTest extends TestCase {
 	 * folder and nothing else moves either.
 	 */
 	public function testRegenerateSongFilePathsLeavesFilesAloneWithoutANamingRule(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			2,
 			'Untitled',
 			[new MobileSheetsFile(21, $this->sourceWebdav('Noten/Songs/Untitled/T-Pen 2_QG.pdf'))],
@@ -1765,7 +1765,7 @@ final class FileManagerTest extends TestCase {
 		$this->storeSong($song);
 
 		$result = $this->fileManager->regenerateSongFilePaths(2, $this->user(), $this->libraryFolder, $this->databaseFixture['path']);
-		self::assertInstanceOf(MobileSheetsSong::class, $result);
+		self::assertInstanceOf(Song::class, $result);
 		self::assertSame([], $this->moves, 'file already in Songs/<Song>/ stays in place');
 		self::assertSame([], $this->databaseUpdates());
 		self::assertSame('PAYLOAD', $this->files['Noten/Songs/Untitled/T-Pen 2_QG.pdf']);
@@ -1844,7 +1844,7 @@ final class FileManagerTest extends TestCase {
 		$this->folders = ['Noten' => true, 'Noten/Songs' => true, 'Noten/Songs/Miles' => true];
 		$this->referencedPaths['/remote.php/dav/files/admin/Noten/Songs/Miles/Miles - Blue.pdf'] = 99; // song 99 owns this path
 
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			id: 100, // different song
 			title: 'Blue',
 			composers: [new MobileSheetsComposer(1, 'Miles')],

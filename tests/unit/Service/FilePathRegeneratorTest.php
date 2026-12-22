@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Tests\Unit\Service;
 
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\FilePathRegenerator;
 use OCA\SheetMusic\Service\SyncException;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\Files\Folder;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -103,7 +103,7 @@ final class FilePathRegeneratorTest extends TestCase {
 		$user = $this->userManager->get('admin');
 		self::assertNotNull($user);
 
-		$song = new MobileSheetsSong(1, 'Test Song');
+		$song = new Song(1, 'Test Song');
 		$file = new MobileSheetsFile(1, '/invalid/outside.pdf');
 
 		$this->expectException(SyncException::class);

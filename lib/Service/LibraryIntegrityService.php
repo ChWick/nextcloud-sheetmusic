@@ -17,11 +17,10 @@ use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Db\OrphanSongEntityAssignment;
 use OCA\SheetMusic\Db\OrphanSongFile;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -391,7 +390,7 @@ class LibraryIntegrityService {
 
 	/**
 	 * @param array<string, list<array{songId: int, songTitle: string, fileId: int}>> $referencedRelativePaths
-	 * @param array<int, MobileSheetsSong> $songsById
+	 * @param array<int, Song> $songsById
 	 * @return list<IntegrityIssue>
 	 */
 	private function checkDuplicateFilePaths(array $referencedRelativePaths, array $songsById): array {
@@ -435,7 +434,7 @@ class LibraryIntegrityService {
 	}
 
 	/**
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @return list<IntegrityIssue>
 	 */
 	private function checkIdenticalSongs(array $songs): array {
@@ -475,7 +474,7 @@ class LibraryIntegrityService {
 	}
 
 	/**
-	 * @param array<int, MobileSheetsSong> $songsById
+	 * @param array<int, Song> $songsById
 	 * @return list<IntegrityIssue>
 	 */
 	private function checkDuplicateEntityAssignments(int $libraryId, array $songsById): array {
@@ -712,7 +711,7 @@ class LibraryIntegrityService {
 	private function checkPdfMetadata(
 		Folder $targetFolder,
 		string $relativePath,
-		MobileSheetsSong $song,
+		Song $song,
 		int $fileId,
 		?string $preloadedContent = null,
 		?\Throwable $preloadedError = null,
@@ -735,7 +734,7 @@ class LibraryIntegrityService {
 				throw new \RuntimeException('The attached PDF is empty or unreadable.');
 			}
 
-			$mismatchedFields = MobileSheetsPdfMetadata::mismatchedFields($content, $song);
+			$mismatchedFields = PdfMetadataService::mismatchedFields($content, $song);
 		} catch (\Throwable $exception) {
 			$this->logger->warning('Could not verify PDF metadata during library integrity audit', [
 				'exception' => $exception,
@@ -778,7 +777,7 @@ class LibraryIntegrityService {
 	/**
 	 * Computes a canonical metadata string for a song to detect identical metadata duplicates.
 	 */
-	private function getCanonicalSongMetadataKey(MobileSheetsSong $song): string {
+	private function getCanonicalSongMetadataKey(Song $song): string {
 		$normalizeString = static fn (string $value): string => mb_strtolower(trim($value), 'UTF-8');
 		$normalizePositiveInt = static fn (?int $value): ?int => ($value !== null && $value > 0) ? $value : null;
 		$extractNames = static function (array $entities) use ($normalizeString): array {
@@ -820,7 +819,7 @@ class LibraryIntegrityService {
 	}
 
 	/**
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 */
 	private function areSongsExactDuplicates(array $songs): bool {
 		if (count($songs) <= 1) {
@@ -892,7 +891,7 @@ class LibraryIntegrityService {
 	/**
 	 * Find IDs of songs that have at least one missing file.
 	 *
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @return array<int, bool> map of songId => true
 	 */
 	public function findMissingSongIds(
@@ -907,10 +906,10 @@ class LibraryIntegrityService {
 	/**
 	 * Find candidate song for an orphan file.
 	 *
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @param array<int, bool>|list<int> $missingSongIds
 	 */
-	public function findOrphanFileCandidateSong(string $filePath, array $songs, array $missingSongIds = []): ?MobileSheetsSong {
+	public function findOrphanFileCandidateSong(string $filePath, array $songs, array $missingSongIds = []): ?Song {
 		return $this->orphanScanner->findOrphanFileCandidateSong($filePath, $songs, $missingSongIds);
 	}
 }

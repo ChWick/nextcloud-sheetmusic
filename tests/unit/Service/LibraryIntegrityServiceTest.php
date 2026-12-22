@@ -18,15 +18,15 @@ use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\FileManager;
 use OCA\SheetMusic\Service\IntegrityIssue;
 use OCA\SheetMusic\Service\LibraryIntegrityService;
 use OCA\SheetMusic\Service\LibraryService;
+use OCA\SheetMusic\Service\PdfMetadataService;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\SongFileMapper;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -304,9 +304,9 @@ final class LibraryIntegrityServiceTest extends TestCase {
 
 		$song = $songMapper->findSongs($fixture['path'])[0];
 		$pdf = $this->createMock(\OCP\Files\File::class);
-		$pdf->method('getContent')->willReturn(MobileSheetsPdfMetadata::withInfo(
+		$pdf->method('getContent')->willReturn(PdfMetadataService::withInfo(
 			self::minimalPdf(),
-			MobileSheetsPdfMetadata::fieldsFor($song),
+			PdfMetadataService::fieldsFor($song),
 		));
 		$targetFolder->method('get')->with('Songs/Georg Friedrich Händel - Joshua.pdf')->willReturn($pdf);
 		[$fileManager, $rootFolder, $pathResolver] = $this->createIntegrityFileManager($fixture['path'], $targetFolder);
@@ -332,7 +332,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 
 		$song = $songMapper->findSongs($fixture['path'])[0];
 		$pdf = $this->createMock(\OCP\Files\File::class);
-		$pdfContent = MobileSheetsPdfMetadata::withInfo(
+		$pdfContent = PdfMetadataService::withInfo(
 			self::minimalPdf(),
 			['Title' => 'Wrong title', 'Author' => 'Bach', 'Composer' => 'Bach'],
 		);
@@ -370,7 +370,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		$result = $service->fixIssue(1, 'user1', IntegrityIssue::TYPE_PDF_METADATA_MISMATCH, 1, 10);
 		self::assertTrue($result['success']);
 		self::assertSame(1, $result['fixedCount']);
-		self::assertSame([], MobileSheetsPdfMetadata::mismatchedFields($pdfContent, $song));
+		self::assertSame([], PdfMetadataService::mismatchedFields($pdfContent, $song));
 		unlink($fixture['path']);
 	}
 
@@ -386,7 +386,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		$targetFolder->method('getDirectoryListing')->willReturn([]);
 
 		$pdf = $this->createMock(\OCP\Files\File::class);
-		$pdfContent = MobileSheetsPdfMetadata::withInfo(
+		$pdfContent = PdfMetadataService::withInfo(
 			self::minimalPdf(),
 			['Title' => 'Wrong title', 'Author' => 'Bach', 'Composer' => 'Bach'],
 		);
@@ -507,8 +507,8 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			'arrangers' => [new MobileSheetsCustomGroup(1, 'Original')],
 		];
 
-		$songA = new MobileSheetsSong(...array_merge(['id' => 1], $baseArgs, $overridesA));
-		$songB = new MobileSheetsSong(...array_merge(['id' => 2], $baseArgs, $overridesB));
+		$songA = new Song(...array_merge(['id' => 1], $baseArgs, $overridesA));
+		$songB = new Song(...array_merge(['id' => 2], $baseArgs, $overridesB));
 
 		$mockSongMapper = $this->createMock(InternalSongMapper::class);
 		$mockSongMapper->method('findLibraryData')->willReturn(new LibraryData(songs: [$songA, $songB]));
@@ -537,7 +537,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		$targetFolder->method('getDirectoryListing')->willReturn([]);
 		[$fileManager, $rootFolder, $pathResolver] = $this->createIntegrityFileManager('/tmp/unused.db', $targetFolder);
 
-		$songA = new MobileSheetsSong(
+		$songA = new Song(
 			id: 1,
 			title: 'Sonata',
 			composers: [new MobileSheetsComposer(1, 'Beethoven')],
@@ -554,7 +554,7 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			voices: [new MobileSheetsCustomGroup(1, 'Piano')],
 			arrangers: [new MobileSheetsCustomGroup(1, 'Urtext')],
 		);
-		$songB = new MobileSheetsSong(
+		$songB = new Song(
 			id: 2,
 			title: ' sonata ',
 			composers: [new MobileSheetsComposer(2, 'beethoven')],
@@ -852,9 +852,9 @@ final class LibraryIntegrityServiceTest extends TestCase {
 
 		$song = $songMapper->findSongs($fixture['path'])[0];
 		$pdf = $this->createMock(\OCP\Files\File::class);
-		$pdf->method('getContent')->willReturn(MobileSheetsPdfMetadata::withInfo(
+		$pdf->method('getContent')->willReturn(PdfMetadataService::withInfo(
 			self::minimalPdf(),
-			MobileSheetsPdfMetadata::fieldsFor($song),
+			PdfMetadataService::fieldsFor($song),
 		));
 		$pdf->method('getMTime')->willReturn(1);
 		$targetFolder->method('get')->with('CustomFolder/non_standard_name.pdf')->willReturn($pdf);
@@ -894,9 +894,9 @@ final class LibraryIntegrityServiceTest extends TestCase {
 
 		$song = $songMapper->findSongs($fixture['path'])[0];
 		$pdf = $this->createMock(\OCP\Files\File::class);
-		$pdf->method('getContent')->willReturn(MobileSheetsPdfMetadata::withInfo(
+		$pdf->method('getContent')->willReturn(PdfMetadataService::withInfo(
 			self::minimalPdf(),
-			MobileSheetsPdfMetadata::fieldsFor($song),
+			PdfMetadataService::fieldsFor($song),
 		));
 		$pdf->method('getMTime')->willReturn(1);
 		$targetFolder->method('get')->with('root_file.pdf')->willReturn($pdf);

@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Service;
 
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 
 class SongPathNamingRule {
 	public const SONGS_DIR = 'Songs';
@@ -61,7 +61,7 @@ class SongPathNamingRule {
 	 * 1-based position of $file within $song among files sharing the same extension,
 	 * or null when it is not listed there.
 	 */
-	public static function fileIndexOf(MobileSheetsSong $song, MobileSheetsFile $file): ?int {
+	public static function fileIndexOf(Song $song, MobileSheetsFile $file): ?int {
 		$ext = strtolower(self::getFileExtension($file->path));
 		$position = 0;
 		foreach ($song->files as $candidate) {
@@ -77,7 +77,7 @@ class SongPathNamingRule {
 	}
 
 	/** Number of files in $song sharing the same extension as $file. */
-	public static function fileCountForExtension(MobileSheetsSong $song, MobileSheetsFile $file): int {
+	public static function fileCountForExtension(Song $song, MobileSheetsFile $file): int {
 		$ext = strtolower(self::getFileExtension($file->path));
 		$count = 0;
 		foreach ($song->files as $candidate) {
@@ -182,7 +182,7 @@ class SongPathNamingRule {
 		return $result;
 	}
 
-	public static function hasClassicalIndicators(MobileSheetsSong $song): bool {
+	public static function hasClassicalIndicators(Song $song): bool {
 		if (trim((string)($song->opus ?? '')) !== '' || trim((string)($song->catalogNumber ?? '')) !== '') {
 			return true;
 		}
@@ -420,7 +420,7 @@ class SongPathNamingRule {
 	 * Identify books (lowercase normalized titles) that contain songs from at least
 	 * two distinct composers across the provided song list.
 	 *
-	 * @param array<MobileSheetsSong> $songs
+	 * @param array<Song> $songs
 	 * @return array<string, true>
 	 */
 	public static function findMultiComposerBooks(array $songs): array {
@@ -466,7 +466,7 @@ class SongPathNamingRule {
 	 *
 	 * @param array<string, true> $multiComposerBooks
 	 */
-	public static function isMultiComposerBook(MobileSheetsSong $song, array $multiComposerBooks): bool {
+	public static function isMultiComposerBook(Song $song, array $multiComposerBooks): bool {
 		if ($multiComposerBooks === []) {
 			return false;
 		}
@@ -484,7 +484,7 @@ class SongPathNamingRule {
 	 *
 	 * @return array{book: string, songNumber: ?string}
 	 */
-	public static function resolvePrimaryBookAndNumber(MobileSheetsSong $song): array {
+	public static function resolvePrimaryBookAndNumber(Song $song): array {
 		$bookTitles = self::sortStringsByLengthDescending(self::extractNonEmptyEntityNames($song->books, 'title'));
 		if ($bookTitles === []) {
 			return ['book' => '', 'songNumber' => null];
@@ -526,7 +526,7 @@ class SongPathNamingRule {
 	}
 
 	public static function buildSongTitlePart(
-		MobileSheetsSong $song,
+		Song $song,
 		bool $prefixSongNumber = false,
 		?string $overrideSongNumber = null,
 		bool $useOverrideSongNumber = false,
@@ -613,7 +613,7 @@ class SongPathNamingRule {
 	 * @return list<string> all valid target paths for a song given its composers, artists, books, and collections
 	 */
 	public static function createTargetPaths(
-		MobileSheetsSong $song,
+		Song $song,
 		string $ext,
 		?int $fileIndex = null,
 		int $fileCount = 1,
@@ -671,7 +671,7 @@ class SongPathNamingRule {
 	 * @return list<string>
 	 */
 	private static function computeRawTargetPaths(
-		MobileSheetsSong $song,
+		Song $song,
 		string $ext,
 		?int $fileIndex = null,
 		int $fileCount = 1,
@@ -785,7 +785,7 @@ class SongPathNamingRule {
 	}
 
 	public static function createTargetPath(
-		MobileSheetsSong $song,
+		Song $song,
 		string $ext,
 		?int $fileIndex = null,
 		int $fileCount = 1,
@@ -808,7 +808,7 @@ class SongPathNamingRule {
 	 * @return list<string>
 	 */
 	public static function createSongFolderPaths(
-		MobileSheetsSong $song,
+		Song $song,
 		bool $autoPaths = true,
 		string $preset = self::PRESET_AUTO,
 		bool $isMultiComposerBook = false,
@@ -831,7 +831,7 @@ class SongPathNamingRule {
 	}
 
 	public static function createSongFolderPath(
-		MobileSheetsSong $song,
+		Song $song,
 		bool $autoPaths = true,
 		string $preset = self::PRESET_AUTO,
 		bool $isMultiComposerBook = false,

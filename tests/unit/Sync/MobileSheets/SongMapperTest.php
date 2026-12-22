@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Sync\MobileSheets;
 
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
@@ -19,7 +20,6 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsGenre;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSignature;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSourceType;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsYear;
 use OCA\SheetMusic\Sync\MobileSheets\SongMapper;
@@ -88,7 +88,7 @@ final class SongMapperTest extends TestCase {
 		$songs = $this->mapper()->findSongs($this->databasePath);
 
 		$this->assertCount(2, $songs);
-		$this->assertContainsOnlyInstancesOf(MobileSheetsSong::class, $songs);
+		$this->assertContainsOnlyInstancesOf(Song::class, $songs);
 
 		$byId = [];
 		foreach ($songs as $song) {
@@ -176,7 +176,7 @@ final class SongMapperTest extends TestCase {
 		$data = $this->mapper()->findLibraryData($this->databasePath);
 
 		$this->assertCount(2, $data->songs);
-		$this->assertContainsOnlyInstancesOf(MobileSheetsSong::class, $data->songs);
+		$this->assertContainsOnlyInstancesOf(Song::class, $data->songs);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsComposer::class, $data->composers);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsBook::class, $data->books);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsCollection::class, $data->collections);
@@ -204,7 +204,7 @@ final class SongMapperTest extends TestCase {
 		$mapper->updateSong($this->databasePath, 2, 'Alpha (Updated)', [10], [100], [1000], []);
 
 		$data = $mapper->findLibraryData($this->databasePath);
-		$updatedSong = array_values(array_filter($data->songs, fn (MobileSheetsSong $s) => $s->id === 2))[0];
+		$updatedSong = array_values(array_filter($data->songs, fn (Song $s) => $s->id === 2))[0];
 
 		$this->assertSame('Alpha (Updated)', $updatedSong->title);
 		$this->assertSame(['Beethoven'], $this->names($updatedSong->composers));
@@ -220,7 +220,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertGreaterThan(0, $songId);
 
 		$data = $mapper->findLibraryData($this->databasePath);
-		$created = array_values(array_filter($data->songs, fn (MobileSheetsSong $s) => $s->id === $songId))[0];
+		$created = array_values(array_filter($data->songs, fn (Song $s) => $s->id === $songId))[0];
 
 		$this->assertSame('New Song', $created->title);
 		$this->assertSame([], $created->files);
@@ -235,7 +235,7 @@ final class SongMapperTest extends TestCase {
 		$songId = $mapper->createSong($this->databasePath, 'Bare Song', [], [], [], []);
 
 		$data = $mapper->findLibraryData($this->databasePath);
-		$created = array_values(array_filter($data->songs, fn (MobileSheetsSong $s) => $s->id === $songId))[0];
+		$created = array_values(array_filter($data->songs, fn (Song $s) => $s->id === $songId))[0];
 
 		$this->assertSame('Bare Song', $created->title);
 		$this->assertSame([], $created->composers);
@@ -448,7 +448,7 @@ final class SongMapperTest extends TestCase {
 		);
 
 		$data = $mapper->findLibraryData($this->databasePath);
-		$updatedSong = array_values(array_filter($data->songs, fn (MobileSheetsSong $s) => $s->id === 2))[0];
+		$updatedSong = array_values(array_filter($data->songs, fn (Song $s) => $s->id === 2))[0];
 
 		$this->assertCount(2, $updatedSong->files);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsFile::class, $updatedSong->files);
@@ -477,7 +477,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame('/remote.php/dav/files/admin/Noten/Alpha.pdf', $deletedPath);
 
 		$data = $mapper->findLibraryData($this->databasePath);
-		$updatedSong = array_values(array_filter($data->songs, fn (MobileSheetsSong $s) => $s->id === 2))[0];
+		$updatedSong = array_values(array_filter($data->songs, fn (Song $s) => $s->id === 2))[0];
 
 		$this->assertCount(0, $updatedSong->files);
 	}

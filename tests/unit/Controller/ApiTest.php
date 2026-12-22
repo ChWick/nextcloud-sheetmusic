@@ -7,6 +7,7 @@ namespace Controller;
 use OCA\SheetMusic\AppInfo\Application;
 use OCA\SheetMusic\Controller\ApiController;
 use OCA\SheetMusic\Db\LibraryData;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\EntityService;
 use OCA\SheetMusic\Service\FileManager;
 use OCA\SheetMusic\Service\LibraryIntegrityService;
@@ -14,7 +15,6 @@ use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\SetlistService;
 use OCA\SheetMusic\Service\SongFileService;
 use OCA\SheetMusic\Service\SongService;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\AppFramework\Http;
 use OCP\Files\Folder;
 use OCP\IRequest;
@@ -270,7 +270,7 @@ final class ApiTest extends TestCase {
 		self::assertNotNull($data->createdSongId);
 		$createdSong = array_values(array_filter(
 			$data->songs,
-			static fn (MobileSheetsSong $song): bool => $song->id === $data->createdSongId,
+			static fn (Song $song): bool => $song->id === $data->createdSongId,
 		))[0];
 		self::assertSame('New Song', $createdSong->title);
 	}

@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Db;
 
 use OCA\SheetMusic\Service\SublibraryService;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\IRootFolder;
 use OCP\IDBConnection;
@@ -102,7 +101,7 @@ class InternalSongMapper {
 		return $songs;
 	}
 
-	public function findSong(int $songId, ?IUser $user = null): ?MobileSheetsSong {
+	public function findSong(int $songId, ?IUser $user = null): ?Song {
 		$internalSong = $this->findById($songId);
 		if ($internalSong === null || $internalSong->deletedAt !== null) {
 			return null;

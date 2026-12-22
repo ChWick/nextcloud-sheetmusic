@@ -11,14 +11,13 @@ namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Listener\SheetMusicFileEventListener;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileLogEntry;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\SongMapper;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
@@ -44,7 +43,7 @@ class FileMetadataSyncer {
 	 * @throws SyncException carrying the code the report shows
 	 */
 	public function syncMetadataIntoFile(
-		MobileSheetsSong $song,
+		Song $song,
 		MobileSheetsFile $file,
 		IUser $user,
 		string $databasePath,
@@ -100,7 +99,7 @@ class FileMetadataSyncer {
 		}
 
 		try {
-			$upToDate = MobileSheetsPdfMetadata::matchesSong($content, $song);
+			$upToDate = PdfMetadataService::matchesSong($content, $song);
 		} catch (\Throwable) {
 			// Properties that cannot be read are worth rewriting: writing may
 			// repair what reading could not make sense of.
@@ -111,7 +110,7 @@ class FileMetadataSyncer {
 		}
 
 		try {
-			$updatedContent = MobileSheetsPdfMetadata::withInfo($content, MobileSheetsPdfMetadata::fieldsFor($song));
+			$updatedContent = PdfMetadataService::withInfo($content, PdfMetadataService::fieldsFor($song));
 			SheetMusicFileEventListener::runWithoutListener(static function () use ($node, $updatedContent): void {
 				$node->putContent($updatedContent);
 			});

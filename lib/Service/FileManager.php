@@ -13,13 +13,12 @@ use OCA\SheetMusic\Db\InternalLibrary;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileLogEntry;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPath;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\SongMapper;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -35,11 +34,11 @@ function fileIndexPrefix(?int $fileIndex, int $fileCount): string {
 	return SongPathNamingRule::fileIndexPrefix($fileIndex, $fileCount);
 }
 
-function fileIndexOf(MobileSheetsSong $song, MobileSheetsFile $file): ?int {
+function fileIndexOf(Song $song, MobileSheetsFile $file): ?int {
 	return SongPathNamingRule::fileIndexOf($song, $file);
 }
 
-function fileCountForExtension(MobileSheetsSong $song, MobileSheetsFile $file): int {
+function fileCountForExtension(Song $song, MobileSheetsFile $file): int {
 	return SongPathNamingRule::fileCountForExtension($song, $file);
 }
 
@@ -71,12 +70,12 @@ function titleContainsKey(string $title, string $key): bool {
 	return SongPathNamingRule::titleContainsKey($title, $key);
 }
 
-function buildSongTitlePart(MobileSheetsSong $song): string {
+function buildSongTitlePart(Song $song): string {
 	return SongPathNamingRule::buildSongTitlePart($song);
 }
 
 function createTargetPaths(
-	MobileSheetsSong $song,
+	Song $song,
 	string $ext,
 	?int $fileIndex = null,
 	int $fileCount = 1,
@@ -87,7 +86,7 @@ function createTargetPaths(
 }
 
 function createTargetPath(
-	MobileSheetsSong $song,
+	Song $song,
 	string $ext,
 	?int $fileIndex = null,
 	int $fileCount = 1,
@@ -324,7 +323,7 @@ class FileManager {
 		string $databasePath = '',
 		?MobileSheetsHashCodesFile $hashCodes = null,
 		?string $preset = null,
-	): ?MobileSheetsSong {
+	): ?Song {
 		$song = $this->internalSongMapper?->findSong($songId, $user)
 			?? ($this->songMapper !== null && $databasePath !== '' ? $this->songMapper->findSong($databasePath, $songId) : null);
 		if ($song === null) {
@@ -367,7 +366,7 @@ class FileManager {
 	 * @param list<MobileSheetsFileLogEntry>|null $log collects a line per file when given
 	 */
 	private function regenerateSongFiles(
-		MobileSheetsSong $song,
+		Song $song,
 		IUser $user,
 		Folder $targetFolder,
 		string $databasePath,
@@ -452,7 +451,7 @@ class FileManager {
 	 *                       carrying the code the report shows
 	 */
 	public function regenerateFilePath(
-		MobileSheetsSong $song,
+		Song $song,
 		MobileSheetsFile $file,
 		IUser $user,
 		Folder $targetFolder,
@@ -482,7 +481,7 @@ class FileManager {
 	 * invalidate are refreshed in the Files table and the hash codes file.
 	 *
 	 * The write is skipped when the file already carries exactly the song's
-	 * properties ({@see MobileSheetsPdfMetadata::matchesSong()}), which keeps
+	 * properties ({@see PdfMetadataService::matchesSong()}), which keeps
 	 * repeated runs from piling up incremental revisions in a file that is
 	 * already up to date.
 	 *
@@ -495,7 +494,7 @@ class FileManager {
 	 * @throws SyncException carrying the code the report shows
 	 */
 	public function syncMetadataIntoFile(
-		MobileSheetsSong $song,
+		Song $song,
 		MobileSheetsFile $file,
 		IUser $user,
 		string $databasePath,

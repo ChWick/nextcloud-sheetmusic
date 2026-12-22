@@ -12,7 +12,7 @@ namespace Service;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Service\LibraryReconciler;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
+use OCA\SheetMusic\Service\PdfMetadataService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use TestSupport\RealMobileSheetsTestTrait;
@@ -113,13 +113,13 @@ final class LibraryReconcilerTest extends TestCase {
 		$library = $this->createTestLibrary('/' . $folderName . '/lib.db', 'admin');
 
 		// Create two PDFs with metadata: both share composer and collection
-		$pdfAContent = MobileSheetsPdfMetadata::withInfo(self::minimalPdf(), [
+		$pdfAContent = PdfMetadataService::withInfo(self::minimalPdf(), [
 			'Title' => 'Moonlight Sonata',
 			'Composer' => 'Ludwig van Beethoven',
 			'Collection' => 'Classical Masterpieces',
 			'Artist' => 'Solo Piano',
 		]);
-		$pdfBContent = MobileSheetsPdfMetadata::withInfo(self::minimalPdf(), [
+		$pdfBContent = PdfMetadataService::withInfo(self::minimalPdf(), [
 			'Title' => 'Symphony No. 5',
 			'Composer' => 'Ludwig van Beethoven',
 			'Collection' => 'Classical Masterpieces',
@@ -196,7 +196,7 @@ final class LibraryReconcilerTest extends TestCase {
 
 		$library = $this->createTestLibrary('/' . $folderName . '/lib.db', 'admin');
 
-		$pdfContent = MobileSheetsPdfMetadata::withInfo(self::minimalPdf(), [
+		$pdfContent = PdfMetadataService::withInfo(self::minimalPdf(), [
 			'Title' => 'Metadata Title',
 			'Composer' => 'Beethoven',
 		]);

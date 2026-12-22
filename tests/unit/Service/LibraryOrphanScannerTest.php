@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Tests\Unit\Service;
 
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\FileManager;
 use OCA\SheetMusic\Service\LibraryOrphanScanner;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsYear;
 use PHPUnit\Framework\TestCase;
 use TestSupport\RealMobileSheetsTestTrait;
@@ -60,12 +60,12 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongMatchesTier1MissingFile(): void {
-		$songA = new MobileSheetsSong(
+		$songA = new Song(
 			id: 1,
 			title: 'Nocturne in C minor',
 			files: [new MobileSheetsFile(id: 10, path: '/remote.php/dav/files/admin/Chopin/missing.pdf')],
 		);
-		$songB = new MobileSheetsSong(
+		$songB = new Song(
 			id: 2,
 			title: 'Waltz in A minor',
 			files: [new MobileSheetsFile(id: 20, path: '/remote.php/dav/files/admin/Chopin/waltz.pdf')],
@@ -84,7 +84,7 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongMatchesTier2NoFiles(): void {
-		$songWithNoFiles = new MobileSheetsSong(
+		$songWithNoFiles = new Song(
 			id: 5,
 			title: 'Etude Op 10 No 1',
 			files: [],
@@ -101,13 +101,13 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongFiltersByComposerOnDisambiguation(): void {
-		$songBach = new MobileSheetsSong(
+		$songBach = new Song(
 			id: 10,
 			title: 'Invention No 1',
 			files: [],
 			composers: [new MobileSheetsComposer(id: 1, name: 'Bach')],
 		);
-		$songMozart = new MobileSheetsSong(
+		$songMozart = new Song(
 			id: 11,
 			title: 'Invention No 1',
 			files: [],
@@ -125,14 +125,14 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongDisambiguatesByKey(): void {
-		$songD = new MobileSheetsSong(
+		$songD = new Song(
 			id: 20,
 			title: 'Sonata',
 			files: [],
 			composers: [new MobileSheetsComposer(id: 1, name: 'Beethoven')],
 			keys: [new MobileSheetsKey(id: 1, name: 'D')],
 		);
-		$songF = new MobileSheetsSong(
+		$songF = new Song(
 			id: 21,
 			title: 'Sonata',
 			files: [],
@@ -151,14 +151,14 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongDisambiguatesByOpus(): void {
-		$songOp10 = new MobileSheetsSong(
+		$songOp10 = new Song(
 			id: 30,
 			title: 'Sonata',
 			opus: 'Op. 10 No. 3',
 			files: [],
 			composers: [new MobileSheetsComposer(id: 1, name: 'Beethoven')],
 		);
-		$songOp13 = new MobileSheetsSong(
+		$songOp13 = new Song(
 			id: 31,
 			title: 'Sonata',
 			opus: 'Op. 13',
@@ -177,14 +177,14 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongDisambiguatesByCatalogNumber(): void {
-		$songKV545 = new MobileSheetsSong(
+		$songKV545 = new Song(
 			id: 40,
 			title: 'Sonata',
 			catalogNumber: 'KV 545',
 			files: [],
 			composers: [new MobileSheetsComposer(id: 2, name: 'Mozart')],
 		);
-		$songKV331 = new MobileSheetsSong(
+		$songKV331 = new Song(
 			id: 41,
 			title: 'Sonata',
 			catalogNumber: 'KV 331',
@@ -203,14 +203,14 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongDisambiguatesByYear(): void {
-		$song1958 = new MobileSheetsSong(
+		$song1958 = new Song(
 			id: 50,
 			title: 'Autumn Leaves',
 			files: [],
 			composers: [new MobileSheetsComposer(id: 3, name: 'Kosma')],
 			years: [new MobileSheetsYear(id: 1, year: 1958)],
 		);
-		$song1980 = new MobileSheetsSong(
+		$song1980 = new Song(
 			id: 51,
 			title: 'Autumn Leaves',
 			files: [],
@@ -229,13 +229,13 @@ final class LibraryOrphanScannerTest extends TestCase {
 	}
 
 	public function testFindOrphanFileCandidateSongDoesNotFalsePositiveOnWordsStartingWithKeyLetter(): void {
-		$songD = new MobileSheetsSong(
+		$songD = new Song(
 			id: 60,
 			title: 'Dancing in December',
 			files: [],
 			keys: [new MobileSheetsKey(id: 1, name: 'D')],
 		);
-		$songOther = new MobileSheetsSong(
+		$songOther = new Song(
 			id: 61,
 			title: 'Dancing in December',
 			files: [],

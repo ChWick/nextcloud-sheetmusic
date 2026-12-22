@@ -7,20 +7,20 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace Sync\MobileSheets;
+namespace Service;
 
+use OCA\SheetMusic\Db\Song;
+use OCA\SheetMusic\Service\PdfMetadataService;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfMetadata;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use PHPUnit\Framework\TestCase;
 
-final class MobileSheetsPdfMetadataTest extends TestCase {
+final class PdfMetadataServiceTest extends TestCase {
 	public function testFieldsForMapsTheSongToTheInfoFieldNames(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			42,
 			'Blue Bossa',
 			[],
@@ -37,11 +37,11 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			'Artist' => 'Miles Davis',
 			'Books' => 'Real Book',
 			'Collection' => 'Jazz',
-		], MobileSheetsPdfMetadata::fieldsFor($song));
+		], PdfMetadataService::fieldsFor($song));
 	}
 
 	public function testFieldsForJoinsSeveralEntities(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			1,
 			'Duet',
 			[],
@@ -51,19 +51,19 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			[],
 		);
 
-		self::assertSame('A; B', MobileSheetsPdfMetadata::fieldsFor($song)['Composer']);
-		self::assertSame('A; B', MobileSheetsPdfMetadata::fieldsFor($song)['Author']);
+		self::assertSame('A; B', PdfMetadataService::fieldsFor($song)['Composer']);
+		self::assertSame('A; B', PdfMetadataService::fieldsFor($song)['Author']);
 	}
 
 	public function testFieldsForLeavesOutTheEntitiesTheSongDoesNotHave(): void {
-		$song = new MobileSheetsSong(1, 'Solo', [], [], [], [], []);
+		$song = new Song(1, 'Solo', [], [], [], [], []);
 
-		self::assertSame(['Title' => 'Solo'], MobileSheetsPdfMetadata::fieldsFor($song));
+		self::assertSame(['Title' => 'Solo'], PdfMetadataService::fieldsFor($song));
 	}
 
 	public function testWithInfoWritesTheFieldsIntoANewInfoDictionary(): void {
 		$pdf = self::minimalPdf();
-		$updated = MobileSheetsPdfMetadata::withInfo($pdf, ['Title' => 'Blue Bossa', 'Artist' => 'Miles Davis']);
+		$updated = PdfMetadataService::withInfo($pdf, ['Title' => 'Blue Bossa', 'Artist' => 'Miles Davis']);
 
 		// The original revision is preserved byte for byte and the update is
 		// appended, closing on a fresh %%EOF.
@@ -75,7 +75,7 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 
 	public function testWithInfoKeepsTheStampEntriesTheFileAlreadyHad(): void {
 		$pdf = self::minimalPdf();
-		$appended = substr(MobileSheetsPdfMetadata::withInfo($pdf, ['Title' => 'New']), strlen($pdf));
+		$appended = substr(PdfMetadataService::withInfo($pdf, ['Title' => 'New']), strlen($pdf));
 
 		// The new Info dictionary carries the creator the file already had ...
 		self::assertStringContainsString('/Creator (Unit test)', $appended);
@@ -85,7 +85,7 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 
 	public function testWithInfoLeavesTheExistingPagesIntact(): void {
 		$pdf = self::minimalPdf();
-		$updated = MobileSheetsPdfMetadata::withInfo($pdf, ['Title' => 'Whatever']);
+		$updated = PdfMetadataService::withInfo($pdf, ['Title' => 'Whatever']);
 
 		self::assertSame(MobileSheetsPdf::pageCount($pdf), MobileSheetsPdf::pageCount($updated));
 		self::assertGreaterThan(0, MobileSheetsPdf::pageCount($updated));
@@ -94,19 +94,19 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 	public function testWithInfoRejectsAFileThatIsNotAPdf(): void {
 		$this->expectException(\RuntimeException::class);
 
-		MobileSheetsPdfMetadata::withInfo('just some text', ['Title' => 'X']);
+		PdfMetadataService::withInfo('just some text', ['Title' => 'X']);
 	}
 
 	public function testWithInfoRejectsAnEncryptedPdfItCannotHandle(): void {
 		// The Encrypt dictionary is missing entirely, so no key can be derived.
 		$this->expectException(\RuntimeException::class);
 
-		MobileSheetsPdfMetadata::withInfo(self::minimalPdf(' /Encrypt 9 0 R'), ['Title' => 'X']);
+		PdfMetadataService::withInfo(self::minimalPdf(' /Encrypt 9 0 R'), ['Title' => 'X']);
 	}
 
 	public function testWithInfoWritesTheFieldsIntoAnEncryptedPdf(): void {
 		$pdf = self::encryptedPdf();
-		$updated = MobileSheetsPdfMetadata::withInfo($pdf, ['Title' => 'New title', 'Artist' => 'Miles Davis']);
+		$updated = PdfMetadataService::withInfo($pdf, ['Title' => 'New title', 'Artist' => 'Miles Davis']);
 
 		// The original revision is preserved byte for byte ...
 		self::assertStringStartsWith($pdf, $updated);
@@ -118,12 +118,12 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			'books' => [],
 			'collections' => [],
 			'artists' => ['Miles Davis'],
-		], MobileSheetsPdfMetadata::prefillFor($updated));
+		], PdfMetadataService::prefillFor($updated));
 	}
 
 	public function testWithInfoKeepsTheStampEntriesOfAnEncryptedPdf(): void {
 		$pdf = self::encryptedPdf();
-		$appended = substr(MobileSheetsPdfMetadata::withInfo($pdf, ['Title' => 'New']), strlen($pdf));
+		$appended = substr(PdfMetadataService::withInfo($pdf, ['Title' => 'New']), strlen($pdf));
 
 		// The creator the file already had survives verbatim - the update
 		// redefines the very Info object its strings were encrypted for, so
@@ -148,7 +148,7 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			'books' => ['Real Book'],
 			'collections' => [],
 			'artists' => ['Solo'],
-		], MobileSheetsPdfMetadata::prefillFor($pdf));
+		], PdfMetadataService::prefillFor($pdf));
 	}
 
 	public function testWithInfoRejectsAnEncryptedPdfWithAUserPassword(): void {
@@ -156,18 +156,18 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 		// password we do not have, so its metadata must not be touched.
 		$this->expectException(\RuntimeException::class);
 
-		MobileSheetsPdfMetadata::withInfo(self::encryptedPdf(['Title' => 'X'], 2, false, str_repeat("\xFF", 32)), ['Title' => 'Y']);
+		PdfMetadataService::withInfo(self::encryptedPdf(['Title' => 'X'], 2, false, str_repeat("\xFF", 32)), ['Title' => 'Y']);
 	}
 
 	public function testWithInfoWritesTheFieldsIntoAnAesEncryptedPdf(): void {
 		$pdf = self::encryptedPdf(['Title' => 'Old title'], 4, true);
-		$updated = MobileSheetsPdfMetadata::withInfo($pdf, ['Title' => 'New title']);
+		$updated = PdfMetadataService::withInfo($pdf, ['Title' => 'New title']);
 
-		self::assertSame('New title', MobileSheetsPdfMetadata::prefillFor($updated)['title']);
+		self::assertSame('New title', PdfMetadataService::prefillFor($updated)['title']);
 	}
 
 	public function testPrefillForReadsBackWhatWithInfoWrote(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			42,
 			'Blue Bossa',
 			[],
@@ -177,7 +177,7 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			[new MobileSheetsArtist(4, 'Miles Davis')],
 		);
 
-		$updated = MobileSheetsPdfMetadata::withInfo(self::minimalPdf(), MobileSheetsPdfMetadata::fieldsFor($song));
+		$updated = PdfMetadataService::withInfo(self::minimalPdf(), PdfMetadataService::fieldsFor($song));
 
 		self::assertSame([
 			'title' => 'Blue Bossa',
@@ -185,7 +185,7 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			'books' => ['Real Book'],
 			'collections' => ['Jazz'],
 			'artists' => ['Miles Davis'],
-		], MobileSheetsPdfMetadata::prefillFor($updated));
+		], PdfMetadataService::prefillFor($updated));
 	}
 
 	public function testPrefillForReadsTheStandardSpellingsAndSplitsTheNames(): void {
@@ -199,7 +199,7 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			'books' => ['Real Book'],
 			'collections' => ['Jazz'],
 			'artists' => ['Solo'],
-		], MobileSheetsPdfMetadata::prefillFor($pdf));
+		], PdfMetadataService::prefillFor($pdf));
 	}
 
 	public function testPrefillForLeavesOutTheFieldsTheFileDoesNotCarry(): void {
@@ -209,18 +209,18 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			'books' => [],
 			'collections' => [],
 			'artists' => [],
-		], MobileSheetsPdfMetadata::prefillFor(self::minimalPdf('', '/Title (Solo)')));
+		], PdfMetadataService::prefillFor(self::minimalPdf('', '/Title (Solo)')));
 	}
 
 	public function testPrefillForRejectsAFileThatIsNotAPdf(): void {
 		$this->expectException(\RuntimeException::class);
 
-		MobileSheetsPdfMetadata::prefillFor('just some text');
+		PdfMetadataService::prefillFor('just some text');
 	}
 
 	/** A file written from a song compares equal to that song afterwards. */
 	public function testMatchesSongForAFileWrittenFromTheSong(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			42,
 			'Blue Bossa',
 			[],
@@ -229,12 +229,12 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 			[new MobileSheetsCollection(3, 'Jazz')],
 			[new MobileSheetsArtist(4, 'Miles Davis')],
 		);
-		$content = MobileSheetsPdfMetadata::withInfo(
+		$content = PdfMetadataService::withInfo(
 			self::minimalPdf(),
-			MobileSheetsPdfMetadata::fieldsFor($song),
+			PdfMetadataService::fieldsFor($song),
 		);
 
-		self::assertTrue(MobileSheetsPdfMetadata::matchesSong($content, $song));
+		self::assertTrue(PdfMetadataService::matchesSong($content, $song));
 	}
 
 	/**
@@ -242,51 +242,51 @@ final class MobileSheetsPdfMetadataTest extends TestCase {
 	 * that repeat in the song match the deduplicated document properties.
 	 */
 	public function testMatchesSongNormalizesNamesLikeTheRoundTrip(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			42,
 			'Air on the G String',
 			[],
 			[new MobileSheetsComposer(1, 'J.S. Bach'), new MobileSheetsComposer(2, 'J.S. Bach')],
 		);
-		$content = MobileSheetsPdfMetadata::withInfo(
+		$content = PdfMetadataService::withInfo(
 			self::minimalPdf(),
-			MobileSheetsPdfMetadata::fieldsFor($song),
+			PdfMetadataService::fieldsFor($song),
 		);
 
-		self::assertTrue(MobileSheetsPdfMetadata::matchesSong($content, $song));
+		self::assertTrue(PdfMetadataService::matchesSong($content, $song));
 	}
 
 	/** The old properties of the fixture are not the song's, so this is false. */
 	public function testMatchesSongIsFalseWhenTheFileCarriesOtherProperties(): void {
-		$song = new MobileSheetsSong(42, 'Blue Bossa', []);
+		$song = new Song(42, 'Blue Bossa', []);
 
-		self::assertFalse(MobileSheetsPdfMetadata::matchesSong(self::minimalPdf(), $song));
+		self::assertFalse(PdfMetadataService::matchesSong(self::minimalPdf(), $song));
 	}
 
 	public function testMismatchedFieldsComparesAgainstTheExactGeneratedInfoFields(): void {
-		$song = new MobileSheetsSong(
+		$song = new Song(
 			42,
 			'Blue Bossa',
 			[],
 			[new MobileSheetsComposer(1, 'Joe Henderson')],
 		);
-		$expected = MobileSheetsPdfMetadata::withInfo(
+		$expected = PdfMetadataService::withInfo(
 			self::minimalPdf(),
-			MobileSheetsPdfMetadata::fieldsFor($song),
+			PdfMetadataService::fieldsFor($song),
 		);
-		$alternate = MobileSheetsPdfMetadata::withInfo(
+		$alternate = PdfMetadataService::withInfo(
 			self::minimalPdf(),
 			['Title' => 'Blue Bossa', 'Author' => 'Joe Henderson'],
 		);
 
-		self::assertSame([], MobileSheetsPdfMetadata::mismatchedFields($expected, $song));
-		self::assertSame(['Composer'], MobileSheetsPdfMetadata::mismatchedFields($alternate, $song));
+		self::assertSame([], PdfMetadataService::mismatchedFields($expected, $song));
+		self::assertSame(['Composer'], PdfMetadataService::mismatchedFields($alternate, $song));
 	}
 
 	public function testMatchesSongRejectsAFileThatIsNotAPdf(): void {
 		$this->expectException(\RuntimeException::class);
 
-		MobileSheetsPdfMetadata::matchesSong('just some text', new MobileSheetsSong(42, 'Blue Bossa', []));
+		PdfMetadataService::matchesSong('just some text', new Song(42, 'Blue Bossa', []));
 	}
 
 	/**

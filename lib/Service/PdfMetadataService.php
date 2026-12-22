@@ -7,7 +7,9 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-namespace OCA\SheetMusic\Sync\MobileSheets;
+namespace OCA\SheetMusic\Service;
+
+use OCA\SheetMusic\Db\Song;
 
 /**
  * Writes the metadata MobileSheets reads on import into a PDF.
@@ -26,7 +28,7 @@ namespace OCA\SheetMusic\Sync\MobileSheets;
  * byte untouched, which is the only safe way to change metadata without a full
  * PDF rewrite.
  */
-class MobileSheetsPdfMetadata {
+class PdfMetadataService {
 	/**
 	 * Info dictionary entries that are not ours but are kept, so a song edit
 	 * does not throw away the tool and date stamps a PDF already carried.
@@ -55,7 +57,7 @@ class MobileSheetsPdfMetadata {
 	 *
 	 * @return array<string, string> Info dictionary key => value
 	 */
-	public static function fieldsFor(MobileSheetsSong $song): array {
+	public static function fieldsFor(Song $song): array {
 		$fields = ['Title' => $song->title];
 
 		$composers = self::join(array_map(static fn ($composer): string => $composer->name, $song->composers));
@@ -319,7 +321,7 @@ class MobileSheetsPdfMetadata {
 	 *
 	 * @throws \RuntimeException when the file is not a readable PDF
 	 */
-	public static function matchesSong(string $content, MobileSheetsSong $song): bool {
+	public static function matchesSong(string $content, Song $song): bool {
 		return self::prefillFor($content) === [
 			'title' => $song->title,
 			'composers' => self::normalizedNames($song->composers, 'name'),
@@ -337,7 +339,7 @@ class MobileSheetsPdfMetadata {
 	 * @return list<string>
 	 * @throws \RuntimeException when the file is not a readable PDF
 	 */
-	public static function mismatchedFields(string $content, MobileSheetsSong $song): array {
+	public static function mismatchedFields(string $content, Song $song): array {
 		$actual = self::readFields($content);
 		$expected = self::fieldsFor($song);
 		$keys = array_unique([...array_keys($expected), ...array_keys($actual)]);

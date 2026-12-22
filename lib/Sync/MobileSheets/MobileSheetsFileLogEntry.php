@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Sync\MobileSheets;
 
+use OCA\SheetMusic\Db\Song;
+
 /**
  * One line of the log a library sync run produces: what happened to one file of
  * a song, or to the library as a whole.
@@ -130,7 +132,7 @@ class MobileSheetsFileLogEntry {
 	}
 
 	public static function forSongFile(
-		MobileSheetsSong $song,
+		Song $song,
 		MobileSheetsFile $file,
 		string $message,
 		string $level,

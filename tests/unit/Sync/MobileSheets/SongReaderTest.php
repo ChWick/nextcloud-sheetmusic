@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Sync\MobileSheets;
 
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\SongReader;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -93,7 +93,7 @@ final class SongReaderTest extends TestCase {
 		$songs = $this->reader->findSongs($this->databasePath);
 
 		self::assertCount(2, $songs);
-		$ids = array_map(fn (MobileSheetsSong $s) => $s->id, $songs);
+		$ids = array_map(fn (Song $s) => $s->id, $songs);
 		self::assertContains(1, $ids);
 		self::assertContains(2, $ids);
 	}

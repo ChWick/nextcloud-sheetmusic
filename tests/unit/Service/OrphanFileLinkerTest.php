@@ -13,12 +13,12 @@ use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\FileManager;
 use OCA\SheetMusic\Service\LibraryOrphanScanner;
 use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\OrphanFileLinker;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\Files\Folder;
 use OCP\Files\Node;
 use OCP\IUser;
@@ -58,7 +58,7 @@ final class OrphanFileLinkerTest extends TestCase {
 		$targetFolder->method('getPath')->willReturn('/admin/files/Library');
 
 		$user = $this->createMock(IUser::class);
-		$candidate = new MobileSheetsSong(id: 42, title: 'Sonata');
+		$candidate = new Song(id: 42, title: 'Sonata');
 
 		$songMapper = $this->createMock(InternalSongMapper::class);
 		$songMapper->method('findLibraryData')->willReturn(new LibraryData(songs: [$candidate]));

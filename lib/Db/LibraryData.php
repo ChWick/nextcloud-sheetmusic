@@ -17,13 +17,12 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsGenre;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSignature;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSourceType;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsYear;
 
 class LibraryData implements \JsonSerializable {
 	/**
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @param list<MobileSheetsComposer> $composers
 	 * @param list<MobileSheetsBook> $books
 	 * @param list<MobileSheetsCollection> $collections

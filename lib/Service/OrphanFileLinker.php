@@ -14,11 +14,11 @@ use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsTableHelper;
 use OCP\Files\Folder;
 use OCP\Files\Node;
@@ -110,7 +110,7 @@ final class OrphanFileLinker {
 	/**
 	 * @return list<MobileSheetsFile>
 	 */
-	private function findMissingFilesForSong(MobileSheetsSong $song, IUser $user, Folder $targetFolder, string $targetFolderPath): array {
+	private function findMissingFilesForSong(Song $song, IUser $user, Folder $targetFolder, string $targetFolderPath): array {
 		$missingFiles = [];
 		foreach ($song->files as $f) {
 			$pathObj = $this->pathResolver->fromStored($f->path, $user);
@@ -129,7 +129,7 @@ final class OrphanFileLinker {
 	/**
 	 * @param list<MobileSheetsFile> $missingFiles
 	 */
-	private function linkInternalSongFile(int $libraryId, MobileSheetsSong $candidateSong, Node $orphanNode, array $missingFiles): void {
+	private function linkInternalSongFile(int $libraryId, Song $candidateSong, Node $orphanNode, array $missingFiles): void {
 		$fileId = (int)$orphanNode->getId();
 		foreach ($this->internalSongFileMapper->findAllForSong($candidateSong->id) as $ef) {
 			if ($ef->fileId === $fileId) {
@@ -169,7 +169,7 @@ final class OrphanFileLinker {
 	 */
 	private function syncLinkedFileToSqlite(
 		string $databasePath,
-		MobileSheetsSong $candidateSong,
+		Song $candidateSong,
 		Node $orphanNode,
 		string $cleanPath,
 		IUser $user,

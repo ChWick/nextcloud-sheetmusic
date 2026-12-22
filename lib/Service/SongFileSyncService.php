@@ -8,8 +8,8 @@ use OCA\SheetMusic\Db\InternalLibrary;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Listener\SheetMusicFileEventListener;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -157,7 +157,7 @@ class SongFileSyncService {
 		string $databasePath = '',
 		int $songId = 0,
 		?int $libraryId = null,
-		?MobileSheetsSong $resolvedSong = null,
+		?Song $resolvedSong = null,
 	): void {
 		if ($libraryId !== null && !$this->libraryService->isAutoPdfMetadataEnabled($user->getUID(), $libraryId)) {
 			return;
@@ -270,7 +270,7 @@ class SongFileSyncService {
 		?bool $autoPaths = null,
 		?string $preset = null,
 		?Folder $targetFolder = null,
-	): ?MobileSheetsSong {
+	): ?Song {
 		if ($songId <= 0) {
 			return null;
 		}

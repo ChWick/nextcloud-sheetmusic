@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Service;
 
+use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSong;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
@@ -29,10 +29,10 @@ class LibraryOrphanScanner {
 	/**
 	 * @param array<string, list<array{songId: int, songTitle: string, fileId: int}>> $referencedRelativePaths
 	 * @param list<IntegrityIssue> &$issues
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @param array<int, bool> $missingSongIds
-	 * @param list<MobileSheetsSong>|null $tier1Candidates
-	 * @param list<MobileSheetsSong>|null $tier2Candidates
+	 * @param list<Song>|null $tier1Candidates
+	 * @param list<Song>|null $tier2Candidates
 	 */
 	public function scanOrphans(
 		Folder $folder,
@@ -164,7 +164,7 @@ class LibraryOrphanScanner {
 	/**
 	 * Find IDs of songs that have at least one missing file.
 	 *
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @return array<int, bool> map of songId => true
 	 */
 	public function findMissingSongIds(
@@ -205,13 +205,13 @@ class LibraryOrphanScanner {
 	 *
 	 * Returns the single matched song, or null if 0 or >1 candidates remain.
 	 *
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @param array<int, bool>|list<int> $missingSongIds
 	 */
 	/**
-	 * @param list<MobileSheetsSong> $songs
+	 * @param list<Song> $songs
 	 * @param array<int, bool>|list<int> $missingSongIds
-	 * @return array{0: list<MobileSheetsSong>, 1: list<MobileSheetsSong>}
+	 * @return array{0: list<Song>, 1: list<Song>}
 	 */
 	private function partitionOrphanCandidates(array $songs, array $missingSongIds): array {
 		$isMissing = static function (int $id) use ($missingSongIds): bool {
@@ -234,14 +234,14 @@ class LibraryOrphanScanner {
 	}
 
 	/**
-	 * @param list<MobileSheetsSong> $tier1Candidates
-	 * @param list<MobileSheetsSong> $tier2Candidates
+	 * @param list<Song> $tier1Candidates
+	 * @param list<Song> $tier2Candidates
 	 */
 	private function findOrphanFileCandidateSongFromPools(
 		string $filePath,
 		array $tier1Candidates,
 		array $tier2Candidates,
-	): ?MobileSheetsSong {
+	): ?Song {
 		$tier1Result = $this->matchCandidateSongInPool($filePath, $tier1Candidates);
 		if ($tier1Result['matched'] !== null) {
 			return $tier1Result['matched'];
@@ -255,14 +255,14 @@ class LibraryOrphanScanner {
 		return $tier2Result['matched'];
 	}
 
-	public function findOrphanFileCandidateSong(string $filePath, array $songs, array $missingSongIds = []): ?MobileSheetsSong {
+	public function findOrphanFileCandidateSong(string $filePath, array $songs, array $missingSongIds = []): ?Song {
 		[$tier1Candidates, $tier2Candidates] = $this->partitionOrphanCandidates($songs, $missingSongIds);
 		return $this->findOrphanFileCandidateSongFromPools($filePath, $tier1Candidates, $tier2Candidates);
 	}
 
 	/**
-	 * @param list<MobileSheetsSong> $pool
-	 * @return array{matched: ?MobileSheetsSong, hasCandidates: bool}
+	 * @param list<Song> $pool
+	 * @return array{matched: ?Song, hasCandidates: bool}
 	 */
 	private function matchCandidateSongInPool(string $filePath, array $pool): array {
 		if (empty($pool)) {
@@ -275,7 +275,7 @@ class LibraryOrphanScanner {
 		// Match by song name (in the file name)
 		$matched = array_values(array_filter(
 			$pool,
-			fn (MobileSheetsSong $s): bool => $this->stringMatchesPath($s->title, $fileName),
+			fn (Song $s): bool => $this->stringMatchesPath($s->title, $fileName),
 		));
 
 		if (empty($matched)) {
@@ -289,11 +289,11 @@ class LibraryOrphanScanner {
 		// Multiple candidates: attempt to eliminate by adding more filters
 		$candidates = $matched;
 		$entityExtractors = [
-			static fn (MobileSheetsSong $s): array => array_map(static fn ($c) => $c->name, $s->composers),
-			static fn (MobileSheetsSong $s): array => array_map(static fn ($col) => $col->name, $s->collections),
-			static fn (MobileSheetsSong $s): array => array_map(static fn ($a) => $a->name, $s->artists),
-			static fn (MobileSheetsSong $s): array => array_map(static fn ($b) => $b->title, $s->books),
-			static function (MobileSheetsSong $s): array {
+			static fn (Song $s): array => array_map(static fn ($c) => $c->name, $s->composers),
+			static fn (Song $s): array => array_map(static fn ($col) => $col->name, $s->collections),
+			static fn (Song $s): array => array_map(static fn ($a) => $a->name, $s->artists),
+			static fn (Song $s): array => array_map(static fn ($b) => $b->title, $s->books),
+			static function (Song $s): array {
 				$cat = trim((string)($s->catalogNumber ?? ''));
 				if ($cat === '') {
 					return [];
@@ -304,7 +304,7 @@ class LibraryOrphanScanner {
 				}
 				return array_unique($res);
 			},
-			static function (MobileSheetsSong $s): array {
+			static function (Song $s): array {
 				$opus = trim((string)($s->opus ?? ''));
 				if ($opus === '') {
 					return [];
@@ -320,7 +320,7 @@ class LibraryOrphanScanner {
 				}
 				return array_unique($res);
 			},
-			static function (MobileSheetsSong $s): array {
+			static function (Song $s): array {
 				$years = [];
 				foreach ($s->years as $y) {
 					$yVal = trim((string)($y->name ?? $y->year ?? ''));
@@ -330,15 +330,15 @@ class LibraryOrphanScanner {
 				}
 				return array_unique($years);
 			},
-			static function (MobileSheetsSong $s): array {
+			static function (Song $s): array {
 				$num = trim((string)($s->songNumber ?? ''));
 				if ($num === '') {
 					return [];
 				}
 				return ["No. {$num}", "No.{$num}", $num];
 			},
-			static fn (MobileSheetsSong $s): array => array_map(static fn ($g) => $g->name, $s->genres),
-			static fn (MobileSheetsSong $s): array => array_map(static fn ($cg) => $cg->name, $s->customGroups),
+			static fn (Song $s): array => array_map(static fn ($g) => $g->name, $s->genres),
+			static fn (Song $s): array => array_map(static fn ($cg) => $cg->name, $s->customGroups),
 		];
 
 		foreach ($entityExtractors as $extractor) {
@@ -349,7 +349,7 @@ class LibraryOrphanScanner {
 		}
 
 		// Key disambiguation using exact musical key parser (avoids false-positive word matches like "in December")
-		$candidatesWithKeyMatch = array_values(array_filter($candidates, static function (MobileSheetsSong $s) use ($fileName): bool {
+		$candidatesWithKeyMatch = array_values(array_filter($candidates, static function (Song $s) use ($fileName): bool {
 			foreach ($s->keys as $k) {
 				$name = trim($k->name ?? '');
 				if ($name !== '' && SongPathNamingRule::titleContainsKey($fileName, $name)) {
@@ -369,19 +369,19 @@ class LibraryOrphanScanner {
 	}
 
 	/**
-	 * @param list<MobileSheetsSong> $candidates
-	 * @param callable(MobileSheetsSong): list<string> $extractNames
-	 * @param MobileSheetsSong|null &$singleMatch
-	 * @return list<MobileSheetsSong>
+	 * @param list<Song> $candidates
+	 * @param callable(Song): list<string> $extractNames
+	 * @param Song|null &$singleMatch
+	 * @return list<Song>
 	 */
 	private function deepenCandidateSearch(
 		array $candidates,
 		string $filePath,
 		callable $extractNames,
-		?MobileSheetsSong &$singleMatch,
+		?Song &$singleMatch,
 	): array {
 		$singleMatch = null;
-		$filtered = array_values(array_filter($candidates, function (MobileSheetsSong $s) use ($filePath, $extractNames): bool {
+		$filtered = array_values(array_filter($candidates, function (Song $s) use ($filePath, $extractNames): bool {
 			$names = $extractNames($s);
 			foreach ($names as $name) {
 				if ($this->stringMatchesPath($name, $filePath)) {
