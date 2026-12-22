@@ -17,11 +17,11 @@ describe('SongTableView.vue', () => {
 			title: 'Symphony No. 5',
 			composers: [{ id: 1, name: 'Beethoven' }],
 			books: [{ id: 10, title: 'Classics Vol 1' }],
-			collections: [{ id: 100, name: 'Symphonies' }],
+			works: [{ id: 100, name: 'Symphonies' }],
 			artists: [{ id: 5, name: 'Berlin Phil' }],
 			genres: [{ id: 7, name: 'Classical' }],
 			keys: [{ id: 4, name: 'C Minor' }],
-			customGroups: [{ id: 9, name: 'Main Choir' }],
+			tags: [{ id: 9, name: 'Main Choir' }],
 		},
 		{
 			id: 2,
@@ -38,11 +38,11 @@ describe('SongTableView.vue', () => {
 		expect(wrapper.text()).toContain('Title')
 		expect(wrapper.text()).toContain('Composer')
 		expect(wrapper.text()).toContain('Book')
-		expect(wrapper.text()).toContain('Collection')
+		expect(wrapper.text()).toContain('Work')
 		expect(wrapper.text()).toContain('Artist')
 		expect(wrapper.text()).toContain('Genre')
 		expect(wrapper.text()).toContain('Key')
-		expect(wrapper.text()).toContain('Custom Group')
+		expect(wrapper.text()).toContain('Tag')
 
 		expect(wrapper.text()).toContain('Symphony No. 5')
 		expect(wrapper.text()).toContain('Beethoven')
@@ -193,7 +193,7 @@ describe('SongTableView.vue', () => {
 			props: {
 				songs,
 				composers: libraryComposers,
-				collections: libraryCollections,
+				works: libraryCollections,
 			},
 		})
 
@@ -237,8 +237,8 @@ describe('SongTableView.vue', () => {
 			},
 		])
 
-		// Edit collection inline - proposals from props
-		const collectionBtn = firstRow.find('[data-test="inline-edit-collection-btn"]')
+		// Edit work inline - proposals from props
+		const collectionBtn = firstRow.find('[data-test="inline-edit-work-btn"]')
 		expect(collectionBtn.exists()).toBe(true)
 		await collectionBtn.trigger('click')
 
@@ -261,7 +261,7 @@ describe('SongTableView.vue', () => {
 		expect(wrapper.emitted('inline-update-song')?.[1]).toEqual([
 			songs[1],
 			{
-				collections: [
+				works: [
 					{ id: 101, name: 'Concertos' },
 					{ name: 'Baroque Gems' },
 				],

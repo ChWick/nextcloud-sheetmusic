@@ -40,19 +40,19 @@ describe('RelatedSongClusterPanel (with real @nextcloud/vue controls)', () => {
 			id: 10,
 			title: 'Lobe den Herren',
 			clusterIds: ['c-lobe'],
-			sourceTypes: [{ id: 1, name: 'Melodie', type: 'Melodie' }],
+			versionLabels: [{ id: 1, name: 'Melodie', type: 'Melodie' }],
 		}
 		const relatedSong: Song = {
 			id: 11,
 			title: 'Lobe den Herren – Bach',
 			clusterIds: ['c-lobe'],
-			sourceTypes: [{ id: 2, name: 'Choralvorspiel', type: 'Choralvorspiel' }],
+			versionLabels: [{ id: 2, name: 'Choralvorspiel', type: 'Choralvorspiel' }],
 		}
 		const peerSong: Song = {
 			id: 12,
 			title: 'Lobe den Herren – Pachelbel',
 			clusterIds: ['c-lobe'],
-			sourceTypes: [{ id: 3, name: 'Orgelchoral', type: 'Orgelchoral' }],
+			versionLabels: [{ id: 3, name: 'Orgelchoral', type: 'Orgelchoral' }],
 		}
 
 		const wrapper = mount(RelatedSongClusterPanel, {
@@ -83,7 +83,7 @@ describe('RelatedSongClusterPanel (with real @nextcloud/vue controls)', () => {
 			id: 11,
 			title: 'Lobe den Herren – Bach',
 			clusterIds: ['c-lobe'],
-			sourceTypes: [{ id: 2, name: 'Choralvorspiel', type: 'Choralvorspiel' }],
+			versionLabels: [{ id: 2, name: 'Choralvorspiel', type: 'Choralvorspiel' }],
 		}
 
 		const wrapper = mount(RelatedSongClusterPanel, {
@@ -110,7 +110,7 @@ describe('RelatedSongClusterPanel (with real @nextcloud/vue controls)', () => {
 		await flushPromises()
 
 		expect(executeInlineSongUpdateMock).toHaveBeenCalledTimes(1)
-		expect(executeInlineSongUpdateMock.mock.calls[0][2]).toEqual({ sourceTypes: [{ name: 'Orgelchoral' }] })
+		expect(executeInlineSongUpdateMock.mock.calls[0][2]).toEqual({ versionLabels: [{ name: 'Orgelchoral' }] })
 		expect(wrapper.emitted('updated')).toBeTruthy()
 	})
 })

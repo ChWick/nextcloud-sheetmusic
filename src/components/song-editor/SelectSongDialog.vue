@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, FilterEntity, Genre, Key, LibraryData, Signature, Song, SourceType, Voice, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Work, Composer, Tag, FilterEntity, Genre, Key, LibraryData, Signature, Song, VersionLabel, Voice, Year } from '../../types/song'
 import { computed, ref, type Ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -35,42 +35,42 @@ function toggleFilters() {
 
 const selectedComposers = ref<Composer[]>([])
 const selectedBooks = ref<Book[]>([])
-const selectedCollections = ref<Collection[]>([])
+const selectedWorks = ref<Work[]>([])
 const selectedArtists = ref<Artist[]>([])
 const selectedGenres = ref<Genre[]>([])
 const selectedKeys = ref<Key[]>([])
-const selectedCustomGroups = ref<CustomGroup[]>([])
+const selectedTags = ref<Tag[]>([])
 const selectedYears = ref<Year[]>([])
 const selectedSignatures = ref<Signature[]>([])
-const selectedSourceTypes = ref<SourceType[]>([])
+const selectedVersionLabels = ref<VersionLabel[]>([])
 const selectedVoices = ref<Voice[]>([])
 const selectedArrangers = ref<Arranger[]>([])
 
 const allSongs = computed<Song[]>(() => props.libraryData?.songs ?? [])
 const composers = computed<Composer[]>(() => props.libraryData?.composers ?? [])
 const books = computed<Book[]>(() => props.libraryData?.books ?? [])
-const collections = computed<Collection[]>(() => props.libraryData?.collections ?? [])
+const works = computed<Work[]>(() => props.libraryData?.works ?? [])
 const artists = computed<Artist[]>(() => props.libraryData?.artists ?? [])
 const genres = computed<Genre[]>(() => props.libraryData?.genres ?? [])
 const keys = computed<Key[]>(() => props.libraryData?.keys ?? [])
-const customGroups = computed<CustomGroup[]>(() => props.libraryData?.customGroups ?? [])
+const tags = computed<Tag[]>(() => props.libraryData?.tags ?? [])
 const years = computed<Year[]>(() => props.libraryData?.years ?? [])
 const signatures = computed<Signature[]>(() => props.libraryData?.signatures ?? [])
-const sourceTypes = computed<SourceType[]>(() => props.libraryData?.sourceTypes ?? [])
+const versionLabels = computed<VersionLabel[]>(() => props.libraryData?.versionLabels ?? [])
 const voices = computed<Voice[]>(() => props.libraryData?.voices ?? [])
 const arrangers = computed<Arranger[]>(() => props.libraryData?.arrangers ?? [])
 
 const selectedFiltersByProp: Record<SongEntityProp, Ref<FilterEntity[]>> = {
 	composers: selectedComposers,
 	books: selectedBooks,
-	collections: selectedCollections,
+	works: selectedWorks,
 	artists: selectedArtists,
 	genres: selectedGenres,
 	keys: selectedKeys,
-	customGroups: selectedCustomGroups,
+	tags: selectedTags,
 	years: selectedYears,
 	signatures: selectedSignatures,
-	sourceTypes: selectedSourceTypes,
+	versionLabels: selectedVersionLabels,
 	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
@@ -163,26 +163,26 @@ function getSongSubtext(song: Song): string {
 					v-model:without-files="withoutFiles"
 					v-model:selected-composers="selectedComposers"
 					v-model:selected-books="selectedBooks"
-					v-model:selected-collections="selectedCollections"
+					v-model:selected-works="selectedWorks"
 					v-model:selected-artists="selectedArtists"
 					v-model:selected-genres="selectedGenres"
 					v-model:selected-keys="selectedKeys"
-					v-model:selected-custom-groups="selectedCustomGroups"
+					v-model:selected-tags="selectedTags"
 					v-model:selected-years="selectedYears"
 					v-model:selected-signatures="selectedSignatures"
-					v-model:selected-source-types="selectedSourceTypes"
+					v-model:selected-version-labels="selectedVersionLabels"
 					v-model:selected-voices="selectedVoices"
 					v-model:selected-arrangers="selectedArrangers"
 					:composers="composers"
 					:books="books"
-					:collections="collections"
+					:works="works"
 					:artists="artists"
 					:genres="genres"
 					:keys="keys"
-					:custom-groups="customGroups"
+					:tags="tags"
 					:years="years"
 					:signatures="signatures"
-					:source-types="sourceTypes"
+					:version-labels="versionLabels"
 					:voices="voices"
 					:arrangers="arrangers"
 					@clear="clearFilters" />

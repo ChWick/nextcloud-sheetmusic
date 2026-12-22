@@ -81,7 +81,7 @@ describe('EntitiesView.vue', () => {
 							{ id: 2, name: 'Bach' },
 						],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -115,7 +115,7 @@ describe('EntitiesView.vue', () => {
 						],
 						composers: [],
 						books: [{ id: 10, title: 'Real Book Vol 1' }],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -140,7 +140,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [{ id: 1, name: 'Beethoven' }],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -168,7 +168,7 @@ describe('EntitiesView.vue', () => {
 							{ id: 3, name: 'Wolfgang Amadeus Mozart' },
 						],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -213,7 +213,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [{ id: 1, name: 'Beethoven' }],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -270,7 +270,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [{ id: 1, name: 'Beethoven' }],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -283,7 +283,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -326,7 +326,7 @@ describe('EntitiesView.vue', () => {
 							{ id: 2, name: 'J. S. Bach' },
 						],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -341,7 +341,7 @@ describe('EntitiesView.vue', () => {
 							songs: [],
 							composers: [{ id: 1, name: 'Johann Sebastian Bach' }],
 							books: [],
-							collections: [],
+							works: [],
 							artists: [],
 						},
 					},
@@ -374,7 +374,7 @@ describe('EntitiesView.vue', () => {
 			songs: [],
 			composers: [{ id: 1, name: 'Johann Sebastian Bach' }],
 			books: [],
-			collections: [],
+			works: [],
 			artists: [],
 		})
 		await wrapper.vm.$nextTick()
@@ -392,7 +392,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [{ id: 1, name: 'Beethoven' }],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -424,7 +424,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [{ id: 1, name: 'Beethoven' }],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -437,7 +437,7 @@ describe('EntitiesView.vue', () => {
 						songs: [],
 						composers: [{ id: 1, name: 'Ludwig van Beethoven' }],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},
@@ -481,7 +481,7 @@ describe('EntitiesView.vue', () => {
 				ocs: {
 					data: {
 						songs: [],
-						collections: [{ id: 7, name: 'Baroque' }],
+						works: [{ id: 7, name: 'Baroque' }],
 					},
 				},
 			},
@@ -491,28 +491,28 @@ describe('EntitiesView.vue', () => {
 				ocs: {
 					data: {
 						songs: [],
-						collections: [{ id: 7, name: 'Early Baroque' }],
+						works: [{ id: 7, name: 'Early Baroque' }],
 					},
 				},
 			},
 		})
 
 		const wrapper = mount(EntitiesView, {
-			props: { selectedLibrary: 3, entityType: 'collections', canWrite: true },
+			props: { selectedLibrary: 3, entityType: 'works', canWrite: true },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		await wrapper.find('button[aria-label="Edit collection"]').trigger('click')
+		await wrapper.find('button[aria-label="Edit work"]').trigger('click')
 		await wrapper.vm.$nextTick()
-		await wrapper.find('input[aria-label="Edit collection"]').setValue('Early Baroque')
-		await wrapper.find('button[aria-label="Save collection"]').trigger('click')
+		await wrapper.find('input[aria-label="Edit work"]').setValue('Early Baroque')
+		await wrapper.find('button[aria-label="Save work"]').trigger('click')
 		await new Promise((r) => setTimeout(r, 10))
 
 		expect(axios.post).toHaveBeenCalledWith(
 			'/ocs/v2.php/apps/sheetmusic/api/entities/7',
 			{
 				libraryId: 3,
-				entityType: 'collections',
+				entityType: 'works',
 				name: 'Early Baroque',
 			},
 		)

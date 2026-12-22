@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { t } from '@nextcloud/l10n'
 import type { LibraryData, SetlistItem, Song, Voice } from '../../types/song'
-import type { SmartCollection } from '../../utils/smart-collections'
+import type { SmartCollection } from '../../utils/smart-works'
 
 const CatalogImportDialog = defineAsyncComponent(() => import('./CatalogImportDialog.vue'))
 const PublicDomainImportDialog = defineAsyncComponent(() => import('./PublicDomainImportDialog.vue'))
@@ -181,7 +181,7 @@ const inspectedSong = computed<Song | null>(() =>
 
 	<SetlistPerformanceViewer
 		v-if="isSmartPerformanceOpen && smartPerformanceItems.length > 0"
-		:setlist-name="activeSmartCollection?.name || t('sheetmusic', 'Smart Collection')"
+		:setlist-name="activeSmartCollection?.name || t('sheetmusic', 'Smart Work')"
 		:items="smartPerformanceItems"
 		:songs="sortedSongs"
 		:voices="voices"

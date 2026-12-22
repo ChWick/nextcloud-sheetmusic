@@ -11,12 +11,12 @@ describe('useLibraryData composable', () => {
 	})
 
 	it('initializes with empty arrays and non-loading state', () => {
-		const { songs, composers, books, collections, artists, voices, arrangers, fileError, isLoading } = useLibraryData()
+		const { songs, composers, books, works, artists, voices, arrangers, fileError, isLoading } = useLibraryData()
 
 		expect(songs.value).toEqual([])
 		expect(composers.value).toEqual([])
 		expect(books.value).toEqual([])
-		expect(collections.value).toEqual([])
+		expect(works.value).toEqual([])
 		expect(artists.value).toEqual([])
 		expect(voices.value).toEqual([])
 		expect(arrangers.value).toEqual([])
@@ -25,13 +25,13 @@ describe('useLibraryData composable', () => {
 	})
 
 	it('updates state when handleLibraryDataUpdate is called', () => {
-		const { songs, composers, books, collections, artists, arrangers, handleLibraryDataUpdate } = useLibraryData()
+		const { songs, composers, books, works, artists, arrangers, handleLibraryDataUpdate } = useLibraryData()
 
 		handleLibraryDataUpdate({
 			songs: [{ id: 1, title: 'Test Song' }],
 			composers: [{ id: 2, name: 'Mozart' }],
 			books: [{ id: 3, title: 'Book 1' }],
-			collections: [{ id: 4, name: 'Col 1' }],
+			works: [{ id: 4, name: 'Col 1' }],
 			artists: [{ id: 5, name: 'Artist 1' }],
 			arrangers: [{ id: 6, name: 'Arranger 1' }],
 		})
@@ -39,7 +39,7 @@ describe('useLibraryData composable', () => {
 		expect(songs.value).toEqual([{ id: 1, title: 'Test Song' }])
 		expect(composers.value).toEqual([{ id: 2, name: 'Mozart' }])
 		expect(books.value).toEqual([{ id: 3, title: 'Book 1' }])
-		expect(collections.value).toEqual([{ id: 4, name: 'Col 1' }])
+		expect(works.value).toEqual([{ id: 4, name: 'Col 1' }])
 		expect(artists.value).toEqual([{ id: 5, name: 'Artist 1' }])
 		expect(arrangers.value).toEqual([{ id: 6, name: 'Arranger 1' }])
 	})
@@ -53,7 +53,7 @@ describe('useLibraryData composable', () => {
 						songs: [{ id: 10, title: 'Loaded Song' }],
 						composers: [],
 						books: [],
-						collections: [],
+						works: [],
 						artists: [],
 					},
 				},

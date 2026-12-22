@@ -121,8 +121,8 @@ const wouldCollide = computed(() => {
 		artistsB: songBDraft.value.entities.artists ?? [],
 		booksA: songADraft.value.entities.books ?? [],
 		booksB: songBDraft.value.entities.books ?? [],
-		collectionsA: songADraft.value.entities.collections ?? [],
-		collectionsB: songBDraft.value.entities.collections ?? [],
+		worksA: songADraft.value.entities.works ?? [],
+		worksB: songBDraft.value.entities.works ?? [],
 		detachedFilesA: songADetachedFiles.value,
 		detachedFilesB: songBDetachedFiles.value,
 	})

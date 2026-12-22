@@ -136,17 +136,17 @@ export function getSongFamily(song: Song, allSongs: Song[]): {
  * @param song Target song
  */
 export function getSongTypeBadge(song: Song): string {
-	const sourceType = song.sourceTypes?.[0]?.name?.trim()
-	if (sourceType) return sourceType
-	const collection = song.collections?.[0]?.name?.trim()
-	if (collection) return collection
+	const versionLabel = song.versionLabels?.[0]?.name?.trim()
+	if (versionLabel) return versionLabel
+	const tag = song.tags?.[0]?.name?.trim()
+	if (tag) return tag
 	const genre = song.genres?.[0]?.name?.trim()
 	if (genre) return genre
 	return ''
 }
 
-export function formatCollections(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.collections, c => c.name, fallback)
+export function formatWorks(song: Song, fallback = '—'): string {
+	return formatNamedEntities(song.works, w => w.name, fallback)
 }
 
 export function formatArtists(song: Song, fallback = '—'): string {
@@ -161,8 +161,8 @@ export function formatKeys(song: Song, fallback = '—'): string {
 	return formatNamedEntities(song.keys, k => k.name, fallback)
 }
 
-export function formatCustomGroups(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.customGroups, cg => cg.name, fallback)
+export function formatTags(song: Song, fallback = '—'): string {
+	return formatNamedEntities(song.tags, tg => tg.name, fallback)
 }
 
 export function formatYears(song: Song, fallback = '—'): string {
@@ -173,8 +173,8 @@ export function formatSignatures(song: Song, fallback = '—'): string {
 	return formatNamedEntities(song.signatures, s => s.name, fallback)
 }
 
-export function formatSourceTypes(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.sourceTypes, st => st.name, fallback)
+export function formatVersionLabels(song: Song, fallback = '—'): string {
+	return formatNamedEntities(song.versionLabels, vl => vl.name, fallback)
 }
 
 export function formatInstruments(song: Song, fallback = '—'): string {
@@ -246,7 +246,7 @@ export function formatBookmarkLabel(bm: Pick<Bookmark, 'name' | 'pageNum' | 'end
 	return `${bm.name} (p. ${bm.pageNum})`
 }
 
-export type SortKey = 'title' | 'composer' | 'book' | 'collection' | 'artist' | 'genre' | 'key' | 'customGroup' | 'year' | 'signature' | 'sourceType' | 'instrument' | 'arranger' | 'opus' | 'catalogNumber' | 'songNumber' | 'stars' | 'difficulty' | 'duration' | 'keywords' | 'custom' | 'custom2' | 'lastModified' | 'dateCreated'
+export type SortKey = 'title' | 'composer' | 'book' | 'work' | 'artist' | 'genre' | 'key' | 'tag' | 'year' | 'signature' | 'versionLabel' | 'instrument' | 'arranger' | 'opus' | 'catalogNumber' | 'songNumber' | 'stars' | 'difficulty' | 'duration' | 'keywords' | 'custom' | 'custom2' | 'lastModified' | 'dateCreated'
 export type SortOrder = 'asc' | 'desc'
 
 const NUMERIC_SORT_KEYS = new Set<SortKey>(['lastModified', 'dateCreated', 'stars', 'difficulty', 'duration'])
@@ -254,14 +254,14 @@ const NUMERIC_SORT_KEYS = new Set<SortKey>(['lastModified', 'dateCreated', 'star
 const ENTITY_FORMATTERS: Partial<Record<SortKey, (song: Song) => string>> = {
 	composer: a => formatComposers(a, ''),
 	book: a => formatBooks(a, ''),
-	collection: a => formatCollections(a, ''),
+	work: a => formatWorks(a, ''),
 	artist: a => formatArtists(a, ''),
 	genre: a => formatGenres(a, ''),
 	key: a => formatKeys(a, ''),
-	customGroup: a => formatCustomGroups(a, ''),
+	tag: a => formatTags(a, ''),
 	year: a => formatYears(a, ''),
 	signature: a => formatSignatures(a, ''),
-	sourceType: a => formatSourceTypes(a, ''),
+	versionLabel: a => formatVersionLabels(a, ''),
 	instrument: a => formatInstruments(a, ''),
 	arranger: a => formatArrangers(a, ''),
 }

@@ -15,7 +15,7 @@ describe('SongCardView.vue', () => {
 			id: 1,
 			title: 'Card Song Title',
 			composers: [{ id: 1, name: 'Mozart' }],
-			collections: [{ id: 2, name: 'Jazz' }],
+			works: [{ id: 2, name: 'Jazz' }],
 		},
 	]
 

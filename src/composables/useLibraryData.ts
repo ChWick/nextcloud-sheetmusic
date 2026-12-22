@@ -1,4 +1,4 @@
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, LibraryData, Signature, Song, SourceType, Voice, Year } from '../types/song'
+import type { Arranger, Artist, Book, Composer, Genre, Key, LibraryData, Signature, Song, Tag, VersionLabel, Voice, Work, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 import { apiGet } from '../api/client'
 import { OCS_JSON_HEADERS, ocsGet } from '../api/ocs'
@@ -11,14 +11,14 @@ export function useLibraryData() {
 	const songs = shallowRef<Song[]>([])
 	const composers = shallowRef<Composer[]>([])
 	const books = shallowRef<Book[]>([])
-	const collections = shallowRef<Collection[]>([])
+	const works = shallowRef<Work[]>([])
 	const artists = shallowRef<Artist[]>([])
 	const genres = shallowRef<Genre[]>([])
 	const keys = shallowRef<Key[]>([])
-	const customGroups = shallowRef<CustomGroup[]>([])
+	const tags = shallowRef<Tag[]>([])
 	const years = shallowRef<Year[]>([])
 	const signatures = shallowRef<Signature[]>([])
-	const sourceTypes = shallowRef<SourceType[]>([])
+	const versionLabels = shallowRef<VersionLabel[]>([])
 	const voices = shallowRef<Voice[]>([])
 	const arrangers = shallowRef<Arranger[]>([])
 	const sublibraries = shallowRef<Sublibrary[]>([])
@@ -31,14 +31,14 @@ export function useLibraryData() {
 		songs.value = data.songs ?? []
 		composers.value = data.composers ?? []
 		books.value = data.books ?? []
-		collections.value = data.collections ?? []
+		works.value = data.works ?? []
 		artists.value = data.artists ?? []
 		genres.value = data.genres ?? []
 		keys.value = data.keys ?? []
-		customGroups.value = data.customGroups ?? []
+		tags.value = data.tags ?? []
 		years.value = data.years ?? []
 		signatures.value = data.signatures ?? []
-		sourceTypes.value = data.sourceTypes ?? []
+		versionLabels.value = data.versionLabels ?? []
 		voices.value = data.voices ?? []
 		arrangers.value = data.arrangers ?? []
 	}
@@ -78,14 +78,14 @@ export function useLibraryData() {
 		songs,
 		composers,
 		books,
-		collections,
+		works,
 		artists,
 		genres,
 		keys,
-		customGroups,
+		tags,
 		years,
 		signatures,
-		sourceTypes,
+		versionLabels,
 		voices,
 		arrangers,
 		sublibraries,

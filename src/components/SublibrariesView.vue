@@ -35,7 +35,8 @@ const {
 	voices,
 	composers,
 	genres,
-	collections,
+	works,
+	tags,
 	artists,
 	books,
 	loadLibraryData,
@@ -57,8 +58,12 @@ const genreList = computed(() => {
 	const raw = unref(genres)
 	return Array.isArray(raw) ? raw : (raw && Array.isArray((raw as any).value) ? (raw as any).value : [])
 })
-const collectionList = computed(() => {
-	const raw = unref(collections)
+const workList = computed(() => {
+	const raw = unref(works)
+	return Array.isArray(raw) ? raw : (raw && Array.isArray((raw as any).value) ? (raw as any).value : [])
+})
+const tagList = computed(() => {
+	const raw = unref(tags)
 	return Array.isArray(raw) ? raw : (raw && Array.isArray((raw as any).value) ? (raw as any).value : [])
 })
 const artistList = computed(() => {
@@ -310,7 +315,8 @@ watch(
 			:voices="voiceList"
 			:composers="composerList"
 			:genres="genreList"
-			:collections="collectionList"
+			:works="workList"
+			:tags="tagList"
 			:artists="artistList"
 			:books="bookList"
 			@save="handleSaveSublibrary"

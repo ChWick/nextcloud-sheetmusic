@@ -141,8 +141,8 @@ async function confirmAddRelation() {
 		<div :class="$style.sideCardHeader">
 			<span :class="$style.sideCardTitle">
 				{{ relatedSongsCount > 0
-					? t('sheetmusic', 'Related Songs ({count})', { count: relatedSongsCount }, { escape: false })
-					: t('sheetmusic', 'Related Songs') }}
+					? t('sheetmusic', 'Versions ({count})', { count: relatedSongsCount }, { escape: false })
+					: t('sheetmusic', 'Versions') }}
 			</span>
 			<NcButton
 				v-if="canWrite && allSongs.length > 1"
@@ -183,7 +183,7 @@ async function confirmAddRelation() {
 		</div>
 
 		<p v-else-if="visibleSuggestions.length === 0" :class="$style.mutedHint">
-			{{ t('sheetmusic', 'No related songs linked yet.') }}
+			{{ t('sheetmusic', 'No linked versions yet.') }}
 		</p>
 
 		<!-- Automatic Smart Suggestions -->

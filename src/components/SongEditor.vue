@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CreatedSongData, CustomGroup, Genre, Key, LibraryData, MidiCommand, Signature, Song, SongFile, SongPrefill, SourceType, Voice, Year } from '../types/song'
+import type { Arranger, Artist, Book, Work, Composer, CreatedSongData, Tag, Genre, Key, LibraryData, MidiCommand, Signature, Song, SongFile, SongPrefill, VersionLabel, Voice, Year } from '../types/song'
 
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
@@ -36,14 +36,14 @@ const props = withDefaults(
 		libraryId: number
 		composers: Composer[]
 		books: Book[]
-		collections: Collection[]
+		works: Work[]
 		artists: Artist[]
 		genres?: Genre[]
 		keys?: Key[]
-		customGroups?: CustomGroup[]
+		tags?: Tag[]
 		years?: Year[]
 		signatures?: Signature[]
-		sourceTypes?: SourceType[]
+		versionLabels?: VersionLabel[]
 		voices?: Voice[]
 		arrangers?: Arranger[]
 		allSongs?: Song[]
@@ -63,10 +63,10 @@ const props = withDefaults(
 		duplicateSong: null,
 		genres: () => [],
 		keys: () => [],
-		customGroups: () => [],
+		tags: () => [],
 		years: () => [],
 		signatures: () => [],
-		sourceTypes: () => [],
+		versionLabels: () => [],
 		voices: () => [],
 		arrangers: () => [],
 		allSongs: () => [],
@@ -97,14 +97,14 @@ const sourceSong = computed(() => props.song ?? props.duplicateSong)
 
 const createComposerTag = createNamedTag(props.composers)
 const createBookTag = createEntityTag(props.books, (book) => book.title, (title) => ({ title }))
-const createCollectionTag = createNamedTag(props.collections)
+const createWorkTag = createNamedTag(props.works)
 const createArtistTag = createNamedTag(props.artists)
 const createGenreTag = createNamedTag(props.genres)
 const createKeyTag = createNamedTag(props.keys)
-const createCustomGroupTag = createNamedTag(props.customGroups)
+const createTagOption = createNamedTag(props.tags)
 const createYearTag = createNamedTag(props.years)
 const createSignatureTag = createNamedTag(props.signatures)
-const createSourceTypeTag = createNamedTag(props.sourceTypes)
+const createVersionLabelTag = createNamedTag(props.versionLabels)
 const createVoiceTag = createNamedTag(props.voices)
 const createArrangerTag = createNamedTag(props.arrangers)
 
@@ -119,10 +119,10 @@ const selectedBooks = ref<Array<Book | { title: string, id?: number }>>(
 		? matchSelected(props.books, sourceSong.value.books)
 		: prefillByName(props.prefill?.books, props.books, (book) => book.title, createBookTag),
 )
-const selectedCollections = ref<Array<Collection | { name: string, id?: number }>>(
+const selectedWorks = ref<Array<Work | { name: string, id?: number }>>(
 	sourceSong.value
-		? matchSelected(props.collections, sourceSong.value.collections)
-		: prefillByName(props.prefill?.collections, props.collections, (collection) => collection.name, createCollectionTag),
+		? matchSelected(props.works, sourceSong.value.works)
+		: prefillByName(props.prefill?.works, props.works, (collection) => collection.name, createWorkTag),
 )
 const selectedArtists = ref<Array<Artist | { name: string, id?: number }>>(
 	sourceSong.value
@@ -131,10 +131,10 @@ const selectedArtists = ref<Array<Artist | { name: string, id?: number }>>(
 )
 const selectedGenres = ref<Array<Genre | { name: string, id?: number }>>(matchSelected(props.genres, sourceSong.value?.genres))
 const selectedKeys = ref<Array<Key | { name: string, id?: number }>>(matchSelected(props.keys, sourceSong.value?.keys))
-const selectedCustomGroups = ref<Array<CustomGroup | { name: string, id?: number }>>(matchSelected(props.customGroups, sourceSong.value?.customGroups))
+const selectedTags = ref<Array<Tag | { name: string, id?: number }>>(matchSelected(props.tags, sourceSong.value?.tags))
 const selectedYears = ref<Array<Year | { name: string, id?: number }>>(matchSelected(props.years, sourceSong.value?.years))
 const selectedSignatures = ref<Array<Signature | { name: string, id?: number }>>(matchSelected(props.signatures, sourceSong.value?.signatures))
-const selectedSourceTypes = ref<Array<SourceType | { name: string, id?: number }>>(matchSelected(props.sourceTypes, sourceSong.value?.sourceTypes))
+const selectedVersionLabels = ref<Array<VersionLabel | { name: string, id?: number }>>(matchSelected(props.versionLabels, sourceSong.value?.versionLabels))
 const selectedVoices = ref<Array<Voice | { name: string, id?: number }>>(matchSelected(props.voices, sourceSong.value?.voices))
 const selectedArrangers = ref<Array<Arranger | { name: string, id?: number }>>(matchSelected(props.arrangers, sourceSong.value?.arrangers))
 
@@ -237,14 +237,14 @@ function handleReverted(data: LibraryData) {
 const selectedEntitiesByProp: Record<SongEntityProp, Ref<Array<{ id?: number, name?: string, title?: string }>>> = {
 	composers: selectedComposers,
 	books: selectedBooks,
-	collections: selectedCollections,
+	works: selectedWorks,
 	artists: selectedArtists,
 	genres: selectedGenres,
 	keys: selectedKeys,
-	customGroups: selectedCustomGroups,
+	tags: selectedTags,
 	years: selectedYears,
 	signatures: selectedSignatures,
-	sourceTypes: selectedSourceTypes,
+	versionLabels: selectedVersionLabels,
 	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
@@ -495,14 +495,14 @@ defineExpose({
 				<SongMetadataFields
 					v-model:selected-composers="selectedComposers"
 					v-model:selected-books="selectedBooks"
-					v-model:selected-collections="selectedCollections"
+					v-model:selected-works="selectedWorks"
 					v-model:selected-artists="selectedArtists"
 					v-model:selected-genres="selectedGenres"
 					v-model:selected-keys="selectedKeys"
-					v-model:selected-custom-groups="selectedCustomGroups"
+					v-model:selected-tags="selectedTags"
 					v-model:selected-years="selectedYears"
 					v-model:selected-signatures="selectedSignatures"
-					v-model:selected-source-types="selectedSourceTypes"
+					v-model:selected-version-labels="selectedVersionLabels"
 					v-model:selected-voices="selectedVoices"
 					v-model:selected-arrangers="selectedArrangers"
 					v-model:opus="opus"
@@ -521,26 +521,26 @@ defineExpose({
 					v-model:tempo="tempo"
 					:composers="composers"
 					:books="books"
-					:collections="collections"
+					:works="works"
 					:artists="artists"
 					:genres="genres"
 					:keys="keys"
-					:custom-groups="customGroups"
+					:tags="tags"
 					:years="years"
 					:signatures="signatures"
-					:source-types="sourceTypes"
+					:version-labels="versionLabels"
 					:voices="voices"
 					:arrangers="arrangers"
 					:create-composer-tag="createComposerTag"
 					:create-book-tag="createBookTag"
-					:create-collection-tag="createCollectionTag"
+					:create-work-tag="createWorkTag"
 					:create-artist-tag="createArtistTag"
 					:create-genre-tag="createGenreTag"
 					:create-key-tag="createKeyTag"
-					:create-custom-group-tag="createCustomGroupTag"
+					:create-tag-option="createTagOption"
 					:create-year-tag="createYearTag"
 					:create-signature-tag="createSignatureTag"
-					:create-source-type-tag="createSourceTypeTag"
+					:create-version-label-tag="createVersionLabelTag"
 					:create-voice-tag="createVoiceTag"
 					:create-arranger-tag="createArrangerTag" />
 			</div>

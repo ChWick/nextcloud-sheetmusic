@@ -11,16 +11,16 @@ import type {
 	Arranger,
 	Artist,
 	Book,
-	Collection,
+	Work,
 	Composer,
-	CustomGroup,
+	Tag,
 	Genre,
 	Key,
 	LibraryData,
 	MidiCommand,
 	Signature,
 	Song,
-	SourceType,
+	VersionLabel,
 	Voice,
 	Year,
 } from '../../types/song'
@@ -41,14 +41,14 @@ const props = withDefaults(defineProps<{
 	libraryId: number
 	composers?: Composer[]
 	books?: Book[]
-	collections?: Collection[]
+	works?: Work[]
 	artists?: Artist[]
 	genres?: Genre[]
 	keys?: Key[]
-	customGroups?: CustomGroup[]
+	tags?: Tag[]
 	years?: Year[]
 	signatures?: Signature[]
-	sourceTypes?: SourceType[]
+	versionLabels?: VersionLabel[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
 	allSongs?: Song[]
@@ -58,14 +58,14 @@ const props = withDefaults(defineProps<{
 	allSongs: () => [],
 	composers: () => [],
 	books: () => [],
-	collections: () => [],
+	works: () => [],
 	artists: () => [],
 	genres: () => [],
 	keys: () => [],
-	customGroups: () => [],
+	tags: () => [],
 	years: () => [],
 	signatures: () => [],
-	sourceTypes: () => [],
+	versionLabels: () => [],
 	voices: () => [],
 	arrangers: () => [],
 	allSongs: () => [],
@@ -86,14 +86,14 @@ const errorMessage = ref('')
 const title = ref('')
 const selectedComposers = ref<any[]>([])
 const selectedBooks = ref<any[]>([])
-const selectedCollections = ref<any[]>([])
+const selectedWorks = ref<any[]>([])
 const selectedArtists = ref<any[]>([])
 const selectedGenres = ref<any[]>([])
 const selectedKeys = ref<any[]>([])
-const selectedCustomGroups = ref<any[]>([])
+const selectedTags = ref<any[]>([])
 const selectedYears = ref<any[]>([])
 const selectedSignatures = ref<any[]>([])
-const selectedSourceTypes = ref<any[]>([])
+const selectedVersionLabels = ref<any[]>([])
 const selectedVoices = ref<any[]>([])
 const selectedArrangers = ref<any[]>([])
 const opus = ref('')
@@ -117,14 +117,14 @@ const midiCommands = ref<MidiCommand[]>([])
 const selectedEntitiesByProp: Record<SongEntityProp, Ref<any[]>> = {
 	composers: selectedComposers,
 	books: selectedBooks,
-	collections: selectedCollections,
+	works: selectedWorks,
 	artists: selectedArtists,
 	genres: selectedGenres,
 	keys: selectedKeys,
-	customGroups: selectedCustomGroups,
+	tags: selectedTags,
 	years: selectedYears,
 	signatures: selectedSignatures,
-	sourceTypes: selectedSourceTypes,
+	versionLabels: selectedVersionLabels,
 	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
@@ -175,14 +175,14 @@ watch([() => props.open, () => props.song], ([open, song]) => {
 
 const createComposerTag = computed(() => createNamedTag(props.composers))
 const createBookTag = computed(() => createEntityTag(props.books, (b) => b.title, (t) => ({ title: t })))
-const createCollectionTag = computed(() => createNamedTag(props.collections))
+const createWorkTag = computed(() => createNamedTag(props.works))
 const createArtistTag = computed(() => createNamedTag(props.artists))
 const createGenreTag = computed(() => createNamedTag(props.genres))
 const createKeyTag = computed(() => createNamedTag(props.keys))
-const createCustomGroupTag = computed(() => createNamedTag(props.customGroups))
+const createTagOption = computed(() => createNamedTag(props.tags))
 const createYearTag = computed(() => createNamedTag(props.years))
 const createSignatureTag = computed(() => createNamedTag(props.signatures))
-const createSourceTypeTag = computed(() => createNamedTag(props.sourceTypes))
+const createVersionLabelTag = computed(() => createNamedTag(props.versionLabels))
 const createVoiceTag = computed(() => createNamedTag(props.voices))
 const createArrangerTag = computed(() => createNamedTag(props.arrangers))
 
@@ -344,14 +344,14 @@ async function saveInspector() {
 						<SongMetadataFields
 							v-model:selected-composers="selectedComposers"
 							v-model:selected-books="selectedBooks"
-							v-model:selected-collections="selectedCollections"
+							v-model:selected-works="selectedWorks"
 							v-model:selected-artists="selectedArtists"
 							v-model:selected-genres="selectedGenres"
 							v-model:selected-keys="selectedKeys"
-							v-model:selected-custom-groups="selectedCustomGroups"
+							v-model:selected-tags="selectedTags"
 							v-model:selected-years="selectedYears"
 							v-model:selected-signatures="selectedSignatures"
-							v-model:selected-source-types="selectedSourceTypes"
+							v-model:selected-version-labels="selectedVersionLabels"
 							v-model:selected-voices="selectedVoices"
 							v-model:selected-arrangers="selectedArrangers"
 							v-model:opus="opus"
@@ -370,26 +370,26 @@ async function saveInspector() {
 							v-model:tempo="tempo"
 							:composers="composers"
 							:books="books"
-							:collections="collections"
+							:works="works"
 							:artists="artists"
 							:genres="genres"
 							:keys="keys"
-							:custom-groups="customGroups"
+							:tags="tags"
 							:years="years"
 							:signatures="signatures"
-							:source-types="sourceTypes"
+							:version-labels="versionLabels"
 							:voices="voices"
 							:arrangers="arrangers"
 							:create-composer-tag="createComposerTag"
 							:create-book-tag="createBookTag"
-							:create-collection-tag="createCollectionTag"
+							:create-work-tag="createWorkTag"
 							:create-artist-tag="createArtistTag"
 							:create-genre-tag="createGenreTag"
 							:create-key-tag="createKeyTag"
-							:create-custom-group-tag="createCustomGroupTag"
+							:create-tag-option="createTagOption"
 							:create-year-tag="createYearTag"
 							:create-signature-tag="createSignatureTag"
-							:create-source-type-tag="createSourceTypeTag"
+							:create-version-label-tag="createVersionLabelTag"
 							:create-voice-tag="createVoiceTag"
 							:create-arranger-tag="createArrangerTag" />
 					</div>

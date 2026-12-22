@@ -5,14 +5,14 @@ export type Composer = components['schemas']['Composer']
 export type Book = components['schemas']['Book'] & {
 	songNumber?: string | null
 }
-export type Collection = components['schemas']['Collection']
+export type Work = { id: number; name: string }
 export type Artist = components['schemas']['Artist']
 export type Genre = { id: number; name: string }
 export type Key = { id: number; name: string }
-export type CustomGroup = { id: number; name: string }
+export type Tag = { id: number; name: string }
 export type Year = { id: number; year: number; name: string }
 export type Signature = { id: number; name: string }
-export type SourceType = { id: number; type: string; name: string }
+export type VersionLabel = { id: number; type: string; name: string }
 export type Voice = {
 	id: number
 	name: string
@@ -94,14 +94,14 @@ export type SongFile = components['schemas']['SongFile'] & {
 export interface SongEntityLists {
 	composers?: Composer[]
 	books?: Book[]
-	collections?: Collection[]
+	works?: Work[]
 	artists?: Artist[]
 	genres?: Genre[]
 	keys?: Key[]
-	customGroups?: CustomGroup[]
+	tags?: Tag[]
 	years?: Year[]
 	signatures?: Signature[]
-	sourceTypes?: SourceType[]
+	versionLabels?: VersionLabel[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
 }
@@ -186,22 +186,25 @@ export type CreatedSongData = Omit<components['schemas']['CreatedSongData'], 'so
 }
 export type FileLogLevel = components['schemas']['FileLogLevel']
 export type FileLogEntry = components['schemas']['FileLogEntry']
-export type SongPrefill = components['schemas']['SongPrefill']
+export type SongPrefill = Omit<components['schemas']['SongPrefill'], 'collections'> & {
+	works?: string[]
+	tags?: string[]
+}
 
 /** The entity kinds a song or library can carry. */
-export type EntityType = 'composers' | 'artists' | 'books' | 'collections' | 'genres' | 'keys' | 'customgroups' | 'years' | 'signatures' | 'sourcetypes' | 'voices' | 'instruments' | 'arrangers'
+export type EntityType = 'composers' | 'artists' | 'books' | 'works' | 'genres' | 'keys' | 'tags' | 'years' | 'signatures' | 'versionlabels' | 'voices' | 'instruments' | 'arrangers'
 
 /** Any of the entities a song or library can carry. Books are titled, everything else named. */
-export type FilterEntity = Composer | Artist | Book | Collection | Genre | Key | CustomGroup | Year | Signature | SourceType | Voice | Arranger
+export type FilterEntity = Composer | Artist | Book | Work | Genre | Key | Tag | Year | Signature | VersionLabel | Voice | Arranger
 
 /** The columns/fields of a song that can be toggled visible in song views. */
-export type SongColumn = 'title' | 'composer' | 'book' | 'collection' | 'artist' | 'genre' | 'key' | 'customGroup' | 'year' | 'signature' | 'sourceType' | 'stars' | 'difficulty' | 'duration' | 'keywords' | 'custom' | 'custom2' | 'lastModified' | 'dateCreated' | 'voice' | 'instrument' | 'arranger' | 'opus' | 'catalogNumber' | 'songNumber'
+export type SongColumn = 'title' | 'composer' | 'book' | 'work' | 'artist' | 'genre' | 'key' | 'tag' | 'year' | 'signature' | 'versionLabel' | 'stars' | 'difficulty' | 'duration' | 'keywords' | 'custom' | 'custom2' | 'lastModified' | 'dateCreated' | 'voice' | 'instrument' | 'arranger' | 'opus' | 'catalogNumber' | 'songNumber'
 
 export const DEFAULT_VISIBLE_COLUMNS: SongColumn[] = [
 	'title',
 	'composer',
 	'book',
-	'collection',
+	'work',
 	'artist',
 	'lastModified',
 	'dateCreated',

@@ -2,14 +2,14 @@ export type EntityLabelField = 'name' | 'title'
 export type SongEntityIdField =
 	| 'composerIds'
 	| 'bookIds'
-	| 'collectionIds'
+	| 'workIds'
 	| 'artistIds'
 	| 'genreIds'
 	| 'keyIds'
-	| 'customGroupIds'
+	| 'tagIds'
 	| 'yearIds'
 	| 'signatureIds'
-	| 'sourceTypeIds'
+	| 'versionLabelIds'
 	| 'instrumentIds'
 	| 'arrangerIds'
 
@@ -82,14 +82,14 @@ export async function resolveSongEntityIds(
 	const idsByField: Record<SongEntityIdField, number[]> = {
 		composerIds: [],
 		bookIds: [],
-		collectionIds: [],
+		workIds: [],
 		artistIds: [],
 		genreIds: [],
 		keyIds: [],
-		customGroupIds: [],
+		tagIds: [],
 		yearIds: [],
 		signatureIds: [],
-		sourceTypeIds: [],
+		versionLabelIds: [],
 		instrumentIds: [],
 		arrangerIds: [],
 	}

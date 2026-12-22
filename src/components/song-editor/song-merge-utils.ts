@@ -33,14 +33,14 @@ export interface MergedSongData {
 	title: string
 	composerIds: number[]
 	bookIds: number[]
-	collectionIds: number[]
+	workIds: number[]
 	artistIds: number[]
 	genreIds: number[]
 	keyIds: number[]
-	customGroupIds: number[]
+	tagIds: number[]
 	yearIds: number[]
 	signatureIds: number[]
-	sourceTypeIds: number[]
+	versionLabelIds: number[]
 	instrumentIds: number[]
 	arrangerIds: number[]
 	opus: string
@@ -206,14 +206,14 @@ export function draftToMergedSongData(draft: SongEditableDraft): MergedSongData 
 		title: draft.title,
 		composerIds: entityIdMap.composerIds ?? [],
 		bookIds: entityIdMap.bookIds ?? [],
-		collectionIds: entityIdMap.collectionIds ?? [],
+		workIds: entityIdMap.workIds ?? [],
 		artistIds: entityIdMap.artistIds ?? [],
 		genreIds: entityIdMap.genreIds ?? [],
 		keyIds: entityIdMap.keyIds ?? [],
-		customGroupIds: entityIdMap.customGroupIds ?? [],
+		tagIds: entityIdMap.tagIds ?? [],
 		yearIds: entityIdMap.yearIds ?? [],
 		signatureIds: entityIdMap.signatureIds ?? [],
-		sourceTypeIds: entityIdMap.sourceTypeIds ?? [],
+		versionLabelIds: entityIdMap.versionLabelIds ?? [],
 		instrumentIds: entityIdMap.instrumentIds ?? [],
 		arrangerIds: entityIdMap.arrangerIds ?? [],
 		opus: String(draft.scalars.opus ?? ''),
@@ -269,8 +269,8 @@ export interface CheckCollisionParams {
 	artistsB: { id: number }[]
 	booksA: { id: number }[]
 	booksB: { id: number }[]
-	collectionsA: { id: number }[]
-	collectionsB: { id: number }[]
+	worksA: { id: number }[]
+	worksB: { id: number }[]
 	detachedFilesA: number[]
 	detachedFilesB: number[]
 }
@@ -287,8 +287,8 @@ export function wouldSongsCollide(params: CheckCollisionParams): boolean {
 		artistsB,
 		booksA,
 		booksB,
-		collectionsA,
-		collectionsB,
+		worksA,
+		worksB,
 		detachedFilesA,
 		detachedFilesB,
 	} = params
@@ -310,9 +310,9 @@ export function wouldSongsCollide(params: CheckCollisionParams): boolean {
 	const sameComposers = areEntitiesEqual(composersA, composersB)
 	const sameArtists = areEntitiesEqual(artistsA, artistsB)
 	const sameBooks = areEntitiesEqual(booksA, booksB)
-	const sameCollections = areEntitiesEqual(collectionsA, collectionsB)
+	const sameWorks = areEntitiesEqual(worksA, worksB)
 
-	if (sameTitle && sameComposers && sameArtists && sameBooks && sameCollections && activeFilesA.length > 0 && activeFilesB.length > 0) {
+	if (sameTitle && sameComposers && sameArtists && sameBooks && sameWorks && activeFilesA.length > 0 && activeFilesB.length > 0) {
 		const extsA = new Set(activeFilesA.map(f => {
 			const ext = f.path.split('.').pop()
 			return ext ? ext.toLowerCase() : ''

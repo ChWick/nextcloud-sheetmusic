@@ -226,14 +226,14 @@
     :library-id="selectedLibrary"
     :composers="composers"
     :books="books"
-    :collections="collections"
+    :works="works"
     :artists="artists"
     :genres="genres"
     :keys="keys"
-    :custom-groups="customGroups"
+    :tags="tags"
     :years="years"
     :signatures="signatures"
-    :source-types="sourceTypes"
+    :version-labels="versionLabels"
     :voices="voices"
     :arrangers="arrangers"
     :can-write="canWrite"
@@ -316,14 +316,14 @@ const {
   songs,
   composers,
   books,
-  collections,
+  works,
   artists,
   genres,
   keys,
-  customGroups,
+  tags,
   years,
   signatures,
-  sourceTypes,
+  versionLabels,
   voices,
   arrangers,
   loadLibraryData,

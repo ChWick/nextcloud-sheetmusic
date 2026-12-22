@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Key, Signature, Song, SongColumn, SourceType, Voice, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Work, Composer, Tag, EntityType, FilterEntity, Genre, Key, Signature, Song, SongColumn, VersionLabel, Voice, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -44,14 +44,14 @@ const props = withDefaults(
 		visibleColumns?: SongColumn[]
 		composers?: Composer[]
 		books?: Book[]
-		collections?: Collection[]
+		works?: Work[]
 		artists?: Artist[]
 		genres?: Genre[]
 		keys?: Key[]
-		customGroups?: CustomGroup[]
+		tags?: Tag[]
 		years?: Year[]
 		signatures?: Signature[]
-		sourceTypes?: SourceType[]
+		versionLabels?: VersionLabel[]
 		voices?: Voice[]
 		arrangers?: Arranger[]
 		canWrite?: boolean
@@ -63,14 +63,14 @@ const props = withDefaults(
 		preSorted: false,
 		composers: () => [],
 		books: () => [],
-		collections: () => [],
+		works: () => [],
 		artists: () => [],
 		genres: () => [],
 		keys: () => [],
-		customGroups: () => [],
+		tags: () => [],
 		years: () => [],
 		signatures: () => [],
-		sourceTypes: () => [],
+		versionLabels: () => [],
 		voices: () => [],
 		arrangers: () => [],
 		canWrite: true,

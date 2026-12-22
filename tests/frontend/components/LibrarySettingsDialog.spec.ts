@@ -67,10 +67,9 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const checkboxes = wrapper.findAll('input[type="checkbox"]')
-		expect(checkboxes).toHaveLength(3)
+		expect(checkboxes).toHaveLength(2)
 		expect((checkboxes[0].element as HTMLInputElement).checked).toBe(true)
 		expect((checkboxes[1].element as HTMLInputElement).checked).toBe(true)
-		expect((checkboxes[2].element as HTMLInputElement).checked).toBe(false)
 	})
 
 	it('renders dialog with settings disabled for library 2', () => {
@@ -83,7 +82,7 @@ describe('LibrarySettingsDialog.vue', () => {
 		})
 
 		const checkboxes = wrapper.findAll('input[type="checkbox"]')
-		expect(checkboxes).toHaveLength(3)
+		expect(checkboxes).toHaveLength(2)
 		expect((checkboxes[0].element as HTMLInputElement).checked).toBe(false)
 		expect((checkboxes[1].element as HTMLInputElement).checked).toBe(false)
 	})

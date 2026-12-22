@@ -7,18 +7,18 @@ import { resolveSongEntityIds } from '../song-editor/entity-utils'
 import { ENTITY_COLUMNS } from './song-view-columns'
 import type { LibraryData, Song } from '../../types/song'
 
-export type InlineSongUpdates = Partial<Omit<Song, 'composers' | 'books' | 'collections' | 'artists' | 'genres' | 'keys' | 'customGroups' | 'years' | 'signatures' | 'sourceTypes' | 'instruments' | 'arrangers'>> & {
+export type InlineSongUpdates = Partial<Omit<Song, 'composers' | 'books' | 'works' | 'artists' | 'genres' | 'keys' | 'tags' | 'years' | 'signatures' | 'versionLabels' | 'instruments' | 'arrangers'>> & {
 	composers?: Array<{ id?: number, name?: string }>
 	books?: Array<{ id?: number, title?: string, songNumber?: string | null }>
 	bookNumbers?: Record<number, string>
-	collections?: Array<{ id?: number, name?: string }>
+	works?: Array<{ id?: number, name?: string }>
 	artists?: Array<{ id?: number, name?: string }>
 	genres?: Array<{ id?: number, name?: string }>
 	keys?: Array<{ id?: number, name?: string }>
-	customGroups?: Array<{ id?: number, name?: string }>
+	tags?: Array<{ id?: number, name?: string }>
 	years?: Array<{ id?: number, name?: string }>
 	signatures?: Array<{ id?: number, name?: string }>
-	sourceTypes?: Array<{ id?: number, name?: string }>
+	versionLabels?: Array<{ id?: number, name?: string }>
 	instruments?: Array<{ id?: number, name?: string }>
 	arrangers?: Array<{ id?: number, name?: string }>
 }

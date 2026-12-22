@@ -1,4 +1,4 @@
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, EntityType, FilterEntity, Genre, Key, Signature, Song, SourceType, Voice, Year } from '../types/song'
+import type { Arranger, Artist, Book, Composer, EntityType, FilterEntity, Genre, Key, Signature, Song, Tag, VersionLabel, Voice, Work, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 import { translate as t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
@@ -14,16 +14,15 @@ import { matchesSublibraryFilters } from '../utils/sublibrary'
 export interface FilterOptions {
 	composers: Composer[]
 	books: Book[]
-	collections: Collection[]
+	works?: Work[]
 	artists: Artist[]
 	genres: Genre[]
 	keys: Key[]
-	customGroups?: CustomGroup[]
-	customgroups?: CustomGroup[]
+	tags?: Tag[]
 	years?: Year[]
 	signatures?: Signature[]
-	sourceTypes?: SourceType[]
-	sourcetypes?: SourceType[]
+	versionLabels?: VersionLabel[]
+	versionlabels?: VersionLabel[]
 	voices?: Voice[]
 	instruments?: Voice[]
 	arrangers?: Arranger[]
@@ -41,22 +40,22 @@ export function noneEntryOf(entityType: EntityType): FilterEntity {
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No composer)') }
 		case 'books':
 			return { id: UNASSIGNED_ID, title: t('sheetmusic', '(No book)') }
-		case 'collections':
-			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No collection)') }
+		case 'works':
+			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No work)') }
 		case 'artists':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No artist)') }
 		case 'genres':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No genre)') }
 		case 'keys':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No key)') }
-		case 'customgroups':
-			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No custom group)') }
+		case 'tags':
+			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No tag)') }
 		case 'years':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No year)'), year: 0 }
 		case 'signatures':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No time signature)') }
-		case 'sourcetypes':
-			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No source type)'), type: t('sheetmusic', '(No source type)') }
+		case 'versionlabels':
+			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No version label)'), type: t('sheetmusic', '(No version label)') }
 		case 'voices':
 		case 'instruments':
 			return { id: UNASSIGNED_ID, name: t('sheetmusic', '(No voice)') }
@@ -437,14 +436,14 @@ export function useSongFilters(options: () => FilterOptions) {
 
 	const selectedComposers = createSelectedComputed<Composer>('composers')
 	const selectedBooks = createSelectedComputed<Book>('books')
-	const selectedCollections = createSelectedComputed<Collection>('collections')
+	const selectedWorks = createSelectedComputed<Work>('works')
 	const selectedArtists = createSelectedComputed<Artist>('artists')
 	const selectedGenres = createSelectedComputed<Genre>('genres')
 	const selectedKeys = createSelectedComputed<Key>('keys')
-	const selectedCustomGroups = createSelectedComputed<CustomGroup>('customgroups')
+	const selectedTags = createSelectedComputed<Tag>('tags')
 	const selectedYears = createSelectedComputed<Year>('years')
 	const selectedSignatures = createSelectedComputed<Signature>('signatures')
-	const selectedSourceTypes = createSelectedComputed<SourceType>('sourcetypes')
+	const selectedVersionLabels = createSelectedComputed<VersionLabel>('versionlabels')
 	const selectedVoices = createSelectedComputed<Voice>('voices')
 	const selectedArrangers = createSelectedComputed<Arranger>('arrangers')
 
@@ -453,14 +452,14 @@ export function useSongFilters(options: () => FilterOptions) {
 		withoutFiles,
 		selectedComposers,
 		selectedBooks,
-		selectedCollections,
+		selectedWorks,
 		selectedArtists,
 		selectedGenres,
 		selectedKeys,
-		selectedCustomGroups,
+		selectedTags,
 		selectedYears,
 		selectedSignatures,
-		selectedSourceTypes,
+		selectedVersionLabels,
 		selectedVoices,
 		selectedArrangers,
 		selectedSublibraries,

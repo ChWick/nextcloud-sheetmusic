@@ -239,7 +239,7 @@ import { normalizeSearchString } from '../utils/string'
 const props = withDefaults(
   defineProps<{
     selectedLibrary: number
-    /** Which of the song filters this view manages: composers, artists, books, collections, genres, keys, customgroups, years, signatures or sourcetypes. */
+    /** Which of the song filters this view manages: composers, artists, books, works, genres, keys, tags, years, signatures or versionlabels. */
     entityType: EntityType
     canWrite?: boolean
   }>(),
@@ -344,14 +344,14 @@ const {
   songs,
   composers,
   books,
-  collections,
+  works,
   artists,
   genres,
   keys,
-  customGroups,
+  tags,
   years,
   signatures,
-  sourceTypes,
+  versionLabels,
   voices,
   arrangers,
   fileError,
@@ -363,14 +363,14 @@ const {
 const libraryEntitiesByProp = {
   composers,
   books,
-  collections,
+  works,
   artists,
   genres,
   keys,
-  customGroups,
+  tags,
   years,
   signatures,
-  sourceTypes,
+  versionLabels,
   voices,
   arrangers,
 } satisfies Record<SongEntityProp, { value: FilterEntity[] }>
@@ -414,7 +414,7 @@ const namePlaceholder = computed(() => {
   if (props.entityType === 'signatures') {
     return t('sheetmusic', 'Enter a time signature (e.g. 4/4)')
   }
-  if (props.entityType === 'sourcetypes') {
+  if (props.entityType === 'versionlabels') {
     return t('sheetmusic', 'Enter a source type')
   }
   if (props.entityType === 'instruments' || props.entityType === 'voices') {

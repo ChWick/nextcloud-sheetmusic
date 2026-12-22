@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../../../src/types/song'
-import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatCollections, formatComposers, formatCustomGroups, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatSourceTypes, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, getSongTypeBadge, sortSongs } from '../../../src/utils/song-formatter'
+import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatWorks, formatComposers, formatTags, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatVersionLabels, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, getSongTypeBadge, sortSongs } from '../../../src/utils/song-formatter'
 
 describe('song-formatter utilities', () => {
 	const sampleSong: Song = {
@@ -8,14 +8,14 @@ describe('song-formatter utilities', () => {
 		title: 'Symphony No. 5',
 		composers: [{ id: 1, name: 'Beethoven' }, { id: 2, name: 'Mozart' }],
 		books: [{ id: 10, title: 'Real Book Vol 1' }],
-		collections: [{ id: 100, name: 'Classical' }],
+		works: [{ id: 100, name: 'Classical' }],
 		artists: [{ id: 50, name: 'Vienna Philharmonic' }],
 		genres: [{ id: 7, name: 'Symphonic' }],
 		keys: [{ id: 3, name: 'C Minor' }],
-		customGroups: [{ id: 4, name: 'Orchestra' }],
+		tags: [{ id: 4, name: 'Orchestra' }],
 		years: [{ id: 8, name: '1808', year: 1808 }],
 		signatures: [{ id: 9, name: '2/4' }],
-		sourceTypes: [{ id: 11, name: 'Sheet Music', type: 'Sheet Music' }],
+		versionLabels: [{ id: 11, name: 'Sheet Music', type: 'Sheet Music' }],
 		voices: [{ id: 12, name: 'Piano' }],
 		arrangers: [{ id: 13, name: 'Liszt' }],
 	}
@@ -36,9 +36,9 @@ describe('song-formatter utilities', () => {
 		expect(formatBooks(emptySong)).toBe('—')
 	})
 
-	it('formats collections correctly', () => {
-		expect(formatCollections(sampleSong)).toBe('Classical')
-		expect(formatCollections(emptySong)).toBe('—')
+	it('formats works correctly', () => {
+		expect(formatWorks(sampleSong)).toBe('Classical')
+		expect(formatWorks(emptySong)).toBe('—')
 	})
 
 	it('formats artists correctly', () => {
@@ -57,8 +57,8 @@ describe('song-formatter utilities', () => {
 	})
 
 	it('formats custom groups correctly', () => {
-		expect(formatCustomGroups(sampleSong)).toBe('Orchestra')
-		expect(formatCustomGroups(emptySong)).toBe('—')
+		expect(formatTags(sampleSong)).toBe('Orchestra')
+		expect(formatTags(emptySong)).toBe('—')
 	})
 
 	it('formats years correctly', () => {
@@ -72,8 +72,8 @@ describe('song-formatter utilities', () => {
 	})
 
 	it('formats source types correctly', () => {
-		expect(formatSourceTypes(sampleSong)).toBe('Sheet Music')
-		expect(formatSourceTypes(emptySong)).toBe('—')
+		expect(formatVersionLabels(sampleSong)).toBe('Sheet Music')
+		expect(formatVersionLabels(emptySong)).toBe('—')
 	})
 
 	it('formats instruments correctly', () => {
@@ -229,19 +229,19 @@ describe('song-formatter utilities', () => {
 		expect(getSongNumberForBook(medley, 10, byId)).toBe('201')
 	})
 
-	it('resolves song type badge with Source Type -> Collection -> Genre precedence', () => {
+	it('resolves song type badge with Source Type -> Work -> Genre precedence', () => {
 		expect(getSongTypeBadge({
 			id: 1,
 			title: 'A',
-			sourceTypes: [{ id: 1, name: 'Orgelchoral', type: 'Orgelchoral' }],
-			collections: [{ id: 2, name: 'Advent' }],
+			versionLabels: [{ id: 1, name: 'Orgelchoral', type: 'Orgelchoral' }],
+			works: [{ id: 2, name: 'Advent' }],
 			genres: [{ id: 3, name: 'Sacred' }],
 		})).toBe('Orgelchoral')
 
 		expect(getSongTypeBadge({
 			id: 2,
 			title: 'B',
-			collections: [{ id: 2, name: 'Advent' }],
+			tags: [{ id: 2, name: 'Advent' }],
 			genres: [{ id: 3, name: 'Sacred' }],
 		})).toBe('Advent')
 

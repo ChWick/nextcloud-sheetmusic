@@ -124,7 +124,7 @@
 
     <div v-if="!standaloneCreate && filterBarVisible" :class="$style.filterBarWrapper">
       <SmartCollectionsBar
-        :collections="allSmartCollections"
+        :works="allSmartCollections"
         :active-id="activeSmartCollectionId"
         :songs="songs"
         :can-save-preset="canSaveCurrentPreset"
@@ -142,14 +142,14 @@
       v-model:without-files="withoutFiles"
       v-model:selected-composers="selectedComposers"
       v-model:selected-books="selectedBooks"
-      v-model:selected-collections="selectedCollections"
+      v-model:selected-works="selectedWorks"
       v-model:selected-artists="selectedArtists"
       v-model:selected-genres="selectedGenres"
       v-model:selected-keys="selectedKeys"
-      v-model:selected-custom-groups="selectedCustomGroups"
+      v-model:selected-tags="selectedTags"
       v-model:selected-years="selectedYears"
       v-model:selected-signatures="selectedSignatures"
-      v-model:selected-source-types="selectedSourceTypes"
+      v-model:selected-version-labels="selectedVersionLabels"
       v-model:selected-voices="selectedVoices"
       v-model:selected-arrangers="selectedArrangers"
       v-model:selected-sublibraries="selectedSublibraries"
@@ -396,14 +396,14 @@ const {
   songs,
   composers,
   books,
-  collections,
+  works,
   artists,
   genres,
   keys,
-  customGroups,
+  tags,
   years,
   signatures,
-  sourceTypes,
+  versionLabels,
   voices,
   arrangers,
   sublibraries,
@@ -473,14 +473,14 @@ const {
 const entityListsProps = computed(() => ({
   composers: composers.value,
   books: books.value,
-  collections: collections.value,
+  works: works.value,
   artists: artists.value,
   genres: genres.value,
   keys: keys.value,
-  customGroups: customGroups.value,
+  tags: tags.value,
   years: years.value,
   signatures: signatures.value,
-  sourceTypes: sourceTypes.value,
+  versionLabels: versionLabels.value,
   voices: voices.value,
   arrangers: arrangers.value,
   sublibraries: sublibraries.value,
@@ -488,7 +488,7 @@ const entityListsProps = computed(() => ({
 
 // The filter bar reads and writes its selections in the URL query, so the browser
 // history restores them when going back or forward.
-const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, filterSongs, clearFilters, applySmartCollection, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
+const { searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedWorks, selectedArtists, selectedGenres, selectedKeys, selectedTags, selectedYears, selectedSignatures, selectedVersionLabels, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, filterSongs, clearFilters, applySmartCollection, filterBarVisible, toggleFilterBar, isFiltered, toggleFilter } =
   useSongFilters(() => entityListsProps.value);
 
 const {
@@ -672,7 +672,7 @@ const sortedSongs = computed(() => {
 const currentPage = ref(1);
 
 // When search, filter selections, sorting, or library change, reset page to 1
-watch([searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedCollections, selectedArtists, selectedGenres, selectedKeys, selectedCustomGroups, selectedYears, selectedSignatures, selectedSourceTypes, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, () => props.selectedLibrary], () => {
+watch([searchTitle, withoutFiles, selectedComposers, selectedBooks, selectedWorks, selectedArtists, selectedGenres, selectedKeys, selectedTags, selectedYears, selectedSignatures, selectedVersionLabels, selectedVoices, selectedArrangers, selectedSublibraries, activeSmartCollectionId, () => props.selectedLibrary], () => {
   currentPage.value = 1;
 });
 

@@ -4,9 +4,9 @@ import type {
 	Artist,
 	Book,
 	Bookmark,
-	Collection,
+	Work,
 	Composer,
-	CustomGroup,
+	Tag,
 	Genre,
 	Key,
 	LibraryData,
@@ -14,7 +14,7 @@ import type {
 	Signature,
 	Song,
 	SongFile,
-	SourceType,
+	VersionLabel,
 	Voice,
 	Year,
 } from '../types/song'
@@ -66,14 +66,14 @@ const props = withDefaults(
 		libraryId?: number
 		composers?: Composer[]
 		books?: Book[]
-		collections?: Collection[]
+		works?: Work[]
 		artists?: Artist[]
 		genres?: Genre[]
 		keys?: Key[]
-		customGroups?: CustomGroup[]
+		tags?: Tag[]
 		years?: Year[]
 		signatures?: Signature[]
-		sourceTypes?: SourceType[]
+		versionLabels?: VersionLabel[]
 		voices?: Voice[]
 		arrangers?: Arranger[]
 		hideHeader?: boolean
@@ -85,14 +85,14 @@ const props = withDefaults(
 		libraryId: -1,
 		composers: () => [],
 		books: () => [],
-		collections: () => [],
+		works: () => [],
 		artists: () => [],
 		genres: () => [],
 		keys: () => [],
-		customGroups: () => [],
+		tags: () => [],
 		years: () => [],
 		signatures: () => [],
-		sourceTypes: () => [],
+		versionLabels: () => [],
 		voices: () => [],
 		arrangers: () => [],
 		hideHeader: false,
@@ -704,7 +704,7 @@ defineExpose({
 				<template v-if="activeRelatedSong && song" #tabs>
 					<NcAppSidebarTab
 						id="cluster"
-						:name="t('sheetmusic', 'Group')"
+						:name="t('sheetmusic', 'Versions')"
 						:order="2">
 						<template #icon>
 							<LinkVariantIcon :size="20" />
@@ -715,7 +715,7 @@ defineExpose({
 							:all-songs="allSongs"
 							:library-id="libraryId ?? -1"
 							:library-data="clusterLibraryData"
-							:source-types="sourceTypes"
+							:version-labels="versionLabels"
 							:can-write="canWrite"
 							@updated="handleUpdated"
 							@unlinked="closeSidebarPreview"

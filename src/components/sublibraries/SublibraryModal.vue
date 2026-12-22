@@ -27,7 +27,8 @@ const props = defineProps<{
 	instruments?: { id?: number; name?: string }[]
 	composers: { id?: number; name?: string }[]
 	genres: { id?: number; name?: string }[]
-	collections: { id?: number; name?: string }[]
+	works?: { id?: number; name?: string }[]
+	tags?: { id?: number; name?: string }[]
 	artists: { id?: number; name?: string }[]
 	books: { id?: number; name?: string; title?: string }[]
 }>()
@@ -41,7 +42,8 @@ const ENTITY_TYPE_OPTIONS = [
 	{ id: 'voice', label: t('sheetmusic', 'Voice') },
 	{ id: 'composer', label: t('sheetmusic', 'Composer') },
 	{ id: 'genre', label: t('sheetmusic', 'Genre') },
-	{ id: 'collection', label: t('sheetmusic', 'Collection') },
+	{ id: 'work', label: t('sheetmusic', 'Work') },
+	{ id: 'tag', label: t('sheetmusic', 'Tag') },
 	{ id: 'artist', label: t('sheetmusic', 'Artist') },
 	{ id: 'book', label: t('sheetmusic', 'Book') },
 ]
@@ -109,8 +111,10 @@ function getEntityList(type: string): { id?: number; name?: string; title?: stri
 			return props.composers ?? []
 		case 'genre':
 			return props.genres ?? []
-		case 'collection':
-			return props.collections ?? []
+		case 'work':
+			return props.works ?? []
+		case 'tag':
+			return props.tags ?? []
 		case 'artist':
 			return props.artists ?? []
 		case 'book':

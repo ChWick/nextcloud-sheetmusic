@@ -9,14 +9,14 @@ export type InlineEditableField =
 	| 'title'
 	| 'composer'
 	| 'book'
-	| 'collection'
+	| 'work'
 	| 'artist'
 	| 'genre'
 	| 'key'
-	| 'customGroup'
+	| 'tag'
 	| 'year'
 	| 'signature'
-	| 'sourceType'
+	| 'versionLabel'
 	| 'instrument'
 	| 'arranger'
 	| 'opus'
@@ -32,14 +32,14 @@ export type InlineEditableField =
 export type SongEntityProp =
 	| 'composers'
 	| 'books'
-	| 'collections'
+	| 'works'
 	| 'artists'
 	| 'genres'
 	| 'keys'
-	| 'customGroups'
+	| 'tags'
 	| 'years'
 	| 'signatures'
-	| 'sourceTypes'
+	| 'versionLabels'
 	| 'voices'
 	| 'arrangers'
 
@@ -112,14 +112,14 @@ export const TABLE_COLUMNS: TableColumnDef[] = [
 	{ col: 'title', sortKey: 'title', label: () => t('sheetmusic', 'Title') },
 	{ col: 'composer', sortKey: 'composer', label: () => t('sheetmusic', 'Composer') },
 	{ col: 'book', sortKey: 'book', label: () => t('sheetmusic', 'Book') },
-	{ col: 'collection', sortKey: 'collection', label: () => t('sheetmusic', 'Collection') },
+	{ col: 'work', sortKey: 'work', label: () => t('sheetmusic', 'Work') },
 	{ col: 'artist', sortKey: 'artist', label: () => t('sheetmusic', 'Artist') },
 	{ col: 'genre', sortKey: 'genre', label: () => t('sheetmusic', 'Genre') },
 	{ col: 'key', sortKey: 'key', label: () => t('sheetmusic', 'Key') },
-	{ col: 'customGroup', sortKey: 'customGroup', label: () => t('sheetmusic', 'Custom Group') },
+	{ col: 'tag', sortKey: 'tag', label: () => t('sheetmusic', 'Tag') },
 	{ col: 'year', sortKey: 'year', label: () => t('sheetmusic', 'Year') },
 	{ col: 'signature', sortKey: 'signature', label: () => t('sheetmusic', 'Time Signature') },
-	{ col: 'sourceType', sortKey: 'sourceType', label: () => t('sheetmusic', 'Source Type') },
+	{ col: 'versionLabel', sortKey: 'versionLabel', label: () => t('sheetmusic', 'Version Label') },
 	{ col: 'instrument', sortKey: 'instrument', label: () => t('sheetmusic', 'Voice') },
 	{ col: 'arranger', sortKey: 'arranger', label: () => t('sheetmusic', 'Arranger') },
 	{ col: 'opus', sortKey: 'opus', label: () => t('sheetmusic', 'Opus') },
@@ -227,22 +227,23 @@ export const ENTITY_COLUMNS: EntityColumnDef[] = [
 		getFilterTitle: (title) => t('sheetmusic', 'Toggle filter for book {title}', { title }, { escape: false }),
 	}),
 	makeEntityCol({
-		col: 'collection',
-		field: 'collection',
-		songProp: 'collections',
-		idField: 'collectionIds',
-		endpoint: '/api/collections',
+		col: 'work',
+		field: 'work',
+		songProp: 'works',
+		idField: 'workIds',
+		endpoint: '/api/works',
 		nameKey: 'name',
-		entityType: 'collections',
-		cardLabel: () => t('sheetmusic', 'Collection:'),
-		ariaLabel: () => t('sheetmusic', 'Collection'),
-		singularLabel: () => t('sheetmusic', 'collection'),
-		pluralLabel: () => t('sheetmusic', 'Collections'),
-		editorPlaceholder: () => t('sheetmusic', 'Select or type a collection…'),
-		selectPlaceholder: () => t('sheetmusic', 'Select collections…'),
-		filterPlaceholder: () => t('sheetmusic', 'Filter by collection…'),
-		editTitle: () => t('sheetmusic', 'Edit collection inline'),
-		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for collection {name}', { name }, { escape: false }),
+		entityType: 'works',
+		cardLabel: () => t('sheetmusic', 'Work:'),
+		ariaLabel: () => t('sheetmusic', 'Work'),
+		singularLabel: () => t('sheetmusic', 'work'),
+		pluralLabel: () => t('sheetmusic', 'Works'),
+		editorInputLabel: () => t('sheetmusic', 'Work (Opera / Musical / Cycle)'),
+		editorPlaceholder: () => t('sheetmusic', 'Select or type a parent work (e.g. Carmen)…'),
+		selectPlaceholder: () => t('sheetmusic', 'Select works…'),
+		filterPlaceholder: () => t('sheetmusic', 'Filter by work…'),
+		editTitle: () => t('sheetmusic', 'Edit work inline'),
+		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for work {name}', { name }, { escape: false }),
 	}),
 	makeEntityCol({
 		col: 'artist',
@@ -299,22 +300,22 @@ export const ENTITY_COLUMNS: EntityColumnDef[] = [
 		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for key {name}', { name }, { escape: false }),
 	}),
 	makeEntityCol({
-		col: 'customGroup',
-		field: 'customGroup',
-		songProp: 'customGroups',
-		idField: 'customGroupIds',
-		endpoint: '/api/customgroups',
+		col: 'tag',
+		field: 'tag',
+		songProp: 'tags',
+		idField: 'tagIds',
+		endpoint: '/api/tags',
 		nameKey: 'name',
-		entityType: 'customgroups',
-		cardLabel: () => t('sheetmusic', 'Custom Group:'),
-		ariaLabel: () => t('sheetmusic', 'Custom Group'),
-		singularLabel: () => t('sheetmusic', 'custom group'),
-		pluralLabel: () => t('sheetmusic', 'Custom Groups'),
-		editorPlaceholder: () => t('sheetmusic', 'Select or type a custom group…'),
-		selectPlaceholder: () => t('sheetmusic', 'Select custom groups…'),
-		filterPlaceholder: () => t('sheetmusic', 'Filter by custom group…'),
-		editTitle: () => t('sheetmusic', 'Edit custom group inline'),
-		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for custom group {name}', { name }, { escape: false }),
+		entityType: 'tags',
+		cardLabel: () => t('sheetmusic', 'Tags:'),
+		ariaLabel: () => t('sheetmusic', 'Tag'),
+		singularLabel: () => t('sheetmusic', 'tag'),
+		pluralLabel: () => t('sheetmusic', 'Tags'),
+		editorPlaceholder: () => t('sheetmusic', 'Select or type a tag…'),
+		selectPlaceholder: () => t('sheetmusic', 'Select tags…'),
+		filterPlaceholder: () => t('sheetmusic', 'Filter by tag…'),
+		editTitle: () => t('sheetmusic', 'Edit tag inline'),
+		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for tag {name}', { name }, { escape: false }),
 	}),
 	makeEntityCol({
 		col: 'year',
@@ -353,22 +354,22 @@ export const ENTITY_COLUMNS: EntityColumnDef[] = [
 		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for signature {name}', { name }, { escape: false }),
 	}),
 	makeEntityCol({
-		col: 'sourceType',
-		field: 'sourceType',
-		songProp: 'sourceTypes',
-		idField: 'sourceTypeIds',
-		endpoint: '/api/sourcetypes',
+		col: 'versionLabel',
+		field: 'versionLabel',
+		songProp: 'versionLabels',
+		idField: 'versionLabelIds',
+		endpoint: '/api/versionlabels',
 		nameKey: 'name',
-		entityType: 'sourcetypes',
-		cardLabel: () => t('sheetmusic', 'Source Type:'),
-		ariaLabel: () => t('sheetmusic', 'Source Type'),
-		singularLabel: () => t('sheetmusic', 'source type'),
-		pluralLabel: () => t('sheetmusic', 'Source Types'),
-		editorPlaceholder: () => t('sheetmusic', 'Select or type a source type…'),
-		selectPlaceholder: () => t('sheetmusic', 'Select source types…'),
-		filterPlaceholder: () => t('sheetmusic', 'Filter by source type…'),
-		editTitle: () => t('sheetmusic', 'Edit source type inline'),
-		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for source type {name}', { name }, { escape: false }),
+		entityType: 'versionlabels',
+		cardLabel: () => t('sheetmusic', 'Version Label:'),
+		ariaLabel: () => t('sheetmusic', 'Version Label'),
+		singularLabel: () => t('sheetmusic', 'version label'),
+		pluralLabel: () => t('sheetmusic', 'Version Labels'),
+		editorPlaceholder: () => t('sheetmusic', 'e.g. Melodie, Satz, Choralvorspiel…'),
+		selectPlaceholder: () => t('sheetmusic', 'Select version labels…'),
+		filterPlaceholder: () => t('sheetmusic', 'Filter by version label…'),
+		editTitle: () => t('sheetmusic', 'Edit version label inline'),
+		getFilterTitle: (name) => t('sheetmusic', 'Toggle filter for version label {name}', { name }, { escape: false }),
 	}),
 	makeEntityCol({
 		col: 'instrument',
@@ -666,7 +667,7 @@ export function getSongSortOptions(): { value: SortKey; label: string }[] {
 		{ value: 'title', label: t('sheetmusic', 'Title') },
 		{ value: 'composer', label: t('sheetmusic', 'Composer') },
 		{ value: 'book', label: t('sheetmusic', 'Book') },
-		{ value: 'collection', label: t('sheetmusic', 'Collection') },
+		{ value: 'work', label: t('sheetmusic', 'Work') },
 		{ value: 'artist', label: t('sheetmusic', 'Artist') },
 		{ value: 'instrument', label: t('sheetmusic', 'Voice') },
 		{ value: 'arranger', label: t('sheetmusic', 'Arranger') },
@@ -684,14 +685,14 @@ export function getSongColumnOptions(): { key: SongColumn; label: string }[] {
 		{ key: 'title', label: t('sheetmusic', 'Title') },
 		{ key: 'composer', label: t('sheetmusic', 'Composer') },
 		{ key: 'book', label: t('sheetmusic', 'Book') },
-		{ key: 'collection', label: t('sheetmusic', 'Collection') },
+		{ key: 'work', label: t('sheetmusic', 'Work') },
 		{ key: 'artist', label: t('sheetmusic', 'Artist') },
 		{ key: 'genre', label: t('sheetmusic', 'Genre') },
 		{ key: 'key', label: t('sheetmusic', 'Key') },
-		{ key: 'customGroup', label: t('sheetmusic', 'Custom Group') },
+		{ key: 'tag', label: t('sheetmusic', 'Tags') },
 		{ key: 'year', label: t('sheetmusic', 'Year') },
 		{ key: 'signature', label: t('sheetmusic', 'Time Signature') },
-		{ key: 'sourceType', label: t('sheetmusic', 'Source Type') },
+		{ key: 'versionLabel', label: t('sheetmusic', 'Version Label') },
 		{ key: 'stars', label: t('sheetmusic', 'Rating') },
 		{ key: 'difficulty', label: t('sheetmusic', 'Difficulty') },
 		{ key: 'duration', label: t('sheetmusic', 'Duration') },

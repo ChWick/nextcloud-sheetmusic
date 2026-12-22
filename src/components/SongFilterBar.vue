@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, FilterEntity, Genre, Key, Signature, SourceType, Voice, Year } from '../types/song'
+import type { Arranger, Artist, Book, Work, Composer, Tag, FilterEntity, Genre, Key, Signature, VersionLabel, Voice, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 
 import { translate as t } from '@nextcloud/l10n'
@@ -25,27 +25,27 @@ const props = withDefaults(
 		withoutFiles?: boolean
 		composers?: Composer[]
 		books?: Book[]
-		collections?: Collection[]
+		works?: Work[]
 		artists?: Artist[]
 		genres?: Genre[]
 		keys?: Key[]
-		customGroups?: CustomGroup[]
+		tags?: Tag[]
 		years?: Year[]
 		signatures?: Signature[]
-		sourceTypes?: SourceType[]
+		versionLabels?: VersionLabel[]
 		voices?: Voice[]
 		arrangers?: Arranger[]
 		sublibraries?: Sublibrary[]
 		selectedComposers?: Composer[]
 		selectedBooks?: Book[]
-		selectedCollections?: Collection[]
+		selectedWorks?: Work[]
 		selectedArtists?: Artist[]
 		selectedGenres?: Genre[]
 		selectedKeys?: Key[]
-		selectedCustomGroups?: CustomGroup[]
+		selectedTags?: Tag[]
 		selectedYears?: Year[]
 		selectedSignatures?: Signature[]
-		selectedSourceTypes?: SourceType[]
+		selectedVersionLabels?: VersionLabel[]
 		selectedVoices?: Voice[]
 		selectedArrangers?: Arranger[]
 		selectedSublibraries?: Sublibrary[]
@@ -55,27 +55,27 @@ const props = withDefaults(
 		withoutFiles: false,
 		composers: () => [],
 		books: () => [],
-		collections: () => [],
+		works: () => [],
 		artists: () => [],
 		genres: () => [],
 		keys: () => [],
-		customGroups: () => [],
+		tags: () => [],
 		years: () => [],
 		signatures: () => [],
-		sourceTypes: () => [],
+		versionLabels: () => [],
 		voices: () => [],
 		arrangers: () => [],
 		sublibraries: () => [],
 		selectedComposers: () => [],
 		selectedBooks: () => [],
-		selectedCollections: () => [],
+		selectedWorks: () => [],
 		selectedArtists: () => [],
 		selectedGenres: () => [],
 		selectedKeys: () => [],
-		selectedCustomGroups: () => [],
+		selectedTags: () => [],
 		selectedYears: () => [],
 		selectedSignatures: () => [],
-		selectedSourceTypes: () => [],
+		selectedVersionLabels: () => [],
 		selectedVoices: () => [],
 		selectedArrangers: () => [],
 		selectedSublibraries: () => [],
@@ -87,14 +87,14 @@ const emit = defineEmits<{
 	'update:withoutFiles': [withoutFiles: boolean]
 	'update:selectedComposers': [composers: Composer[]]
 	'update:selectedBooks': [books: Book[]]
-	'update:selectedCollections': [collections: Collection[]]
+	'update:selectedWorks': [works: Work[]]
 	'update:selectedArtists': [artists: Artist[]]
 	'update:selectedGenres': [genres: Genre[]]
 	'update:selectedKeys': [keys: Key[]]
-	'update:selectedCustomGroups': [customGroups: CustomGroup[]]
+	'update:selectedTags': [tags: Tag[]]
 	'update:selectedYears': [years: Year[]]
 	'update:selectedSignatures': [signatures: Signature[]]
-	'update:selectedSourceTypes': [sourceTypes: SourceType[]]
+	'update:selectedVersionLabels': [versionLabels: VersionLabel[]]
 	'update:selectedVoices': [voices: Voice[]]
 	'update:selectedArrangers': [arrangers: Arranger[]]
 	'update:selectedSublibraries': [sublibraries: Sublibrary[]]
@@ -142,14 +142,14 @@ const withoutFilesModel = computed({
 const SELECTED_PROP_BY_ENTITY: Record<SongEntityProp, keyof typeof props> = {
 	composers: 'selectedComposers',
 	books: 'selectedBooks',
-	collections: 'selectedCollections',
+	works: 'selectedWorks',
 	artists: 'selectedArtists',
 	genres: 'selectedGenres',
 	keys: 'selectedKeys',
-	customGroups: 'selectedCustomGroups',
+	tags: 'selectedTags',
 	years: 'selectedYears',
 	signatures: 'selectedSignatures',
-	sourceTypes: 'selectedSourceTypes',
+	versionLabels: 'selectedVersionLabels',
 	voices: 'selectedVoices',
 	arrangers: 'selectedArrangers',
 }

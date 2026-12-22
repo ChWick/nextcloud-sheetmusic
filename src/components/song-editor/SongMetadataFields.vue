@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Collection, Composer, CustomGroup, Genre, Key, Signature, SourceType, Voice, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Composer, Genre, Key, Signature, Tag, VersionLabel, Voice, Work, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
@@ -25,53 +25,53 @@ type BookTag = { title: string, id?: number }
 const props = withDefaults(defineProps<{
 	composers: Composer[]
 	books: Book[]
-	collections: Collection[]
+	works?: Work[]
 	artists: Artist[]
 	genres: Genre[]
 	keys: Key[]
-	customGroups: CustomGroup[]
+	tags?: Tag[]
 	years: Year[]
 	signatures: Signature[]
-	sourceTypes: SourceType[]
+	versionLabels?: VersionLabel[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
 	createComposerTag: (name: string) => Composer | NamedTag
 	createBookTag: (title: string) => Book | BookTag
-	createCollectionTag: (name: string) => Collection | NamedTag
+	createWorkTag?: (name: string) => Work | NamedTag
 	createArtistTag: (name: string) => Artist | NamedTag
 	createGenreTag: (name: string) => Genre | NamedTag
 	createKeyTag: (name: string) => Key | NamedTag
-	createCustomGroupTag: (name: string) => CustomGroup | NamedTag
+	createTagOption?: (name: string) => Tag | NamedTag
 	createYearTag: (name: string) => Year | NamedTag
 	createSignatureTag: (name: string) => Signature | NamedTag
-	createSourceTypeTag: (name: string) => SourceType | NamedTag
+	createVersionLabelTag?: (name: string) => VersionLabel | NamedTag
 	createVoiceTag?: (name: string) => Voice | NamedTag
 	createArrangerTag?: (name: string) => Arranger | NamedTag
 }>(), {
 	composers: () => [],
 	books: () => [],
-	collections: () => [],
+	works: () => [],
 	artists: () => [],
 	genres: () => [],
 	keys: () => [],
-	customGroups: () => [],
+	tags: () => [],
 	years: () => [],
 	signatures: () => [],
-	sourceTypes: () => [],
+	versionLabels: () => [],
 	voices: () => [],
 	arrangers: () => [],
 })
 
 const selectedComposers = defineModel<Array<Composer | NamedTag>>('selectedComposers', { required: true })
 const selectedBooks = defineModel<Array<Book | BookTag>>('selectedBooks', { required: true })
-const selectedCollections = defineModel<Array<Collection | NamedTag>>('selectedCollections', { required: true })
+const selectedWorks = defineModel<Array<Work | NamedTag>>('selectedWorks', { default: () => [] })
 const selectedArtists = defineModel<Array<Artist | NamedTag>>('selectedArtists', { required: true })
 const selectedGenres = defineModel<Array<Genre | NamedTag>>('selectedGenres', { required: true })
 const selectedKeys = defineModel<Array<Key | NamedTag>>('selectedKeys', { required: true })
-const selectedCustomGroups = defineModel<Array<CustomGroup | NamedTag>>('selectedCustomGroups', { required: true })
+const selectedTags = defineModel<Array<Tag | NamedTag>>('selectedTags', { default: () => [] })
 const selectedYears = defineModel<Array<Year | NamedTag>>('selectedYears', { required: true })
 const selectedSignatures = defineModel<Array<Signature | NamedTag>>('selectedSignatures', { required: true })
-const selectedSourceTypes = defineModel<Array<SourceType | NamedTag>>('selectedSourceTypes', { required: true })
+const selectedVersionLabels = defineModel<Array<VersionLabel | NamedTag>>('selectedVersionLabels', { default: () => [] })
 const selectedVoices = defineModel<Array<Voice | NamedTag>>('selectedVoices', { default: () => [] })
 const selectedArrangers = defineModel<Array<Arranger | NamedTag>>('selectedArrangers', { default: () => [] })
 
@@ -140,14 +140,14 @@ function removeBook(book: Book | BookTag) {
 const entityModels: Record<SongEntityProp, Ref<any[]>> = {
 	composers: selectedComposers,
 	books: selectedBooks,
-	collections: selectedCollections,
+	works: selectedWorks,
 	artists: selectedArtists,
 	genres: selectedGenres,
 	keys: selectedKeys,
-	customGroups: selectedCustomGroups,
+	tags: selectedTags,
 	years: selectedYears,
 	signatures: selectedSignatures,
-	sourceTypes: selectedSourceTypes,
+	versionLabels: selectedVersionLabels,
 	voices: selectedVoices,
 	arrangers: selectedArrangers,
 }
@@ -156,14 +156,14 @@ const entityFields = computed(() => {
 	const createTagHandlers: Record<SongEntityProp, ((val: string) => any) | undefined> = {
 		composers: props.createComposerTag,
 		books: props.createBookTag,
-		collections: props.createCollectionTag,
+		works: props.createWorkTag,
 		artists: props.createArtistTag,
 		genres: props.createGenreTag,
 		keys: props.createKeyTag,
-		customGroups: props.createCustomGroupTag,
+		tags: props.createTagOption,
 		years: props.createYearTag,
 		signatures: props.createSignatureTag,
-		sourceTypes: props.createSourceTypeTag,
+		versionLabels: props.createVersionLabelTag,
 		voices: props.createVoiceTag,
 		arrangers: props.createArrangerTag,
 	}
@@ -261,6 +261,19 @@ function onScalarInput(field: SongScalarFieldDef, raw: string | number) {
 						@update:model-value="onAddBook" />
 				</div>
 			</div>
+			<NcSelect
+				v-else-if="field.key === 'works'"
+				:model-value="selectedWorks[0] ?? null"
+				:options="field.options"
+				:multiple="false"
+				:taggable="true"
+				:clearable="true"
+				:create-option="field.createOption"
+				:input-label="field.inputLabel"
+				:label="field.label"
+				:track-by="field.label"
+				:placeholder="field.placeholder"
+				@update:model-value="(val: any) => { selectedWorks = val ? [val] : [] }" />
 			<NcSelect
 				v-else
 				v-model="field.model.value"

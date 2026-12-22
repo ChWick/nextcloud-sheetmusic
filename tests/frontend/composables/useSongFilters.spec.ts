@@ -19,50 +19,50 @@ describe('useSongFilters composable with unassigned matching', () => {
 	const testSongs: Song[] = [
 		{
 			id: 1,
-			title: 'Song with Mozart in Jazz Collection',
+			title: 'Song with Mozart in Jazz Work',
 			composers: [{ id: 10, name: 'Mozart' }],
-			collections: [{ id: 100, name: 'Jazz' }],
+			works: [{ id: 100, name: 'Jazz' }],
 		},
 		{
 			id: 2,
-			title: 'Song without Composer in Jazz Collection',
+			title: 'Song without Composer in Jazz Work',
 			composers: [],
-			collections: [{ id: 100, name: 'Jazz' }],
+			works: [{ id: 100, name: 'Jazz' }],
 		},
 		{
 			id: 3,
-			title: 'Song with Bach without Collection',
+			title: 'Song with Bach without Work',
 			composers: [{ id: 20, name: 'Bach' }],
-			collections: [],
+			works: [],
 		},
 	]
 
 	const options = () => ({
 		composers: [{ id: 10, name: 'Mozart' }, { id: 20, name: 'Bach' }],
 		books: [],
-		collections: [{ id: 100, name: 'Jazz' }],
+		works: [{ id: 100, name: 'Jazz' }],
 		artists: [],
 	})
 
 	it('returns noneEntryOf correctly for all entity types', () => {
 		expect(noneEntryOf('composers')).toEqual({ id: UNASSIGNED_ID, name: '(No composer)' })
 		expect(noneEntryOf('books')).toEqual({ id: UNASSIGNED_ID, title: '(No book)' })
-		expect(noneEntryOf('collections')).toEqual({ id: UNASSIGNED_ID, name: '(No collection)' })
+		expect(noneEntryOf('works')).toEqual({ id: UNASSIGNED_ID, name: '(No work)' })
 		expect(noneEntryOf('artists')).toEqual({ id: UNASSIGNED_ID, name: '(No artist)' })
-		expect(noneEntryOf('sourcetypes')).toEqual({ id: UNASSIGNED_ID, name: '(No source type)', type: '(No source type)' })
+		expect(noneEntryOf('versionlabels')).toEqual({ id: UNASSIGNED_ID, name: '(No version label)', type: '(No version label)' })
 		expect(noneEntryOf('voices')).toEqual({ id: UNASSIGNED_ID, name: '(No voice)' })
 		expect(noneEntryOf('arrangers')).toEqual({ id: UNASSIGNED_ID, name: '(No arranger)' })
 	})
 
 	it('filters songs without composer in specific collection', () => {
-		mockRoute.query = { composers: '-1', collections: '100' }
+		mockRoute.query = { composers: '-1', works: '100' }
 
 		const { filterSongs } = useSongFilters(options)
 		const result = filterSongs(testSongs)
 
 		expect(result).toHaveLength(1)
 		expect(result[0].id).toBe(2)
-		expect(result[0].title).toBe('Song without Composer in Jazz Collection')
+		expect(result[0].title).toBe('Song without Composer in Jazz Work')
 	})
 
 	it('filters songs with Mozart or without composer', () => {
@@ -356,7 +356,7 @@ describe('useSongFilters composable with unassigned matching', () => {
 			const stableOpts = () => ({
 				composers: stableComposers,
 				books: stableBooks,
-				collections: [],
+				works: [],
 				artists: [],
 				genres: [],
 				keys: [],

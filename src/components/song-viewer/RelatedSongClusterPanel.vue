@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LibraryData, Song, SourceType } from '../../types/song'
+import type { LibraryData, Song, VersionLabel } from '../../types/song'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -31,11 +31,11 @@ const props = withDefaults(defineProps<{
 	allSongs: Song[]
 	libraryId: number
 	libraryData?: Partial<LibraryData>
-	sourceTypes?: SourceType[]
+	versionLabels?: VersionLabel[]
 	canWrite?: boolean
 }>(), {
 	libraryData: () => ({}),
-	sourceTypes: () => [],
+	versionLabels: () => [],
 	canWrite: true,
 })
 
@@ -46,37 +46,37 @@ const emit = defineEmits<{
 }>()
 
 const isBusy = ref(false)
-const isSavingSourceType = ref(false)
-const selectedSourceTypes = ref<NamedOption[]>([])
+const isSavingVersionLabel = ref(false)
+const selectedVersionLabels = ref<NamedOption[]>([])
 
 watch(() => props.relatedSong, (next) => {
-	selectedSourceTypes.value = (next.sourceTypes ?? []).map((st) => ({ id: st.id, name: st.name }))
+	selectedVersionLabels.value = (next.versionLabels ?? []).map((vl) => ({ id: vl.id, name: vl.name }))
 }, { immediate: true })
 
-function createSourceTypeOption(label: string): NamedOption {
+function createVersionLabelOption(label: string): NamedOption {
 	return { name: label.trim() }
 }
 
-const isSourceTypeDirty = computed(() => {
-	const currentNames = (props.relatedSong.sourceTypes ?? []).map((st) => st.name.trim()).filter(Boolean)
-	const nextNames = selectedSourceTypes.value.map((st) => st.name.trim()).filter(Boolean)
+const isVersionLabelDirty = computed(() => {
+	const currentNames = (props.relatedSong.versionLabels ?? []).map((vl) => vl.name.trim()).filter(Boolean)
+	const nextNames = selectedVersionLabels.value.map((vl) => vl.name.trim()).filter(Boolean)
 	if (currentNames.length !== nextNames.length) return true
 	return currentNames.some((name, idx) => name !== nextNames[idx])
 })
 
-async function saveSourceTypes() {
-	if (!props.canWrite || isSavingSourceType.value || props.libraryId <= 0 || !isSourceTypeDirty.value) return
-	isSavingSourceType.value = true
+async function saveVersionLabels() {
+	if (!props.canWrite || isSavingVersionLabel.value || props.libraryId <= 0 || !isVersionLabelDirty.value) return
+	isSavingVersionLabel.value = true
 	try {
 		await executeInlineSongUpdate(
 			props.libraryId,
 			props.relatedSong,
-			{ sourceTypes: selectedSourceTypes.value },
+			{ versionLabels: selectedVersionLabels.value },
 			props.libraryData,
 			(data) => emit('updated', data),
 		)
 	} finally {
-		isSavingSourceType.value = false
+		isSavingVersionLabel.value = false
 	}
 }
 
@@ -125,11 +125,11 @@ async function unlinkFromCluster(clusterId?: string) {
 			`/api/songs/${props.currentSong.id}/relations/${props.relatedSong.id}`,
 			{ params },
 		)) as LibraryData
-		showSuccess(t('sheetmusic', 'Removed "{title}" from group.', { title: props.relatedSong.title }, { escape: false }))
+		showSuccess(t('sheetmusic', 'Removed "{title}" from versions.', { title: props.relatedSong.title }, { escape: false }))
 		emit('updated', data)
 		emit('unlinked')
 	} catch (err) {
-		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to remove song from group.')))
+		showError(describeRequestFailure(err, t('sheetmusic', 'Failed to unlink version.')))
 	} finally {
 		isBusy.value = false
 	}
@@ -169,35 +169,35 @@ async function unlinkFromCluster(clusterId?: string) {
 					<template #icon>
 						<LinkVariantOffIcon :size="16" />
 					</template>
-					{{ t('sheetmusic', 'Remove from group') }}
+					{{ t('sheetmusic', 'Unlink version') }}
 				</NcButton>
 			</div>
 		</div>
 
 		<div v-if="canWrite" :class="$style.sourceTypeSection" data-test="cluster-panel-source-type">
 			<NcSelect
-				v-model="selectedSourceTypes"
-				:options="sourceTypes"
+				v-model="selectedVersionLabels"
+				:options="versionLabels"
 				:multiple="true"
 				:taggable="true"
-				:create-option="createSourceTypeOption"
+				:create-option="createVersionLabelOption"
 				:close-on-select="false"
-				:disabled="isSavingSourceType || isBusy"
-				:input-label="t('sheetmusic', 'Source Type (badge)')"
-				:placeholder="t('sheetmusic', 'e.g. Melodie, Choralvorspiel, Orgelchoral…')"
+				:disabled="isSavingVersionLabel || isBusy"
+				:input-label="t('sheetmusic', 'Version Label')"
+				:placeholder="t('sheetmusic', 'e.g. Melodie, Satz, Choralvorspiel…')"
 				label="name"
 				track-by="name" />
 			<NcButton
-				v-if="isSourceTypeDirty"
+				v-if="isVersionLabelDirty"
 				size="small"
 				variant="primary"
-				:disabled="isSavingSourceType || isBusy"
+				:disabled="isSavingVersionLabel || isBusy"
 				data-test="cluster-panel-save-source-type-btn"
-				@click="saveSourceTypes">
+				@click="saveVersionLabels">
 				<template #icon>
 					<ContentSaveOutlineIcon :size="16" />
 				</template>
-				{{ isSavingSourceType ? t('sheetmusic', 'Saving…') : t('sheetmusic', 'Save source type') }}
+				{{ isSavingVersionLabel ? t('sheetmusic', 'Saving…') : t('sheetmusic', 'Save version label') }}
 			</NcButton>
 		</div>
 
@@ -210,15 +210,15 @@ async function unlinkFromCluster(clusterId?: string) {
 				<div :class="$style.clusterGroupHeader">
 					<span :class="$style.clusterGroupTitle">
 						{{ clusters.length > 1
-							? t('sheetmusic', 'Group {num} ({count} songs)', { num: idx + 1, count: group.members.length }, { escape: false })
-							: t('sheetmusic', 'Group members ({count})', { count: group.members.length }, { escape: false }) }}
+							? t('sheetmusic', 'Versions {num} ({count} songs)', { num: idx + 1, count: group.members.length }, { escape: false })
+							: t('sheetmusic', 'Linked versions ({count})', { count: group.members.length }, { escape: false }) }}
 					</span>
 					<NcButton
 						v-if="canWrite && clusters.length > 1"
 						size="small"
 						variant="tertiary"
 						:disabled="isBusy"
-						:title="t('sheetmusic', 'Remove song from this group')"
+						:title="t('sheetmusic', 'Remove song from these versions')"
 						:data-test="`cluster-panel-unlink-${group.clusterId}`"
 						@click="unlinkFromCluster(group.clusterId)">
 						<template #icon>
