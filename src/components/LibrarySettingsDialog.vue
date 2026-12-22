@@ -34,7 +34,7 @@ const isNamingHelpOpen = ref(false)
 const currentLibrary = computed(() => props.libraries.find(lib => lib.id === props.selectedLibrary))
 const isSharedLibrary = computed(() => Boolean(currentLibrary.value?.isShared))
 
-type BooleanSettingKey = 'autoPaths' | 'autoPdfMetadata' | 'mobilesheetsSyncEnabled'
+type BooleanSettingKey = 'autoPaths' | 'autoPdfMetadata'
 
 const booleanSettings = computed<Array<{
 	key: BooleanSettingKey
@@ -45,7 +45,7 @@ const booleanSettings = computed<Array<{
 	{
 		key: 'autoPaths',
 		label: t('sheetmusic', 'Auto-sync relative file paths'),
-		description: t('sheetmusic', 'Automatically update song file paths in the MobileSheets database when files are moved within your Nextcloud storage.'),
+		description: t('sheetmusic', 'Automatically update song file paths when files are moved within your Nextcloud storage.'),
 		value: currentLibrary.value?.autoPaths ?? true,
 	},
 	{
@@ -53,12 +53,6 @@ const booleanSettings = computed<Array<{
 		label: t('sheetmusic', 'Extract PDF metadata automatically'),
 		description: t('sheetmusic', 'When importing new songs, attempt to extract titles, composers, and page counts from PDF metadata.'),
 		value: currentLibrary.value?.autoPdfMetadata ?? true,
-	},
-	{
-		key: 'mobilesheetsSyncEnabled',
-		label: t('sheetmusic', 'Enable MobileSheets WebDAV sync'),
-		description: t('sheetmusic', 'Expose virtual mobilesheets.db and mobilesheets_hashcodes.txt files over WebDAV for MobileSheets synchronization.'),
-		value: currentLibrary.value?.mobilesheetsSyncEnabled ?? false,
 	},
 ])
 
@@ -111,7 +105,7 @@ const selectedNamingOption = computed({
 	},
 })
 
-async function updateSetting(settings: { autoPaths?: boolean; autoPdfMetadata?: boolean; namingRulePreset?: string; mobilesheetsSyncEnabled?: boolean }) {
+async function updateSetting(settings: { autoPaths?: boolean; autoPdfMetadata?: boolean; namingRulePreset?: string }) {
 	isSaving.value = true
 	saveError.value = ''
 	try {

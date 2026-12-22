@@ -34,7 +34,6 @@ final class MobileSheetsEntityMergerTest extends TestCase {
 		$this->merger = new MobileSheetsEntityMerger(
 			$this->entityMapper,
 			$this->songMapper,
-			$this->miscMapper,
 		);
 
 		$this->tempDbPath = tempnam(sys_get_temp_dir(), 'entity_merger_') . '.db';

@@ -65,7 +65,6 @@ final class SongServiceTest extends TestCase {
 			$this->libraryMapper,
 			$this->rootFolder,
 			$logger,
-			exporter: $this->exporter,
 			shareService: $shareService,
 		);
 		$fileManager = new FileManager(

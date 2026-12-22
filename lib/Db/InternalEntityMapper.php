@@ -216,16 +216,6 @@ class InternalEntityMapper {
 				->where($fvDel->expr()->eq('voice_id', $fvDel->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 			$fvDel->executeStatement();
 
-			if ($entity !== null && $entity->clientId !== null && isset(\OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityConfig::BY_TYPE[$entity->type])) {
-				$cfg = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityConfig::BY_TYPE[$entity->type];
-				$miscQb = $this->db->getQueryBuilder();
-				$miscQb->delete(InternalMiscMapper::DATA_TABLE_NAME)
-					->where($miscQb->expr()->eq('library_id', $miscQb->createNamedParameter($entity->libraryId, IQueryBuilder::PARAM_INT)))
-					->andWhere($miscQb->expr()->eq('table_name', $miscQb->createNamedParameter($cfg['table'], IQueryBuilder::PARAM_STR)))
-					->andWhere($miscQb->expr()->eq('record_id', $miscQb->createNamedParameter((string)$entity->clientId, IQueryBuilder::PARAM_STR)));
-				$miscQb->executeStatement();
-			}
-
 			$qb->delete(self::TABLE_NAME)
 				->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 		} else {
@@ -242,18 +232,6 @@ class InternalEntityMapper {
 				->where($unlinkQb->expr()->eq('entity_id', $unlinkQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
 				->andWhere($unlinkQb->expr()->isNull('deleted_at'));
 			$unlinkQb->executeStatement();
-
-			if ($entity !== null && $entity->clientId !== null && isset(\OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityConfig::BY_TYPE[$entity->type])) {
-				$cfg = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityConfig::BY_TYPE[$entity->type];
-				$miscQb = $this->db->getQueryBuilder();
-				$miscQb->update(InternalMiscMapper::DATA_TABLE_NAME)
-					->set('deleted_at', $miscQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-					->set('updated_at', $miscQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-					->where($miscQb->expr()->eq('library_id', $miscQb->createNamedParameter($entity->libraryId, IQueryBuilder::PARAM_INT)))
-					->andWhere($miscQb->expr()->eq('table_name', $miscQb->createNamedParameter($cfg['table'], IQueryBuilder::PARAM_STR)))
-					->andWhere($miscQb->expr()->eq('record_id', $miscQb->createNamedParameter((string)$entity->clientId, IQueryBuilder::PARAM_STR)));
-				$miscQb->executeStatement();
-			}
 		}
 
 		return $qb->executeStatement() > 0;

@@ -11,7 +11,6 @@ namespace Service;
 
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
-use OCA\SheetMusic\Db\InternalMiscMapper;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongAttributeMapper;
 use OCA\SheetMusic\Db\InternalSongFile;
@@ -76,7 +75,6 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		?InternalSongFileMapper $internalSongFileMapper = null,
 		?LibraryMapper $libraryMapper = null,
 		?InternalSongAttributeMapper $internalSongAttributeMapper = null,
-		?InternalMiscMapper $internalMiscMapper = null,
 		?string $databasePath = null,
 	): LibraryIntegrityService {
 		if ($internalSongMapper === null) {
@@ -105,7 +103,6 @@ final class LibraryIntegrityServiceTest extends TestCase {
 			$internalSongFileMapper ?? $this->songFileMapper,
 			$libraryMapper ?? $this->libraryMapper,
 			$internalSongAttributeMapper ?? $this->attributeMapper,
-			$internalMiscMapper ?? $this->miscMapper,
 		);
 	}
 
@@ -1370,45 +1367,6 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		self::assertSame(1, $result['fixedCount']);
 
 		self::assertEmpty($this->attributeMapper->findOrphanSongAttributes($libId));
-	}
-
-	public function testCheckIntegrityAndFixOrphanMiscData(): void {
-		$targetFolder = $this->createMock(Folder::class);
-		$targetFolder->method('getPath')->willReturn('/user1/files/Noten');
-		[$fileManager, $rootFolder, $pathResolver] = $this->createIntegrityFileManager('dummy.db', $targetFolder);
-
-		$libId = 1;
-		$this->cleanupLibraryData($libId, deleteLibraryRow: false);
-
-		$song = $this->songMapper->insert(new InternalSong(
-			uuid: 'orphan-misc-song-uuid',
-			libraryId: $libId,
-			title: 'Orphan Misc Song',
-		));
-
-		$this->miscMapper->saveMiscData($libId, 'mobilesheets', 'Bookmarks', 'b1', [
-			'Name' => 'Page 1',
-		], songUuid: 'orphan-misc-song-uuid');
-
-		$this->songMapper->delete((int)$song->id);
-
-		$service = $this->createIntegrityService(
-			$this->createLibraryService(),
-			$fileManager,
-			$rootFolder,
-			$pathResolver,
-		);
-
-		$issues = $service->checkIntegrity($libId, 'user1');
-		$orphanMisc = array_values(array_filter($issues, static fn ($i) => $i->type === IntegrityIssue::TYPE_ORPHAN_MISC_DATA));
-		self::assertCount(1, $orphanMisc);
-		self::assertTrue($orphanMisc[0]->fixable);
-
-		$result = $service->fixIssue($libId, 'user1', IntegrityIssue::TYPE_ORPHAN_MISC_DATA);
-		self::assertTrue($result['success']);
-		self::assertSame(1, $result['fixedCount']);
-
-		self::assertEmpty($this->miscMapper->findOrphanMiscData($libId));
 	}
 
 	public function testFixAllIssuesHandlesRelationalIntegrityIssues(): void {

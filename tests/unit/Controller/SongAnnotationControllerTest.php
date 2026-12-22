@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace Controller;
 
 use OCA\SheetMusic\Controller\SongAnnotationController;
-use OCA\SheetMusic\Db\InternalAnnotationSyncMapper;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongAnnotation;
 use OCA\SheetMusic\Db\InternalSongFile;
@@ -43,10 +42,8 @@ final class SongAnnotationControllerTest extends TestCase {
 		$this->userSession = new FakeUserSession($this->user);
 		$this->request = new FakeRequest();
 
-		$syncMapper = new InternalAnnotationSyncMapper($this->dbConn);
 		$this->annotationService = new SongAnnotationService(
 			$this->annotationMapper,
-			$syncMapper,
 			songFileMapper: $this->songFileMapper,
 		);
 
@@ -158,7 +155,6 @@ final class SongAnnotationControllerTest extends TestCase {
 
 		$annotationService = new SongAnnotationService(
 			$this->annotationMapper,
-			new InternalAnnotationSyncMapper($this->dbConn),
 			songFileMapper: $this->songFileMapper,
 		);
 		$controller = new SongAnnotationController(
@@ -367,7 +363,6 @@ final class SongAnnotationControllerTest extends TestCase {
 			$this->libraryMapper,
 			$this->rootFolder,
 			$logger,
-			exporter: $this->exporter,
 		);
 		$shareService = $this->createMock(\OCA\SheetMusic\Service\LibraryShareService::class);
 		$ownerLibrary = $this->libraryMapper->findById($this->song->libraryId);

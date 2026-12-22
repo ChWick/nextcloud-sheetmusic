@@ -34,7 +34,7 @@ final class LibraryToolServiceTest extends TestCase {
 		parent::setUp();
 		$this->setUpRealMobileSheetsEnvironment();
 		$logger = new NullLogger();
-		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,
@@ -70,7 +70,6 @@ final class LibraryToolServiceTest extends TestCase {
 			$this->songFileMapper,
 			$this->libraryMapper,
 			$this->attributeMapper,
-			$this->miscMapper,
 			$orphanScanner,
 		);
 		$this->integrityService = new LibraryIntegrityService(
@@ -84,7 +83,6 @@ final class LibraryToolServiceTest extends TestCase {
 			$this->songFileMapper,
 			$this->libraryMapper,
 			$this->attributeMapper,
-			$this->miscMapper,
 			$orphanScanner,
 			$this->fixer,
 		);

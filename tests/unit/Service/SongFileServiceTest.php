@@ -49,7 +49,7 @@ final class SongFileServiceTest extends TestCase {
 		$this->libraryId = (int)$library->id;
 
 		$logger = new NullLogger();
-		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$this->fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,

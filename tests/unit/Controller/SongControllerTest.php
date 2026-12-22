@@ -40,7 +40,7 @@ final class SongControllerTest extends TestCase {
 		$this->user = $this->userManager->get($library->userId);
 
 		$logger = new NullLogger();
-		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,

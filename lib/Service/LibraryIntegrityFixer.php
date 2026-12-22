@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\InternalEntityMapper;
-use OCA\SheetMusic\Db\InternalMiscMapper;
 use OCA\SheetMusic\Db\InternalSongAttributeMapper;
 use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
@@ -40,7 +39,6 @@ class LibraryIntegrityFixer {
 		private InternalSongFileMapper $internalSongFileMapper,
 		private LibraryMapper $libraryMapper,
 		private InternalSongAttributeMapper $internalSongAttributeMapper,
-		private InternalMiscMapper $internalMiscMapper,
 		private LibraryOrphanScanner $orphanScanner,
 		private ?LibraryIntegrityService $integrityService = null,
 	) {
@@ -751,7 +749,6 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT => $this->internalEntityMapper->removeOrphanSongEntityAssignments($libraryId),
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE => $this->internalSongFileMapper->removeOrphanSongFiles($libraryId),
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => $this->internalSongAttributeMapper->removeOrphanSongAttributes($libraryId),
-			IntegrityIssue::TYPE_ORPHAN_MISC_DATA => $this->internalMiscMapper->removeOrphanMiscData($libraryId),
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => $this->internalSongMapper->fixDuplicateClientIds($libraryId) + $this->internalEntityMapper->fixDuplicateClientIds($libraryId),
 			default => null,
 		};
@@ -786,36 +783,7 @@ class LibraryIntegrityFixer {
 	}
 
 	private function refreshFolderDatabaseAndHashcodes(Folder $targetFolder, int $libraryId, \OCP\IUser $user): void {
-		try {
-			if ($targetFolder->nodeExists('mobilesheets_hashcodes.txt')) {
-				$hashcodesContent = $this->libraryService->generateHashcodes($libraryId);
-				$hcNode = $targetFolder->get('mobilesheets_hashcodes.txt');
-				if ($hcNode instanceof File) {
-					$hcNode->putContent($hashcodesContent);
-				}
-			}
-		} catch (\Throwable $e) {
-			$this->logger->debug('Could not refresh mobilesheets_hashcodes.txt in library folder', ['exception' => $e]);
-		}
-
-		try {
-			if ($targetFolder->nodeExists('mobilesheets.db')) {
-				$tmpDb = tempnam(sys_get_temp_dir(), 'ms_db_refresh');
-				if ($tmpDb !== false) {
-					try {
-						$this->libraryService->exportDatabaseToFile($libraryId, $tmpDb, $user);
-						$dbNode = $targetFolder->get('mobilesheets.db');
-						if ($dbNode instanceof File) {
-							$dbNode->putContent((string)file_get_contents($tmpDb));
-						}
-					} finally {
-						@unlink($tmpDb);
-					}
-				}
-			}
-		} catch (\Throwable $e) {
-			$this->logger->debug('Could not refresh mobilesheets.db in library folder', ['exception' => $e]);
-		}
+		// No-op: live MobileSheets WebDAV sync / database export has been removed.
 	}
 
 	/**

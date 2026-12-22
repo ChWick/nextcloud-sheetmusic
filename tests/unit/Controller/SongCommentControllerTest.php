@@ -42,7 +42,7 @@ final class SongCommentControllerTest extends TestCase {
 		$this->owner = $this->userManager->get($library->userId);
 		$this->userSession = new FakeUserSession($this->owner);
 		$this->request = new FakeRequest();
-		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, new NullLogger(), exporter: $this->exporter);
+		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, new NullLogger());
 		$this->song = $this->songMapper->insert(new InternalSong(
 			id: null,
 			uuid: 'comment-test-song',

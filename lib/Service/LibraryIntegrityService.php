@@ -11,7 +11,6 @@ namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\DuplicateSongEntityAssignment;
 use OCA\SheetMusic\Db\InternalEntityMapper;
-use OCA\SheetMusic\Db\InternalMiscMapper;
 use OCA\SheetMusic\Db\InternalSongAttributeMapper;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
@@ -44,7 +43,6 @@ class LibraryIntegrityService {
 		private InternalSongFileMapper $internalSongFileMapper,
 		private LibraryMapper $libraryMapper,
 		private InternalSongAttributeMapper $internalSongAttributeMapper,
-		private InternalMiscMapper $internalMiscMapper,
 		?LibraryOrphanScanner $orphanScanner = null,
 		?LibraryIntegrityFixer $integrityFixer = null,
 	) {
@@ -64,7 +62,6 @@ class LibraryIntegrityService {
 			$this->internalSongFileMapper,
 			$this->libraryMapper,
 			$this->internalSongAttributeMapper,
-			$this->internalMiscMapper,
 			$this->orphanScanner,
 			$this,
 		);
@@ -705,23 +702,6 @@ class LibraryIntegrityService {
 				details: [
 					'count' => count($orphanAttrs),
 					'attributes' => $orphanAttrs,
-				],
-			);
-		}
-
-		$orphanMisc = $this->internalMiscMapper->findOrphanMiscData($libraryId);
-		if (!empty($orphanMisc)) {
-			$issues[] = new IntegrityIssue(
-				type: IntegrityIssue::TYPE_ORPHAN_MISC_DATA,
-				severity: IntegrityIssue::SEVERITY_WARNING,
-				message: sprintf(
-					'Found %d orphan sync/misc data record(s) referencing deleted or missing songs.',
-					count($orphanMisc),
-				),
-				fixable: true,
-				details: [
-					'count' => count($orphanMisc),
-					'misc' => $orphanMisc,
 				],
 			);
 		}

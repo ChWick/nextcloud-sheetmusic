@@ -29,7 +29,7 @@ final class LibraryIntegrityFixerTest extends TestCase {
 		parent::setUp();
 		$this->setUpRealMobileSheetsEnvironment();
 		$logger = new NullLogger();
-		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,
@@ -55,7 +55,6 @@ final class LibraryIntegrityFixerTest extends TestCase {
 			$this->songFileMapper,
 			$this->libraryMapper,
 			$this->attributeMapper,
-			$this->miscMapper,
 			$orphanScanner,
 		);
 	}
@@ -95,13 +94,8 @@ final class LibraryIntegrityFixerTest extends TestCase {
 		self::assertSame(0, $res);
 	}
 
-	public function testFixMissingFileRemovesFromInternalFilesAndMiscData(): void {
+	public function testFixMissingFileRemovesFromInternalFiles(): void {
 		$lib = $this->createTestLibrary();
-		$this->miscMapper->saveMiscData($lib->id, 'mobilesheets', 'Files', '99', [
-			'Id' => 99,
-			'SongId' => 888,
-			'Path' => '/some/missing/file.pdf',
-		]);
 
 		$song = $this->songMapper->insert(new InternalSong(
 			id: null,

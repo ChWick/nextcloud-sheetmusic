@@ -12,7 +12,6 @@ namespace TestSupport;
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalLibrary;
-use OCA\SheetMusic\Db\InternalMiscMapper;
 use OCA\SheetMusic\Db\InternalSetlistItemMapper;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongAnnotationMapper;
@@ -28,7 +27,6 @@ use OCA\SheetMusic\Service\LibraryIntegrityService;
 use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\SublibraryService;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteExporter;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteImporter;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -51,13 +49,11 @@ trait RealMobileSheetsTestTrait {
 	protected InternalSongBookmarkMapper $bookmarkMapper;
 	protected InternalSongAnnotationMapper $annotationMapper;
 	protected InternalSetlistItemMapper $setlistItemMapper;
-	protected InternalMiscMapper $miscMapper;
 	protected LibraryMapper $libraryMapper;
 	protected IRootFolder $rootFolder;
 	protected IUserManager $userManager;
 	protected MobileSheetsPathResolver $pathResolver;
 	protected MobileSheetsSqliteImporter $importer;
-	protected MobileSheetsSqliteExporter $exporter;
 
 	/** @var list<int> */
 	protected array $createdLibraryIds = [];
@@ -76,7 +72,6 @@ trait RealMobileSheetsTestTrait {
 		$this->bookmarkMapper = new InternalSongBookmarkMapper($this->dbConn);
 		$this->annotationMapper = new InternalSongAnnotationMapper($this->dbConn);
 		$this->setlistItemMapper = new InternalSetlistItemMapper($this->dbConn);
-		$this->miscMapper = new InternalMiscMapper($this->dbConn);
 		$this->libraryMapper = new LibraryMapper($this->dbConn);
 		$this->rootFolder = \OC::$server->get(IRootFolder::class);
 		$this->userManager = \OC::$server->get(IUserManager::class);
@@ -99,7 +94,6 @@ trait RealMobileSheetsTestTrait {
 			$this->entityMapper,
 			$this->songFileMapper,
 			$this->attributeMapper,
-			$this->miscMapper,
 			$this->libraryMapper,
 			$this->pathResolver,
 			$this->rootFolder,
@@ -109,24 +103,6 @@ trait RealMobileSheetsTestTrait {
 			null,
 			$this->setlistItemMapper,
 			$this->bookmarkMapper,
-			null,
-			$sublibraryService,
-		);
-
-		$this->exporter = new MobileSheetsSqliteExporter(
-			$this->songMapper,
-			$this->entityMapper,
-			$this->songFileMapper,
-			$this->attributeMapper,
-			$this->miscMapper,
-			$this->libraryMapper,
-			$this->pathResolver,
-			$this->rootFolder,
-			$this->userManager,
-			$logger,
-			null,
-			$this->bookmarkMapper,
-			$this->setlistItemMapper,
 			null,
 			$sublibraryService,
 		);
@@ -274,7 +250,7 @@ trait RealMobileSheetsTestTrait {
 
 	protected function createLibraryIntegrityService(?LibraryService $libraryService = null): LibraryIntegrityService {
 		$logger = new NullLogger();
-		$libraryService ??= new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$libraryService ??= new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,
@@ -296,7 +272,6 @@ trait RealMobileSheetsTestTrait {
 			$this->songFileMapper,
 			$this->libraryMapper,
 			$this->attributeMapper,
-			$this->miscMapper,
 		);
 	}
 }

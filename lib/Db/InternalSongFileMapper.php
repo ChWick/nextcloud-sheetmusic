@@ -496,24 +496,7 @@ class InternalSongFileMapper {
 			->from(InternalSongMapper::TABLE_NAME)
 			->where($songQb->expr()->eq('id', $songQb->createNamedParameter($file->songId, IQueryBuilder::PARAM_INT)))
 			->setMaxResults(1);
-		$libId = $songQb->executeQuery()->fetchOne();
-		if ($libId === false) {
-			return;
-		}
-
-		$miscQb = $this->db->getQueryBuilder();
-		if ($hardDelete) {
-			$miscQb->delete(InternalMiscMapper::DATA_TABLE_NAME);
-		} else {
-			$miscQb->update(InternalMiscMapper::DATA_TABLE_NAME)
-				->set('deleted_at', $miscQb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
-				->set('updated_at', $miscQb->createNamedParameter($now, IQueryBuilder::PARAM_INT));
-		}
-
-		$miscQb->where($miscQb->expr()->eq('library_id', $miscQb->createNamedParameter((int)$libId, IQueryBuilder::PARAM_INT)))
-			->andWhere($miscQb->expr()->eq('table_name', $miscQb->createNamedParameter('Files', IQueryBuilder::PARAM_STR)))
-			->andWhere($miscQb->expr()->eq('record_id', $miscQb->createNamedParameter((string)$file->clientId, IQueryBuilder::PARAM_STR)));
-		$miscQb->executeStatement();
+		$songQb->executeQuery()->fetchOne();
 	}
 
 	/**

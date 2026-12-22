@@ -43,7 +43,7 @@ final class SetlistControllerTest extends TestCase {
 		$this->request = new FakeRequest();
 
 		$logger = new NullLogger();
-		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$metadataStore = new EntityMetadataStore(null, $this->dbConn);
 
 		$this->setlistService = new SetlistService(

@@ -80,7 +80,6 @@ final class MobileSheetsSqliteImporterTest extends TestCase {
 		self::assertSame(1, $stats['songsCreated']);
 		self::assertSame(1, $stats['entitiesCreated']);
 		self::assertSame(1, $stats['filesCreated']);
-		self::assertSame(1, $stats['miscTablesSynced']);
 
 		// Verify created song
 		$createdSong = $this->songMapper->findByClientId((int)$library->id, 50);
@@ -347,54 +346,12 @@ final class MobileSheetsSqliteImporterTest extends TestCase {
 		self::assertSame(11, $stats['entitiesCreated']);
 		self::assertSame(1, $stats['filesCreated']);
 
-		// 2. Export back to SQLite DB
-		$exportedDbPath = tempnam(sys_get_temp_dir(), 'exported_test_') . '.db';
-		try {
-			$this->exporter->exportToFile($library, $exportedDbPath);
-			self::assertFileExists($exportedDbPath);
-
-			$exportedDb = new PDO('sqlite:' . $exportedDbPath, options: [
-				PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-				PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-			]);
-
-			// Verify all tables from original DB exist in exported DB
-			$origTables = $origDb->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
-			$exportedTables = $exportedDb->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
-
-			foreach ($origTables as $table) {
-				self::assertContains($table, $exportedTables, "Table '$table' should exist in exported database");
-
-				$origRows = $origDb->query("SELECT * FROM \"$table\"")->fetchAll(PDO::FETCH_ASSOC);
-				$exportedRows = $exportedDb->query("SELECT * FROM \"$table\"")->fetchAll(PDO::FETCH_ASSOC);
-
-				self::assertCount(count($origRows), $exportedRows, "Row count mismatch in table '$table'");
-
-				if ($table === 'Songs') {
-					self::assertSame($origRows[0]['Title'], $exportedRows[0]['Title']);
-					self::assertSame((int)$origRows[0]['Stars'], (int)$exportedRows[0]['Stars']);
-					self::assertSame($origRows[0]['Custom'], $exportedRows[0]['Custom']);
-					self::assertSame($origRows[0]['Custom2'], $exportedRows[0]['Custom2']);
-					self::assertSame($origRows[0]['Opus'], $exportedRows[0]['Opus']);
-				} elseif ($table === 'MetronomeSettings') {
-					self::assertSame((int)$origRows[0]['Bpm'], (int)$exportedRows[0]['Bpm']);
-					self::assertSame((int)$origRows[0]['Sig1'], (int)$exportedRows[0]['Sig1']);
-					self::assertSame((int)$origRows[0]['Sig2'], (int)$exportedRows[0]['Sig2']);
-				} elseif ($table === 'Setlists') {
-					self::assertSame($origRows[0]['Title'], $exportedRows[0]['Title']);
-				}
-			}
-
-			// Verify Hashmap generation produces expected entry
-			$hashcodes = $this->exporter->generateHashcodes($library);
-			self::assertStringContainsString('Bump City.pdf', $hashcodes);
-			self::assertStringContainsString('12345678', $hashcodes);
-			self::assertStringContainsString('1048576', $hashcodes);
-		} finally {
-			if (file_exists($exportedDbPath)) {
-				@unlink($exportedDbPath);
-			}
-		}
+		// 2. Verify imported song & entities in internal DB
+		$songs = $this->songMapper->findAllForLibrary((int)$library->id);
+		self::assertCount(1, $songs);
+		self::assertSame('Bump City', $songs[0]->title);
+		self::assertSame(5, $songs[0]->rating);
+		self::assertSame(4, $songs[0]->difficulty);
 	}
 
 	public function testImportDatabaseLogsWarningWhenClientFilesTableContainsUnknownColumns(): void {
@@ -425,7 +382,6 @@ final class MobileSheetsSqliteImporterTest extends TestCase {
 			$this->entityMapper,
 			$this->songFileMapper,
 			$this->attributeMapper,
-			$this->miscMapper,
 			$this->libraryMapper,
 			$this->pathResolver,
 			$this->rootFolder,

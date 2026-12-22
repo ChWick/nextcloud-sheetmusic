@@ -131,14 +131,13 @@ class LibraryController extends OCSController {
 		?bool $autoPaths = null,
 		?bool $autoPdfMetadata = null,
 		?string $namingRulePreset = null,
-		?bool $mobilesheetsSyncEnabled = null,
 	): DataResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
 		}
 
-		$result = $this->libraryService->updateSettings($user->getUID(), $id, $autoPaths, $autoPdfMetadata, $namingRulePreset, $mobilesheetsSyncEnabled);
+		$result = $this->libraryService->updateSettings($user->getUID(), $id, $autoPaths, $autoPdfMetadata, $namingRulePreset);
 		return $result === null
 			? new DataResponse([], Http::STATUS_NOT_FOUND)
 			: new DataResponse(['library' => $result]);

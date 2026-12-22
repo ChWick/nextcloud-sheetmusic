@@ -21,7 +21,6 @@ final class LibraryServiceTest extends TestCase {
 			$this->libraryMapper,
 			$this->rootFolder,
 			new NullLogger(),
-			exporter: $this->exporter,
 		);
 	}
 
@@ -59,14 +58,11 @@ final class LibraryServiceTest extends TestCase {
 		self::assertFileExists($path);
 	}
 
-	public function testGetDatabasePathResolvesVirtualLibraryWithUserScopedCachePath(): void {
+	public function testGetDatabasePathReturnsNullWhenNoPhysicalDbExists(): void {
 		$lib = $this->createTestLibrary('/VirtualNoten', 'admin');
 		$path = $this->service->getDatabasePath('admin', (int)$lib->id);
 
-		self::assertNotNull($path);
-		self::assertFileExists($path);
-		$owner = function_exists('posix_geteuid') ? (string)posix_geteuid() : (string)getmyuid();
-		self::assertStringContainsString('sheetmusic_cache_' . $owner, $path);
+		self::assertNull($path);
 	}
 
 	public function testGetLibrariesReturnsUserLibraries(): void {
@@ -157,7 +153,6 @@ final class LibraryServiceTest extends TestCase {
 			$this->libraryMapper,
 			$this->rootFolder,
 			new NullLogger(),
-			exporter: $this->exporter,
 			importer: $this->importer,
 			reconciler: $reconciler,
 			progressService: $progressService,
@@ -224,38 +219,12 @@ final class LibraryServiceTest extends TestCase {
 	public function testUpdateSettingsUpdatesAndReturnsLibrary(): void {
 		$lib = $this->createTestLibrary('/Noten/update_settings.db', 'admin');
 
-		self::assertFalse($lib->mobilesheetsSyncEnabled);
-
-		$result = $this->service->updateSettings('admin', (int)$lib->id, false, true, 'artist', true);
+		$result = $this->service->updateSettings('admin', (int)$lib->id, false, true, 'artist');
 		self::assertNotNull($result);
 		self::assertFalse($result->autoPaths);
 		self::assertTrue($result->autoPdfMetadata);
 		self::assertSame('artist', $result->namingRulePreset);
-		self::assertTrue($result->mobilesheetsSyncEnabled);
 		self::assertSame('artist', $this->service->getNamingRulePreset('admin', (int)$lib->id));
-	}
-
-	public function testAddLibrarySetsMobilesheetsSyncEnabledOnlyForMobilesheetsImport(): void {
-		$plainPath = '/PlainLib_' . bin2hex(random_bytes(4));
-		$this->service->addLibrary('admin', $plainPath, false);
-
-		$dbDir = '/MsImportLib_' . bin2hex(random_bytes(4));
-		$this->service->addLibrary('admin', $dbDir . '/mobilesheets.db', false);
-
-		$libs = $this->libraryMapper->findAllForUser('admin');
-		$byPath = [];
-		foreach ($libs as $lib) {
-			if ($lib->path === $plainPath || $lib->path === $dbDir) {
-				$this->createdLibraryIds[] = (int)$lib->id;
-				$byPath[$lib->path] = $lib;
-			}
-		}
-
-		self::assertArrayHasKey($plainPath, $byPath);
-		self::assertFalse($byPath[$plainPath]->mobilesheetsSyncEnabled);
-
-		self::assertArrayHasKey($dbDir, $byPath);
-		self::assertTrue($byPath[$dbDir]->mobilesheetsSyncEnabled);
 	}
 
 	public function testUpdateSettingsReturnsNullWhenLibraryNotFound(): void {

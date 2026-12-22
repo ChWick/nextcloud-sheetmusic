@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Service;
 
-use OCA\SheetMusic\Db\InternalAnnotationSyncMapper;
 use OCA\SheetMusic\Db\InternalSongAnnotation;
 use OCA\SheetMusic\Db\InternalSongAnnotationMapper;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
@@ -20,7 +19,6 @@ use PDO;
 class SongAnnotationService {
 	public function __construct(
 		private InternalSongAnnotationMapper $annotationMapper,
-		private ?InternalAnnotationSyncMapper $syncMapper = null,
 		private ?MobileSheetsAnnotationAdapter $mobileSheetsAdapter = null,
 		private ?ForScoreAnnotationAdapter $forScoreAdapter = null,
 		private ?InternalSongFileMapper $songFileMapper = null,
@@ -80,20 +78,6 @@ class SongAnnotationService {
 		$importedUuids = [];
 
 		foreach ($imported as $ann) {
-			$clientRecId = (string)($ann->data['clientRecordId'] ?? '');
-			$scopedClientRecId = $clientRecId !== '' ? "{$songId}:{$clientRecId}" : '';
-			if ($clientRecId !== '' && $this->syncMapper !== null) {
-				$existingId = $this->syncMapper->findAnnotationId('mobilesheets', $scopedClientRecId)
-					?? $this->syncMapper->findAnnotationId('mobilesheets', $clientRecId);
-				if ($existingId !== null) {
-					$existingAnn = $this->annotationMapper->findById($existingId);
-					if ($existingAnn !== null && $existingAnn->songId === $songId) {
-						$ann->id = $existingAnn->id;
-						$ann->uuid = $existingAnn->uuid;
-					}
-				}
-			}
-
 			// Fingerprint fallback: match by page, type, and geometry to prevent duplicate creation if client renumbered IDs
 			if ($ann->id === null) {
 				foreach ($existing as $old) {
@@ -115,25 +99,17 @@ class SongAnnotationService {
 			$savedAnn = $this->saveAnnotation($ann);
 			if ($savedAnn->id !== null) {
 				$importedUuids[$savedAnn->uuid] = true;
-				if ($clientRecId !== '' && $this->syncMapper !== null) {
-					$this->syncMapper->link($savedAnn->id, 'mobilesheets', $scopedClientRecId);
-				}
 			}
 			$saved[] = $savedAnn;
 		}
 
-		// Reconcile deletions: any annotation previously synced from MobileSheets that is missing in the incoming set was deleted on client
+		// Reconcile deletions: any annotation previously imported from MobileSheets that is missing in the incoming set
 		foreach ($existing as $old) {
 			if ($old->id === null || isset($importedUuids[$old->uuid])) {
 				continue;
 			}
-			$clientRecId = $this->syncMapper?->findClientRecordId($old->id, 'mobilesheets');
-			$isFromMobileSheets = $clientRecId !== null || str_starts_with($old->uuid, 'mobilesheets');
-			if ($isFromMobileSheets) {
+			if (str_starts_with($old->uuid, 'mobilesheets')) {
 				$this->annotationMapper->delete($old->id, soft: true);
-				if ($this->syncMapper !== null) {
-					$this->syncMapper->unlink($old->id, 'mobilesheets');
-				}
 			}
 		}
 
@@ -151,37 +127,15 @@ class SongAnnotationService {
 		float $sourceHeight = 842.0,
 	): void {
 		$annotations = $this->annotationMapper->findForSong($songId, includeDeleted: false);
-		$clientRecordIds = [];
-		if ($this->syncMapper !== null) {
-			foreach ($annotations as $ann) {
-				if ($ann->id !== null) {
-					$recId = $this->syncMapper->findClientRecordId($ann->id, 'mobilesheets');
-					if ($recId !== null) {
-						if (str_contains($recId, ':')) {
-							$recId = explode(':', $recId, 2)[1];
-						}
-						if (is_numeric($recId)) {
-							$clientRecordIds[$ann->id] = (int)$recId;
-						}
-					}
-				}
-			}
-		}
 
-		$mapped = $this->mobileSheetsAdapter->exportAnnotations(
+		$this->mobileSheetsAdapter->exportAnnotations(
 			$db,
 			$clientSongId,
 			$annotations,
 			$sourceWidth,
 			$sourceHeight,
-			$clientRecordIds,
+			[],
 		);
-
-		if ($this->syncMapper !== null && !empty($mapped)) {
-			foreach ($mapped as $annId => $baseId) {
-				$this->syncMapper->link($annId, 'mobilesheets', "{$songId}:{$baseId}");
-			}
-		}
 	}
 
 	/**
@@ -200,11 +154,7 @@ class SongAnnotationService {
 		$imported = $this->forScoreAdapter->importAnnotations($forScoreRecords, $songId, $fileId, $pdfWidth, $pdfHeight);
 		$saved = [];
 		foreach ($imported as $ann) {
-			$savedAnn = $this->annotationMapper->save($ann);
-			if ($this->syncMapper !== null && $savedAnn->id !== null) {
-				$this->syncMapper->link($savedAnn->id, 'forscore', $savedAnn->uuid);
-			}
-			$saved[] = $savedAnn;
+			$saved[] = $this->annotationMapper->save($ann);
 		}
 		return $saved;
 	}

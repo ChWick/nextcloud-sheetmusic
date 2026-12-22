@@ -12,7 +12,6 @@ namespace OCA\SheetMusic\Sync\MobileSheets;
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalLibrary;
-use OCA\SheetMusic\Db\InternalMiscMapper;
 use OCA\SheetMusic\Db\InternalSetlistItemMapper;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongAttributeMapper;
@@ -45,7 +44,6 @@ class MobileSheetsSqliteImporter {
 		private InternalEntityMapper $entityMapper,
 		private InternalSongFileMapper $songFileMapper,
 		private InternalSongAttributeMapper $attributeMapper,
-		private InternalMiscMapper $miscMapper,
 		private LibraryMapper $libraryMapper,
 		private MobileSheetsPathResolver $pathResolver,
 		private IRootFolder $rootFolder,
@@ -61,7 +59,6 @@ class MobileSheetsSqliteImporter {
 		$this->entityMerger = $entityMerger ?? new MobileSheetsEntityMerger(
 			$this->entityMapper,
 			$this->songMapper,
-			$this->miscMapper,
 			$this->setlistItemMapper,
 		);
 	}
@@ -177,10 +174,7 @@ class MobileSheetsSqliteImporter {
 				// 7. Annotations
 				$this->mergeAnnotations($db, $lib, $updatedSongClientIds);
 
-				// 8. Misc Tables (Setlists, Bookmarks, AudioFiles, etc.)
-				$this->mergeMiscTables($db, $lib, $user, $stats);
-
-				// 9. Update library modified timestamp
+				// 8. Update library modified timestamp
 				$this->libraryMapper->touch((int)$lib->id);
 
 				// 10. Snapshot synced songs into history
@@ -609,11 +603,6 @@ class MobileSheetsSqliteImporter {
 							$stats['songsDeleted']++;
 						}
 					}
-					$this->miscMapper->deleteMiscData($libraryId, 'mobilesheets', 'Songs', (string)$clientId);
-					$songUuid = $song?->uuid ?? $meta['uuid'] ?? null;
-					if ($songUuid !== null) {
-						$this->miscMapper->deleteMiscDataForSong($libraryId, 'mobilesheets', $songUuid);
-					}
 				}
 			}
 		}
@@ -898,110 +887,6 @@ class MobileSheetsSqliteImporter {
 
 			$this->annotationService->importFromMobileSheets($db, $song->id, $fileId, $song->clientId);
 		}
-	}
-
-	/**
-	 * @param array<string, int> $stats
-	 */
-	private function mergeMiscTables(PDO $db, InternalLibrary $lib, ?IUser $user, array &$stats): void {
-		$libraryId = $lib->id;
-		$stmt = $db->query("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
-		if ($stmt === false) {
-			return;
-		}
-
-		$songs = $this->songMapper->findAllForLibrary($libraryId, includeDeleted: true);
-		$songByClientId = [];
-		$songUuidByClientId = [];
-		$deletedSongClientIds = [];
-		foreach ($songs as $s) {
-			if ($s->clientId !== null) {
-				$songByClientId[$s->clientId] = $s;
-				$songUuidByClientId[$s->clientId] = $s->uuid;
-				if ($s->deletedAt !== null) {
-					$deletedSongClientIds[$s->clientId] = true;
-				}
-			}
-		}
-
-		$entities = $this->entityMapper->findAllForLibrary($libraryId, includeDeleted: true);
-		$deletedEntityClientIdsByTable = [];
-		foreach ($entities as $e) {
-			$cfg = MobileSheetsEntityConfig::BY_TYPE[$e->type] ?? null;
-			if ($e->clientId !== null && $e->deletedAt !== null && $cfg !== null) {
-				$deletedEntityClientIdsByTable[strtolower($cfg['table'])][$e->clientId] = true;
-			}
-		}
-
-		while ($row = $stmt->fetch()) {
-			$tableName = (string)$row['name'];
-			$lowerTable = strtolower($tableName);
-			$sql = (string)$row['sql'];
-
-			if ($lowerTable === '_nc_sync_metadata') {
-				continue;
-			}
-
-			// Save DDL schema
-			$this->miscMapper->saveMiscSchema($libraryId, 'mobilesheets', $tableName, $sql);
-
-			// Files table rows are exclusively managed via sheetmusic_song_files and filesystem
-			if ($lowerTable === 'files') {
-				continue;
-			}
-
-			// Save rows
-			$rowsStmt = $db->query('SELECT * FROM "' . str_replace('"', '""', $tableName) . '" ORDER BY rowid ASC');
-			if ($rowsStmt === false) {
-				continue;
-			}
-
-			$hasRows = false;
-			$uploadedRecordIds = [];
-			while ($dataRow = $rowsStmt->fetch()) {
-				$hasRows = true;
-				$recordId = self::extractRecordId($dataRow);
-
-				$refSongClientId = match (true) {
-					$lowerTable === 'songs' => isset($dataRow['Id']) && is_numeric($dataRow['Id']) ? (int)$dataRow['Id'] : null,
-					$lowerTable === 'recent' && isset($dataRow['Song']) && is_numeric($dataRow['Song']) => (int)$dataRow['Song'],
-					isset($dataRow['SongId']) && is_numeric($dataRow['SongId']) => (int)$dataRow['SongId'],
-					default => null,
-				};
-
-				// Skip rows that correspond to records tombstoned in Nextcloud
-				if ($refSongClientId !== null && isset($deletedSongClientIds[$refSongClientId])) {
-					$this->miscMapper->deleteMiscData($libraryId, 'mobilesheets', $tableName, $recordId);
-					continue;
-				}
-				if (isset($deletedEntityClientIdsByTable[$lowerTable]) && isset($dataRow['Id']) && isset($deletedEntityClientIdsByTable[$lowerTable][(int)$dataRow['Id']])) {
-					$this->miscMapper->deleteMiscData($libraryId, 'mobilesheets', $tableName, $recordId);
-					continue;
-				}
-
-				$uploadedRecordIds[$recordId] = true;
-				$songUuid = $refSongClientId !== null ? ($songUuidByClientId[$refSongClientId] ?? null) : null;
-
-				$this->miscMapper->saveMiscData($libraryId, 'mobilesheets', $tableName, $recordId, $dataRow, $songUuid);
-			}
-
-			// Reconcile deleted rows in misc data for this table
-			$existingMiscRows = $this->miscMapper->getMiscDataForTable($libraryId, 'mobilesheets', $tableName, includeDeleted: false);
-			foreach ($existingMiscRows as $existingRow) {
-				$existingRecordId = self::extractRecordId($existingRow);
-				if (!isset($uploadedRecordIds[$existingRecordId])) {
-					$this->miscMapper->deleteMiscData($libraryId, 'mobilesheets', $tableName, $existingRecordId);
-				}
-			}
-
-			if ($hasRows && !MobileSheetsEntityConfig::isCoreManaged($tableName)) {
-				$stats['miscTablesSynced']++;
-			}
-		}
-
-		// Preserve SQLite PRAGMA user_version so that exported databases match client schema version
-		$userVersion = (int)$db->query('PRAGMA user_version')->fetchColumn();
-		$this->miscMapper->savePragmaUserVersion($libraryId, 'mobilesheets', $userVersion);
 	}
 
 	private function resolveFileIdFromPath(

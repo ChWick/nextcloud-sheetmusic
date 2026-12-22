@@ -29,7 +29,7 @@ final class LibraryOrphanScannerTest extends TestCase {
 		parent::setUp();
 		$this->setUpRealMobileSheetsEnvironment();
 		$logger = new \Psr\Log\NullLogger();
-		$libraryService = new \OCA\SheetMusic\Service\LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$libraryService = new \OCA\SheetMusic\Service\LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$this->fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,

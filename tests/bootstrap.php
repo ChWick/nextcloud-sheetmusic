@@ -16,7 +16,6 @@ require_once __DIR__ . '/TestSupport/MobileSheetsTestDatabase.php';
 require_once __DIR__ . '/TestSupport/TestUtils.php';
 require_once __DIR__ . '/TestSupport/RealMobileSheetsTestTrait.php';
 require_once __DIR__ . '/TestSupport/MobileSheetsDatabasePresets.php';
-require_once __DIR__ . '/TestSupport/MobileSheetsEndToEndSyncHarness.php';
 require_once __DIR__ . '/TestSupport/InternalQueryResult.php';
 require_once __DIR__ . '/TestSupport/FakeUserSession.php';
 require_once __DIR__ . '/TestSupport/FakeRequest.php';
@@ -70,9 +69,7 @@ $legacyAliases = [
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsMetronomeSettings' => 'OCA\SheetMusic\Db\MobileSheetsMetronomeSettings',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsTempo' => 'OCA\SheetMusic\Db\MobileSheetsTempo',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsAudioFile' => 'OCA\SheetMusic\Db\MobileSheetsAudioFile',
-	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteExporter' => 'OCA\SheetMusic\Service\MobileSheetsSqliteExporter',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteImporter' => 'OCA\SheetMusic\Service\MobileSheetsSqliteImporter',
-	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityExporter' => 'OCA\SheetMusic\Service\MobileSheetsEntityExporter',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsEntityMerger' => 'OCA\SheetMusic\Service\MobileSheetsEntityMerger',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBaselineSchema' => 'OCA\SheetMusic\Service\MobileSheetsBaselineSchema',
 	'OCA\SheetMusic\Sync\MobileSheets\MobileSheetsTableHelper' => 'OCA\SheetMusic\Service\MobileSheetsTableHelper',

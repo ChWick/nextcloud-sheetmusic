@@ -297,12 +297,8 @@ class FileManager {
 
 		$databasePath ??= $this->libraryService?->getDatabasePath($user->getUID(), $libraryId);
 
-		if ($databasePath === null || $databasePath === false) {
-			throw new \Exception("Could not retrieve local file path for library with ID $libraryId");
-		}
-
 		return [
-			'databasePath' => $databasePath,
+			'databasePath' => is_string($databasePath) ? $databasePath : '',
 			'targetFolder' => $targetFolder,
 		];
 	}

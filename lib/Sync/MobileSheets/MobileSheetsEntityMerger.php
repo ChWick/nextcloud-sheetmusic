@@ -11,7 +11,6 @@ namespace OCA\SheetMusic\Sync\MobileSheets;
 
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalEntityMapper;
-use OCA\SheetMusic\Db\InternalMiscMapper;
 use OCA\SheetMusic\Db\InternalSetlistItem;
 use OCA\SheetMusic\Db\InternalSetlistItemMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
@@ -27,7 +26,6 @@ class MobileSheetsEntityMerger {
 	public function __construct(
 		private InternalEntityMapper $entityMapper,
 		private InternalSongMapper $songMapper,
-		private InternalMiscMapper $miscMapper,
 		private ?InternalSetlistItemMapper $setlistItemMapper = null,
 	) {
 	}
@@ -356,7 +354,6 @@ class MobileSheetsEntityMerger {
 						$this->entityMapper->delete($entity->id, hardDelete: false);
 						$stats['entitiesDeleted']++;
 					}
-					$this->miscMapper->deleteMiscData($libraryId, 'mobilesheets', $tableName, (string)$clientId);
 				}
 			}
 		}

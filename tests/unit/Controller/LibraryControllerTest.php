@@ -41,7 +41,7 @@ final class LibraryControllerTest extends TestCase {
 		$this->user = $this->userManager->get('admin');
 
 		$logger = new NullLogger();
-		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter, progressService: new \OCA\SheetMusic\Service\ImportProgressService());
+		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, progressService: new \OCA\SheetMusic\Service\ImportProgressService());
 		$this->userSession = new FakeUserSession($this->user);
 		$this->request = new FakeRequest();
 

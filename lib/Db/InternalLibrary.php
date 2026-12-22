@@ -27,7 +27,6 @@ class InternalLibrary implements \JsonSerializable {
 		public ?int $sublibraryId = null,
 		public ?string $sublibraryName = null,
 		public string $namingRulePreset = 'auto',
-		public bool $mobilesheetsSyncEnabled = false,
 	) {
 	}
 
@@ -72,7 +71,6 @@ class InternalLibrary implements \JsonSerializable {
 			sublibraryId: isset($row['sublibrary_id']) ? (int)$row['sublibrary_id'] : (isset($row['sublibraryId']) ? (int)$row['sublibraryId'] : null),
 			sublibraryName: isset($row['sublibrary_name']) ? (string)$row['sublibrary_name'] : (isset($row['sublibraryName']) ? (string)$row['sublibraryName'] : null),
 			namingRulePreset: (string)($row['naming_rule_preset'] ?? $row['namingRulePreset'] ?? 'auto'),
-			mobilesheetsSyncEnabled: (bool)($row['mobilesheets_sync_enabled'] ?? $row['mobilesheetsSyncEnabled'] ?? false),
 		);
 	}
 
@@ -89,7 +87,7 @@ class InternalLibrary implements \JsonSerializable {
 	}
 
 	/**
-	 * @return array{id: int|null, path: string, folderId: int|null, autoPaths: bool, autoPdfMetadata: bool, isShared: bool, ownerId: string, ownerDisplayName: string, permission: string, canWrite: bool, sublibraryId?: int|null, sublibraryName?: string|null, namingRulePreset: string, mobilesheetsSyncEnabled: bool}
+	 * @return array{id: int|null, path: string, folderId: int|null, autoPaths: bool, autoPdfMetadata: bool, isShared: bool, ownerId: string, ownerDisplayName: string, permission: string, canWrite: bool, sublibraryId?: int|null, sublibraryName?: string|null, namingRulePreset: string}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -106,7 +104,6 @@ class InternalLibrary implements \JsonSerializable {
 			'sublibraryId' => $this->sublibraryId,
 			'sublibraryName' => $this->sublibraryName,
 			'namingRulePreset' => $this->namingRulePreset,
-			'mobilesheetsSyncEnabled' => $this->mobilesheetsSyncEnabled,
 		];
 	}
 }

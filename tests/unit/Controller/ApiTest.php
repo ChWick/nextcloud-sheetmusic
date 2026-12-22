@@ -47,7 +47,7 @@ final class ApiTest extends TestCase {
 		$this->userSession = new FakeUserSession($this->user);
 
 		$logger = new NullLogger();
-		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger, exporter: $this->exporter);
+		$this->libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, $logger);
 		$this->fileManager = new FileManager(
 			$this->libraryMapper,
 			$this->rootFolder,

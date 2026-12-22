@@ -6,10 +6,8 @@ namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\InternalLibrary;
 use OCA\SheetMusic\Db\LibraryMapper;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteExporter;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteImporter;
 use OCP\Files\IRootFolder;
-use OCP\IUser;
 use Psr\Log\LoggerInterface;
 
 class LibraryService {
@@ -17,7 +15,6 @@ class LibraryService {
 		private LibraryMapper $libraryMapper,
 		private IRootFolder $rootFolder,
 		private LoggerInterface $logger,
-		private ?MobileSheetsSqliteExporter $exporter = null,
 		private ?MobileSheetsSqliteImporter $importer = null,
 		private ?LibraryReconciler $reconciler = null,
 		private ?ImportProgressService $progressService = null,
@@ -108,63 +105,10 @@ class LibraryService {
 				}
 			}
 		} catch (\Throwable) {
-			// Fall through to virtual export
+			// No physical .db file in folder
 		}
 
-		// 2. Purely virtual library: generate/retrieve cached SQLite file
-		$databasePath = $this->getVirtualDatabasePath($userId, $libraryId);
-		if ($databasePath === null) {
-			return null;
-		}
-
-		return [$libraryPath, $databasePath];
-	}
-
-	public function exportDatabaseToFile(int $libraryId, string $targetPath, IUser|string|null $user = null): void {
-		$this->exporter?->exportToFile($libraryId, $targetPath, $user);
-	}
-
-	public function generateHashcodes(int $libraryId): string {
-		return $this->exporter?->generateHashcodes($libraryId) ?? '';
-	}
-
-	public function getVirtualDatabasePath(string $userId, int $libraryId): ?string {
-		if ($this->exporter === null) {
-			return null;
-		}
-
-		$cacheFile = $this->getCacheFilePath($libraryId);
-		$cacheDir = dirname($cacheFile);
-		if (!is_dir($cacheDir)) {
-			@mkdir($cacheDir, 0700, true);
-		}
-
-		$library = $this->libraryMapper->findById($libraryId);
-		if ($library === null) {
-			return null;
-		}
-
-		$updatedAt = $library->updatedAt;
-		if (!file_exists($cacheFile) || filemtime($cacheFile) < $updatedAt) {
-			$partPath = $cacheFile . '.' . bin2hex(random_bytes(4)) . '.part';
-			try {
-				$this->exporter->exportToFile($libraryId, $partPath, $userId);
-				rename($partPath, $cacheFile);
-			} catch (\Throwable $e) {
-				$this->logger->error('Failed to export virtual SQLite database', [
-					'exception' => $e,
-					'libraryId' => $libraryId,
-					'userId' => $userId,
-				]);
-				return null;
-			} finally {
-				if (file_exists($partPath)) {
-					@unlink($partPath);
-				}
-			}
-		}
-
-		return $cacheFile;
+		return null;
 	}
 
 	public function getDatabasePath(string $userId, int $libraryId): ?string {
@@ -254,7 +198,7 @@ class LibraryService {
 		};
 
 		try {
-			$this->libraryMapper->addForUser($userId, $libraryPath, $folderId, $isMobileSheets);
+			$this->libraryMapper->addForUser($userId, $libraryPath, $folderId);
 			$libraries = $this->libraryMapper->findAllForUser($userId);
 			$added = null;
 			foreach ($libraries as $lib) {
@@ -268,10 +212,7 @@ class LibraryService {
 				$libraryId = (int)$added->id;
 				$this->ensureSongsFolder($userId, $libraryPath);
 				if ($importExistingDb) {
-					$importedMobileSheets = $this->importExistingPhysicalDatabase($libraryId, $libraryPath, $path, $targetDbRel, $userId, $progressCallback);
-					if ($importedMobileSheets && !$isMobileSheets) {
-						$this->libraryMapper->setSettingsForUser($userId, $libraryId, mobilesheetsSyncEnabled: true);
-					}
+					$this->importExistingPhysicalDatabase($libraryId, $libraryPath, $path, $targetDbRel, $userId, $progressCallback);
 				}
 				$this->reconcileNewLibrary($libraryId, $userId, $progressCallback, $importPdfMetadata);
 			}
@@ -434,7 +375,6 @@ class LibraryService {
 		?bool $autoPaths = null,
 		?bool $autoPdfMetadata = null,
 		?string $namingRulePreset = null,
-		?bool $mobilesheetsSyncEnabled = null,
 	): ?InternalLibrary {
 		$lib = $this->libraryMapper->findById($libraryId);
 		if ($lib === null) {
@@ -446,7 +386,7 @@ class LibraryService {
 		if ($namingRulePreset !== null && !in_array($namingRulePreset, SongPathNamingRule::PRESETS, true)) {
 			throw new \InvalidArgumentException('Invalid naming rule preset: ' . $namingRulePreset);
 		}
-		$this->libraryMapper->setSettingsForUser($userId, $libraryId, $autoPaths, $autoPdfMetadata, $namingRulePreset, $mobilesheetsSyncEnabled);
+		$this->libraryMapper->setSettingsForUser($userId, $libraryId, $autoPaths, $autoPdfMetadata, $namingRulePreset);
 		return $this->libraryMapper->findForUser($userId, $libraryId);
 	}
 }

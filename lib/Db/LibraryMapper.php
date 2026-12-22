@@ -81,7 +81,7 @@ class LibraryMapper {
 		$qb->executeStatement();
 	}
 
-	public function addForUser(string $userId, string $path, ?int $folderId = null, bool $mobilesheetsSyncEnabled = false): void {
+	public function addForUser(string $userId, string $path, ?int $folderId = null): void {
 		$check = $this->db->getQueryBuilder();
 		$check->select('path')
 			->from(self::TABLE_NAME)
@@ -102,7 +102,6 @@ class LibraryMapper {
 			->setValue('auto_paths', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
 			->setValue('auto_pdf_metadata', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
 			->setValue('naming_rule_preset', $qb->createNamedParameter('auto', IQueryBuilder::PARAM_STR))
-			->setValue('mobilesheets_sync_enabled', $qb->createNamedParameter($mobilesheetsSyncEnabled, IQueryBuilder::PARAM_BOOL))
 			->setValue('created_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
 			->setValue('updated_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT));
 		$qb->executeStatement();
@@ -209,13 +208,11 @@ class LibraryMapper {
 		?bool $autoPaths = null,
 		?bool $autoPdfMetadata = null,
 		?string $namingRulePreset = null,
-		?bool $mobilesheetsSyncEnabled = null,
 	): void {
 		$updates = [
 			'auto_paths' => [$autoPaths, IQueryBuilder::PARAM_BOOL],
 			'auto_pdf_metadata' => [$autoPdfMetadata, IQueryBuilder::PARAM_BOOL],
 			'naming_rule_preset' => [$namingRulePreset, IQueryBuilder::PARAM_STR],
-			'mobilesheets_sync_enabled' => [$mobilesheetsSyncEnabled, IQueryBuilder::PARAM_BOOL],
 		];
 
 		$qb = $this->db->getQueryBuilder();

@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace Service;
 
-use OCA\SheetMusic\Db\InternalAnnotationSyncMapper;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\InternalSongAnnotation;
 use OCA\SheetMusic\Db\InternalSongFile;
@@ -29,10 +28,8 @@ final class SongAnnotationServiceTest extends TestCase {
 		parent::setUp();
 		$this->setUpRealMobileSheetsEnvironment();
 		$library = $this->createTestLibrary('AnnotationService Test Lib');
-		$syncMapper = new InternalAnnotationSyncMapper($this->dbConn);
 		$this->service = new SongAnnotationService(
 			$this->annotationMapper,
-			$syncMapper,
 			songFileMapper: $this->songFileMapper,
 		);
 		$this->song = $this->songMapper->insert(new InternalSong(

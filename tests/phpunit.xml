@@ -6,7 +6,6 @@
 	<testsuites>
 		<testsuite name="core">
 			<directory suffix="Test.php">unit/Controller</directory>
-			<directory suffix="Test.php">unit/Dav</directory>
 			<directory suffix="Test.php">unit/Db</directory>
 			<directory suffix="Test.php">unit/Listener</directory>
 			<directory suffix="Test.php">unit/Migration</directory>
