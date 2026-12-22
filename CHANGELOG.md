@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- **Work Entity**: Added a dedicated `Work` taxonomy (single-value autocomplete in Song Editor, sidebar management view, filters, batch editing, Sub-libraries, and PDF Info metadata) for parent musical works such as operas, musicals, oratorios, and cycles.
+
+### Changed
+
+- **Simplified Musical Taxonomy**: Merged legacy `Collections` into `Books` (deduplicated automatically on upgrade), renamed `Custom Groups` to `Tags`, renamed `Source Types` to `Version Label` (removed from the sidebar and kept inline on the Versions panel & Song Editor), and unified all song-cluster UI labels under **Versions**.
+- **Database & Backend Cleanup**: Renamed `sheetmusic_song_clusters` to `sheetmusic_song_versions`, renamed `MobileSheetsSong` to `Song`, renamed `MobileSheetsPdfMetadata` to `PdfMetadataService` (adding `Work` and `Tags` metadata support), and remapped existing Sub-library and Smart Collection filter keys automatically.
+
+### Removed
+
+- **MobileSheets Live WebDAV Sync**: Removed the WebDAV virtual-file plugin (`mobilesheets.db` / `mobilesheets_hashcodes.txt`), SQLite exporter, `mobilesheets_sync_enabled` setting, and obsolete sync tables (`sheetmusic_annotation_sync`, `sheetmusic_misc_schema`, `sheetmusic_misc_data`), while keeping one-time `.db` library import.
+
 ## [0.2.6] - 2026-12-21
 
 ### Added
