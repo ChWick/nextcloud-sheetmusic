@@ -50,6 +50,9 @@ class EntityService {
 
 			$key = $normType === 'book' ? 'title' : 'name';
 			$result = ['id' => $created->id, $key => $nameOrTitle];
+			if ($normType === 'book') {
+				$result['name'] = $nameOrTitle;
+			}
 			if ($normType === 'year') {
 				$result['year'] = (int)$nameOrTitle;
 			}

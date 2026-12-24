@@ -95,10 +95,9 @@ final class EntityServiceTest extends TestCase {
 
 		$composers = $this->entityMapper->findAllForLibrary($this->libraryId, 'composer');
 		self::assertCount(1, $composers);
+		// Legacy 'collection' normalizes to 'book' in v0.3.0 taxonomy (Real Book + Jazz)
 		$books = $this->entityMapper->findAllForLibrary($this->libraryId, 'book');
-		self::assertCount(1, $books);
-		$collections = $this->entityMapper->findAllForLibrary($this->libraryId, 'collection');
-		self::assertCount(1, $collections);
+		self::assertCount(2, $books);
 		$artists = $this->entityMapper->findAllForLibrary($this->libraryId, 'artist');
 		self::assertCount(1, $artists);
 	}

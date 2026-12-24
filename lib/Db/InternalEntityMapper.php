@@ -83,11 +83,12 @@ class InternalEntityMapper {
 	}
 
 	public function findByName(int $libraryId, string $type, string $name): ?InternalEntity {
+		$normType = self::normalizeType($type);
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from(self::TABLE_NAME)
 			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->eq('type', $qb->createNamedParameter($type, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->eq('type', $qb->createNamedParameter($normType, IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->eq('name', $qb->createNamedParameter($name, IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->isNull('deleted_at'))
 			->setMaxResults(1);
@@ -110,7 +111,7 @@ class InternalEntityMapper {
 			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)));
 
 		if ($type !== null) {
-			$qb->andWhere($qb->expr()->eq('type', $qb->createNamedParameter($type, IQueryBuilder::PARAM_STR)));
+			$qb->andWhere($qb->expr()->eq('type', $qb->createNamedParameter(self::normalizeType($type), IQueryBuilder::PARAM_STR)));
 		}
 
 		if (!$includeDeleted) {
@@ -250,7 +251,7 @@ class InternalEntityMapper {
 			->andWhere($qb->expr()->isNull('e.deleted_at'));
 
 		if ($type !== null) {
-			$qb->andWhere($qb->expr()->eq('e.type', $qb->createNamedParameter($type, IQueryBuilder::PARAM_STR)));
+			$qb->andWhere($qb->expr()->eq('e.type', $qb->createNamedParameter(self::normalizeType($type), IQueryBuilder::PARAM_STR)));
 		}
 
 		$qb->orderBy('e.name', 'ASC');

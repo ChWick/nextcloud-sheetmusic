@@ -43,6 +43,12 @@ class ApiController extends OCSController {
 		'saveSongAnnotation' => ['songAnnotationController', 'saveAnnotation'],
 		'batchSongAnnotations' => ['songAnnotationController', 'batchAnnotations'],
 		'deleteSongAnnotation' => ['songAnnotationController', 'deleteAnnotation'],
+		'createCollection' => ['entityController', 'createBook'],
+		'deleteCollection' => ['entityController', 'deleteBook'],
+		'createCustomGroup' => ['entityController', 'createTag'],
+		'deleteCustomGroup' => ['entityController', 'deleteTag'],
+		'createSourceType' => ['entityController', 'createVersionLabel'],
+		'deleteSourceType' => ['entityController', 'deleteVersionLabel'],
 	];
 
 	private LibraryController $libraryController;

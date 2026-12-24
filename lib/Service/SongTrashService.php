@@ -222,16 +222,9 @@ class SongTrashService {
 	}
 
 	/**
-	 * Un-delete misc data rows for a restored song.
+	 * Retained as a no-op after v0.3.0 dropped the legacy sheetmusic_misc_data table.
 	 */
 	public function undeleteSongMiscData(string $songUuid): void {
-		if ($songUuid === '') {
-			return;
-		}
-		$qb = $this->db->getQueryBuilder();
-		$qb->update('sheetmusic_misc_data')
-			->set('deleted_at', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-			->where($qb->expr()->eq('song_uuid', $qb->createNamedParameter($songUuid, IQueryBuilder::PARAM_STR)))
-			->executeStatement();
+		// No-op: sheetmusic_misc_data was removed in Version1024Date20261222160000.
 	}
 }

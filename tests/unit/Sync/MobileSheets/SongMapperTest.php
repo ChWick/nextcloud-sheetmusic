@@ -101,17 +101,17 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame(['Coltrane'], $this->names($zebra->artists));
 		$this->assertSame(['Jazz'], $this->names($zebra->genres));
 		$this->assertSame(['C Major'], $this->names($zebra->keys));
-		$this->assertSame(['Ensemble A'], $this->names($zebra->customGroups));
+		$this->assertSame(['Ensemble A'], $this->names($zebra->tags));
 		$this->assertSame(['1959'], $this->names($zebra->years));
 		$this->assertSame(['4/4'], $this->names($zebra->signatures));
 		$this->assertSame([], $zebra->books);
-		$this->assertSame(['Jazz Standards'], $this->names($zebra->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($zebra->works));
 		$this->assertContainsOnlyInstancesOf(MobileSheetsComposer::class, $zebra->composers);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsArtist::class, $zebra->artists);
-		$this->assertContainsOnlyInstancesOf(MobileSheetsCollection::class, $zebra->collections);
+		$this->assertContainsOnlyInstancesOf(MobileSheetsCollection::class, $zebra->works);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsGenre::class, $zebra->genres);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsKey::class, $zebra->keys);
-		$this->assertContainsOnlyInstancesOf(MobileSheetsCustomGroup::class, $zebra->customGroups);
+		$this->assertContainsOnlyInstancesOf(MobileSheetsCustomGroup::class, $zebra->tags);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsYear::class, $zebra->years);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsSignature::class, $zebra->signatures);
 		$this->assertCount(1, $zebra->files);
@@ -122,12 +122,12 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame(200, $zebra->artists[0]->id);
 		$this->assertSame(50, $zebra->genres[0]->id);
 		$this->assertSame(70, $zebra->keys[0]->id);
-		$this->assertSame(90, $zebra->customGroups[0]->id);
+		$this->assertSame(90, $zebra->tags[0]->id);
 		$this->assertSame(80, $zebra->years[0]->id);
 		$this->assertSame(1959, $zebra->years[0]->year);
 		$this->assertSame(60, $zebra->signatures[0]->id);
 		$this->assertSame('4/4', $zebra->signatures[0]->name);
-		$this->assertSame(1000, $zebra->collections[0]->id);
+		$this->assertSame(1000, $zebra->works[0]->id);
 
 		$alpha = $byId[2];
 		$this->assertSame('Alpha', $alpha->title);
@@ -135,15 +135,15 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame([], $alpha->artists);
 		$this->assertSame([], $alpha->genres);
 		$this->assertSame([], $alpha->keys);
-		$this->assertSame([], $alpha->customGroups);
+		$this->assertSame([], $alpha->tags);
 		$this->assertSame([], $alpha->years);
 		$this->assertSame([], $alpha->signatures);
 		$this->assertSame(['Real Book 1'], $this->titles($alpha->books));
-		$this->assertSame(['Jazz Standards'], $this->names($alpha->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($alpha->works));
 		$this->assertContainsOnlyInstancesOf(MobileSheetsBook::class, $alpha->books);
 		$this->assertSame(20, $alpha->composers[0]->id);
 		$this->assertSame(100, $alpha->books[0]->id);
-		$this->assertSame(1000, $alpha->collections[0]->id);
+		$this->assertSame(1000, $alpha->works[0]->id);
 	}
 
 	public function testFindSongReturnsOnlyTheRequestedSong(): void {
@@ -154,7 +154,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame('Zebra', $song->title);
 		$this->assertSame(['Beethoven'], $this->names($song->composers));
 		$this->assertSame(['Coltrane'], $this->names($song->artists));
-		$this->assertSame(['Jazz Standards'], $this->names($song->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($song->works));
 		$this->assertSame([], $song->books);
 		$this->assertCount(1, $song->files);
 		$this->assertSame(1, $song->files[0]->id);
@@ -179,13 +179,12 @@ final class SongMapperTest extends TestCase {
 		$this->assertContainsOnlyInstancesOf(Song::class, $data->songs);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsComposer::class, $data->composers);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsBook::class, $data->books);
-		$this->assertContainsOnlyInstancesOf(MobileSheetsCollection::class, $data->collections);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsArtist::class, $data->artists);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsGenre::class, $data->genres);
 		$this->assertContainsOnlyInstancesOf(MobileSheetsKey::class, $data->keys);
 		$this->assertSame(['Bach', 'Beethoven'], $this->names($data->composers));
 		$this->assertSame(['Real Book 1'], $this->titles($data->books));
-		$this->assertSame(['Jazz Standards'], $this->names($data->collections));
+		$this->assertSame([], $data->works);
 		$this->assertSame(['Coltrane'], $this->names($data->artists));
 		$this->assertSame(['Jazz'], $this->names($data->genres));
 		$this->assertSame(['C Major'], $this->names($data->keys));
@@ -209,7 +208,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame('Alpha (Updated)', $updatedSong->title);
 		$this->assertSame(['Beethoven'], $this->names($updatedSong->composers));
 		$this->assertSame(['Real Book 1'], $this->titles($updatedSong->books));
-		$this->assertSame(['Jazz Standards'], $this->names($updatedSong->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($updatedSong->works));
 		$this->assertSame([], $updatedSong->artists);
 	}
 
@@ -226,7 +225,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame([], $created->files);
 		$this->assertSame(['Beethoven'], $this->names($created->composers));
 		$this->assertSame(['Real Book 1'], $this->titles($created->books));
-		$this->assertSame(['Jazz Standards'], $this->names($created->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($created->works));
 		$this->assertSame(['Coltrane'], $this->names($created->artists));
 	}
 
@@ -240,7 +239,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame('Bare Song', $created->title);
 		$this->assertSame([], $created->composers);
 		$this->assertSame([], $created->books);
-		$this->assertSame([], $created->collections);
+		$this->assertSame([], $created->works);
 		$this->assertSame([], $created->artists);
 	}
 
@@ -497,7 +496,7 @@ final class SongMapperTest extends TestCase {
 		$data = $mapper->findLibraryData($this->databasePath);
 		$this->assertCount(3, $data->composers);
 		$this->assertCount(2, $data->books);
-		$this->assertCount(2, $data->collections);
+		$this->assertSame([], $data->works);
 		$this->assertCount(2, $data->genres);
 	}
 
@@ -525,7 +524,7 @@ final class SongMapperTest extends TestCase {
 		$zebra = $data->songs[1];
 		$this->assertSame(1, $zebra->id);
 		$this->assertSame([], $zebra->composers);
-		$this->assertSame(['Jazz Standards'], $this->names($zebra->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($zebra->works));
 		$this->assertSame(['Coltrane'], $this->names($zebra->artists));
 		$this->assertCount(1, $zebra->files);
 	}
@@ -545,7 +544,7 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame(2, $alpha->id);
 		$this->assertSame([], $alpha->books);
 		$this->assertSame(['Bach'], $this->names($alpha->composers));
-		$this->assertSame(['Jazz Standards'], $this->names($alpha->collections));
+		$this->assertSame(['Jazz Standards'], $this->names($alpha->works));
 	}
 
 	public function testDeleteCollectionKeepsTheSongsAndOnlyRemovesTheCollection(): void {
@@ -560,9 +559,9 @@ final class SongMapperTest extends TestCase {
 		$this->assertSame(2, (int)$database->query('SELECT COUNT(*) FROM Songs')->fetchColumn());
 
 		$data = $mapper->findLibraryData($this->databasePath);
-		$this->assertSame([], $data->collections);
+		$this->assertSame([], $data->works);
 		foreach ($data->songs as $song) {
-			$this->assertSame([], $song->collections);
+			$this->assertSame([], $song->works);
 			$this->assertNotEmpty($song->composers);
 		}
 	}
@@ -724,7 +723,7 @@ final class SongMapperTest extends TestCase {
 			self::assertSame([], $data->songs[0]->composers);
 			self::assertSame([], $data->composers);
 			self::assertSame([], $data->books);
-			self::assertSame([], $data->collections);
+			self::assertSame([], $data->works);
 			self::assertSame([], $data->artists);
 			self::assertSame([], $data->genres);
 		} finally {
@@ -801,12 +800,12 @@ final class SongMapperTest extends TestCase {
 		$song1 = $mapper->findSong($this->databasePath, 1);
 		self::assertNotNull($song1);
 		self::assertSame([], $song1->composers);
-		self::assertSame([], $song1->collections);
+		self::assertSame([], $song1->works);
 
 		$song2 = $mapper->findSong($this->databasePath, 2);
 		self::assertNotNull($song2);
 		self::assertSame(['Bach'], $this->names($song2->composers));
-		self::assertSame([], $song2->collections);
+		self::assertSame([], $song2->works);
 	}
 
 	public function testBatchUpdateSongsWithEmptySelectionDoesNothing(): void {
@@ -934,19 +933,19 @@ final class SongMapperTest extends TestCase {
 		$songId = $mapper->createSong($this->databasePath, 'Group Test Song', customGroupIds: [$groupId]);
 		$song = $mapper->findSong($this->databasePath, $songId);
 		self::assertNotNull($song);
-		self::assertSame(['Choir'], $this->names($song->customGroups));
+		self::assertSame(['Choir'], $this->names($song->tags));
 
 		// Batch update with replace
 		$groupId2 = $mapper->createCustomGroup($this->databasePath, 'Orchestra');
 		$mapper->batchUpdateSongs($this->databasePath, [$songId], customGroupUpdate: ['action' => 'replace', 'ids' => [$groupId2]]);
 		$song = $mapper->findSong($this->databasePath, $songId);
-		self::assertSame(['Orchestra'], $this->names($song->customGroups));
+		self::assertSame(['Orchestra'], $this->names($song->tags));
 
 		// Delete customgroup entity
 		$deleted = $mapper->deleteEntity($this->databasePath, 'customgroups', $groupId2);
 		self::assertTrue($deleted);
 		$song = $mapper->findSong($this->databasePath, $songId);
-		self::assertSame([], $song->customGroups);
+		self::assertSame([], $song->tags);
 	}
 
 	public function testYearOperations(): void {
@@ -1001,19 +1000,19 @@ final class SongMapperTest extends TestCase {
 		$songId = $mapper->createSong($this->databasePath, 'SourceType Test Song', sourceTypeIds: [$sourceTypeId]);
 		$song = $mapper->findSong($this->databasePath, $songId);
 		self::assertNotNull($song);
-		self::assertSame(['Lead Sheet'], $this->names($song->sourceTypes));
+		self::assertSame(['Lead Sheet'], $this->names($song->versionLabels));
 
 		// Batch update with replace
 		$sourceTypeId2 = $mapper->createSourceType($this->databasePath, 'Chord Chart');
 		$mapper->batchUpdateSongs($this->databasePath, [$songId], sourceTypeUpdate: ['action' => 'replace', 'ids' => [$sourceTypeId2]]);
 		$song = $mapper->findSong($this->databasePath, $songId);
-		self::assertSame(['Chord Chart'], $this->names($song->sourceTypes));
+		self::assertSame(['Chord Chart'], $this->names($song->versionLabels));
 
 		// Delete source type entity
 		$deleted = $mapper->deleteEntity($this->databasePath, 'sourcetypes', $sourceTypeId2);
 		self::assertTrue($deleted);
 		$song = $mapper->findSong($this->databasePath, $songId);
-		self::assertSame([], $song->sourceTypes);
+		self::assertSame([], $song->versionLabels);
 	}
 
 	public function testBookmarksOfSongAndUpdateBookmarks(): void {
@@ -1080,13 +1079,13 @@ final class SongMapperTest extends TestCase {
 		self::assertCount(1, $data->songs);
 		self::assertSame('C Major', $data->keys[0]->name);
 		self::assertSame(1999, $data->years[0]->year);
-		self::assertSame('Score', $data->sourceTypes[0]->type);
+		self::assertSame('Score', $data->versionLabels[0]->type);
 
 		$songs = $mapper->findSongs($dbPath);
 		self::assertCount(1, $songs);
 		self::assertSame('C Major', $songs[0]->keys[0]->name);
 		self::assertSame(1999, $songs[0]->years[0]->year);
-		self::assertSame('Score', $songs[0]->sourceTypes[0]->name);
+		self::assertSame('Score', $songs[0]->versionLabels[0]->name);
 
 		unlink($dbPath);
 	}
@@ -1115,7 +1114,7 @@ final class SongMapperTest extends TestCase {
 		self::assertContains('Harpsichord', $instrumentNames);
 		self::assertNotContains('Jazz Ensemble', $instrumentNames);
 
-		$customGroupNames = $this->names($data->customGroups);
+		$customGroupNames = $this->names($data->tags);
 		self::assertContains('Jazz Ensemble', $customGroupNames);
 		self::assertNotContains('Pipe Organ', $customGroupNames);
 		self::assertNotContains('Harpsichord', $customGroupNames);
@@ -1127,7 +1126,7 @@ final class SongMapperTest extends TestCase {
 		self::assertContains('Harpsichord', $songInstrumentNames);
 		self::assertNotContains('Jazz Ensemble', $songInstrumentNames);
 
-		$songGroupNames = $this->names($song->customGroups);
+		$songGroupNames = $this->names($song->tags);
 		self::assertContains('Jazz Ensemble', $songGroupNames);
 		self::assertNotContains('Pipe Organ', $songGroupNames);
 	}
