@@ -207,7 +207,7 @@ class PageController extends Controller {
 			'id' => $indexUrl,
 			'name' => 'Sheet Music',
 			'short_name' => 'Sheet Music',
-			'description' => 'Manage and synchronize sheet music, scores, and chord charts',
+			'description' => 'Manage, annotate, and perform sheet music, scores, and chord charts',
 			'start_url' => $indexUrl,
 			'scope' => $scope,
 			'display' => 'standalone',

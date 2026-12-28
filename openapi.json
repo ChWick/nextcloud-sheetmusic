@@ -3,7 +3,7 @@
     "info": {
         "title": "sheetmusic",
         "version": "0.0.1",
-        "description": "Manage and synchronize sheet music, scores, and chord charts",
+        "description": "Manage, annotate, and perform sheet music, scores, and chord charts",
         "license": {
             "name": "AGPL-3.0-or-later"
         }
