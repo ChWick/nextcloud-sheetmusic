@@ -1,6 +1,7 @@
 {
   "name": "sheetmusic",
   "version": "0.3.0",
+  "description": "Sheet music management, annotation, and performance studio for Nextcloud",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {

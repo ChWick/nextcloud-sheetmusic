@@ -3,18 +3,17 @@
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>sheetmusic</id>
 	<name>Sheet Music</name>
-	<summary>Manage and synchronize sheet music, scores, and chord charts</summary>
-	<description>Sheet Music turns your Nextcloud instance into a centralized sheet music library and browser studio for solo musicians, choirs, bands, and orchestras.
+	<summary>Manage, annotate, and perform sheet music, scores, and chord charts</summary>
+	<description>Sheet Music turns your Nextcloud instance into a centralized sheet music library, annotation studio, and stage performance reader for solo musicians, choirs, bands, and orchestras.
 
 ### Key Features
 
-- **Comprehensive Score Catalog**: Browse in Card, Table, or Simple List view with inline editing, batch operations, duplicate merging, deep-linkable filters, and rich musical metadata (composers, lyricists, artists, arrangers, books, collections, genres, keys, tempo, time signature, difficulty, and ratings).
-- **Score Viewer, Annotations &amp; Setlist Performance Mode**: High-performance PDF viewer with single-page, two-page (half-page, 1-page step, 2-page jump), and continuous layouts, freehand/stylus annotations (pressure sensitivity, palm rejection, fingerings, symbols, text), bookmarks, drag-and-drop setlists, touch/keyboard/Bluetooth pedal page turning, next-song preloading, and screen wake lock.
+- **Comprehensive Score Catalog**: Browse in Card, Table, or Simple List view with inline editing, batch operations, duplicate merging, deep-linkable filters, and rich musical metadata (composers, lyricists, artists, arrangers, works, books, tags, genres, voices, version labels, keys, tempo, time signature, difficulty, and ratings).
+- **Score Viewer, Annotations &amp; Performance Mode**: High-performance PDF viewer with single-page, two-page (half-page, 1-page step, 2-page jump), and continuous layouts, freehand/stylus annotations (pressure sensitivity, palm rejection, handwriting recognition, SMuFL music fonts, custom stamps, layers), bookmarks, drag-and-drop setlists, voice filtering with TACET sheets, touch/keyboard/Bluetooth pedal/Web MIDI control, next-song preloading, built-in practice tools (metronome, pitch pipe, tuner), and screen wake lock.
 - **Offline Setlists &amp; PWA Standalone Mode**: Save setlists for offline playback with Cache Storage and install Sheet Music as a fullscreen Progressive Web App on tablets and desktops.
-- **In-Browser PDF Tools**: Reorder pages for repeats/Codas, rotate, crop margins for tablet/e-ink screens, split or join PDFs, enhance scans (contrast, grayscale, binarization, deskew), and edit bookmarks without leaving Nextcloud.
-- **Library &amp; Sub-Library Sharing**: Create filtered sub-libraries by instrument, ensemble, or composer and share full libraries or sub-libraries with Nextcloud users, groups, or via public MobileSheets sync links without duplicating PDFs.
-- **MobileSheets WebDAV Sync**: Built-in bidirectional synchronization for MobileSheets users (Android, iOS/iPadOS, Windows) via virtual `mobilesheets.db` and `mobilesheets_hashcodes.txt` endpoints served dynamically over Nextcloud WebDAV.
-- **Library Health &amp; Nextcloud Integration**: Automated file path organization, PDF metadata embedding, integrity &amp; orphan checker, plus Nextcloud file version history and Trash Bin protection.
+- **In-Browser PDF Tools**: Reorder pages for repeats/Codas, rotate, fit to page, crop margins for tablet/e-ink screens, convert images to PDF, split or merge PDFs, enhance scans (contrast, grayscale, binarization, deskew), and edit bookmarks without leaving Nextcloud.
+- **Library &amp; Sub-Library Sharing**: Create filtered sub-libraries by voice/instrument, ensemble, work, or composer and share full libraries or sub-libraries with Nextcloud users, groups, or via public links without duplicating PDFs.
+- **Library Health, Import &amp; Nextcloud Integration**: One-time MobileSheets (`mobilesheets.db`) library import, automated file path organization, PDF metadata embedding, integrity &amp; orphan checker, plus Nextcloud file version history and Trash Bin protection.
 
 ### Disclaimer
 
