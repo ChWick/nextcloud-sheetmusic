@@ -68,7 +68,6 @@ final class LibraryIntegrityFixerTest extends TestCase {
 		self::assertTrue($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT));
 		self::assertTrue($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_ORPHAN_SONG_FILE));
 		self::assertTrue($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE));
-		self::assertTrue($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_ORPHAN_MISC_DATA));
 		self::assertTrue($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID));
 		self::assertFalse($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_MISSING_FILE));
 		self::assertFalse($this->fixer->isRelationalIssueType(IntegrityIssue::TYPE_INVALID_NAMING_RULE));

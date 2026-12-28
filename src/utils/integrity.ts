@@ -50,8 +50,6 @@ export function getIntegrityIssueGroupTitle(type: string): string {
 		return t('sheetmusic', 'Duplicate Client IDs')
 	case 'orphan_song_attribute':
 		return t('sheetmusic', 'Orphan Song Attributes')
-	case 'orphan_misc_data':
-		return t('sheetmusic', 'Orphan Sync Data')
 	case 'page_count_mismatch':
 		return t('sheetmusic', 'Page Count Mismatches')
 	default:

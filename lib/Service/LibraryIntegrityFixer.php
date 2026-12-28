@@ -734,7 +734,6 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT,
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE,
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE,
-			IntegrityIssue::TYPE_ORPHAN_MISC_DATA,
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID,
 		], true);
 	}
@@ -766,7 +765,6 @@ class LibraryIntegrityFixer {
 				IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT => 'No orphan entity assignments remained to fix.',
 				IntegrityIssue::TYPE_ORPHAN_SONG_FILE => 'No orphan song file records remained to fix.',
 				IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => 'No orphan song attributes remained to fix.',
-				IntegrityIssue::TYPE_ORPHAN_MISC_DATA => 'No orphan sync data records remained to fix.',
 				IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => 'No duplicate client_id records remained to fix.',
 				default => 'No records remained to fix.',
 			};
@@ -776,7 +774,6 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT => sprintf('Removed %d orphan entity assignment(s).', $fixed),
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE => sprintf('Cleaned up %d orphan song file record(s).', $fixed),
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => sprintf('Cleaned up %d orphan song attribute record(s).', $fixed),
-			IntegrityIssue::TYPE_ORPHAN_MISC_DATA => sprintf('Cleaned up %d orphan sync data record(s).', $fixed),
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => sprintf('Reset %d duplicate client_id record(s).', $fixed),
 			default => sprintf('Fixed %d record(s).', $fixed),
 		};
