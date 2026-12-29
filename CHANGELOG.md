@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-29
+
+### Added
+
+- **Structured Work & Book Metadata**: Added Work metadata (work type, default composers, opus, catalog number, alternate titles) with per-song work part numbers and Book metadata (publisher, edition, editor, ISBN), complete with inline picker labels, inline creation/editing from the Song Editor and Inspector, and pre-fill/move prompts.
+- **Work Integrity Audit & Test Library Examples**: Added automated integrity audit checks and one-click auto-fixes for missing/mismatched work composers, mixed-composer works, duplicate/promotable opus & catalog numbers, and orphaned work metadata, plus labeled example cases in `occ sheetmusic:seed-test-library`.
+- **Smart Multi-Field Song Search**: Added tokenized smart search with umlaut digraph matching, field scopes (`composer:`, `work:`, `book:`, `opus:`, `cat:`, `publisher:`, etc.), and OR matching across song fields and linked Work / Book metadata.
+
+### Changed
+
+- **Song Metadata Editor Overhaul**: Reorganized the Song Metadata Editor into responsive grouped sections (`Work, Credits & Books`, `Musical Details`, collapsible `Catalog, Publishing & Performers` and `Additional & Custom Fields`) with interactive 5-star rating & 5-level difficulty pickers, Work context strip, one-click duplicate clearing, `Save & add next in work` rapid entry, tab count badges, labeled sticky footer actions, and `Ctrl/Cmd+S` save shortcut.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
