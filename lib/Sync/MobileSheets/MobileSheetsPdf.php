@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Sync\MobileSheets;
 
+use Psr\Log\LoggerInterface;
+
 /**
  * Derives the metadata MobileSheets stores for a PDF file from its content.
  *
@@ -100,6 +102,21 @@ class MobileSheetsPdf {
 			'pageCount' => $pageCount,
 			'pageOrder' => self::pageOrder($pageCount),
 		];
+	}
+
+	/**
+	 * Safely extract PDF facts, logging a warning and falling back to defaults on failure.
+	 *
+	 * @return array{fileHash: ?int, pageCount: int, pageOrder: string}
+	 */
+	public static function extractFactsSafe(string $content, string $fileName, ?LoggerInterface $logger = null): array {
+		try {
+			return self::extractFacts($content);
+		} catch (\Throwable $e) {
+			$logger?->warning('Failed to compute PDF metadata: ' . $fileName, ['exception' => $e]);
+		}
+
+		return self::extractFacts('');
 	}
 
 	/**

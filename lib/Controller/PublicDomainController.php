@@ -17,10 +17,13 @@ use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserSession;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 class PublicDomainController extends OCSController {
+	use SheetMusicControllerTrait;
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -38,69 +41,62 @@ class PublicDomainController extends OCSController {
 		int $limit = 15,
 		int $startAt = 0,
 	): DataResponse {
-		if ($this->userSession->getUser() === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		$result = $this->importService->search($source, $query, $limit, $startAt);
-		return new DataResponse($result);
+		return $this->runAuthenticated(
+			fn (): DataResponse => new DataResponse($this->importService->search($source, $query, $limit, $startAt)),
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/public-domain/imslp-work')]
 	public function getImslpWork(string $title = ''): DataResponse {
-		if ($this->userSession->getUser() === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-		if (trim($title) === '') {
-			return new DataResponse(['error' => 'Work title is required.'], Http::STATUS_BAD_REQUEST);
-		}
+		return $this->runAuthenticated(function () use ($title): DataResponse {
+			if (trim($title) === '') {
+				return new DataResponse(['error' => 'Work title is required.'], Http::STATUS_BAD_REQUEST);
+			}
 
-		$details = $this->importService->getImslpWork($title);
-		if ($details === null) {
-			return new DataResponse(['error' => 'IMSLP work not found.'], Http::STATUS_NOT_FOUND);
-		}
-		return new DataResponse($details);
+			$details = $this->importService->getImslpWork($title);
+			if ($details === null) {
+				return new DataResponse(['error' => 'IMSLP work not found.'], Http::STATUS_NOT_FOUND);
+			}
+			return new DataResponse($details);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/libraries/{libraryId}/public-domain/import')]
 	public function importScore(int $libraryId): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($libraryId): DataResponse {
+			$payload = [
+				'source' => $this->request->getParam('source', 'mutopia'),
+				'title' => $this->request->getParam('title', ''),
+				'composer' => $this->request->getParam('composer', ''),
+				'opus' => $this->request->getParam('opus', ''),
+				'key' => $this->request->getParam('key', ''),
+				'year' => $this->request->getParam('year', ''),
+				'genre' => $this->request->getParam('genre', ''),
+				'publisher' => $this->request->getParam('publisher', ''),
+				'license' => $this->request->getParam('license', ''),
+				'sourceUrl' => $this->request->getParam('sourceUrl', ''),
+				'fileUrls' => $this->request->getParam('fileUrls', []),
+				'bookmarks' => $this->request->getParam('bookmarks', []),
+			];
 
-		$payload = [
-			'source' => $this->request->getParam('source', 'mutopia'),
-			'title' => $this->request->getParam('title', ''),
-			'composer' => $this->request->getParam('composer', ''),
-			'opus' => $this->request->getParam('opus', ''),
-			'key' => $this->request->getParam('key', ''),
-			'year' => $this->request->getParam('year', ''),
-			'genre' => $this->request->getParam('genre', ''),
-			'publisher' => $this->request->getParam('publisher', ''),
-			'license' => $this->request->getParam('license', ''),
-			'sourceUrl' => $this->request->getParam('sourceUrl', ''),
-			'fileUrls' => $this->request->getParam('fileUrls', []),
-			'bookmarks' => $this->request->getParam('bookmarks', []),
-		];
-
-		try {
-			$result = $this->importService->importScore($user, $libraryId, $payload);
-			if ($result === null) {
-				return new DataResponse(['error' => 'Library not found or not writable.'], Http::STATUS_FORBIDDEN);
+			try {
+				$result = $this->importService->importScore($user, $libraryId, $payload);
+				if ($result === null) {
+					return new DataResponse(['error' => 'Library not found or not writable.'], Http::STATUS_FORBIDDEN);
+				}
+				return new DataResponse([
+					'libraryData' => $result['libraryData'],
+					'createdSongId' => $result['createdSongId'],
+					'downloadedFiles' => $result['downloadedFiles'],
+					'warnings' => $result['warnings'],
+				]);
+			} catch (\InvalidArgumentException $e) {
+				return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+			} catch (\Throwable $e) {
+				return new DataResponse(['error' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
 			}
-			return new DataResponse([
-				'libraryData' => $result['libraryData'],
-				'createdSongId' => $result['createdSongId'],
-				'downloadedFiles' => $result['downloadedFiles'],
-				'warnings' => $result['warnings'],
-			]);
-		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		} catch (\Throwable $e) {
-			return new DataResponse(['error' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		});
 	}
 }

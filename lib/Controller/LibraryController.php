@@ -24,6 +24,8 @@ use OCP\Share\IShare;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 class LibraryController extends OCSController {
+	use SheetMusicControllerTrait;
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -43,11 +45,10 @@ class LibraryController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries')]
 	public function getLibraries(): DataResponse {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
+		if ($publicToken !== null) {
+			$info = $this->resolvePublicTokenInfo($publicToken);
 			if ($info !== null) {
 				return new DataResponse(['libraries' => [$info['library']]]);
 			}
@@ -324,12 +325,10 @@ class LibraryController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{id}/sublibraries')]
 	public function getSublibraries(int $id): DataResponse {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
-			if ($info === null || (int)$info['library']->id !== $id) {
+		if ($publicToken !== null) {
+			if ($this->resolvePublicTokenInfo($publicToken, $id) === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
 			return new DataResponse([
@@ -433,45 +432,19 @@ class LibraryController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{id}/shares')]
 	public function getShares(int $id): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
-		try {
-			$shares = $this->shareService->getShares($id, $user->getUID());
-			return new DataResponse(['shares' => $shares]);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => [
+				'shares' => $shareService->getShares($id, $userId),
+			],
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{id}/shares/overview')]
 	public function getAllSharesOverview(int $id): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
-		try {
-			$overview = $this->shareService->getAllSharesOverview($id, $user->getUID());
-			return new DataResponse($overview);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => $shareService->getAllSharesOverview($id, $userId),
+		);
 	}
 
 	private function parseShareType(mixed $rawShareType): int {
@@ -492,107 +465,53 @@ class LibraryController extends OCSController {
 		string $permission = 'read',
 		?string $password = null,
 	): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
 		$shareWith = (string)$this->request->getParam('shareWith', $shareWith);
 		$parsedShareType = $this->parseShareType($this->request->getParam('shareType', $shareType));
 		$permission = (string)$this->request->getParam('permission', $permission);
 		$password = $this->request->getParam('password', $password);
 
-		try {
-			$share = $this->shareService->createShare(
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => $shareService->createShare(
 				$id,
-				$user->getUID(),
+				$userId,
 				$parsedShareType,
 				$shareWith,
 				$permission,
 				$password,
-			);
-			return new DataResponse($share, Http::STATUS_CREATED);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+			),
+			Http::STATUS_CREATED,
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/libraries/{id}/shares/{shareId}')]
 	public function updateShare(int $id, string $shareId, string $permission = 'read'): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
 		$permission = (string)$this->request->getParam('permission', $permission);
 
-		try {
-			$share = $this->shareService->updateShare($id, $user->getUID(), $shareId, $permission);
-			return new DataResponse($share, Http::STATUS_OK);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => $shareService->updateShare($id, $userId, $shareId, $permission),
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/libraries/{id}/shares/{shareId}')]
 	public function deleteShare(int $id, string $shareId): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
-		try {
-			$this->shareService->deleteShare($id, $user->getUID(), $shareId);
-			return new DataResponse(['success' => true], Http::STATUS_OK);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return $this->runShareAction(
+			function (string $userId, LibraryShareService $shareService) use ($id, $shareId): array {
+				$shareService->deleteShare($id, $userId, $shareId);
+				return ['success' => true];
+			},
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{id}/sublibraries/{subId}/shares')]
 	public function getSublibraryShares(int $id, int $subId): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
-		try {
-			$shares = $this->shareService->getSublibraryShares($id, $subId, $user->getUID());
-			return new DataResponse(['shares' => $shares]);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => [
+				'shares' => $shareService->getSublibraryShares($id, $subId, $userId),
+			],
+		);
 	}
 
 	#[NoAdminRequired]
@@ -605,67 +524,50 @@ class LibraryController extends OCSController {
 		string $permission = 'read',
 		?string $password = null,
 	): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
 		$shareWith = (string)$this->request->getParam('shareWith', $shareWith);
 		$parsedShareType = $this->parseShareType($this->request->getParam('shareType', $shareType));
 		$permission = (string)$this->request->getParam('permission', $permission);
 		$password = $this->request->getParam('password', $password);
 
-		try {
-			$share = $this->shareService->createSublibraryShare(
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => $shareService->createSublibraryShare(
 				$id,
 				$subId,
-				$user->getUID(),
+				$userId,
 				$parsedShareType,
 				$shareWith,
 				$permission,
 				$password,
-			);
-			return new DataResponse($share, Http::STATUS_CREATED);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+			),
+			Http::STATUS_CREATED,
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/libraries/{id}/sublibraries/{subId}/shares/{shareId}')]
 	public function updateSublibraryShare(int $id, int $subId, string $shareId, string $permission = 'read'): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-
-		if ($this->shareService === null) {
-			return new DataResponse(['message' => 'Share service not available'], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
-
 		$permission = (string)$this->request->getParam('permission', $permission);
 
-		try {
-			$share = $this->shareService->updateSublibraryShare($id, $subId, $user->getUID(), $shareId, $permission);
-			return new DataResponse($share, Http::STATUS_OK);
-		} catch (SecurityException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (\Throwable $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
-		}
+		return $this->runShareAction(
+			fn (string $userId, LibraryShareService $shareService): array => $shareService->updateSublibraryShare($id, $subId, $userId, $shareId, $permission),
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/libraries/{id}/sublibraries/{subId}/shares/{shareId}')]
 	public function deleteSublibraryShare(int $id, int $subId, string $shareId): DataResponse {
+		return $this->runShareAction(
+			function (string $userId, LibraryShareService $shareService) use ($id, $subId, $shareId): array {
+				$shareService->deleteSublibraryShare($id, $subId, $userId, $shareId);
+				return ['success' => true];
+			},
+		);
+	}
+
+	/**
+	 * @param callable(string, LibraryShareService): mixed $action
+	 */
+	private function runShareAction(callable $action, int $successStatus = Http::STATUS_OK): DataResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
@@ -676,10 +578,11 @@ class LibraryController extends OCSController {
 		}
 
 		try {
-			$this->shareService->deleteSublibraryShare($id, $subId, $user->getUID(), $shareId);
-			return new DataResponse(['success' => true], Http::STATUS_OK);
+			return new DataResponse($action($user->getUID(), $this->shareService), $successStatus);
 		} catch (SecurityException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (\Throwable $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}

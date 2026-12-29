@@ -701,21 +701,7 @@ class LibraryShareService {
 	}
 
 	private function getLibraryFolderNode(InternalLibrary $lib): ?Folder {
-		try {
-			$userFolder = $this->rootFolder->getUserFolder($lib->userId);
-			$libPath = $lib->folderPath();
-
-			if ($libPath === '') {
-				return $userFolder;
-			}
-			if ($userFolder->nodeExists($libPath)) {
-				$node = $userFolder->get($libPath);
-				return $node instanceof Folder ? $node : $node->getParent();
-			}
-		} catch (\Throwable) {
-			// Ignore
-		}
-		return null;
+		return FileManager::resolveLibraryFolder($this->rootFolder, $lib);
 	}
 
 	private function getDisplayName(string $userId): string {

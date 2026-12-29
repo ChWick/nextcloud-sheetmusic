@@ -528,13 +528,14 @@ class LibraryReconciler {
 	 */
 	private function extractPdfFacts(File $fileNode): array {
 		try {
-			$facts = MobileSheetsPdf::extractFacts(MobileSheetsFileFacts::readFileContent($fileNode));
-			return [$facts['fileHash'], $facts['pageCount'], $facts['pageOrder']];
+			$content = MobileSheetsFileFacts::readFileContent($fileNode);
 		} catch (\Throwable $e) {
-			$this->logger->warning('Failed to compute PDF metadata: ' . $fileNode->getName(), ['exception' => $e]);
+			$this->logger->warning('Failed to read PDF content: ' . $fileNode->getName(), ['exception' => $e]);
+			$content = '';
 		}
+		$facts = MobileSheetsPdf::extractFactsSafe($content, $fileNode->getName(), $this->logger);
 
-		return [null, 1, MobileSheetsPdf::pageOrder(1)];
+		return [$facts['fileHash'], $facts['pageCount'], $facts['pageOrder']];
 	}
 
 	public function extractTitleFromFilename(string $filename): string {

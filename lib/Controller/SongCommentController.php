@@ -27,6 +27,8 @@ use OCP\IUserSession;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 class SongCommentController extends OCSController {
+	use SheetMusicControllerTrait;
+
 	public const OBJECT_TYPE = 'sheetmusic_song';
 	private const MAX_MESSAGE_LENGTH = 2000;
 
@@ -45,88 +47,81 @@ class SongCommentController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/songs/{songId}/comments')]
 	public function getComments(int $songId): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-		$access = $this->resolveSongAccess($user, $songId);
-		if ($access === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
+		return $this->runWithSongAccess($songId, function (IUser $user, array $access) use ($songId): DataResponse {
+			$comments = $this->commentsManager->getForObject(self::OBJECT_TYPE, (string)$songId, 100, 0);
+			$uid = $user->getUID();
+			$canModerate = $access['canWrite'];
 
-		$comments = $this->commentsManager->getForObject(self::OBJECT_TYPE, (string)$songId, 100, 0);
-		$uid = $user->getUID();
-		$canModerate = $access['canWrite'];
+			$result = array_map(
+				fn (IComment $c): array => $this->serializeComment($c, $uid, $canModerate),
+				$comments,
+			);
 
-		$result = array_map(
-			fn (IComment $c): array => $this->serializeComment($c, $uid, $canModerate),
-			$comments,
-		);
-
-		return new DataResponse($result);
+			return new DataResponse($result);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/songs/{songId}/comments')]
 	public function createComment(int $songId, ?string $message = null): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-		$access = $this->resolveSongAccess($user, $songId);
-		if ($access === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
+		return $this->runWithSongAccess($songId, function (IUser $user, array $access) use ($songId, $message): DataResponse {
+			$text = trim($message ?? (string)$this->request->getParam('message', ''));
+			if ($text === '') {
+				return new DataResponse(['error' => 'Message cannot be empty'], Http::STATUS_BAD_REQUEST);
+			}
+			if (mb_strlen($text) > self::MAX_MESSAGE_LENGTH) {
+				$text = mb_substr($text, 0, self::MAX_MESSAGE_LENGTH);
+			}
 
-		$text = trim($message ?? (string)$this->request->getParam('message', ''));
-		if ($text === '') {
-			return new DataResponse(['error' => 'Message cannot be empty'], Http::STATUS_BAD_REQUEST);
-		}
-		if (mb_strlen($text) > self::MAX_MESSAGE_LENGTH) {
-			$text = mb_substr($text, 0, self::MAX_MESSAGE_LENGTH);
-		}
+			$comment = $this->commentsManager->create('users', $user->getUID(), self::OBJECT_TYPE, (string)$songId);
+			$comment->setVerb('comment');
+			$comment->setMessage($text, self::MAX_MESSAGE_LENGTH);
+			$comment->setCreationDateTime(new \DateTime());
+			$this->commentsManager->save($comment);
 
-		$comment = $this->commentsManager->create('users', $user->getUID(), self::OBJECT_TYPE, (string)$songId);
-		$comment->setVerb('comment');
-		$comment->setMessage($text, self::MAX_MESSAGE_LENGTH);
-		$comment->setCreationDateTime(new \DateTime());
-		$this->commentsManager->save($comment);
-
-		return new DataResponse(
-			$this->serializeComment($comment, $user->getUID(), $access['canWrite']),
-			Http::STATUS_CREATED,
-		);
+			return new DataResponse(
+				$this->serializeComment($comment, $user->getUID(), $access['canWrite']),
+				Http::STATUS_CREATED,
+			);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/songs/{songId}/comments/{commentId}')]
 	public function deleteComment(int $songId, string $commentId): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
-		$access = $this->resolveSongAccess($user, $songId);
-		if ($access === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
+		return $this->runWithSongAccess($songId, function (IUser $user, array $access) use ($songId, $commentId): DataResponse {
+			try {
+				$comment = $this->commentsManager->get($commentId);
+			} catch (NotFoundException) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		try {
-			$comment = $this->commentsManager->get($commentId);
-		} catch (NotFoundException) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
+			if ($comment->getObjectType() !== self::OBJECT_TYPE || $comment->getObjectId() !== (string)$songId) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		if ($comment->getObjectType() !== self::OBJECT_TYPE || $comment->getObjectId() !== (string)$songId) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
+			$isAuthor = $comment->getActorType() === 'users' && $comment->getActorId() === $user->getUID();
+			if (!$isAuthor && !$access['canWrite']) {
+				return new DataResponse([], Http::STATUS_FORBIDDEN);
+			}
 
-		$isAuthor = $comment->getActorType() === 'users' && $comment->getActorId() === $user->getUID();
-		if (!$isAuthor && !$access['canWrite']) {
-			return new DataResponse([], Http::STATUS_FORBIDDEN);
-		}
+			$this->commentsManager->delete($commentId);
+			return new DataResponse(['deleted' => true]);
+		});
+	}
 
-		$this->commentsManager->delete($commentId);
-		return new DataResponse(['deleted' => true]);
+	/**
+	 * @param callable(IUser, array{canWrite: bool}): DataResponse $action
+	 */
+	private function runWithSongAccess(int $songId, callable $action): DataResponse {
+		return $this->runAuthenticated(function (IUser $user) use ($songId, $action): DataResponse {
+			$access = $this->resolveSongAccess($user, $songId);
+			if ($access === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
+
+			return $action($user, $access);
+		});
 	}
 
 	/**

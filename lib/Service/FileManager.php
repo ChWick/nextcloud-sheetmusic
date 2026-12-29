@@ -521,4 +521,33 @@ class FileManager {
 	public function ensureParentFolder(Folder $userFolder, string $targetRelative): array {
 		return $this->pathRegenerator->ensureParentFolder($userFolder, $targetRelative);
 	}
+
+	/**
+	 * Resolve a library's root Folder node from Nextcloud storage, preferring its
+	 * tracked folderId and falling back to its relative folder path.
+	 */
+	public static function resolveLibraryFolder(IRootFolder $rootFolder, InternalLibrary $library): ?Folder {
+		try {
+			$userFolder = $rootFolder->getUserFolder($library->userId);
+			if ($library->folderId !== null && $library->folderId > 0) {
+				$nodes = $userFolder->getById($library->folderId);
+				if (!empty($nodes) && $nodes[0] instanceof Folder) {
+					return $nodes[0];
+				}
+			}
+
+			$libPath = $library->folderPath();
+			if ($libPath === '') {
+				return $userFolder;
+			}
+			if ($userFolder->nodeExists($libPath)) {
+				$node = $userFolder->get($libPath);
+				return $node instanceof Folder ? $node : $node->getParent();
+			}
+		} catch (\Throwable) {
+			// Ignore
+		}
+
+		return null;
+	}
 }

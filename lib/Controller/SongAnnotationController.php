@@ -33,6 +33,8 @@ use OCP\IUserSession;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 class SongAnnotationController extends OCSController {
+	use SheetMusicControllerTrait;
+
 	private const HANDWRITING_MODEL_CONFIG_KEY = 'handwriting_model';
 	private const FILE_MUSIC_FONT_CONFIG_PREFIX = 'file_music_font_';
 	private const FILE_ANNOTATION_LAYERS_CONFIG_PREFIX = 'file_annotation_layers_';
@@ -64,11 +66,10 @@ class SongAnnotationController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/songs/{songId}/annotations')]
 	public function getAnnotations(int $songId, ?int $fileId = null): DataResponse {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
+		if ($publicToken !== null) {
+			$info = $this->resolvePublicTokenInfo($publicToken);
 			if ($info === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
@@ -222,12 +223,10 @@ class SongAnnotationController extends OCSController {
 		}
 
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
-			if ($info === null || (int)$info['library']->id !== $libraryId) {
+		if ($publicToken !== null) {
+			if ($this->resolvePublicTokenInfo($publicToken, $libraryId) === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
 			$ocFileId = $this->setlistService->resolveSetlistFileOcIdForPublicToken($libraryId, $setlistId, $fileId);
@@ -491,11 +490,10 @@ class SongAnnotationController extends OCSController {
 
 	private function verifyPublicOrUserFileReadAccess(int $fileId): ?int {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
+		if ($publicToken !== null) {
+			$info = $this->resolvePublicTokenInfo($publicToken);
 			if ($info === null) {
 				return Http::STATUS_FORBIDDEN;
 			}

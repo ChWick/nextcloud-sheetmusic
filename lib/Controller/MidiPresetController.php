@@ -17,10 +17,13 @@ use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserSession;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 class MidiPresetController extends OCSController {
+	use SheetMusicControllerTrait;
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -33,28 +36,24 @@ class MidiPresetController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/midi-presets')]
 	public function getMidiPresets(): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse(['error' => 'Unauthorized'], Http::STATUS_UNAUTHORIZED);
-		}
-		return new DataResponse([
-			'presets' => $this->midiPresetMapper->findForUser($user->getUID()),
-		]);
+		return $this->runAuthenticated(
+			fn (IUser $user): DataResponse => new DataResponse([
+				'presets' => $this->midiPresetMapper->findForUser($user->getUID()),
+			]),
+		);
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/midi-presets')]
 	public function saveMidiPresets(): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse(['error' => 'Unauthorized'], Http::STATUS_UNAUTHORIZED);
-		}
-		$rawPresets = $this->request->getParam('presets');
-		if (!is_array($rawPresets)) {
-			return new DataResponse(['error' => 'Invalid presets payload'], Http::STATUS_BAD_REQUEST);
-		}
-		return new DataResponse([
-			'presets' => $this->midiPresetMapper->replaceForUser($user->getUID(), $rawPresets),
-		]);
+		return $this->runAuthenticated(function (IUser $user): DataResponse {
+			$rawPresets = $this->request->getParam('presets');
+			if (!is_array($rawPresets)) {
+				return new DataResponse(['error' => 'Invalid presets payload'], Http::STATUS_BAD_REQUEST);
+			}
+			return new DataResponse([
+				'presets' => $this->midiPresetMapper->replaceForUser($user->getUID(), $rawPresets),
+			]);
+		});
 	}
 }

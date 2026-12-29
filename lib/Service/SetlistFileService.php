@@ -359,28 +359,8 @@ class SetlistFileService {
 		if ($this->rootFolder === null) {
 			return null;
 		}
-		try {
-			$userFolder = $this->rootFolder->getUserFolder($library->userId);
-			if ($library->folderId !== null && $library->folderId > 0) {
-				$nodes = $userFolder->getById($library->folderId);
-				if (!empty($nodes) && $nodes[0] instanceof Folder) {
-					return $nodes[0];
-				}
-			}
-			$relPath = ltrim($library->path, '/');
-			if ($relPath === '') {
-				return $userFolder;
-			}
-			if ($userFolder->nodeExists($relPath)) {
-				$node = $userFolder->get($relPath);
-				if ($node instanceof Folder) {
-					return $node;
-				}
-			}
-		} catch (\Throwable) {
-			// Ignore
-		}
-		return null;
+
+		return FileManager::resolveLibraryFolder($this->rootFolder, $library);
 	}
 
 	private function ensureSetlistStorageFolder(Folder $libFolder, int $setlistId, string $setlistName): Folder {

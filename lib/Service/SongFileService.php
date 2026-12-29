@@ -978,14 +978,6 @@ class SongFileService {
 	 * @return array{fileHash: ?int, pageCount: int, pageOrder: string}
 	 */
 	private function extractPdfFacts(string $content, string $fileName): array {
-		try {
-			return MobileSheetsPdf::extractFacts($content);
-		} catch (\Throwable $e) {
-			$this->logger->warning('Failed to compute PDF metadata for song file: ' . $fileName, [
-				'exception' => $e,
-			]);
-		}
-
-		return MobileSheetsPdf::extractFacts('');
+		return MobileSheetsPdf::extractFactsSafe($content, $fileName, $this->logger);
 	}
 }

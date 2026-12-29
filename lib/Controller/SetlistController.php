@@ -22,10 +22,13 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserSession;
 
 #[OpenAPI(OpenAPI::SCOPE_IGNORE)]
 class SetlistController extends OCSController {
+	use SheetMusicControllerTrait;
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -42,12 +45,10 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists')]
 	public function getSetlists(int $libraryId): DataResponse {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
-			if ($info === null || (int)$info['library']->id !== $libraryId) {
+		if ($publicToken !== null) {
+			if ($this->resolvePublicTokenInfo($publicToken, $libraryId) === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
 			$setlists = $this->setlistService->getSetlistsForPublicToken($libraryId);
@@ -72,12 +73,10 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists/{id}')]
 	public function getSetlist(int $libraryId, int $id): DataResponse {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
-			if ($info === null || (int)$info['library']->id !== $libraryId) {
+		if ($publicToken !== null) {
+			if ($this->resolvePublicTokenInfo($publicToken, $libraryId) === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
 			$setlist = $this->setlistService->getSetlistForPublicToken($libraryId, $id);
@@ -102,124 +101,112 @@ class SetlistController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/libraries/{libraryId}/setlists/{id}/meta')]
 	public function updateSetlistMeta(int $libraryId, int $id): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($libraryId, $id): DataResponse {
+			$params = $this->request->getParams();
+			$isDraft = array_key_exists('isDraft', $params) ? (bool)$params['isDraft'] : null;
+			$hasRefBook = array_key_exists('referenceBookId', $params);
+			$rawRef = $params['referenceBookId'] ?? null;
+			$clearRefBook = $hasRefBook && ($rawRef === null || $rawRef === '' || (int)$rawRef <= 0);
+			$referenceBookId = ($hasRefBook && !$clearRefBook) ? (int)$rawRef : null;
 
-		$params = $this->request->getParams();
-		$isDraft = array_key_exists('isDraft', $params) ? (bool)$params['isDraft'] : null;
-		$hasRefBook = array_key_exists('referenceBookId', $params);
-		$rawRef = $params['referenceBookId'] ?? null;
-		$clearRefBook = $hasRefBook && ($rawRef === null || $rawRef === '' || (int)$rawRef <= 0);
-		$referenceBookId = ($hasRefBook && !$clearRefBook) ? (int)$rawRef : null;
+			$updated = $this->setlistService->updateSetlistMeta(
+				$user,
+				$libraryId,
+				$id,
+				$isDraft,
+				$referenceBookId,
+				$clearRefBook,
+			);
+			if ($updated === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$updated = $this->setlistService->updateSetlistMeta(
-			$user,
-			$libraryId,
-			$id,
-			$isDraft,
-			$referenceBookId,
-			$clearRefBook,
-		);
-		if ($updated === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse($updated);
+			return new DataResponse($updated);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists')]
 	public function createSetlist(?int $libraryId = null, ?string $name = null): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($libraryId, $name): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			$name = $name ?? (string)$this->request->getParam('name', '');
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		$name = $name ?? (string)$this->request->getParam('name', '');
+			if ($libraryId <= 0 || trim($name) === '') {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		if ($libraryId <= 0 || trim($name) === '') {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$created = $this->setlistService->createSetlist($user, $libraryId, $name);
+			if ($created === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$created = $this->setlistService->createSetlist($user, $libraryId, $name);
-		if ($created === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse([
-			'id' => $created->id,
-			'uuid' => $created->uuid,
-			'name' => $created->name,
-			'sortBy' => $created->sortBy,
-			'ascending' => $created->ascending,
-		], Http::STATUS_CREATED);
+			return new DataResponse([
+				'id' => $created->id,
+				'uuid' => $created->uuid,
+				'name' => $created->name,
+				'sortBy' => $created->sortBy,
+				'ascending' => $created->ascending,
+			], Http::STATUS_CREATED);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}')]
 	public function updateSetlist(int $id, ?int $libraryId = null, ?string $name = null, ?int $sortBy = null, ?int $ascending = null): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($id, $libraryId, $name, $sortBy, $ascending): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			$name = $name ?? (string)$this->request->getParam('name', '');
+			if ($sortBy === null && $this->request->getParam('sortBy') !== null) {
+				$sortBy = (int)$this->request->getParam('sortBy');
+			}
+			if ($ascending === null && $this->request->getParam('ascending') !== null) {
+				$ascending = (int)$this->request->getParam('ascending');
+			}
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		$name = $name ?? (string)$this->request->getParam('name', '');
-		if ($sortBy === null && $this->request->getParam('sortBy') !== null) {
-			$sortBy = (int)$this->request->getParam('sortBy');
-		}
-		if ($ascending === null && $this->request->getParam('ascending') !== null) {
-			$ascending = (int)$this->request->getParam('ascending');
-		}
+			if ($libraryId <= 0) {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		if ($libraryId <= 0) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$updated = $this->setlistService->updateSetlist(
+				$user,
+				$libraryId,
+				$id,
+				$name !== '' ? $name : null,
+				$sortBy,
+				$ascending,
+			);
 
-		$updated = $this->setlistService->updateSetlist(
-			$user,
-			$libraryId,
-			$id,
-			$name !== '' ? $name : null,
-			$sortBy,
-			$ascending,
-		);
+			if ($updated === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		if ($updated === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse([
-			'id' => $updated->id,
-			'uuid' => $updated->uuid,
-			'name' => $updated->name,
-			'sortBy' => $updated->sortBy,
-			'ascending' => $updated->ascending,
-		]);
+			return new DataResponse([
+				'id' => $updated->id,
+				'uuid' => $updated->uuid,
+				'name' => $updated->name,
+				'sortBy' => $updated->sortBy,
+				'ascending' => $updated->ascending,
+			]);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/setlists/{id}')]
 	public function deleteSetlist(int $id, ?int $libraryId = null): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($id, $libraryId): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			if ($libraryId <= 0) {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		if ($libraryId <= 0) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$success = $this->setlistService->deleteSetlist($user, $libraryId, $id);
+			if (!$success) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$success = $this->setlistService->deleteSetlist($user, $libraryId, $id);
-		if (!$success) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse(['success' => true]);
+			return new DataResponse(['success' => true]);
+		});
 	}
 
 	#[NoAdminRequired]
@@ -232,33 +219,30 @@ class SetlistController extends OCSController {
 		?int $position = null,
 		?int $preferredFileId = null,
 	): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($id, $libraryId, $songId, $bookmarkId, $position, $preferredFileId): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			$songId = $songId ?? (int)$this->request->getParam('songId', 0);
+			if ($bookmarkId === null && $this->request->getParam('bookmarkId') !== null && $this->request->getParam('bookmarkId') !== '') {
+				$bookmarkId = (int)$this->request->getParam('bookmarkId');
+			}
+			if ($position === null && $this->request->getParam('position') !== null && $this->request->getParam('position') !== '') {
+				$position = (int)$this->request->getParam('position');
+			}
+			if ($preferredFileId === null && $this->request->getParam('preferredFileId') !== null && $this->request->getParam('preferredFileId') !== '') {
+				$preferredFileId = (int)$this->request->getParam('preferredFileId');
+			}
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		$songId = $songId ?? (int)$this->request->getParam('songId', 0);
-		if ($bookmarkId === null && $this->request->getParam('bookmarkId') !== null && $this->request->getParam('bookmarkId') !== '') {
-			$bookmarkId = (int)$this->request->getParam('bookmarkId');
-		}
-		if ($position === null && $this->request->getParam('position') !== null && $this->request->getParam('position') !== '') {
-			$position = (int)$this->request->getParam('position');
-		}
-		if ($preferredFileId === null && $this->request->getParam('preferredFileId') !== null && $this->request->getParam('preferredFileId') !== '') {
-			$preferredFileId = (int)$this->request->getParam('preferredFileId');
-		}
+			if ($libraryId <= 0 || $songId <= 0) {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		if ($libraryId <= 0 || $songId <= 0) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$item = $this->setlistService->addItem($user, $libraryId, $id, $songId, $bookmarkId, $position, $preferredFileId);
+			if ($item === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$item = $this->setlistService->addItem($user, $libraryId, $id, $songId, $bookmarkId, $position, $preferredFileId);
-		if ($item === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse($item, Http::STATUS_CREATED);
+			return new DataResponse($item, Http::STATUS_CREATED);
+		});
 	}
 
 	#[NoAdminRequired]
@@ -271,95 +255,86 @@ class SetlistController extends OCSController {
 		?int $preferredFileId = null,
 		?int $songId = null,
 	): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($id, $itemId, $libraryId, $bookmarkId, $preferredFileId, $songId): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			if ($libraryId <= 0) {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		if ($libraryId <= 0) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$params = $this->request->getParams();
+			$hasSongParam = array_key_exists('songId', $params) || $songId !== null;
+			if (array_key_exists('songId', $params)) {
+				$rawSong = $params['songId'];
+				$songId = ($rawSong !== null && $rawSong !== '' && (int)$rawSong > 0) ? (int)$rawSong : null;
+			}
+			$hasBookmarkParam = array_key_exists('bookmarkId', $params);
+			if ($hasBookmarkParam) {
+				$rawBookmark = $params['bookmarkId'];
+				$bookmarkId = ($rawBookmark !== null && $rawBookmark !== '') ? (int)$rawBookmark : null;
+			}
+			$hasPreferredFileParam = array_key_exists('preferredFileId', $params) || $preferredFileId !== null;
+			if (array_key_exists('preferredFileId', $params)) {
+				$rawPref = $params['preferredFileId'];
+				$preferredFileId = ($rawPref !== null && $rawPref !== '' && (int)$rawPref > 0) ? (int)$rawPref : null;
+			}
 
-		$params = $this->request->getParams();
-		$hasSongParam = array_key_exists('songId', $params) || $songId !== null;
-		if (array_key_exists('songId', $params)) {
-			$rawSong = $params['songId'];
-			$songId = ($rawSong !== null && $rawSong !== '' && (int)$rawSong > 0) ? (int)$rawSong : null;
-		}
-		$hasBookmarkParam = array_key_exists('bookmarkId', $params);
-		if ($hasBookmarkParam) {
-			$rawBookmark = $params['bookmarkId'];
-			$bookmarkId = ($rawBookmark !== null && $rawBookmark !== '') ? (int)$rawBookmark : null;
-		}
-		$hasPreferredFileParam = array_key_exists('preferredFileId', $params) || $preferredFileId !== null;
-		if (array_key_exists('preferredFileId', $params)) {
-			$rawPref = $params['preferredFileId'];
-			$preferredFileId = ($rawPref !== null && $rawPref !== '' && (int)$rawPref > 0) ? (int)$rawPref : null;
-		}
+			$item = $this->setlistService->updateItem(
+				$user,
+				$libraryId,
+				$id,
+				$itemId,
+				$bookmarkId,
+				$hasBookmarkParam,
+				$preferredFileId,
+				$hasPreferredFileParam,
+				$songId,
+				$hasSongParam,
+			);
+			if ($item === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$item = $this->setlistService->updateItem(
-			$user,
-			$libraryId,
-			$id,
-			$itemId,
-			$bookmarkId,
-			$hasBookmarkParam,
-			$preferredFileId,
-			$hasPreferredFileParam,
-			$songId,
-			$hasSongParam,
-		);
-		if ($item === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse($item);
+			return new DataResponse($item);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/setlists/{id}/items/{itemId}')]
 	public function removeItem(int $id, int $itemId, ?int $libraryId = null): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($id, $itemId, $libraryId): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			if ($libraryId <= 0) {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		if ($libraryId <= 0) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$success = $this->setlistService->removeItem($user, $libraryId, $id, $itemId);
+			if (!$success) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$success = $this->setlistService->removeItem($user, $libraryId, $id, $itemId);
-		if (!$success) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse(['success' => true]);
+			return new DataResponse(['success' => true]);
+		});
 	}
 
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/setlists/{id}/reorder')]
 	public function reorderItems(int $id, ?int $libraryId = null, ?array $itemIds = null): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($id, $libraryId, $itemIds): DataResponse {
+			$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+			$itemIds = $itemIds ?? $this->request->getParam('itemIds', []);
 
-		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
-		$itemIds = $itemIds ?? $this->request->getParam('itemIds', []);
+			if ($libraryId <= 0 || !is_array($itemIds)) {
+				return new DataResponse([], Http::STATUS_BAD_REQUEST);
+			}
 
-		if ($libraryId <= 0 || !is_array($itemIds)) {
-			return new DataResponse([], Http::STATUS_BAD_REQUEST);
-		}
+			$intItemIds = array_map('intval', $itemIds);
+			$success = $this->setlistService->reorderItems($user, $libraryId, $id, $intItemIds);
+			if (!$success) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$intItemIds = array_map('intval', $itemIds);
-		$success = $this->setlistService->reorderItems($user, $libraryId, $id, $intItemIds);
-		if (!$success) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse(['success' => true]);
+			return new DataResponse(['success' => true]);
+		});
 	}
 
 	#[PublicPage]
@@ -368,12 +343,10 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists/{id}/files')]
 	public function getSetlistFiles(int $libraryId, int $id): DataResponse {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
-			if ($info === null || (int)$info['library']->id !== $libraryId) {
+		if ($publicToken !== null) {
+			if ($this->resolvePublicTokenInfo($publicToken, $libraryId) === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
 			$files = $this->setlistService->getSetlistFilesForPublicToken($libraryId, $id);
@@ -398,23 +371,20 @@ class SetlistController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/libraries/{libraryId}/setlists/{id}/files')]
 	public function addSetlistFile(int $libraryId, int $id): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($libraryId, $id): DataResponse {
+			$fileInfo = $this->request->getUploadedFile('file');
+			try {
+				$created = $this->setlistService->addSetlistFile($user, $libraryId, $id, $fileInfo);
+			} catch (\InvalidArgumentException $e) {
+				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+			}
 
-		$fileInfo = $this->request->getUploadedFile('file');
-		try {
-			$created = $this->setlistService->addSetlistFile($user, $libraryId, $id, $fileInfo);
-		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
+			if ($created === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		if ($created === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse($created, Http::STATUS_CREATED);
+			return new DataResponse($created, Http::STATUS_CREATED);
+		});
 	}
 
 	#[NoAdminRequired]
@@ -425,25 +395,22 @@ class SetlistController extends OCSController {
 		?string $sourcePath = null,
 		string $action = 'copy',
 	): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($libraryId, $id, $sourcePath, $action): DataResponse {
+			$sourcePath = $sourcePath ?? (string)$this->request->getParam('sourcePath', '');
+			$action = (string)$this->request->getParam('action', $action);
 
-		$sourcePath = $sourcePath ?? (string)$this->request->getParam('sourcePath', '');
-		$action = (string)$this->request->getParam('action', $action);
+			try {
+				$created = $this->setlistService->attachNextcloudSetlistFile($user, $libraryId, $id, $sourcePath, $action);
+			} catch (\InvalidArgumentException $e) {
+				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+			}
 
-		try {
-			$created = $this->setlistService->attachNextcloudSetlistFile($user, $libraryId, $id, $sourcePath, $action);
-		} catch (\InvalidArgumentException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
+			if ($created === null) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		if ($created === null) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse($created, Http::STATUS_CREATED);
+			return new DataResponse($created, Http::STATUS_CREATED);
+		});
 	}
 
 	#[PublicPage]
@@ -452,12 +419,10 @@ class SetlistController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/libraries/{libraryId}/setlists/{id}/files/{fileId}/content')]
 	public function getSetlistFileContent(int $libraryId, int $id, int $fileId): Response {
 		$user = $this->userSession->getUser();
-		$headerToken = trim((string)$this->request->getHeader('X-Public-Share-Token'));
-		$publicToken = $headerToken !== '' ? $headerToken : trim((string)$this->request->getParam('token', ''));
+		$publicToken = $this->extractPublicShareToken();
 
-		if ($publicToken !== null && $publicToken !== '') {
-			$info = $this->shareService?->findLibraryByPublicToken($publicToken);
-			if ($info === null || (int)$info['library']->id !== $libraryId) {
+		if ($publicToken !== null) {
+			if ($this->resolvePublicTokenInfo($publicToken, $libraryId) === null) {
 				return new DataResponse([], Http::STATUS_FORBIDDEN);
 			}
 			$result = $this->setlistService->getSetlistFileContentForPublicToken($libraryId, $id, $fileId);
@@ -479,16 +444,13 @@ class SetlistController extends OCSController {
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/libraries/{libraryId}/setlists/{id}/files/{fileId}')]
 	public function deleteSetlistFile(int $libraryId, int $id, int $fileId): DataResponse {
-		$user = $this->userSession->getUser();
-		if ($user === null) {
-			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
-		}
+		return $this->runAuthenticated(function (IUser $user) use ($libraryId, $id, $fileId): DataResponse {
+			$success = $this->setlistService->deleteSetlistFile($user, $libraryId, $id, $fileId);
+			if (!$success) {
+				return new DataResponse([], Http::STATUS_NOT_FOUND);
+			}
 
-		$success = $this->setlistService->deleteSetlistFile($user, $libraryId, $id, $fileId);
-		if (!$success) {
-			return new DataResponse([], Http::STATUS_NOT_FOUND);
-		}
-
-		return new DataResponse(['success' => true]);
+			return new DataResponse(['success' => true]);
+		});
 	}
 }
