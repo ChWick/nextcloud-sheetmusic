@@ -547,9 +547,9 @@ defineExpose({
 </script>
 
 <template>
-	<div :class="$style.editor">
+	<div :class="[$style.editor, metadataOnly && $style.editorFlat]">
 		<form :class="$style.form" @submit.prevent="saveSong(true)" @keydown="handleEditorKeydown">
-			<div :class="$style.header">
+			<div :class="[$style.header, metadataOnly && $style.headerFlat]">
 				<PencilIcon v-if="!isNewSong" :size="20" :class="$style.editIndicator" />
 				<div :class="$style.titleInputWrapper">
 					<NcTextField
@@ -859,6 +859,13 @@ defineExpose({
 	min-width: 0;
 }
 
+.editorFlat {
+	padding: 0;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+}
+
 .header {
 	display: flex;
 	align-items: center;
@@ -866,6 +873,12 @@ defineExpose({
 	margin-bottom: 20px;
 	padding-bottom: 10px;
 	border-bottom: 1px solid var(--color-border);
+}
+
+.headerFlat {
+	margin-bottom: 0;
+	padding-bottom: 0;
+	border-bottom: 0;
 }
 
 .titleInputWrapper {
@@ -900,6 +913,12 @@ defineExpose({
 	background: var(--color-main-background);
 	border-top: 1px solid var(--color-border);
 	border-radius: 0 0 var(--border-radius-large, 8px) var(--border-radius-large, 8px);
+}
+
+.editorFlat .actions {
+	margin: 4px 0 0;
+	padding: 12px 0 0;
+	border-radius: 0;
 }
 
 .error {
