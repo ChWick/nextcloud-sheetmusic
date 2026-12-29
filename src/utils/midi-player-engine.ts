@@ -60,7 +60,7 @@ function matchVoiceByName(trackName: string, voices: Voice[]): number | null {
 }
 
 /**
- * Lightweight, dependency-free multi-track MIDI synthesizer & scheduler using @tonejs/midi + WebAudio.
+ * Lightweight, dependency-free multi-track MIDI synthesizer & scheduler using `@tonejs/midi` + WebAudio.
  */
 export class MidiPlayerEngine {
 	private notes: ScheduledNote[] = []

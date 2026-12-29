@@ -3,84 +3,25 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, shallowRef } from 'vue'
-import { ocsGet, ocsPut } from '../api/ocs'
+import { computed } from 'vue'
 import type { CustomStamp } from '../types/annotation'
 import { DEFAULT_CUSTOM_STAMP_CATEGORY, getCustomStampCategories } from '../utils/customStamps'
-import { isEffectivelyOffline } from './useOnlineStatus'
+import { createSyncedCollectionStore } from './createSyncedCollectionStore'
 
-const STORAGE_KEY = 'sheetmusic:custom-stamps:v1'
-
-const sharedStamps = shallowRef<CustomStamp[]>([])
-let hasHydratedLocal = false
-let hasSyncedRemote = false
-
-function readLocalStamps(): CustomStamp[] {
-	if (typeof window === 'undefined') return []
-	try {
-		const raw = window.localStorage.getItem(STORAGE_KEY)
-		if (!raw) return []
-		const parsed = JSON.parse(raw)
-		return Array.isArray(parsed) ? parsed : []
-	} catch {
-		return []
-	}
-}
-
-function writeLocalStamps(stamps: CustomStamp[]): void {
-	if (typeof window === 'undefined') return
-	try {
-		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stamps))
-	} catch {
-		// Ignore storage quota errors
-	}
-}
-
-function ensureLocalHydrated(): void {
-	if (hasHydratedLocal) return
-	hasHydratedLocal = true
-	sharedStamps.value = readLocalStamps()
-}
+const store = createSyncedCollectionStore<CustomStamp>({
+	storageKey: 'sheetmusic:custom-stamps:v1',
+	endpoint: '/api/custom-stamps',
+	responseKey: 'stamps',
+})
 
 export function resetCustomStampsCacheForTests(): void {
-	sharedStamps.value = []
-	hasHydratedLocal = false
-	hasSyncedRemote = false
+	store.resetForTests()
 }
 
 export function useCustomStamps() {
-	ensureLocalHydrated()
+	store.ensureLocalHydrated()
 
-	const categories = computed(() => getCustomStampCategories(sharedStamps.value))
-
-	async function syncFromServer(force = false): Promise<void> {
-		if ((hasSyncedRemote && !force) || isEffectivelyOffline()) return
-		hasSyncedRemote = true
-		try {
-			const res = await ocsGet<{ stamps?: CustomStamp[] }>('/api/custom-stamps')
-			if (Array.isArray(res?.stamps) && (res.stamps.length > 0 || sharedStamps.value.length === 0)) {
-				sharedStamps.value = res.stamps
-				writeLocalStamps(res.stamps)
-			}
-		} catch {
-			// Offline or endpoint unavailable; keep local cache
-		}
-	}
-
-	async function persistStamps(next: CustomStamp[]): Promise<void> {
-		sharedStamps.value = next
-		writeLocalStamps(next)
-		if (isEffectivelyOffline()) return
-		try {
-			const res = await ocsPut<{ stamps?: CustomStamp[] }>('/api/custom-stamps', { stamps: next })
-			if (Array.isArray(res?.stamps)) {
-				sharedStamps.value = res.stamps
-				writeLocalStamps(res.stamps)
-			}
-		} catch {
-			// Local cache already updated
-		}
-	}
+	const categories = computed(() => getCustomStampCategories(store.items.value))
 
 	async function saveStamp(
 		input: Omit<CustomStamp, 'id'> & { id?: string },
@@ -96,40 +37,40 @@ export function useCustomStamps() {
 			aspectRatio: Math.max(0.1, Math.min(10, Number(input.aspectRatio) || 1)),
 			tintable: input.kind !== 'image' && Boolean(input.tintable),
 		}
-		const existingIdx = sharedStamps.value.findIndex((s) => s.id === stamp.id)
+		const existingIdx = store.items.value.findIndex((s) => s.id === stamp.id)
 		const next = existingIdx >= 0
-			? sharedStamps.value.map((s, idx) => (idx === existingIdx ? stamp : s))
-			: [...sharedStamps.value, stamp]
-		await persistStamps(next)
+			? store.items.value.map((s, idx) => (idx === existingIdx ? stamp : s))
+			: [...store.items.value, stamp]
+		await store.persist(next)
 		return stamp
 	}
 
 	async function deleteStamp(stampId: string): Promise<void> {
-		const next = sharedStamps.value.filter((s) => s.id !== stampId)
-		await persistStamps(next)
+		const next = store.items.value.filter((s) => s.id !== stampId)
+		await store.persist(next)
 	}
 
 	async function reorderStamp(stampId: string, direction: 'up' | 'down'): Promise<void> {
-		const idx = sharedStamps.value.findIndex((s) => s.id === stampId)
+		const idx = store.items.value.findIndex((s) => s.id === stampId)
 		if (idx < 0) return
 		const targetIdx = direction === 'up' ? idx - 1 : idx + 1
-		if (targetIdx < 0 || targetIdx >= sharedStamps.value.length) return
-		const next = [...sharedStamps.value]
+		if (targetIdx < 0 || targetIdx >= store.items.value.length) return
+		const next = [...store.items.value]
 		const [moved] = next.splice(idx, 1)
 		next.splice(targetIdx, 0, moved)
-		await persistStamps(next)
+		await store.persist(next)
 	}
 
 	async function saveAllStamps(next: CustomStamp[]): Promise<void> {
-		await persistStamps(next)
+		await store.persist(next)
 	}
 
-	void syncFromServer()
+	void store.syncFromServer()
 
 	return {
-		stamps: sharedStamps,
+		stamps: store.items,
 		categories,
-		syncFromServer,
+		syncFromServer: store.syncFromServer,
 		saveStamp,
 		deleteStamp,
 		reorderStamp,

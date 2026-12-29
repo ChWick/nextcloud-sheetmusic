@@ -83,7 +83,7 @@ function onOpacityInput(e: Event) {
 					:value="props.modelValue"
 					:class="$style.nativeColorInput"
 					data-test="annotation-custom-color-input"
-					@input="onCustomInput" />
+					@input="onCustomInput" >
 				<span :class="$style.customLabel">{{ t('sheetmusic', 'Custom') }}</span>
 				<span :class="$style.hexLabel">{{ props.modelValue.toUpperCase() }}</span>
 			</label>
@@ -98,7 +98,7 @@ function onOpacityInput(e: Event) {
 					:value="props.opacity"
 					:class="$style.opacitySlider"
 					data-test="annotation-opacity-slider"
-					@input="onOpacityInput" />
+					@input="onOpacityInput" >
 				<span :class="$style.opacityVal">{{ Math.round(props.opacity * 100) }}%</span>
 			</label>
 	</ViewportPopover>

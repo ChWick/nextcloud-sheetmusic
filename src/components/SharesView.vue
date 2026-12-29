@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { showError, showSuccess } from '@nextcloud/dialogs'
-import { OCS_JSON_HEADERS, ocsDelete, ocsGet } from '../api/ocs'
+import { OCS_JSON_HEADERS, ocsGet } from '../api/ocs'
+import { deleteLibraryShare } from '../api/shares'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -104,11 +105,7 @@ async function copyToClipboard(text: string, token: string) {
 async function deleteShare(share: LibraryShare, sublibraryId?: number) {
 	deletingShareId.value = share.id
 	try {
-		const path = sublibraryId !== undefined
-			? `/api/libraries/${props.selectedLibrary}/sublibraries/${sublibraryId}/shares/${share.id}`
-			: `/api/libraries/${props.selectedLibrary}/shares/${share.id}`
-
-		await ocsDelete(path, { headers: OCS_JSON_HEADERS })
+		await deleteLibraryShare(props.selectedLibrary, String(share.id), sublibraryId)
 		showSuccess(t('sheetmusic', 'Share removed.'))
 		await fetchSharesOverview()
 	} catch (err) {

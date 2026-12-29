@@ -61,8 +61,4 @@ export interface CustomScanOp extends BaseScanOp {
 
 export type ScanOperation = GaussianOp | GrayLevelMappingOp | AdaptiveThresholdOp | CompressionOp | CustomScanOp
 
-export function isCompressionOp(op: ScanOperation): op is CompressionOp {
-	return op.type === 'compression' && 'format' in op
-}
-
 

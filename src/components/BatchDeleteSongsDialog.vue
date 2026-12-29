@@ -66,7 +66,7 @@ async function confirmBatchDelete() {
 		@close="emit('update:open', false)"
 		@confirm="confirmBatchDelete">
 		<p>{{ t('sheetmusic', 'Delete {count} selected songs from this library?', { count: songIds.length }, { escape: false }) }}</p>
-		<p>{{ t('sheetmusic', 'The songs and everything pointing at them are removed from the MobileSheets database.') }}</p>
+		<p>{{ t('sheetmusic', 'The songs and everything pointing at them are removed from the library database.') }}</p>
 		<NcCheckboxRadioSwitch
 			v-model="deleteFiles"
 			:disabled="isDeleting"

@@ -60,6 +60,11 @@ const props = withDefaults(defineProps<{
 	versionLabels: () => [],
 	voices: () => [],
 	arrangers: () => [],
+	createWorkTag: undefined,
+	createTagOption: undefined,
+	createVersionLabelTag: undefined,
+	createVoiceTag: undefined,
+	createArrangerTag: undefined,
 })
 
 const selectedComposers = defineModel<Array<Composer | NamedTag>>('selectedComposers', { required: true })

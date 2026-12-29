@@ -40,7 +40,6 @@ import {
 
 const props = defineProps<{
 	file: SongFile
-	groupKey: string
 	libraryId: number
 	bookmarks: Bookmark[]
 	scoreFilesCount: number

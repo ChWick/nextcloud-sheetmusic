@@ -115,7 +115,7 @@ const cardStyle = computed(() => ({
 				:alt="t('sheetmusic', 'Page {p} preview', { p: pageNum }, { escape: false })"
 				:class="$style.previewImage"
 				loading="lazy"
-				data-test="page-thumbnail-img" />
+				data-test="page-thumbnail-img" >
 			<div v-else :class="$style.placeholder">
 				<span :class="$style.placeholderText">{{ t('sheetmusic', 'Page {p}', { p: pageNum }, { escape: false }) }}</span>
 			</div>

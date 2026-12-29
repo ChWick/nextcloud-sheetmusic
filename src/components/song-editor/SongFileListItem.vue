@@ -126,7 +126,7 @@ watch(() => props.file.path, () => {
 				<FileIcon :size="24" :class="$style.fallbackIcon" />
 			</div>
 			<div v-else-if="isImage" :class="$style.thumbSlot">
-				<img :src="getCacheBustedFileUrl(file.path, file.id)" :alt="getFileName(file.path)" :class="$style.imgThumb" />
+				<img :src="getCacheBustedFileUrl(file.path, file.id)" :alt="getFileName(file.path)" :class="$style.imgThumb" >
 			</div>
 			<div v-else-if="isAudio" :class="$style.thumbSlot">
 				<MusicIcon :size="24" :class="$style.fallbackIcon" />

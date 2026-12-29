@@ -400,7 +400,7 @@ function openSong(songId: number) {
 
 					<div v-if="integrityIssues.length === 0" :class="$style.cleanNotice">
 						<h2>{{ t('sheetmusic', 'All System Checks Passed!') }}</h2>
-						<p>{{ t('sheetmusic', 'No missing files, orphan database records, or duplicate path conflicts were detected in this MobileSheets library.') }}</p>
+						<p>{{ t('sheetmusic', 'No missing files, orphan database records, or duplicate path conflicts were detected in this library.') }}</p>
 					</div>
 
 					<div v-else-if="integrityIssues.length > 0" :class="$style.issueContainer">

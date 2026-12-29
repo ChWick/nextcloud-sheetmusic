@@ -107,7 +107,7 @@ function formatLibraryOption(library: Library): string {
 const router = useRouter()
 const route = useRoute()
 
-/** Navigation helpers **/
+/** Navigation helpers */
 function navigateToLibrary(library: string | number) {
   const libraryId = typeof library === 'string' ? parseInt(library, 10) : library
   router.push({ name: 'LibraryView', params: { library: libraryId, view: 'songs' }, query: {} })
@@ -176,7 +176,7 @@ async function loadLibraries() {
     const response = await apiGet('/api/libraries')
     libraries.value = response.data.ocs.data.libraries
   } catch (error) {
-    fileError.value = describeRequestFailure(error, t('sheetmusic', 'Could not load your MobileSheets libraries.'))
+    fileError.value = describeRequestFailure(error, t('sheetmusic', 'Could not load your sheet music libraries.'))
     showError(fileError.value)
   } finally {
     hasLoadedLibraries.value = true
@@ -586,7 +586,7 @@ async function deleteLibrary() {
       @close="closeDeleteDialog"
       @confirm="deleteLibrary">
       <p>{{ t('sheetmusic', 'Remove "{path}" from your libraries?', { path: selectedLibraryPath }, { escape: false }) }}</p>
-      <p>{{ t('sheetmusic', 'Only the library entry is removed. The MobileSheets database and all files it references stay in your Nextcloud files, so you can add the library again whenever you want.') }}</p>
+      <p>{{ t('sheetmusic', 'Only the library entry is removed. All files in your Nextcloud folder stay untouched, so you can add the library again whenever you want.') }}</p>
     </ConfirmDeleteDialog>
 
     <LibrarySettingsDialog

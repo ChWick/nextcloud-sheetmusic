@@ -430,7 +430,6 @@ const playbackBarProps = computed(() => ({
 	loopA: playback.loopA.value,
 	loopB: playback.loopB.value,
 	loopEnabled: playback.loopEnabled.value,
-	playAlongMuteMyVoice: playback.playAlongMuteMyVoice.value,
 	activeVoiceId: activeVoiceId.value,
 	activeVoiceName: activeVoiceName.value,
 	sources: playback.availableSources.value,
@@ -570,7 +569,6 @@ defineExpose({
 					<SongEditor
 						v-if="isEditing"
 						:song="song"
-						:all-songs="allSongs"
 						:library-id="libraryId"
 						:metadata-only="true"
 						v-bind="entityListsProps"
@@ -610,12 +608,10 @@ defineExpose({
 							@mark-loop-a="playback.markLoopA()"
 							@mark-loop-b="playback.markLoopB()"
 							@clear-loop="playback.clearLoop()"
-							@toggle-loop="playback.toggleLoop()"
 							@select-source="playback.selectSource($event, playback.isPlaying.value)"
 							@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
 							@toggle-channel-mute="playback.toggleChannelMute($event)"
 							@toggle-channel-solo="playback.toggleChannelSolo($event)"
-							@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
 							@assign-file-voice="handleAssignPlaybackFileVoice"
 							@toggle-page-sync="audioPageTurnSync.toggleEnabled()"
 							@toggle-page-sync-record="audioPageTurnSync.toggleRecording()"
@@ -654,8 +650,6 @@ defineExpose({
 					@preview-file="openCurrentFilePreview"
 					@modify-pdf="openPdfModifier(undefined, $event)"
 					@edit-bookmarks="openBookmarksEditor($event)"
-					@merge-pdfs="isMergePdfsModalOpen = true"
-					@open-versions="openVersionsForFile"
 					@updated="handleUpdated" />
 
 				<!-- External Reference Recordings / Other Resources -->
@@ -735,12 +729,10 @@ defineExpose({
 							@mark-loop-a="playback.markLoopA()"
 							@mark-loop-b="playback.markLoopB()"
 							@clear-loop="playback.clearLoop()"
-							@toggle-loop="playback.toggleLoop()"
 							@select-source="playback.selectSource($event, playback.isPlaying.value)"
 							@update:channel-volume="(id, vol) => playback.setChannelVolume(id, vol)"
 							@toggle-channel-mute="playback.toggleChannelMute($event)"
 							@toggle-channel-solo="playback.toggleChannelSolo($event)"
-							@toggle-play-along-mute-my-voice="playback.togglePlayAlongMuteMyVoice()"
 							@assign-file-voice="handleAssignPlaybackFileVoice"
 							@toggle-page-sync="audioPageTurnSync.toggleEnabled()"
 							@toggle-page-sync-record="audioPageTurnSync.toggleRecording()"

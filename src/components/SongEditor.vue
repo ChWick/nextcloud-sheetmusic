@@ -46,7 +46,6 @@ const props = withDefaults(
 		versionLabels?: VersionLabel[]
 		voices?: Voice[]
 		arrangers?: Arranger[]
-		allSongs?: Song[]
 		/** Metadata read from an imported PDF, prefilled into a new song. */
 		prefill?: SongPrefill | null
 		/** The imported PDF itself, staged as the new song's file. */
@@ -69,7 +68,6 @@ const props = withDefaults(
 		versionLabels: () => [],
 		voices: () => [],
 		arrangers: () => [],
-		allSongs: () => [],
 		prefill: null,
 		importedFile: null,
 		importedNextcloudNode: null,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { getDocument } from 'pdfjs-dist'
 import {
-	embedMovementsInPdfBytes,
+	embedBookmarksInPdfBytes,
 	setPdfDocumentOutline,
 } from '../../../src/components/song-pdf/pdf-outline-engine'
 
@@ -52,13 +52,13 @@ describe('pdf-outline-engine', () => {
 		expect(outline).toBeNull()
 	})
 
-	it('embedMovementsInPdfBytes serializes PDF with movements', async () => {
+	it('embedBookmarksInPdfBytes serializes PDF with bookmarks', async () => {
 		const doc = await PDFDocument.create()
 		doc.addPage([200, 200])
 		doc.addPage([200, 200])
 		const initialBytes = await doc.save()
 
-		const updatedBytes = await embedMovementsInPdfBytes(initialBytes, [
+		const updatedBytes = await embedBookmarksInPdfBytes(initialBytes, [
 			{ name: 'Movement 1', pageNum: 1 },
 			{ name: 'Movement 2', pageNum: 2 },
 		])
@@ -78,7 +78,7 @@ describe('pdf-outline-engine', () => {
 		doc.addPage([200, 200])
 		const initialBytes = await doc.save()
 
-		const updatedBytes = await embedMovementsInPdfBytes(initialBytes, [
+		const updatedBytes = await embedBookmarksInPdfBytes(initialBytes, [
 			{ name: 'Sonate № 14 „Mondschein“ — Adagio sostenuto', pageNum: 1 },
 		])
 

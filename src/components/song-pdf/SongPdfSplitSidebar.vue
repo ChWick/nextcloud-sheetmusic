@@ -130,14 +130,14 @@ watch(
 							type="number"
 							min="1"
 							:max="totalPages"
-							:class="$style.pageInput" />
+							:class="$style.pageInput" >
 						<span>{{ t('sheetmusic', 'to') }}</span>
 						<input
 							v-model.number="seg.endPage"
 							type="number"
 							:min="seg.startPage"
 							:max="totalPages"
-							:class="$style.pageInput" />
+							:class="$style.pageInput" >
 					</div>
 
 					<NcButton

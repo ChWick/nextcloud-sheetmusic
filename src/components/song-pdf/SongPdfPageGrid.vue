@@ -26,6 +26,7 @@ const props = withDefaults(
 		pageRotations: () => [],
 		pageCrops: () => ({}),
 		thumbnailSize: 'medium',
+		getPageBookmarksSummary: undefined,
 	},
 )
 

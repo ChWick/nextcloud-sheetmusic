@@ -85,7 +85,6 @@ const emit = defineEmits<{
 	nextSong: []
 	changeLayout: [choice: PerformanceLayoutChoice]
 	changeDoublePageTurnMode: [mode: DoublePageTurnMode]
-	toggleZoom: []
 	zoomIn: []
 	zoomOut: []
 	selectZoom: [value: string]

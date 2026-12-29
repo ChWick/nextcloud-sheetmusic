@@ -20,7 +20,6 @@ const emit = defineEmits<{
 	'keep-ink': []
 	delete: []
 	'extend-timeout': []
-	dismiss: []
 }>()
 
 const showMore = ref(false)

@@ -33,10 +33,6 @@ const props = withDefaults(defineProps<{
 	scoreColorMode?: ScoreColorMode
 	scoreBrightness?: number
 	scoreSepia?: number
-	showPlay?: boolean
-	showBookmarks?: boolean
-	showModifyPdf?: boolean
-	showVersions?: boolean
 	showExternal?: boolean
 	showBack?: boolean
 	backLabel?: string
@@ -52,10 +48,6 @@ const props = withDefaults(defineProps<{
 	scoreColorMode: 'normal',
 	scoreBrightness: 100,
 	scoreSepia: 0,
-	showPlay: false,
-	showBookmarks: false,
-	showModifyPdf: false,
-	showVersions: false,
 	showExternal: true,
 	showBack: false,
 	backLabel: undefined,
@@ -65,19 +57,12 @@ const emit = defineEmits<{
 	back: []
 	'update:annotations': [annotations: SheetAnnotation[]]
 	'update:isEditing': [editing: boolean]
-	'select-file': [fileId: string]
-	play: []
 	'open-external': []
-	'modify-pdf': []
-	'merge-pdfs': []
-	'open-versions': []
 	'toggle-night-mode': []
 	'update:scoreColorMode': [mode: ScoreColorMode]
 	'update:scoreBrightness': [brightness: number]
 	'update:scoreSepia': [sepia: number]
 	'toggle-fullscreen': []
-	'jump-to-bookmark': [pageNum: number]
-	'edit-bookmarks': []
 }>()
 
 const previewRef = ref<InstanceType<typeof AnnotatableFilePreview> | null>(null)

@@ -42,8 +42,6 @@ const emit = defineEmits<{
 	'select-file': [fileId: string]
 	'modify-pdf': [fileId: number]
 	'edit-bookmarks': [fileId: number]
-	'merge-pdfs': []
-	'open-versions': [fileId: number]
 	'updated': [data: LibraryData]
 	'voice-created': [voice: Voice]
 }>()
@@ -280,7 +278,6 @@ async function createAndAddVoiceToSong() {
 							v-for="file in vg.files"
 							:key="`${vg.key}-${file.id}`"
 							:file="file"
-							:group-key="vg.key"
 							:library-id="libraryId"
 							:bookmarks="song.bookmarks ?? []"
 							:score-files-count="scoreFilesCount"

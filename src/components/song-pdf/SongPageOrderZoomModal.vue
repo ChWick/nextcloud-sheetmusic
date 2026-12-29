@@ -111,7 +111,7 @@ const emit = defineEmits<{
 					:alt="t('sheetmusic', 'Page {p} zoomed preview', { p: pageNum }, { escape: false })"
 					:class="$style.zoomedImage"
 					:style="rotationDeg ? { transform: `rotate(${rotationDeg}deg)` } : undefined"
-					data-test="zoom-image" />
+					data-test="zoom-image" >
 				<div v-else :class="$style.placeholder">
 					<span>{{ t('sheetmusic', 'Page {p}', { p: pageNum }, { escape: false }) }}</span>
 				</div>

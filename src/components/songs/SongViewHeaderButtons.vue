@@ -133,7 +133,6 @@ defineEmits<{
 	duplicate: []
 	addToSetlist: []
 	exportPdf: []
-	edit: []
 	deleteView: []
 }>()
 </script>

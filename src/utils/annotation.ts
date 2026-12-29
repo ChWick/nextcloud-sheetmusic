@@ -53,20 +53,6 @@ export function getViewBoxHeight(pageWidth?: number | null, pageHeight?: number 
 	return DEFAULT_VIEWBOX_HEIGHT
 }
 
-export function normToSvg(pt: NormalizedPoint, vbHeight: number = VIEWBOX_WIDTH): { x: number; y: number } {
-	return {
-		x: pt.x * VIEWBOX_WIDTH,
-		y: pt.y * vbHeight,
-	}
-}
-
-export function svgToNorm(pt: { x: number; y: number }, vbHeight: number = VIEWBOX_WIDTH): NormalizedPoint {
-	return {
-		x: pt.x / VIEWBOX_WIDTH,
-		y: pt.y / (vbHeight || VIEWBOX_WIDTH),
-	}
-}
-
 /**
  * Generate an SVG path with optional quadratic Bezier midpoint curve smoothing.
  */

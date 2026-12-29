@@ -26,6 +26,10 @@ const props = withDefaults(
 		canWrite?: boolean
 	}>(),
 	{
+		groupVisuals: undefined,
+		selectedSongIds: () => [],
+		isFiltered: undefined,
+		visibleColumns: undefined,
 		canWrite: true,
 	},
 )
@@ -34,7 +38,6 @@ const emit = defineEmits<{
 	'view-song': [song: Song]
 	'preview-song': [song: Song]
 	'play-song': [song: Song]
-	'edit-song': [song: Song]
 	'inline-update-song': [song: Song, updates: Partial<Song>]
 	'filter-entity': [entityType: EntityType, entity: FilterEntity]
 	'toggle-select-song': [songId: number]

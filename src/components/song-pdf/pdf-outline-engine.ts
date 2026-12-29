@@ -90,5 +90,3 @@ export async function embedBookmarksInPdfBytes(
 	await setPdfDocumentOutline(pdfDoc, items)
 	return await pdfDoc.save()
 }
-
-export const embedMovementsInPdfBytes = embedBookmarksInPdfBytes

@@ -57,7 +57,7 @@ async function confirmDeleteSong() {
 		@close="emit('update:open', false)"
 		@confirm="confirmDeleteSong">
 		<p>{{ t('sheetmusic', 'Delete "{title}" from this library?', { title: song?.title ?? '' }, { escape: false }) }}</p>
-		<p>{{ t('sheetmusic', 'The song and everything pointing at it is removed from the MobileSheets database.') }}</p>
+		<p>{{ t('sheetmusic', 'The song and everything pointing at it is removed from the library database.') }}</p>
 		<NcCheckboxRadioSwitch v-model="deleteFiles" type="checkbox">
 			{{ t('sheetmusic', 'Delete all attached files') }}
 		</NcCheckboxRadioSwitch>

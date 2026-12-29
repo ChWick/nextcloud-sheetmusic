@@ -121,19 +121,3 @@ export function useViewportPopoverClamp(
 		updatePosition,
 	}
 }
-
-/**
- * Clamps an inline (`appendToBody=false`) NcSelect dropdown menu within the viewport.
- */
-export function clampNcSelectDropdown(selectInstance: { $el?: HTMLElement } | null, margin = 12) {
-	if (!selectInstance?.$el) return
-	nextTick(() => {
-		const root = selectInstance.$el
-		if (!root) return
-		const menu = root.querySelector('.vs__dropdown-menu') as HTMLElement | null
-		if (!menu) return
-		menu.style.left = '0px'
-		const offset = computeClampedPopoverLeft(root, menu, margin)
-		menu.style.left = `${offset}px`
-	})
-}

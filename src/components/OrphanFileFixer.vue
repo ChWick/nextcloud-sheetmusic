@@ -267,9 +267,7 @@ onMounted(() => {
 		<!-- Dialog for selecting an existing song -->
 		<SelectSongDialog
 			v-model:open="isSelectDialogOpen"
-			:orphan-path="userRelativePath"
 			:filename="filename"
-			:library-id="selectedLibrary"
 			:library-data="libraryData"
 			:is-attaching="isAttaching"
 			@select-song="handleAttachToSong" />

@@ -3,44 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { shallowRef } from 'vue'
-import { ocsGet, ocsPut } from '../api/ocs'
 import type { MidiCommand, MidiPreset } from '../types/song'
 import { formatMidiCommandSummary } from '../utils/web-midi'
-import { isEffectivelyOffline } from './useOnlineStatus'
+import { createSyncedCollectionStore } from './createSyncedCollectionStore'
 
-const STORAGE_KEY = 'sheetmusic:midi-presets:v1'
-
-const sharedPresets = shallowRef<MidiPreset[]>([])
-let hasHydratedLocal = false
-let hasSyncedRemote = false
-
-function readLocalPresets(): MidiPreset[] {
-	if (typeof window === 'undefined') return []
-	try {
-		const raw = window.localStorage.getItem(STORAGE_KEY)
-		if (!raw) return []
-		const parsed = JSON.parse(raw)
-		return Array.isArray(parsed) ? parsed : []
-	} catch {
-		return []
-	}
-}
-
-function writeLocalPresets(presets: MidiPreset[]): void {
-	if (typeof window === 'undefined') return
-	try {
-		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(presets))
-	} catch {
-		// Ignore storage quota errors
-	}
-}
-
-function ensureLocalHydrated(): void {
-	if (hasHydratedLocal) return
-	hasHydratedLocal = true
-	sharedPresets.value = readLocalPresets()
-}
+const store = createSyncedCollectionStore<MidiPreset>({
+	storageKey: 'sheetmusic:midi-presets:v1',
+	endpoint: '/api/midi-presets',
+	responseKey: 'presets',
+})
 
 export function createCommandFromPreset(
 	preset: MidiPreset,
@@ -63,51 +34,20 @@ export function createCommandFromPreset(
 }
 
 export function resetMidiPresetsCacheForTests(): void {
-	sharedPresets.value = []
-	hasHydratedLocal = false
-	hasSyncedRemote = false
+	store.resetForTests()
 }
 
 export function useMidiPresets() {
-	ensureLocalHydrated()
-
-	async function syncFromServer(force = false): Promise<void> {
-		if ((hasSyncedRemote && !force) || isEffectivelyOffline()) return
-		hasSyncedRemote = true
-		try {
-			const res = await ocsGet<{ presets?: MidiPreset[] }>('/api/midi-presets')
-			if (Array.isArray(res?.presets) && (res.presets.length > 0 || sharedPresets.value.length === 0)) {
-				sharedPresets.value = res.presets
-				writeLocalPresets(res.presets)
-			}
-		} catch {
-			// Offline or endpoint unavailable; keep local presets
-		}
-	}
-
-	async function persistPresets(next: MidiPreset[]): Promise<void> {
-		sharedPresets.value = next
-		writeLocalPresets(next)
-		if (isEffectivelyOffline()) return
-		try {
-			const res = await ocsPut<{ presets?: MidiPreset[] }>('/api/midi-presets', { presets: next })
-			if (Array.isArray(res?.presets)) {
-				sharedPresets.value = res.presets
-				writeLocalPresets(res.presets)
-			}
-		} catch {
-			// Local cache already updated
-		}
-	}
+	store.ensureLocalHydrated()
 
 	async function savePresetFromCommand(cmd: MidiCommand): Promise<MidiPreset> {
 		const trimmedLabel = cmd.label.trim() || formatMidiCommandSummary(cmd)
-		const existingIdx = sharedPresets.value.findIndex(
+		const existingIdx = store.items.value.findIndex(
 			(p) => p.label.toLowerCase() === trimmedLabel.toLowerCase(),
 		)
 		const preset: MidiPreset = {
 			id: existingIdx >= 0
-				? sharedPresets.value[existingIdx].id
+				? store.items.value[existingIdx].id
 				: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
 			label: trimmedLabel,
 			type: cmd.type,
@@ -119,26 +59,26 @@ export function useMidiPresets() {
 			...(cmd.type === 'raw' && cmd.rawHex ? { rawHex: cmd.rawHex } : {}),
 		}
 		const next = existingIdx >= 0
-			? sharedPresets.value.map((p, idx) => (idx === existingIdx ? preset : p))
-			: [...sharedPresets.value, preset]
-		await persistPresets(next)
+			? store.items.value.map((p, idx) => (idx === existingIdx ? preset : p))
+			: [...store.items.value, preset]
+		await store.persist(next)
 		return preset
 	}
 
 	async function deletePreset(presetId: string): Promise<void> {
-		const next = sharedPresets.value.filter((p) => p.id !== presetId)
-		await persistPresets(next)
+		const next = store.items.value.filter((p) => p.id !== presetId)
+		await store.persist(next)
 	}
 
 	async function saveAllPresets(next: MidiPreset[]): Promise<void> {
-		await persistPresets(next)
+		await store.persist(next)
 	}
 
-	void syncFromServer()
+	void store.syncFromServer()
 
 	return {
-		presets: sharedPresets,
-		syncFromServer,
+		presets: store.items,
+		syncFromServer: store.syncFromServer,
 		savePresetFromCommand,
 		saveAllPresets,
 		deletePreset,

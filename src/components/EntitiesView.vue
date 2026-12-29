@@ -39,7 +39,7 @@
               :aria-label="t('sheetmusic', 'Edit {entity}', { entity: config.singular }, { escape: false })"
               :disabled="isUpdatingEntity"
               @keyup.enter="saveEditEntity(entity)"
-              @keyup.escape="cancelEditEntity" />
+              @keyup.escape="cancelEditEntity" >
           </div>
           <button v-else
                   type="button"

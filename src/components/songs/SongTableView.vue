@@ -57,10 +57,14 @@ const props = withDefaults(
 		canWrite?: boolean
 	}>(),
 	{
+		groupVisuals: undefined,
 		groupRelatedSongs: false,
+		selectedSongIds: () => [],
+		isFiltered: undefined,
 		sortKey: 'title',
 		sortOrder: 'asc',
 		preSorted: false,
+		visibleColumns: undefined,
 		composers: () => [],
 		books: () => [],
 		works: () => [],
@@ -81,7 +85,6 @@ const emit = defineEmits<{
 	'view-song': [song: Song]
 	'preview-song': [song: Song]
 	'play-song': [song: Song]
-	'edit-song': [song: Song]
 	'inline-update-song': [song: Song, updates: Record<string, any>]
 	'filter-entity': [entityType: EntityType, entity: FilterEntity]
 	'toggle-select-song': [songId: number]

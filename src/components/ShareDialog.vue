@@ -15,7 +15,8 @@ import ContentCopy from 'vue-material-design-icons/ContentCopy.vue'
 import Check from 'vue-material-design-icons/Check.vue'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
 import { describeRequestFailure } from '../utils/api'
-import { OCS_JSON_HEADERS, ocsDelete, ocsGet, ocsPost, ocsPut } from '../api/ocs'
+import { OCS_JSON_HEADERS, ocsGet, ocsPost, ocsPut } from '../api/ocs'
+import { deleteLibraryShare } from '../api/shares'
 import { useCopyToClipboard } from '../composables/useCopyToClipboard'
 import type { Sublibrary, LibraryShare } from '../types/library'
 
@@ -272,9 +273,7 @@ async function updateSharePermission(share: LibraryShare, newPerm: 'read' | 'wri
 
 async function deleteShare(share: LibraryShare) {
 	try {
-		await ocsDelete(`${sharesPath.value}/${encodeURIComponent(share.id)}`, {
-			headers: OCS_JSON_HEADERS,
-		})
+		await deleteLibraryShare(props.libraryId, String(share.id), props.sublibrary?.id ?? null)
 		shares.value = shares.value.filter(s => s.id !== share.id)
 		await searchSharees(currentShareSearch.value)
 	} catch (error) {

@@ -11,14 +11,9 @@ const props = withDefaults(defineProps<{
 	engineKind: 'midi' | 'audio' | null
 	channels: PlaybackMixerChannel[]
 	stereoBalance: number
-	activeVoiceId?: number | null
-	activeVoiceName?: string | null
-	playAlongMuteMyVoice: boolean
 	voices?: Voice[]
 	canWrite?: boolean
 }>(), {
-	activeVoiceId: null,
-	activeVoiceName: null,
 	voices: () => [],
 	canWrite: false,
 })
@@ -29,7 +24,6 @@ const emit = defineEmits<{
 	'update:channelVolume': [channelId: string, volume: number]
 	toggleChannelMute: [channelId: string]
 	toggleChannelSolo: [channelId: string]
-	togglePlayAlongMuteMyVoice: []
 	assignFileVoice: [fileId: number, voiceId: number | null]
 }>()
 

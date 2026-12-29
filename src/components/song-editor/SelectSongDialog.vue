@@ -13,9 +13,7 @@ import ChevronUpIcon from 'vue-material-design-icons/ChevronUp.vue'
 
 const props = defineProps<{
 	open: boolean
-	orphanPath: string
 	filename: string
-	libraryId: number
 	libraryData: LibraryData | null
 	isAttaching?: boolean
 }>()

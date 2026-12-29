@@ -392,7 +392,6 @@ watch(() => props.selectedLibrary, (newLib) => {
 			:resetting-id="resettingId"
 			:disabled="isBatchResetting"
 			@toggle-select="toggleSelect"
-			@select-all="selectAllFiltered"
 			@reset-item="resetSingleItem"
 			@edit-item="openEditItem"
 			@open-song="openSong" />

@@ -41,7 +41,6 @@ const props = withDefaults(defineProps<{
 	loopA: number | null
 	loopB: number | null
 	loopEnabled: boolean
-	playAlongMuteMyVoice: boolean
 	activeVoiceId?: number | null
 	activeVoiceName?: string | null
 	sources: PlaybackSourceOption[]
@@ -90,12 +89,10 @@ const emit = defineEmits<{
 	markLoopA: []
 	markLoopB: []
 	clearLoop: []
-	toggleLoop: []
 	selectSource: [key: string]
 	'update:channelVolume': [channelId: string, volume: number]
 	toggleChannelMute: [channelId: string]
 	toggleChannelSolo: [channelId: string]
-	togglePlayAlongMuteMyVoice: []
 	assignFileVoice: [fileId: number, voiceId: number | null]
 	togglePageSync: []
 	togglePageSyncRecord: []
@@ -404,9 +401,6 @@ const loopLabel = computed(() => {
 					:engine-kind="engineKind"
 					:channels="channels"
 					:stereo-balance="stereoBalance"
-					:active-voice-id="activeVoiceId"
-					:active-voice-name="activeVoiceName"
-					:play-along-mute-my-voice="playAlongMuteMyVoice"
 					:voices="voices"
 					:can-write="canWrite"
 					@select-source="emit('selectSource', $event)"
@@ -414,7 +408,6 @@ const loopLabel = computed(() => {
 					@update:channel-volume="(id, vol) => emit('update:channelVolume', id, vol)"
 					@toggle-channel-mute="emit('toggleChannelMute', $event)"
 					@toggle-channel-solo="emit('toggleChannelSolo', $event)"
-					@toggle-play-along-mute-my-voice="emit('togglePlayAlongMuteMyVoice')"
 					@assign-file-voice="(fid, vid) => emit('assignFileVoice', fid, vid)" />
 				</ViewportPopover>
 				</template>

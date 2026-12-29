@@ -137,7 +137,7 @@ const rotateActions = computed(() => [
 			v-if="isSelected"
 			:size="18"
 			:class="$style.checkedIcon" />
-		<span v-else :class="$style.uncheckedDot"></span>
+		<span v-else :class="$style.uncheckedDot"/>
 	</div>
 </template>
 

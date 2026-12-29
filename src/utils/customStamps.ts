@@ -308,6 +308,12 @@ function escapeXmlText(text: string): string {
  * Generate a crisp, scalable SVG badge/text stamp (e.g. SOLO, VAMP, A, Capo 3).
  *
  * @param options Badge text, frame style, typography, and tinting options
+ * @param options.text Badge label text
+ * @param options.frame Border/frame style
+ * @param options.bold Whether to render bold text
+ * @param options.italic Whether to render italic text
+ * @param options.tintable Whether the SVG uses currentColor
+ * @param options.color Fixed ink color when not tintable
  */
 export function buildTextBadgeStampSvg(options: {
 	text: string

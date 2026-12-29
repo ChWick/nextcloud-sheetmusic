@@ -54,10 +54,6 @@ export function isImageFile(filename?: string | null): boolean {
 	return IMAGE_EXTENSIONS.includes(getFileExtensionLower(filename))
 }
 
-export function isChordProFile(filename?: string | null): boolean {
-	return CHORDPRO_EXTENSIONS.includes(getFileExtensionLower(filename))
-}
-
 export function isChordProOrTextFile(filename?: string | null): boolean {
 	return TEXT_SCORE_EXTENSIONS.includes(getFileExtensionLower(filename))
 }

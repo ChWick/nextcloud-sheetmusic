@@ -58,8 +58,6 @@ const props = withDefaults(defineProps<{
 	isHudPinned?: boolean
 	isFullscreen: boolean
 	showSettingsButton: boolean
-	isSettingsOpen: boolean
-	isSetlistOverride: boolean
 }>(), {
 	setlistName: '',
 	bookmarkName: null,

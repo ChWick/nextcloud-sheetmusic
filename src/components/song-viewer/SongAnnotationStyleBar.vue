@@ -487,7 +487,7 @@ function updateShapeHeight(height: number) {
 				:class="$style.textEditInput"
 				data-test="selected-annotation-text-input"
 				@change="commitSelectedText(($event.target as HTMLInputElement).value)"
-				@keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
+				@keydown.enter.prevent="($event.target as HTMLInputElement).blur()" >
 		</div>
 
 		<!-- Selected Link Editor Popover -->
