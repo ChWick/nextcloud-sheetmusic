@@ -66,6 +66,13 @@ export default [
 			'no-useless-assignment': 'off',
 			'no-console': 'off',
 			'no-empty': 'off',
+			'no-alert': 'error',
+			'no-restricted-imports': ['error', {
+				paths: [{
+					name: '@nextcloud/vue',
+					message: 'Use subpath imports (@nextcloud/vue/components/<Component>) for tree-shaking and happy-dom test compatibility.',
+				}],
+			}],
 		},
 	},
 ]
