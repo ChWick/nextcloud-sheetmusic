@@ -577,9 +577,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeLibraryData'
 
-  /api/collections:
+  /api/works:
     post:
-      summary: Create a collection
+      summary: Create a work
       requestBody:
         required: true
         content:
@@ -596,15 +596,15 @@ paths:
                   type: string
       responses:
         '200':
-          description: Created collection ID
+          description: Created work ID
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
 
-  /api/collections/{id}:
+  /api/works/{id}:
     delete:
-      summary: Delete a collection
+      summary: Delete a work
       parameters:
         - name: id
           in: path
@@ -741,9 +741,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeLibraryData'
 
-  /api/customgroups:
+  /api/tags:
     post:
-      summary: Create a custom group
+      summary: Create a tag
       requestBody:
         required: true
         content:
@@ -756,15 +756,15 @@ paths:
                 name: { type: string }
       responses:
         '200':
-          description: Created custom group ID
+          description: Created tag ID
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
 
-  /api/customgroups/{id}:
+  /api/tags/{id}:
     delete:
-      summary: Delete a custom group
+      summary: Delete a tag
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
         - { name: libraryId, in: query, required: true, schema: { type: integer } }
@@ -848,9 +848,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeLibraryData'
 
-  /api/sourcetypes:
+  /api/versionlabels:
     post:
-      summary: Create a source type
+      summary: Create a version label
       requestBody:
         required: true
         content:
@@ -865,15 +865,15 @@ paths:
                 name: { type: string }
       responses:
         '200':
-          description: Created source type ID
+          description: Created version label ID
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeCreatedEntity'
 
-  /api/sourcetypes/{id}:
+  /api/versionlabels/{id}:
     delete:
-      summary: Delete a source type
+      summary: Delete a version label
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
         - { name: libraryId, in: query, required: true, schema: { type: integer } }

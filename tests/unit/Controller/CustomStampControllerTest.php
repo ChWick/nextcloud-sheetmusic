@@ -40,7 +40,7 @@ final class CustomStampControllerTest extends TestCase {
 		$request->method('getParam')->willReturn('not-an-array');
 
 		$controller = new CustomStampController('sheetmusic', $request, $mapper, $userSession);
-		$res = $controller->saveCustomStamps();
+		$res = $controller->saveCustomStamps('not-an-array');
 
 		self::assertSame(Http::STATUS_BAD_REQUEST, $res->getStatus());
 	}
@@ -75,7 +75,7 @@ final class CustomStampControllerTest extends TestCase {
 		$request->method('getParam')->willReturn($expected);
 
 		$controller = new CustomStampController('sheetmusic', $request, $mapper, $userSession);
-		$saveRes = $controller->saveCustomStamps();
+		$saveRes = $controller->saveCustomStamps($expected);
 		self::assertSame(Http::STATUS_OK, $saveRes->getStatus());
 		self::assertSame(['stamps' => $expected], $saveRes->getData());
 

@@ -903,7 +903,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/collections": {
+    "/api/works": {
         parameters: {
             query?: never;
             header?: never;
@@ -912,7 +912,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a collection */
+        /** Create a work */
         post: {
             parameters: {
                 query?: never;
@@ -929,7 +929,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Created collection ID */
+                /** @description Created work ID */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -946,7 +946,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/collections/{id}": {
+    "/api/works/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -956,7 +956,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a collection */
+        /** Delete a work */
         delete: {
             parameters: {
                 query: {
@@ -1235,7 +1235,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/customgroups": {
+    "/api/tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -1244,7 +1244,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a custom group */
+        /** Create a tag */
         post: {
             parameters: {
                 query?: never;
@@ -1261,7 +1261,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Created custom group ID */
+                /** @description Created tag ID */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1278,7 +1278,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/customgroups/{id}": {
+    "/api/tags/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1288,7 +1288,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a custom group */
+        /** Delete a tag */
         delete: {
             parameters: {
                 query: {
@@ -1487,7 +1487,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sourcetypes": {
+    "/api/versionlabels": {
         parameters: {
             query?: never;
             header?: never;
@@ -1496,7 +1496,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a source type */
+        /** Create a version label */
         post: {
             parameters: {
                 query?: never;
@@ -1516,7 +1516,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Created source type ID */
+                /** @description Created version label ID */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1533,7 +1533,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sourcetypes/{id}": {
+    "/api/versionlabels/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1543,7 +1543,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a source type */
+        /** Delete a version label */
         delete: {
             parameters: {
                 query: {

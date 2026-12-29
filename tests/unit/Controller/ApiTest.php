@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Controller;
 
 use OCA\SheetMusic\AppInfo\Application;
-use OCA\SheetMusic\Controller\ApiController;
+use OCA\SheetMusic\Controller\EntityController;
+use OCA\SheetMusic\Controller\LibraryController;
+use OCA\SheetMusic\Controller\SetlistController;
+use OCA\SheetMusic\Controller\SongController;
+use OCA\SheetMusic\Controller\SongFileController;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Service\EntityService;
@@ -97,32 +101,54 @@ final class ApiTest extends TestCase {
 		parent::tearDown();
 	}
 
-	private function createController(
-		?IRequest $request = null,
-		bool $loggedIn = true,
-	): ApiController {
-		return new ApiController(
+	private function createLibraryController(?IRequest $request = null, bool $loggedIn = true): LibraryController {
+		return new LibraryController(
 			Application::APP_ID,
 			$request ?? new FakeRequest(),
 			$this->libraryService,
-			$this->songService,
-			$this->songFileService,
-			$this->entityService,
-			$this->libraryIntegrityService,
 			$loggedIn ? $this->userSession : new FakeUserSession(null),
-			null,
-			$this->setlistService,
+			$this->libraryIntegrityService,
 		);
 	}
 
-	public function testIndex(): void {
-		$controller = $this->createController();
+	private function createSongController(?IRequest $request = null, bool $loggedIn = true): SongController {
+		return new SongController(
+			Application::APP_ID,
+			$request ?? new FakeRequest(),
+			$this->songService,
+			$loggedIn ? $this->userSession : new FakeUserSession(null),
+		);
+	}
 
-		$this->assertEquals('Hello world!', $controller->index()->getData()['message']);
+	private function createSongFileController(?IRequest $request = null, bool $loggedIn = true): SongFileController {
+		return new SongFileController(
+			Application::APP_ID,
+			$request ?? new FakeRequest(),
+			$this->songFileService,
+			$loggedIn ? $this->userSession : new FakeUserSession(null),
+		);
+	}
+
+	private function createEntityController(?IRequest $request = null, bool $loggedIn = true): EntityController {
+		return new EntityController(
+			Application::APP_ID,
+			$request ?? new FakeRequest(),
+			$this->entityService,
+			$loggedIn ? $this->userSession : new FakeUserSession(null),
+		);
+	}
+
+	private function createSetlistController(?IRequest $request = null, bool $loggedIn = true): SetlistController {
+		return new SetlistController(
+			Application::APP_ID,
+			$request ?? new FakeRequest(),
+			$this->setlistService,
+			$loggedIn ? $this->userSession : new FakeUserSession(null),
+		);
 	}
 
 	public function testDeleteSongFileWithoutLibraryIdIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -131,7 +157,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testUpdateSongWithoutLibraryIdIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -140,7 +166,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testDeleteSongFileResolvesLibraryById(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -166,7 +192,7 @@ final class ApiTest extends TestCase {
 		$pdf = $musicFolder->newFile('T-Pen 2_QG.pdf');
 		$pdf->putContent(self::minimalPdf());
 
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$response = $controller->attachNextcloudFile($song->id, $library->id, '/Music/T-Pen 2_QG.pdf', 'copy');
 
@@ -175,14 +201,14 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testAttachNextcloudFileReturnsNotFoundWhenServiceFails(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$response = $controller->attachNextcloudFile(42, 9999, '/Music/Shared.pdf', 'copy');
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $response->getStatus());
 	}
 
 	public function testAttachNextcloudFileValidatesMissingParameters(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $controller->attachNextcloudFile(42, null, '/Music/Shared.pdf')->getStatus());
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $controller->attachNextcloudFile(42, 7, '')->getStatus());
@@ -193,7 +219,7 @@ final class ApiTest extends TestCase {
 		$song = $this->insertTestSong($library->id, 'Test Song');
 		$file = $this->attachTestFileToSong($song);
 
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$this->assertEquals(
 			Http::STATUS_OK,
@@ -202,7 +228,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testDeleteSongFileReturnsNotFoundWhenServiceReturnsNull(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -215,7 +241,7 @@ final class ApiTest extends TestCase {
 		$song = $this->insertTestSong($library->id, 'Test Song');
 		$file = $this->attachTestFileToSong($song);
 
-		$controller = $this->createController();
+		$controller = $this->createSongFileController();
 
 		$this->assertEquals(
 			Http::STATUS_OK,
@@ -225,7 +251,7 @@ final class ApiTest extends TestCase {
 
 	public function testDeleteLibraryRemovesOnlyTheEntryAndKeepsTheFiles(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
-		$controller = $this->createController();
+		$controller = $this->createLibraryController();
 
 		$response = $controller->deleteLibrary($library->id);
 
@@ -235,13 +261,13 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testDeleteLibraryWithUnknownIdIsNotFound(): void {
-		$controller = $this->createController();
+		$controller = $this->createLibraryController();
 
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $controller->deleteLibrary(9999)->getStatus());
 	}
 
 	public function testCreateSongWithoutLibraryIdIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -250,7 +276,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testCreateSongWithoutTitleIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -260,7 +286,7 @@ final class ApiTest extends TestCase {
 
 	public function testCreateSongReturnsTheNewSongIdWithTheLibraryData(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$response = $controller->createSong($library->id, 'New Song');
 
@@ -276,7 +302,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testCreateSongOfAnUnknownLibraryIsNotFound(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -285,7 +311,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testDeleteSongWithoutLibraryIdIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -295,7 +321,7 @@ final class ApiTest extends TestCase {
 
 	public function testDeleteSongOfAnUnknownSongIsNotFound(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -306,7 +332,7 @@ final class ApiTest extends TestCase {
 	public function testDeleteSongMovesItsFilesToTheTrashBin(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
 		$song = $this->insertTestSong($library->id, 'Song To Trash');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_OK,
@@ -317,7 +343,7 @@ final class ApiTest extends TestCase {
 	public function testDeleteSongKeepsItsFilesWhenNotRequested(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
 		$song = $this->insertTestSong($library->id, 'Song To Retain Files');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_OK,
@@ -326,7 +352,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testDeleteEntityWithoutLibraryIdIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -335,7 +361,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testDeleteEntityResolvesTheLibraryById(): void {
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -346,7 +372,7 @@ final class ApiTest extends TestCase {
 	public function testDeleteEntityReturnsTheLibraryDataWithTheFieldRemoved(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
 		$composer = $this->insertTestEntity($library->id, 'composers', 'Bach');
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		$response = $controller->deleteComposer($composer->id, $library->id);
 
@@ -356,7 +382,7 @@ final class ApiTest extends TestCase {
 
 	public function testDeleteEntityOfAnUnknownEntityIsNotFound(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -365,27 +391,27 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testGetSongsWithoutAnIdIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $controller->getSongs()->getStatus());
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $controller->getSongs('-1')->getStatus());
 	}
 
 	public function testGetSongsOfAnUnknownLibraryIsNotFound(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $controller->getSongs('9999')->getStatus());
 	}
 
 	public function testGetSongsOfSomethingThatIsNotAFileIsNotFound(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $controller->getSongs('9999')->getStatus());
 	}
 
 	public function testGetSongsReturnsTheLibraryData(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$response = $controller->getSongs((string)$library->id);
 
@@ -396,7 +422,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testAddLibraryRejectsInvalidPaths(): void {
-		$controller = $this->createController();
+		$controller = $this->createLibraryController();
 
 		self::assertEquals(Http::STATUS_BAD_REQUEST, $controller->addLibrary('Noten/mobilesheets.db')->getStatus());
 		self::assertEquals(Http::STATUS_BAD_REQUEST, $controller->addLibrary('/Noten/notes.txt')->getStatus());
@@ -409,7 +435,7 @@ final class ApiTest extends TestCase {
 			$this->createdUserNodes[] = $userFolder->newFolder($folderName);
 		}
 
-		$controller = $this->createController();
+		$controller = $this->createLibraryController();
 
 		$response = $controller->addLibrary('/' . $folderName . '/mobilesheets.db');
 
@@ -420,7 +446,7 @@ final class ApiTest extends TestCase {
 	public function testUpdateSongWritesTheMetadataIntoTheAttachedPdf(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
 		$song = $this->insertTestSong($library->id, 'Blue Bossa');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$response = $controller->updateSong($song->id, $library->id, 'Blue Bossa');
 
@@ -428,7 +454,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testUpdateSongWithoutATitleIsBadRequest(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -437,7 +463,7 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testUpdateSongOfAnUnknownLibraryIsNotFound(): void {
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$this->assertEquals(
 			Http::STATUS_NOT_FOUND,
@@ -448,7 +474,7 @@ final class ApiTest extends TestCase {
 	public function testUpdateSongReturnsTheLibraryData(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
 		$song = $this->insertTestSong($library->id, 'Before');
-		$controller = $this->createController();
+		$controller = $this->createSongController();
 
 		$response = $controller->updateSong($song->id, $library->id, 'After');
 
@@ -457,21 +483,21 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testCreateEntityEndpointsRejectMissingValues(): void {
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		self::assertEquals(Http::STATUS_BAD_REQUEST, $controller->createComposer(7, '  ')->getStatus());
 		self::assertEquals(Http::STATUS_BAD_REQUEST, $controller->createComposer(null, 'Bach')->getStatus());
 	}
 
 	public function testCreateEntityEndpointsRejectAnUnknownLibrary(): void {
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		self::assertEquals(Http::STATUS_NOT_FOUND, $controller->createComposer(9999, 'Bach')->getStatus());
 	}
 
 	public function testCreateEntityEndpointsReturnTheCreatedEntry(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		$response = $controller->createComposer($library->id, 'Bach');
 
@@ -482,7 +508,7 @@ final class ApiTest extends TestCase {
 	public function testDeleteEntityEndpointsPassTheirEntityTypeToTheMapper(): void {
 		$library = $this->createTestLibrary('Noten/mobilesheets.db');
 		$composer = $this->insertTestEntity($library->id, 'composers', 'Bach');
-		$controller = $this->createController();
+		$controller = $this->createEntityController();
 
 		$response = $controller->deleteComposer($composer->id, $library->id);
 
@@ -492,7 +518,7 @@ final class ApiTest extends TestCase {
 	public function testUploadSongFileWithoutAFileIsBadRequest(): void {
 		$request = new FakeRequest();
 
-		$controller = $this->createController(request: $request);
+		$controller = $this->createSongFileController(request: $request);
 
 		$this->assertEquals(
 			Http::STATUS_BAD_REQUEST,
@@ -501,33 +527,36 @@ final class ApiTest extends TestCase {
 	}
 
 	public function testEveryEndpointRejectsALoggedOutUser(): void {
-		$controller = $this->createController(loggedIn: false);
+		$libraryController = $this->createLibraryController(loggedIn: false);
+		$songController = $this->createSongController(loggedIn: false);
+		$songFileController = $this->createSongFileController(loggedIn: false);
+		$entityController = $this->createEntityController(loggedIn: false);
 
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->getLibraries()->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->addLibrary('/Noten/mobilesheets.db')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteLibrary(1)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->getSongs('1')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->createSong(7, 'Title')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->updateSong(1, 7, 'Title')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteSong(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->uploadSongFile(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->attachNextcloudFile(1, 7, '/Noten/file.pdf')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteSongFile(1, 2, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->createComposer(7, 'Bach')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->createBook(7, 'Real Book')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->createCollection(7, 'Jazz')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->createArtist(7, 'Coltrane')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->createSignature(7, '4/4')->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteComposer(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteBook(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteCollection(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteArtist(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->deleteSignature(1, 7)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->importSongMetadata()->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->getSongHistory(1)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->revertSongHistory(1, 1)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->getDeletedSongs(1)->getStatus());
-		self::assertEquals(Http::STATUS_UNAUTHORIZED, $controller->restoreDeletedSong(1)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $libraryController->getLibraries()->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $libraryController->addLibrary('/Noten/mobilesheets.db')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $libraryController->deleteLibrary(1)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->getSongs('1')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->createSong(7, 'Title')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->updateSong(1, 7, 'Title')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->deleteSong(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songFileController->uploadSongFile(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songFileController->attachNextcloudFile(1, 7, '/Noten/file.pdf')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songFileController->deleteSongFile(1, 2, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->createComposer(7, 'Bach')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->createBook(7, 'Real Book')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->createWork(7, 'Jazz')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->createArtist(7, 'Coltrane')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->createSignature(7, '4/4')->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->deleteComposer(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->deleteBook(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->deleteWork(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->deleteArtist(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $entityController->deleteSignature(1, 7)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songFileController->importSongMetadata()->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->getSongHistory(1)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->revertSongHistory(1, 1)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->getDeletedSongs(1)->getStatus());
+		self::assertEquals(Http::STATUS_UNAUTHORIZED, $songController->restoreDeletedSong(1)->getStatus());
 	}
 
 	public function testImportSongMetadataFromNextcloudPath(): void {
@@ -548,7 +577,7 @@ final class ApiTest extends TestCase {
 
 		$request = new FakeRequest(params: ['path' => '/Music/Take Five.pdf']);
 
-		$controller = $this->createController(request: $request);
+		$controller = $this->createSongFileController(request: $request);
 
 		$response = $controller->importSongMetadata();
 
@@ -576,7 +605,7 @@ final class ApiTest extends TestCase {
 
 		$request = new FakeRequest(params: ['path' => 'remote.php/dav/files/admin/Music/Take%20Five.pdf']);
 
-		$controller = $this->createController(request: $request);
+		$controller = $this->createSongFileController(request: $request);
 
 		$response = $controller->importSongMetadata();
 
@@ -588,7 +617,7 @@ final class ApiTest extends TestCase {
 	public function testImportSongMetadataWithMissingFileReturnsBadRequest(): void {
 		$request = new FakeRequest(params: ['path' => '/Music/NonExistent.pdf']);
 
-		$controller = $this->createController(request: $request);
+		$controller = $this->createSongFileController(request: $request);
 
 		$response = $controller->importSongMetadata();
 
@@ -599,11 +628,9 @@ final class ApiTest extends TestCase {
 	public function testSetlistsApiEndpoints(): void {
 		$lib = $this->createTestLibrary('ApiSetlistLib', 'admin');
 
-		$controller = $this->createController();
-
 		// 1. Create setlist
 		$createReq = new FakeRequest(params: ['libraryId' => (int)$lib->id, 'name' => 'Live Set']);
-		$controller = $this->createController(request: $createReq);
+		$controller = $this->createSetlistController(request: $createReq);
 		$createRes = $controller->createSetlist();
 		self::assertEquals(Http::STATUS_CREATED, $createRes->getStatus());
 		$setlistData = $createRes->getData();
@@ -623,8 +650,8 @@ final class ApiTest extends TestCase {
 		));
 
 		$addItemReq = new FakeRequest(params: ['libraryId' => (int)$lib->id, 'songId' => (int)$song->id]);
-		$controller = $this->createController(request: $addItemReq);
-		$addItemRes = $controller->addSetlistItem($setlistId);
+		$controller = $this->createSetlistController(request: $addItemReq);
+		$addItemRes = $controller->addItem($setlistId);
 		self::assertEquals(Http::STATUS_CREATED, $addItemRes->getStatus());
 		$itemData = $addItemRes->getData();
 		$itemId = (int)$itemData->id;
@@ -642,20 +669,20 @@ final class ApiTest extends TestCase {
 			pageNum: 1,
 		));
 		$updateItemReq = new FakeRequest(params: ['libraryId' => (int)$lib->id, 'bookmarkId' => (int)$bm->id]);
-		$controller = $this->createController(request: $updateItemReq);
-		$updateItemRes = $controller->updateSetlistItem($setlistId, $itemId);
+		$controller = $this->createSetlistController(request: $updateItemReq);
+		$updateItemRes = $controller->updateItem($setlistId, $itemId);
 		self::assertEquals(Http::STATUS_OK, $updateItemRes->getStatus());
 		self::assertSame((int)$bm->id, $updateItemRes->getData()->bookmarkId);
 
 		// 5. Remove item
 		$removeReq = new FakeRequest(params: ['libraryId' => (int)$lib->id]);
-		$controller = $this->createController(request: $removeReq);
-		$removeRes = $controller->removeSetlistItem($setlistId, $itemId);
+		$controller = $this->createSetlistController(request: $removeReq);
+		$removeRes = $controller->removeItem($setlistId, $itemId);
 		self::assertEquals(Http::STATUS_OK, $removeRes->getStatus());
 
 		// 6. Delete setlist
 		$delReq = new FakeRequest(params: ['libraryId' => (int)$lib->id]);
-		$controller = $this->createController(request: $delReq);
+		$controller = $this->createSetlistController(request: $delReq);
 		$delRes = $controller->deleteSetlist($setlistId);
 		self::assertEquals(Http::STATUS_OK, $delRes->getStatus());
 	}
