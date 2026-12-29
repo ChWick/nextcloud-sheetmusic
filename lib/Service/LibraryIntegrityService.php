@@ -44,6 +44,7 @@ class LibraryIntegrityService {
 		private InternalSongAttributeMapper $internalSongAttributeMapper,
 		?LibraryOrphanScanner $orphanScanner = null,
 		?LibraryIntegrityFixer $integrityFixer = null,
+		private ?WorkMetadataStore $workMetadataStore = null,
 	) {
 		$this->orphanScanner = $orphanScanner ?? new LibraryOrphanScanner(
 			$this->fileManager,
@@ -63,6 +64,7 @@ class LibraryIntegrityService {
 			$this->internalSongAttributeMapper,
 			$this->orphanScanner,
 			$this,
+			$this->workMetadataStore,
 		);
 		$this->integrityFixer->setIntegrityService($this);
 	}
@@ -88,7 +90,8 @@ class LibraryIntegrityService {
 		$user = $userFolder->getOwner();
 		$targetFolder = $this->fileManager->libraryFolder($libraryId, $user);
 
-		$songs = $this->internalSongMapper->findLibraryData($libraryId, $user)->songs;
+		$libraryData = $this->internalSongMapper->findLibraryData($libraryId, $user);
+		$songs = $libraryData->songs;
 		$targetFolderPath = (string)$targetFolder->getPath();
 
 		$issues = [];
@@ -382,6 +385,7 @@ class LibraryIntegrityService {
 		$issues = [
 			...$issues,
 			...$this->checkIdenticalSongs($songs),
+			...$this->checkWorkIntegrity($songs, $libraryData->works, $libraryData->composers),
 			...$this->checkRelationalIntegrity($libraryId, $user, $targetFolder, $reportedMissingPaths),
 		];
 
@@ -705,7 +709,301 @@ class LibraryIntegrityService {
 			);
 		}
 
+		if ($this->workMetadataStore !== null) {
+			try {
+				$orphanWorkMeta = $this->workMetadataStore->findOrphanWorkMeta($libraryId);
+				$orphanWorkCount = count($orphanWorkMeta['metaIds']) + count($orphanWorkMeta['composerLinkIds']);
+				if ($orphanWorkCount > 0) {
+					$issues[] = new IntegrityIssue(
+						type: IntegrityIssue::TYPE_ORPHAN_WORK_META,
+						severity: IntegrityIssue::SEVERITY_WARNING,
+						message: sprintf(
+							'Found %d orphan work metadata/composer link record(s) referencing deleted or missing entities.',
+							$orphanWorkCount,
+						),
+						fixable: true,
+						details: [
+							'count' => $orphanWorkCount,
+							'metaIds' => $orphanWorkMeta['metaIds'],
+							'composerLinkIds' => $orphanWorkMeta['composerLinkIds'],
+						],
+					);
+				}
+			} catch (\Throwable) {
+				// Ignore if work metadata tables have not been migrated in isolated schema test
+			}
+		}
+
 		return $issues;
+	}
+
+	/**
+	 * Audits Work-level metadata consistency:
+	 * - Mixed-composer works that mistakenly list all composers on the work itself.
+	 * - Song composer mismatches vs. a work's default composers (auto-fixable when song has no composers).
+	 * - Redundant or promotable opus/catalog numbers between songs and works.
+	 *
+	 * @param list<Song> $songs
+	 * @param list<object> $works
+	 * @param list<object> $composers
+	 * @return list<IntegrityIssue>
+	 */
+	private function checkWorkIntegrity(array $songs, array $works, array $composers): array {
+		$issues = [];
+		$composerNamesById = [];
+		foreach ($composers as $c) {
+			if (isset($c->id, $c->name)) {
+				$composerNamesById[(int)$c->id] = (string)$c->name;
+			}
+		}
+
+		/** @var array<int, object> $worksById */
+		$worksById = [];
+		foreach ($works as $w) {
+			if (isset($w->id)) {
+				$worksById[(int)$w->id] = $w;
+			}
+		}
+
+		/** @var array<int, list<Song>> $songsByWorkId */
+		$songsByWorkId = [];
+		foreach ($songs as $song) {
+			foreach ($song->works as $work) {
+				$wid = (int)$work->id;
+				if (!isset($worksById[$wid])) {
+					$worksById[$wid] = $work;
+				}
+				$songsByWorkId[$wid][] = $song;
+			}
+		}
+
+		/** @var array<int, true> $mixedComposerWorkIds */
+		$mixedComposerWorkIds = [];
+
+		// 1. Detect multi-composer works that list a "mix" of composers while individual songs have differing composers
+		foreach ($worksById as $wid => $work) {
+			$workCompIds = isset($work->composerIds) && is_array($work->composerIds)
+				? array_values(array_unique(array_map('intval', $work->composerIds)))
+				: [];
+			if (count($workCompIds) < 2) {
+				continue;
+			}
+			sort($workCompIds);
+			$linkedSongs = $songsByWorkId[$wid] ?? [];
+			$distinctSongSets = [];
+			$anySongMatchesFullSet = false;
+			foreach ($linkedSongs as $s) {
+				$sCompIds = array_values(array_unique(array_map(static fn ($c): int => (int)$c->id, $s->composers)));
+				if ($sCompIds === []) {
+					continue;
+				}
+				sort($sCompIds);
+				if ($sCompIds === $workCompIds) {
+					$anySongMatchesFullSet = true;
+				}
+				$distinctSongSets[implode(',', $sCompIds)] = $sCompIds;
+			}
+			if (count($distinctSongSets) >= 2 && !$anySongMatchesFullSet) {
+				$mixedComposerWorkIds[$wid] = true;
+				$workName = (string)($work->name ?? ('ID ' . $wid));
+				$issues[] = new IntegrityIssue(
+					type: IntegrityIssue::TYPE_WORK_MIXED_COMPOSERS,
+					severity: IntegrityIssue::SEVERITY_WARNING,
+					message: sprintf(
+						'Work "%s" lists multiple composers, while its songs each have different individual composers. Auto-fix clears the work\'s default composers so each song keeps its own.',
+						$workName,
+					),
+					fixable: true,
+					details: [
+						'entityType' => 'work',
+						'keepId' => $wid,
+						'workId' => $wid,
+						'workName' => $workName,
+						'workComposerIds' => $workCompIds,
+					],
+				);
+			}
+		}
+
+		// 2. Detect song composer mismatches & redundant song opus/catalog duplicates
+		foreach ($songs as $song) {
+			if ($song->works === []) {
+				continue;
+			}
+			$songCompIds = array_values(array_unique(array_map(static fn ($c): int => (int)$c->id, $song->composers)));
+			sort($songCompIds);
+
+			foreach ($song->works as $workRef) {
+				$wid = (int)$workRef->id;
+				$work = $worksById[$wid] ?? $workRef;
+				$workName = (string)($work->name ?? ('ID ' . $wid));
+
+				// Composer mismatch check
+				if (!isset($mixedComposerWorkIds[$wid])) {
+					$workCompIds = isset($work->composerIds) && is_array($work->composerIds)
+						? array_values(array_unique(array_map('intval', $work->composerIds)))
+						: [];
+					sort($workCompIds);
+
+					if ($workCompIds !== [] && $songCompIds !== $workCompIds) {
+						$workCompLabels = array_map(
+							static fn (int $cid): string => $composerNamesById[$cid] ?? ('ID ' . $cid),
+							$workCompIds,
+						);
+						$missingOnSong = $songCompIds === [];
+						if ($missingOnSong) {
+							$msg = sprintf(
+								'Song "%s" belongs to work "%s" (%s) but has no composer assigned. Auto-fix will assign the work\'s composer(s).',
+								$song->title,
+								$workName,
+								implode(', ', $workCompLabels),
+							);
+						} else {
+							$songCompLabels = array_map(
+								static fn ($c): string => (string)$c->name,
+								$song->composers,
+							);
+							$msg = sprintf(
+								'Song "%s" belongs to work "%s" (%s), but has different composer(s) (%s). Review if this is an intentional guest/insertion piece.',
+								$song->title,
+								$workName,
+								implode(', ', $workCompLabels),
+								implode(', ', $songCompLabels),
+							);
+						}
+
+						$issues[] = new IntegrityIssue(
+							type: IntegrityIssue::TYPE_WORK_COMPOSER_MISMATCH,
+							severity: IntegrityIssue::SEVERITY_WARNING,
+							message: $msg,
+							songId: $song->id,
+							songTitle: $song->title,
+							fixable: $missingOnSong,
+							details: [
+								'entityType' => 'work',
+								'keepId' => $wid,
+								'workId' => $wid,
+								'workName' => $workName,
+								'workComposerIds' => $workCompIds,
+								'songComposerIds' => $songCompIds,
+								'missingOnSong' => $missingOnSong,
+							],
+						);
+					}
+				}
+
+				// Redundant opus / catalog_number already stored on Work
+				$workOpus = trim((string)($work->opus ?? ''));
+				$workCat = trim((string)($work->catalogNumber ?? ''));
+				$songOpus = trim($song->opus);
+				$songCat = trim($song->catalogNumber);
+
+				$dupOpus = $workOpus !== '' && $songOpus !== '' && mb_strtolower($songOpus) === mb_strtolower($workOpus);
+				$dupCat = $workCat !== '' && $songCat !== '' && mb_strtolower($songCat) === mb_strtolower($workCat);
+				if ($dupOpus || $dupCat) {
+					$dupFields = [];
+					if ($dupOpus) {
+						$dupFields[] = sprintf('Opus "%s"', $songOpus);
+					}
+					if ($dupCat) {
+						$dupFields[] = sprintf('Catalog No. "%s"', $songCat);
+					}
+					$issues[] = new IntegrityIssue(
+						type: IntegrityIssue::TYPE_WORK_CATALOG_DUPLICATION,
+						severity: IntegrityIssue::SEVERITY_WARNING,
+						message: sprintf(
+							'Song "%s" repeats %s already stored on work "%s". Auto-fix clears the duplicate value from the song.',
+							$song->title,
+							implode(' and ', $dupFields),
+							$workName,
+						),
+						songId: $song->id,
+						songTitle: $song->title,
+						fixable: true,
+						details: [
+							'action' => 'clear_song_duplicate',
+							'entityType' => 'work',
+							'keepId' => $wid,
+							'workId' => $wid,
+							'workName' => $workName,
+							'duplicateOpus' => $dupOpus,
+							'duplicateCatalogNumber' => $dupCat,
+						],
+					);
+				}
+			}
+		}
+
+		// 3. Detect uniform opus / catalog_number repeated across >= 2 songs in a work that lacks it
+		foreach ($worksById as $wid => $work) {
+			$linkedSongs = $songsByWorkId[$wid] ?? [];
+			if (count($linkedSongs) < 2) {
+				continue;
+			}
+			$workOpus = trim((string)($work->opus ?? ''));
+			$workCat = trim((string)($work->catalogNumber ?? ''));
+
+			$promoteOpus = $workOpus === '' ? $this->extractUniformSongField($linkedSongs, 'opus') : '';
+			$promoteCat = $workCat === '' ? $this->extractUniformSongField($linkedSongs, 'catalogNumber') : '';
+			if ($promoteOpus === '' && $promoteCat === '') {
+				continue;
+			}
+
+			$workName = (string)($work->name ?? ('ID ' . $wid));
+			$promotedFields = [];
+			if ($promoteOpus !== '') {
+				$promotedFields[] = sprintf('Opus "%s"', $promoteOpus);
+			}
+			if ($promoteCat !== '') {
+				$promotedFields[] = sprintf('Catalog No. "%s"', $promoteCat);
+			}
+
+			$issues[] = new IntegrityIssue(
+				type: IntegrityIssue::TYPE_WORK_CATALOG_DUPLICATION,
+				severity: IntegrityIssue::SEVERITY_WARNING,
+				message: sprintf(
+					'All %d songs in work "%s" share %s, which is missing on the work. Auto-fix moves it to the work.',
+					count($linkedSongs),
+					$workName,
+					implode(' and ', $promotedFields),
+				),
+				fixable: true,
+				details: [
+					'action' => 'promote_to_work',
+					'entityType' => 'work',
+					'keepId' => $wid,
+					'workId' => $wid,
+					'workName' => $workName,
+					'opus' => $promoteOpus,
+					'catalogNumber' => $promoteCat,
+					'songIds' => array_values(array_map(static fn (Song $s): int => $s->id, $linkedSongs)),
+				],
+			);
+		}
+
+		return $issues;
+	}
+
+	/**
+	 * @param list<Song> $songs
+	 */
+	private function extractUniformSongField(array $songs, string $prop): string {
+		$first = null;
+		$firstNorm = null;
+		foreach ($songs as $s) {
+			$val = trim((string)($s->{$prop} ?? ''));
+			if ($val === '') {
+				return '';
+			}
+			$norm = mb_strtolower($val);
+			if ($firstNorm === null) {
+				$first = $val;
+				$firstNorm = $norm;
+			} elseif ($firstNorm !== $norm) {
+				return '';
+			}
+		}
+		return $first ?? '';
 	}
 
 	private function checkPdfMetadata(

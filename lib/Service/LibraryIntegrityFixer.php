@@ -39,6 +39,7 @@ class LibraryIntegrityFixer {
 		private InternalSongAttributeMapper $internalSongAttributeMapper,
 		private LibraryOrphanScanner $orphanScanner,
 		private ?LibraryIntegrityService $integrityService = null,
+		private ?WorkMetadataStore $workMetadataStore = null,
 	) {
 	}
 
@@ -168,6 +169,18 @@ class LibraryIntegrityFixer {
 					? sprintf('Removed %d duplicate entity assignment(s).', $removed)
 					: 'No duplicate entity assignments remained to fix.',
 			];
+		}
+
+		if ($issueType === IntegrityIssue::TYPE_WORK_COMPOSER_MISMATCH && $songId !== null) {
+			return $this->fixWorkComposerMismatch($libraryId, $userId, $songId, $entityId);
+		}
+
+		if ($issueType === IntegrityIssue::TYPE_WORK_MIXED_COMPOSERS && $entityId !== null) {
+			return $this->fixWorkMixedComposers($libraryId, $entityId);
+		}
+
+		if ($issueType === IntegrityIssue::TYPE_WORK_CATALOG_DUPLICATION) {
+			return $this->fixWorkCatalogDuplication($libraryId, $userId, $songId, $entityId);
 		}
 
 		$fixedRelational = $this->fixRelationalIssue($libraryId, $issueType);
@@ -449,6 +462,44 @@ class LibraryIntegrityFixer {
 					$this->logger->warning('Cannot auto-fix page count mismatch: ' . $e->getMessage());
 					$errors[] = 'Failed to fix page count: ' . $e->getMessage();
 				}
+			} elseif ($issue->type === IntegrityIssue::TYPE_WORK_COMPOSER_MISMATCH && $issue->songId !== null) {
+				try {
+					$wId = isset($issue->details['workId']) && is_int($issue->details['workId']) ? $issue->details['workId'] : null;
+					$res = $this->fixWorkComposerMismatch($libraryId, $userId, $issue->songId, $wId);
+					if ($res['success']) {
+						$fixedCount++;
+					} else {
+						$errors[] = $res['message'];
+					}
+				} catch (\Throwable $e) {
+					$this->logger->warning('Cannot auto-fix work composer mismatch: ' . $e->getMessage());
+					$errors[] = 'Failed to assign work composer(s): ' . $e->getMessage();
+				}
+			} elseif ($issue->type === IntegrityIssue::TYPE_WORK_MIXED_COMPOSERS && isset($issue->details['workId']) && is_int($issue->details['workId'])) {
+				try {
+					$res = $this->fixWorkMixedComposers($libraryId, $issue->details['workId']);
+					if ($res['success']) {
+						$fixedCount++;
+					} else {
+						$errors[] = $res['message'];
+					}
+				} catch (\Throwable $e) {
+					$this->logger->warning('Cannot auto-fix mixed composers work: ' . $e->getMessage());
+					$errors[] = 'Failed to clear mixed work composers: ' . $e->getMessage();
+				}
+			} elseif ($issue->type === IntegrityIssue::TYPE_WORK_CATALOG_DUPLICATION) {
+				try {
+					$wId = isset($issue->details['workId']) && is_int($issue->details['workId']) ? $issue->details['workId'] : null;
+					$res = $this->fixWorkCatalogDuplication($libraryId, $userId, $issue->songId, $wId);
+					if ($res['success']) {
+						$fixedCount++;
+					} else {
+						$errors[] = $res['message'];
+					}
+				} catch (\Throwable $e) {
+					$this->logger->warning('Cannot auto-fix work catalog duplication: ' . $e->getMessage());
+					$errors[] = 'Failed to deduplicate work catalog number: ' . $e->getMessage();
+				}
 			}
 		}
 
@@ -681,6 +732,7 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT,
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE,
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE,
+			IntegrityIssue::TYPE_ORPHAN_WORK_META,
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID,
 		], true);
 	}
@@ -695,6 +747,7 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT => $this->internalEntityMapper->removeOrphanSongEntityAssignments($libraryId),
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE => $this->internalSongFileMapper->removeOrphanSongFiles($libraryId),
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => $this->internalSongAttributeMapper->removeOrphanSongAttributes($libraryId),
+			IntegrityIssue::TYPE_ORPHAN_WORK_META => $this->workMetadataStore !== null ? $this->workMetadataStore->removeOrphanWorkMeta($libraryId) : 0,
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => $this->internalSongMapper->fixDuplicateClientIds($libraryId) + $this->internalEntityMapper->fixDuplicateClientIds($libraryId),
 			default => null,
 		};
@@ -712,6 +765,7 @@ class LibraryIntegrityFixer {
 				IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT => 'No orphan entity assignments remained to fix.',
 				IntegrityIssue::TYPE_ORPHAN_SONG_FILE => 'No orphan song file records remained to fix.',
 				IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => 'No orphan song attributes remained to fix.',
+				IntegrityIssue::TYPE_ORPHAN_WORK_META => 'No orphan work metadata records remained to fix.',
 				IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => 'No duplicate client_id records remained to fix.',
 				default => 'No records remained to fix.',
 			};
@@ -721,9 +775,241 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_ENTITY_ASSIGNMENT => sprintf('Removed %d orphan entity assignment(s).', $fixed),
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE => sprintf('Cleaned up %d orphan song file record(s).', $fixed),
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => sprintf('Cleaned up %d orphan song attribute record(s).', $fixed),
+			IntegrityIssue::TYPE_ORPHAN_WORK_META => sprintf('Cleaned up %d orphan work metadata record(s).', $fixed),
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => sprintf('Reset %d duplicate client_id record(s).', $fixed),
 			default => sprintf('Fixed %d record(s).', $fixed),
 		};
+	}
+
+	/**
+	 * @return array{success: bool, fixedCount: int, message: string}
+	 */
+	private function fixWorkComposerMismatch(int $libraryId, string $userId, int $songId, ?int $workId): array {
+		$currentComposers = $this->internalEntityMapper->findEntityIdsForSong($songId, 'composer');
+		if ($currentComposers !== []) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Song already has composer(s) assigned; review manually before changing.',
+			];
+		}
+
+		$targetWorkId = $workId;
+		if ($targetWorkId === null || $targetWorkId <= 0) {
+			$workIds = $this->internalEntityMapper->findEntityIdsForSong($songId, 'work');
+			$targetWorkId = $workIds[0] ?? 0;
+		}
+		if ($targetWorkId <= 0 || $this->workMetadataStore === null) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Work metadata store is unavailable or song has no linked work.',
+			];
+		}
+
+		$meta = $this->workMetadataStore->getWorkMeta($libraryId, $targetWorkId);
+		if ($meta['composerIds'] === []) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'The linked work has no default composers configured.',
+			];
+		}
+
+		$this->internalEntityMapper->setSongEntitiesForType($songId, 'composer', $meta['composerIds']);
+		$song = $this->internalSongMapper->findById($songId);
+		if ($song !== null) {
+			$song->updatedAt = time();
+			$this->internalSongMapper->update($song);
+		}
+		$this->libraryMapper->touch($libraryId);
+
+		return [
+			'success' => true,
+			'fixedCount' => 1,
+			'message' => 'Assigned the work\'s default composer(s) to the song.',
+		];
+	}
+
+	/**
+	 * @return array{success: bool, fixedCount: int, message: string}
+	 */
+	private function fixWorkMixedComposers(int $libraryId, int $workId): array {
+		if ($workId <= 0 || $this->workMetadataStore === null) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Work metadata store is unavailable.',
+			];
+		}
+
+		$meta = $this->workMetadataStore->getWorkMeta($libraryId, $workId);
+		if ($meta['composerIds'] === []) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Work has no default composers left to clear.',
+			];
+		}
+
+		$this->workMetadataStore->setWorkMeta($libraryId, $workId, ['composerIds' => []]);
+		$this->libraryMapper->touch($libraryId);
+
+		return [
+			'success' => true,
+			'fixedCount' => 1,
+			'message' => 'Cleared mixed default composers from the work; each song retains its own composer.',
+		];
+	}
+
+	/**
+	 * @return array{success: bool, fixedCount: int, message: string}
+	 */
+	private function fixWorkCatalogDuplication(int $libraryId, string $userId, ?int $songId, ?int $workId): array {
+		if ($this->workMetadataStore === null) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Work metadata store is unavailable.',
+			];
+		}
+
+		// Case A: Clear duplicate opus / catalogNumber on a specific song
+		if ($songId !== null && $songId > 0) {
+			$song = $this->internalSongMapper->findById($songId);
+			if ($song === null || $song->libraryId !== $libraryId) {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'Song not found.',
+				];
+			}
+			$targetWorkId = ($workId !== null && $workId > 0)
+				? $workId
+				: ($this->internalEntityMapper->findEntityIdsForSong($songId, 'work')[0] ?? 0);
+			if ($targetWorkId <= 0) {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'Song has no linked work.',
+				];
+			}
+
+			$meta = $this->workMetadataStore->getWorkMeta($libraryId, $targetWorkId);
+			$changed = false;
+			if ($meta['opus'] !== '' && $song->opus !== null && mb_strtolower(trim($song->opus)) === mb_strtolower($meta['opus'])) {
+				$song->opus = null;
+				$changed = true;
+			}
+			if ($meta['catalogNumber'] !== '' && $song->catalogNumber !== null && mb_strtolower(trim($song->catalogNumber)) === mb_strtolower($meta['catalogNumber'])) {
+				$song->catalogNumber = null;
+				$changed = true;
+			}
+
+			if (!$changed) {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'No duplicate opus or catalog number remained on the song.',
+				];
+			}
+
+			$song->updatedAt = time();
+			$this->internalSongMapper->update($song);
+			$this->libraryMapper->touch($libraryId);
+
+			return [
+				'success' => true,
+				'fixedCount' => 1,
+				'message' => 'Cleared redundant opus/catalog number from the song.',
+			];
+		}
+
+		// Case B: Promote uniform opus / catalogNumber from all songs in a work up to the work
+		if ($workId === null || $workId <= 0) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Work ID is required to promote catalog metadata.',
+			];
+		}
+
+		$linkedSongIds = $this->internalEntityMapper->findSongIdsForEntity($workId);
+		$linkedSongs = [];
+		foreach ($linkedSongIds as $sid) {
+			$s = $this->internalSongMapper->findById($sid);
+			if ($s !== null && $s->deletedAt === null && $s->libraryId === $libraryId) {
+				$linkedSongs[] = $s;
+			}
+		}
+		if (count($linkedSongs) < 2) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Work does not have multiple songs sharing a uniform opus/catalog number.',
+			];
+		}
+
+		$meta = $this->workMetadataStore->getWorkMeta($libraryId, $workId);
+		$uniformOpus = $meta['opus'] === '' ? $this->extractUniformInternalSongField($linkedSongs, 'opus') : '';
+		$uniformCat = $meta['catalogNumber'] === '' ? $this->extractUniformInternalSongField($linkedSongs, 'catalogNumber') : '';
+		if ($uniformOpus === '' && $uniformCat === '') {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'No uniform opus or catalog number remained to promote.',
+			];
+		}
+
+		$updateMeta = [];
+		if ($uniformOpus !== '') {
+			$updateMeta['opus'] = $uniformOpus;
+		}
+		if ($uniformCat !== '') {
+			$updateMeta['catalogNumber'] = $uniformCat;
+		}
+		$this->workMetadataStore->setWorkMeta($libraryId, $workId, $updateMeta);
+
+		$now = time();
+		foreach ($linkedSongs as $s) {
+			if ($uniformOpus !== '') {
+				$s->opus = null;
+			}
+			if ($uniformCat !== '') {
+				$s->catalogNumber = null;
+			}
+			$s->updatedAt = $now;
+			$this->internalSongMapper->update($s);
+		}
+		$this->libraryMapper->touch($libraryId);
+
+		return [
+			'success' => true,
+			'fixedCount' => 1,
+			'message' => 'Moved uniform opus/catalog number to the work and cleared redundant copies from songs.',
+		];
+	}
+
+	/**
+	 * @param list<\OCA\SheetMusic\Db\InternalSong> $songs
+	 */
+	private function extractUniformInternalSongField(array $songs, string $prop): string {
+		$first = null;
+		$firstNorm = null;
+		foreach ($songs as $s) {
+			$val = trim((string)($s->{$prop} ?? ''));
+			if ($val === '') {
+				return '';
+			}
+			$norm = mb_strtolower($val);
+			if ($firstNorm === null) {
+				$first = $val;
+				$firstNorm = $norm;
+			} elseif ($firstNorm !== $norm) {
+				return '';
+			}
+		}
+		return $first ?? '';
 	}
 
 	/**

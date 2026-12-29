@@ -31,6 +31,10 @@ class IntegrityIssue implements JsonSerializable {
 	public const TYPE_ORPHAN_SONG_ATTRIBUTE = 'orphan_song_attribute';
 	public const TYPE_STUCK_PAGE_ORDER = 'stuck_page_order';
 	public const TYPE_PAGE_COUNT_MISMATCH = 'page_count_mismatch';
+	public const TYPE_WORK_COMPOSER_MISMATCH = 'work_composer_mismatch';
+	public const TYPE_WORK_MIXED_COMPOSERS = 'work_mixed_composers';
+	public const TYPE_WORK_CATALOG_DUPLICATION = 'work_catalog_duplication';
+	public const TYPE_ORPHAN_WORK_META = 'orphan_work_meta';
 
 	public const SEVERITY_ERROR = 'error';
 	public const SEVERITY_WARNING = 'warning';

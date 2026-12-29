@@ -19,12 +19,15 @@ use OCA\SheetMusic\Db\InternalSongFile;
 use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\EntityMetadataStore;
 use OCA\SheetMusic\Service\SetlistService;
+use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCA\SheetMusic\Util\SongAudioPageTurnCues;
 use OCA\SheetMusic\Util\SongProvenance;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\IDBConnection;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -43,6 +46,9 @@ class SeedTestLibraryCommand extends Command {
 		private InternalEntityMapper $entityMapper,
 		private InternalSongAttributeMapper $attributeMapper,
 		private EntityMetadataStore $entityMetadataStore,
+		private WorkMetadataStore $workMetadataStore,
+		private BookMetadataStore $bookMetadataStore,
+		private IDBConnection $db,
 	) {
 		parent::__construct();
 	}
@@ -331,8 +337,15 @@ class SeedTestLibraryCommand extends Command {
 			$force,
 		);
 
-		$totalSongs = count($songIds) + $quartetSongCount + $choralSongCount + $notationSongCount;
-		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs and setlists '{$setlistName}' (ID: {$setlistId}), '{$quartetSetlistName}' (ID: {$quartetSetlistId}), '{$massSetlistName}' (ID: {$massSetlistId}), and '{$notationSetlistName}' (ID: {$notationSetlistId}).</info>");
+		$auditExampleSongCount = $this->seedWorkIntegrityAuditExamples(
+			$libraryFolder,
+			$libraryId,
+			$now,
+			$force,
+		);
+
+		$totalSongs = count($songIds) + $quartetSongCount + $choralSongCount + $notationSongCount + $auditExampleSongCount;
+		$output->writeln("<info>Test library '{$libraryPath}' (ID: {$libraryId}) for user '{$userId}' is ready with {$totalSongs} songs (including {$auditExampleSongCount} labeled work integrity audit examples) and setlists '{$setlistName}' (ID: {$setlistId}), '{$quartetSetlistName}' (ID: {$quartetSetlistId}), '{$massSetlistName}' (ID: {$massSetlistId}), and '{$notationSetlistName}' (ID: {$notationSetlistId}).</info>");
 		return Command::SUCCESS;
 	}
 
@@ -361,6 +374,19 @@ class SeedTestLibraryCommand extends Command {
 			'RG_CH' => $this->findOrCreateEntity($libraryId, 'book', 'Schweizerisches Gesangbuch', $now),
 			'SCHUEBLER' => $this->findOrCreateEntity($libraryId, 'book', 'Schübler-Choräle', $now),
 		];
+		$this->bookMetadataStore->setBookMeta($libraryId, $bookIds['GL_CH'], [
+			'publisher' => 'Katholisches Bibelwerk',
+			'edition' => 'Stammteil & Eigenteil Schweiz (2013)',
+		]);
+		$this->bookMetadataStore->setBookMeta($libraryId, $bookIds['GL_DE'], [
+			'publisher' => 'Katholisches Bibelwerk',
+			'edition' => 'Stammausgabe (2013)',
+			'isbn' => '978-3-460-42000-7',
+		]);
+		$this->bookMetadataStore->setBookMeta($libraryId, $bookIds['EG'], [
+			'publisher' => 'Evangelische Verlagsanstalt',
+			'edition' => 'Stammausgabe',
+		]);
 
 		$choralSpecs = [
 			[
@@ -1239,6 +1265,266 @@ class SeedTestLibraryCommand extends Command {
 		}
 
 		return [count($seededSongIds), $notationSetlistId, $setlistName];
+	}
+
+	/**
+	 * Seeds clearly labeled Work integrity audit example cases covering every work-level
+	 * integrity check (plus one valid control work) so they can be inspected and auto-fixed
+	 * directly in the Integrity Audit view.
+	 */
+	private function seedWorkIntegrityAuditExamples(
+		Folder $libraryFolder,
+		int $libraryId,
+		int $now,
+		bool $force,
+	): int {
+		$examplesFolderName = 'IntegrityAuditExamples';
+		if ($libraryFolder->nodeExists($examplesFolderName)) {
+			$existing = $libraryFolder->get($examplesFolderName);
+			$examplesFolder = $existing instanceof Folder ? $existing : $libraryFolder;
+		} else {
+			$examplesFolder = $libraryFolder->newFolder($examplesFolderName);
+		}
+
+		$mozartId = $this->findOrCreateEntity($libraryId, 'composer', 'Wolfgang Amadeus Mozart', $now);
+		$salieriId = $this->findOrCreateEntity($libraryId, 'composer', 'Antonio Salieri', $now);
+		$schumannId = $this->findOrCreateEntity($libraryId, 'composer', 'Robert Schumann', $now);
+		$brahmsId = $this->findOrCreateEntity($libraryId, 'composer', 'Johannes Brahms', $now);
+		$schubertId = $this->findOrCreateEntity($libraryId, 'composer', 'Franz Schubert', $now);
+		$handelId = $this->findOrCreateEntity($libraryId, 'composer', 'George Frideric Handel', $now);
+
+		// 1. work_composer_mismatch (auto-fixable: missing composer on song)
+		$work1Id = $this->findOrCreateEntity($libraryId, 'work', '[Audit 1 - Auto-fix missing composer] Die Zauberflöte', $now);
+		$this->workMetadataStore->setWorkMeta($libraryId, $work1Id, [
+			'workType' => 'opera',
+			'catalogNumber' => 'K. 620',
+			'altTitles' => 'The Magic Flute',
+			'composerIds' => [$mozartId],
+		]);
+
+		// 2. work_composer_mismatch (review-only: intentional guest/insertion composer)
+		$work2Id = $this->findOrCreateEntity($libraryId, 'work', '[Audit 2 - Review guest composer] Le nozze di Figaro', $now);
+		$this->workMetadataStore->setWorkMeta($libraryId, $work2Id, [
+			'workType' => 'opera',
+			'catalogNumber' => 'K. 492',
+			'altTitles' => 'The Marriage of Figaro',
+			'composerIds' => [$mozartId],
+		]);
+
+		// 3. work_mixed_composers (auto-fixable: multi-composer work mistakenly listing all composers)
+		$work3Id = $this->findOrCreateEntity($libraryId, 'work', '[Audit 3 - Auto-fix mixed composers] F-A-E Sonata', $now);
+		$this->workMetadataStore->setWorkMeta($libraryId, $work3Id, [
+			'workType' => 'collection',
+			'composerIds' => [$schumannId, $brahmsId],
+		]);
+
+		// 4. work_catalog_duplication (clear_song_duplicate: song repeats opus/catalog stored on work)
+		$work4Id = $this->findOrCreateEntity($libraryId, 'work', '[Audit 4 - Auto-fix clear duplicate catalog] Winterreise', $now);
+		$this->workMetadataStore->setWorkMeta($libraryId, $work4Id, [
+			'workType' => 'song_cycle',
+			'opus' => 'Op. 89',
+			'catalogNumber' => 'D. 911',
+			'composerIds' => [$schubertId],
+		]);
+
+		// 5. work_catalog_duplication (promote_to_work: uniform opus/catalog repeated across >= 2 songs, missing on work)
+		$work5Id = $this->findOrCreateEntity($libraryId, 'work', '[Audit 5 - Auto-fix promote catalog to work] Die schöne Müllerin', $now);
+		$this->workMetadataStore->setWorkMeta($libraryId, $work5Id, [
+			'workType' => 'song_cycle',
+			'opus' => '',
+			'catalogNumber' => '',
+			'composerIds' => [$schubertId],
+		]);
+
+		// 6. orphan_work_meta (auto-fixable: work_meta row pointing to nonexistent work ID)
+		$orphanWorkId = 999999;
+		$existingOrphan = $this->db->executeQuery(
+			'SELECT id FROM *PREFIX*sheetmusic_work_meta WHERE library_id = ? AND work_id = ? LIMIT 1',
+			[$libraryId, $orphanWorkId],
+		)->fetchOne();
+		if ($existingOrphan === false) {
+			$this->db->executeStatement(
+				'INSERT INTO *PREFIX*sheetmusic_work_meta (library_id, work_id, work_type, opus, catalog_number, alt_titles, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+				[$libraryId, $orphanWorkId, 'opera', 'Op. 99', '', '[Audit 6 - Orphan work metadata -> Auto-fix deletes]', $now],
+			);
+		}
+
+		// 7. Clean valid control work (expected: 0 work integrity issues)
+		$work7Id = $this->findOrCreateEntity($libraryId, 'work', '[Audit 7 - Valid clean work (0 issues expected)] Messiah', $now);
+		$this->workMetadataStore->setWorkMeta($libraryId, $work7Id, [
+			'workType' => 'oratorio',
+			'catalogNumber' => 'HWV 56',
+			'composerIds' => [$handelId],
+		]);
+
+		$songSpecs = [
+			[
+				'folderName' => 'Audit 1 - Missing Composer',
+				'filename' => 'audit-1-missing-composer-vogelfaenger.pdf',
+				'title' => '[Audit 1 - Expect auto-fix assigns Mozart] Der Vogelfänger bin ich ja',
+				'subtitle' => 'Expected: Fixable work_composer_mismatch -> assigns Mozart',
+				'composerIds' => [],
+				'workId' => $work1Id,
+				'partNumber' => 'Act I, No. 2',
+				'opus' => '',
+				'catalogNumber' => '',
+			],
+			[
+				'folderName' => 'Audit 2 - Guest Composer',
+				'filename' => 'audit-2-review-guest-composer-insertion-aria.pdf',
+				'title' => '[Audit 2 - Expect review only, NOT auto-fixed] Insertion Aria',
+				'subtitle' => 'Expected: Review-only work_composer_mismatch (Salieri in Mozart work)',
+				'composerIds' => [$salieriId],
+				'workId' => $work2Id,
+				'partNumber' => 'Act II',
+				'opus' => '',
+				'catalogNumber' => '',
+			],
+			[
+				'folderName' => 'Audit 3a - Mixed Composers Schumann',
+				'filename' => 'audit-3-mixed-composers-intermezzo.pdf',
+				'title' => '[Audit 3 - Expect keeps Schumann after work cleared] Intermezzo',
+				'subtitle' => 'Expected: Fixable work_mixed_composers -> clears work default composers',
+				'composerIds' => [$schumannId],
+				'workId' => $work3Id,
+				'partNumber' => 'II.',
+				'opus' => '',
+				'catalogNumber' => '',
+			],
+			[
+				'folderName' => 'Audit 3b - Mixed Composers Brahms',
+				'filename' => 'audit-3-mixed-composers-scherzo.pdf',
+				'title' => '[Audit 3 - Expect keeps Brahms after work cleared] Scherzo in C minor',
+				'subtitle' => 'Expected: Fixable work_mixed_composers -> keeps Brahms on song',
+				'composerIds' => [$brahmsId],
+				'workId' => $work3Id,
+				'partNumber' => 'III.',
+				'opus' => '',
+				'catalogNumber' => '',
+			],
+			[
+				'folderName' => 'Audit 4 - Clear Duplicate Catalog',
+				'filename' => 'audit-4-clear-duplicate-catalog-gute-nacht.pdf',
+				'title' => '[Audit 4 - Expect auto-fix clears Op. 89 & D. 911 from song] Gute Nacht',
+				'subtitle' => 'Expected: Fixable work_catalog_duplication -> clears duplicate from song',
+				'composerIds' => [$schubertId],
+				'workId' => $work4Id,
+				'partNumber' => 'No. 1',
+				'opus' => 'Op. 89',
+				'catalogNumber' => 'D. 911',
+			],
+			[
+				'folderName' => 'Audit 5a - Promote Catalog 1',
+				'filename' => 'audit-5-promote-catalog-das-wandern.pdf',
+				'title' => '[Audit 5 - Expect auto-fix moves Op. 25 & D. 795 to work (1 of 2)] Das Wandern',
+				'subtitle' => 'Expected: Fixable work_catalog_duplication -> promotes Op. 25 & D. 795 to work',
+				'composerIds' => [$schubertId],
+				'workId' => $work5Id,
+				'partNumber' => 'No. 1',
+				'opus' => 'Op. 25',
+				'catalogNumber' => 'D. 795',
+			],
+			[
+				'folderName' => 'Audit 5b - Promote Catalog 2',
+				'filename' => 'audit-5-promote-catalog-wohin.pdf',
+				'title' => '[Audit 5 - Expect auto-fix moves Op. 25 & D. 795 to work (2 of 2)] Wohin',
+				'subtitle' => 'Expected: Fixable work_catalog_duplication -> promotes Op. 25 & D. 795 to work',
+				'composerIds' => [$schubertId],
+				'workId' => $work5Id,
+				'partNumber' => 'No. 2',
+				'opus' => 'Op. 25',
+				'catalogNumber' => 'D. 795',
+			],
+			[
+				'folderName' => 'Audit 7 - Valid Clean Work',
+				'filename' => 'audit-7-clean-valid-hallelujah.pdf',
+				'title' => '[Audit 7 - Expect clean, 0 audit issues] Hallelujah',
+				'subtitle' => 'Expected: Valid control work -> 0 work integrity issues',
+				'composerIds' => [$handelId],
+				'workId' => $work7Id,
+				'partNumber' => 'No. 44',
+				'opus' => '',
+				'catalogNumber' => '',
+			],
+		];
+
+		$seededCount = 0;
+		foreach ($songSpecs as $spec) {
+			$songFolderName = $spec['folderName'];
+			if ($examplesFolder->nodeExists($songFolderName)) {
+				$existingSub = $examplesFolder->get($songFolderName);
+				$songFolder = $existingSub instanceof Folder ? $existingSub : $examplesFolder;
+			} else {
+				$songFolder = $examplesFolder->newFolder($songFolderName);
+			}
+
+			$pdfBytes = $this->buildMultiPagePdf($spec['title'], 1, false, $spec['subtitle']);
+			$filename = $spec['filename'];
+			if ($songFolder->nodeExists($filename)) {
+				$fileNode = $songFolder->get($filename);
+				if ($fileNode instanceof \OCP\Files\File && ($force || $fileNode->getSize() === 0)) {
+					$fileNode->putContent($pdfBytes);
+				}
+			} else {
+				$fileNode = $songFolder->newFile($filename, $pdfBytes);
+			}
+
+			$song = $this->songMapper->findByTitle($libraryId, $spec['title']);
+			if ($song === null) {
+				$autoLinked = $this->songFileMapper->findByFileId($fileNode->getId());
+				if (count($autoLinked) > 0) {
+					$song = $this->songMapper->findById($autoLinked[0]->songId);
+				}
+			}
+			if ($song === null) {
+				$song = $this->songMapper->insert(new InternalSong(
+					uuid: InternalEntity::generateUuid(),
+					libraryId: $libraryId,
+					title: $spec['title'],
+					sortTitle: $spec['title'],
+					opus: $spec['opus'] !== '' ? $spec['opus'] : null,
+					catalogNumber: $spec['catalogNumber'] !== '' ? $spec['catalogNumber'] : null,
+					createdAt: $now,
+					updatedAt: $now,
+					folderId: $songFolder->getId(),
+				));
+			} else {
+				$song->title = $spec['title'];
+				$song->sortTitle = $spec['title'];
+				$song->opus = $spec['opus'] !== '' ? $spec['opus'] : null;
+				$song->catalogNumber = $spec['catalogNumber'] !== '' ? $spec['catalogNumber'] : null;
+				$song->folderId = $songFolder->getId();
+				$song->updatedAt = $now;
+				$song = $this->songMapper->update($song);
+			}
+
+			$songId = (int)$song->id;
+			$existingFiles = $this->songFileMapper->findAllForSong($songId);
+			if (count($existingFiles) === 0) {
+				$this->songFileMapper->insert(new InternalSongFile(
+					uuid: InternalEntity::generateUuid(),
+					songId: $songId,
+					fileId: $fileNode->getId(),
+					pageOrder: '1-1',
+					pageCount: 1,
+					fileSize: strlen($pdfBytes),
+					type: InternalSongFile::FILE_TYPE_PDF,
+					createdAt: $now,
+					updatedAt: $now,
+				));
+			}
+
+			$this->entityMapper->setSongEntitiesForType($songId, 'composer', $spec['composerIds']);
+			$this->entityMapper->setSongEntitiesForType(
+				$songId,
+				'work',
+				[$spec['workId']],
+				$spec['partNumber'] !== '' ? [$spec['workId'] => $spec['partNumber']] : [],
+			);
+			$seededCount++;
+		}
+
+		return $seededCount;
 	}
 
 	/**

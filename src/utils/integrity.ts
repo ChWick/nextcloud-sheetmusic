@@ -52,6 +52,14 @@ export function getIntegrityIssueGroupTitle(type: string): string {
 		return t('sheetmusic', 'Orphan Song Attributes')
 	case 'page_count_mismatch':
 		return t('sheetmusic', 'Page Count Mismatches')
+	case 'work_composer_mismatch':
+		return t('sheetmusic', 'Work Composer Mismatches')
+	case 'work_mixed_composers':
+		return t('sheetmusic', 'Multi-Composer Works')
+	case 'work_catalog_duplication':
+		return t('sheetmusic', 'Work Opus / Catalog Duplications')
+	case 'orphan_work_meta':
+		return t('sheetmusic', 'Orphan Work Metadata')
 	default:
 		return type.replace(/_/g, ' ')
 	}

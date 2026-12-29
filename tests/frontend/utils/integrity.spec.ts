@@ -30,6 +30,10 @@ describe('utils/integrity', () => {
 	it('maps known issue types to titles and falls back to replacing underscores', () => {
 		expect(getIntegrityIssueGroupTitle('missing_file')).toBe('Missing Files')
 		expect(getIntegrityIssueGroupTitle('page_count_mismatch')).toBe('Page Count Mismatches')
+		expect(getIntegrityIssueGroupTitle('work_composer_mismatch')).toBe('Work Composer Mismatches')
+		expect(getIntegrityIssueGroupTitle('work_mixed_composers')).toBe('Multi-Composer Works')
+		expect(getIntegrityIssueGroupTitle('work_catalog_duplication')).toBe('Work Opus / Catalog Duplications')
+		expect(getIntegrityIssueGroupTitle('orphan_work_meta')).toBe('Orphan Work Metadata')
 		expect(getIntegrityIssueGroupTitle('custom_unknown_type')).toBe('custom unknown type')
 	})
 
