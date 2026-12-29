@@ -53,6 +53,24 @@
               data-test="entity-voice-variant-badge">
               {{ getVoiceVariantBadge(entity) }}
             </span>
+            <span
+              v-if="isWorkEntity && getWorkMetaBadge(entity)"
+              :class="$style.variantBadge"
+              data-test="entity-work-meta-badge">
+              {{ getWorkMetaBadge(entity) }}
+            </span>
+            <span
+              v-if="isWorkEntity && getWorkAltTitles(entity)"
+              :class="$style.altTitleHint"
+              data-test="entity-work-alt-titles">
+              ({{ getWorkAltTitles(entity) }})
+            </span>
+            <span
+              v-if="isBookEntity && getBookMetaBadge(entity)"
+              :class="$style.variantBadge"
+              data-test="entity-book-meta-badge">
+              {{ getBookMetaBadge(entity) }}
+            </span>
           </button>
           <span :class="$style.entitySongCount">{{ songCountLabel(entity) }}</span>
           <div v-if="effectiveCanWrite" :class="$style.rowActions">
@@ -86,6 +104,18 @@
                 v-if="entityType === 'books'"
                 size="small"
                 :class="$style.actionButton"
+                :aria-label="t('sheetmusic', 'Edit book details')"
+                :title="t('sheetmusic', 'Edit book details')"
+                data-test="edit-book-meta-btn"
+                @click="openBookMetaDialog(entity)">
+                <template #icon>
+                  <TuneVariantIcon :size="18" />
+                </template>
+              </NcButton>
+              <NcButton
+                v-if="entityType === 'books'"
+                size="small"
+                :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Duplicate as new version')"
                 :title="t('sheetmusic', 'Duplicate as new version')"
                 data-test="duplicate-book-version-btn"
@@ -102,6 +132,30 @@
                 :title="t('sheetmusic', 'Edit part variant')"
                 data-test="edit-voice-variant-btn"
                 @click="openVoiceVariantDialog(entity)">
+                <template #icon>
+                  <TuneVariantIcon :size="18" />
+                </template>
+              </NcButton>
+              <NcButton
+                v-if="isWorkEntity"
+                size="small"
+                :class="$style.actionButton"
+                :aria-label="t('sheetmusic', 'Add song to this work')"
+                :title="t('sheetmusic', 'Add song to this work')"
+                data-test="add-song-to-work-btn"
+                @click="addSongToWork(entity)">
+                <template #icon>
+                  <PlusIcon :size="18" />
+                </template>
+              </NcButton>
+              <NcButton
+                v-if="isWorkEntity"
+                size="small"
+                :class="$style.actionButton"
+                :aria-label="t('sheetmusic', 'Edit work details')"
+                :title="t('sheetmusic', 'Edit work details')"
+                data-test="edit-work-meta-btn"
+                @click="openWorkMetaDialog(entity)">
                 <template #icon>
                   <TuneVariantIcon :size="18" />
                 </template>
@@ -203,6 +257,22 @@
       :is-saving="isSavingVoiceVariant"
       @close="editingVoiceVariant = null"
       @save="handleSaveVoiceVariant" />
+
+    <WorkMetaDialog
+      :open="Boolean(editingWorkMeta)"
+      :work="editingWorkMeta"
+      :composers="composers"
+      :song-count="editingWorkMeta ? (entitySongCounts.get(editingWorkMeta.id) ?? 0) : 0"
+      :is-saving="isSavingWorkMeta"
+      @close="editingWorkMeta = null"
+      @save="handleSaveWorkMeta" />
+
+    <BookMetaDialog
+      :open="Boolean(editingBookMeta)"
+      :book="editingBookMeta"
+      :is-saving="isSavingBookMeta"
+      @close="editingBookMeta = null"
+      @save="handleSaveBookMeta" />
   </div>
 </template>
 
@@ -221,14 +291,20 @@ import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import TuneVariantIcon from 'vue-material-design-icons/TuneVariant.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ViewHeader from './ViewHeader.vue'
 import EntityMergeDialog from './EntityMergeDialog.vue'
+import BookMetaDialog from './entities/BookMetaDialog.vue'
 import VoiceVariantDialog from './entities/VoiceVariantDialog.vue'
+import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
-import type { Voice } from '../types/song'
+import { formatBookBadge, matchesBookOptionSearch } from '../utils/book-meta'
+import { formatWorkBadge } from '../utils/work-meta'
+import { saveBookDetails, saveWorkDetails, type BookMetaSavePayload, type WorkMetaSavePayload } from '../composables/useEntityMetaMutations'
+import type { Book, Composer, Voice, Work } from '../types/song'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { useLibraryData } from '../composables/useLibraryData'
 import { apiDelete, apiPost } from '../api/client'
@@ -251,14 +327,88 @@ const props = withDefaults(
 const isPublicShare = Boolean(loadState('sheetmusic', 'isPublicShare', false))
 const effectiveCanWrite = computed(() => !isPublicShare && props.canWrite !== false)
 const isVoiceEntity = computed(() => props.entityType === 'voices' || props.entityType === 'instruments')
+const isWorkEntity = computed(() => props.entityType === 'works')
+const isBookEntity = computed(() => props.entityType === 'books')
 
 const duplicatingBook = ref<FilterEntity | null>(null)
 const isDuplicatingBook = ref(false)
 const editingVoiceVariant = ref<Voice | null>(null)
 const isSavingVoiceVariant = ref(false)
+const editingWorkMeta = ref<Work | null>(null)
+const isSavingWorkMeta = ref(false)
+const editingBookMeta = ref<Book | null>(null)
+const isSavingBookMeta = ref(false)
 
 function getVoiceVariantBadge(entity: FilterEntity): string {
   return formatVoiceVariantBadge(entity as Voice)
+}
+
+function getWorkMetaBadge(entity: FilterEntity): string {
+  return formatWorkBadge(entity as Work, composersById.value)
+}
+
+function getWorkAltTitles(entity: FilterEntity): string {
+  return (entity as Work).altTitles?.trim() ?? ''
+}
+
+function getBookMetaBadge(entity: FilterEntity): string {
+  return formatBookBadge(entity as Book)
+}
+
+function openWorkMetaDialog(entity: FilterEntity) {
+  editingWorkMeta.value = entity as Work
+}
+
+function addSongToWork(entity: FilterEntity) {
+  router.push({
+    name: 'LibraryView',
+    params: { library: props.selectedLibrary, view: 'new-song' },
+    query: { workId: String(entity.id) },
+  })
+}
+
+function openBookMetaDialog(entity: FilterEntity) {
+  editingBookMeta.value = entity as Book
+}
+
+async function handleSaveWorkMeta(payload: WorkMetaSavePayload) {
+  if (!editingWorkMeta.value || isSavingWorkMeta.value) return
+  const isNew = !editingWorkMeta.value.id || editingWorkMeta.value.id <= 0
+  isSavingWorkMeta.value = true
+  try {
+    const { data } = await saveWorkDetails(props.selectedLibrary, editingWorkMeta.value, composers.value, payload)
+    if (data) {
+      handleLibraryDataUpdate(data)
+    } else {
+      await loadLibraryData(props.selectedLibrary)
+    }
+    showSuccess(isNew ? t('sheetmusic', 'Work created.') : t('sheetmusic', 'Work details updated.'))
+    editingWorkMeta.value = null
+  } catch (err) {
+    showError(describeRequestFailure(err, t('sheetmusic', 'Could not save work details.')))
+  } finally {
+    isSavingWorkMeta.value = false
+  }
+}
+
+async function handleSaveBookMeta(payload: BookMetaSavePayload) {
+  if (!editingBookMeta.value || isSavingBookMeta.value) return
+  const isNew = !editingBookMeta.value.id || editingBookMeta.value.id <= 0
+  isSavingBookMeta.value = true
+  try {
+    const { data } = await saveBookDetails(props.selectedLibrary, editingBookMeta.value, payload)
+    if (data) {
+      handleLibraryDataUpdate(data)
+    } else {
+      await loadLibraryData(props.selectedLibrary)
+    }
+    showSuccess(isNew ? t('sheetmusic', 'Book created.') : t('sheetmusic', 'Book details updated.'))
+    editingBookMeta.value = null
+  } catch (err) {
+    showError(describeRequestFailure(err, t('sheetmusic', 'Could not save book details.')))
+  } finally {
+    isSavingBookMeta.value = false
+  }
 }
 
 function openDuplicateBookDialog(entity: FilterEntity) {
@@ -472,13 +622,35 @@ function handleRowTouchCancel() {
   rowTouchStart = null
 }
 
+const composersById = computed(() => {
+  const map = new Map<number, Composer>()
+  for (const c of composers.value) {
+    map.set(c.id, c)
+  }
+  return map
+})
+
 /**
  * The entries this view lists, filtered by the text search query.
  */
 const visibleEntities = computed(() => {
   const query = normalizeSearchString(searchQuery.value)
   if (!query) return entities.value
-  return entities.value.filter(entity => normalizeSearchString(entityLabel(entity)).includes(query))
+  return entities.value.filter(entity => {
+    if (normalizeSearchString(entityLabel(entity)).includes(query)) return true
+    if (isWorkEntity.value) {
+      const work = entity as Work
+      if (work.altTitles && normalizeSearchString(work.altTitles).includes(query)) return true
+      if (work.opus && normalizeSearchString(work.opus).includes(query)) return true
+      if (work.catalogNumber && normalizeSearchString(work.catalogNumber).includes(query)) return true
+      const badge = formatWorkBadge(work, composersById.value)
+      if (badge && normalizeSearchString(badge).includes(query)) return true
+    }
+    if (isBookEntity.value && matchesBookOptionSearch(entity as Book, searchQuery.value)) {
+      return true
+    }
+    return false
+  })
 })
 
 // Watch for library or entity kind changes
@@ -508,6 +680,14 @@ function showSongsOf(entity: FilterEntity) {
 
 /*** Creating an entity ***/
 function openCreateDialog() {
+  if (isWorkEntity.value) {
+    editingWorkMeta.value = { id: 0, name: '' }
+    return
+  }
+  if (isBookEntity.value) {
+    editingBookMeta.value = { id: 0, title: '' }
+    return
+  }
   newEntityName.value = ''
   createError.value = ''
   isCreateDialogOpen.value = true
@@ -685,8 +865,12 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   grid-column: 1 / -1;
 }
 .entityButton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   flex: 1;
-  padding: 10px 0;
+  padding: 10px 4px 10px 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -694,9 +878,6 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   text-align: start;
   cursor: pointer;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .entityButton:hover {
   background: var(--color-background-hover);
@@ -754,7 +935,6 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   color: var(--color-error-text);
 }
 .variantBadge {
-  margin-left: 8px;
   padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid var(--color-primary-element);
@@ -762,5 +942,9 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   color: var(--color-primary-element-light-text, var(--color-main-text));
   font-size: 0.74rem;
   font-weight: 600;
+}
+.altTitleHint {
+  font-size: 0.82rem;
+  color: var(--color-text-maxcontrast);
 }
 </style>

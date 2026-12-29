@@ -1,5 +1,6 @@
 import type { Song } from '../types/song'
 import { getSongBookNumbers } from './song-formatter'
+import { getSongWorkNumbers } from './work-meta'
 
 function toPositiveNumberOrNull(value: unknown): number | null {
 	const num = Number(value)
@@ -33,6 +34,7 @@ export function buildSongSavePayload(
 		instrumentIds: (song.voices ?? []).map((v) => v.id),
 		arrangerIds: (song.arrangers ?? []).map((a) => a.id),
 		bookNumbers: getSongBookNumbers(song),
+		...(Object.keys(getSongWorkNumbers(song)).length > 0 ? { workNumbers: getSongWorkNumbers(song) } : {}),
 		opus: song.opus ?? '',
 		catalogNumber: song.catalogNumber ?? '',
 		songNumber: song.songNumber ?? '',

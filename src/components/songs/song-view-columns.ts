@@ -2,6 +2,8 @@ import { translate as t } from '@nextcloud/l10n'
 import type { EntityType, FilterEntity, Song, SongColumn } from '../../types/song'
 import type { EntityLabelField, SongEntityIdField } from '../song-editor/entity-utils'
 import { formatDifficulty, formatDurationHms, formatStars, type SortKey } from '../../utils/song-formatter'
+import { getEffectiveSongPublisher } from '../../utils/book-meta'
+import { getEffectiveSongCatalogNumber, getEffectiveSongOpus } from '../../utils/work-meta'
 
 export type ViewMode = 'table' | 'cards' | 'list'
 
@@ -176,7 +178,8 @@ function makeEntityCol(config: {
 			const num = (item as { songNumber?: string | null }).songNumber?.trim()
 			return num ? `${item.title} (${num})` : item.title
 		}
-		return item.name
+		const part = (item as { partNumber?: string | null }).partNumber?.trim()
+		return part ? `${item.name} (${part})` : item.name
 	}
 	return {
 		...config,
@@ -422,8 +425,8 @@ export const SONG_SCALAR_FIELDS: SongScalarFieldDef[] = [
 		cardLabel: () => t('sheetmusic', 'Opus:'),
 		inputLabel: () => t('sheetmusic', 'Opus'),
 		placeholder: () => t('sheetmusic', 'Opus (e.g. Op. 28 No. 4)…'),
-		formatDisplay: (song?: Song) => song?.opus || '-',
-		formatViewerValue: (song: Song) => song.opus || '',
+		formatDisplay: (song?: Song) => getEffectiveSongOpus(song) || '-',
+		formatViewerValue: (song: Song) => getEffectiveSongOpus(song),
 	},
 	{
 		key: 'catalogNumber',
@@ -433,8 +436,8 @@ export const SONG_SCALAR_FIELDS: SongScalarFieldDef[] = [
 		cardLabel: () => t('sheetmusic', 'Catalog No.:'),
 		inputLabel: () => t('sheetmusic', 'Catalog Number'),
 		placeholder: () => t('sheetmusic', 'Catalog No. (BWV, KV, etc.)…'),
-		formatDisplay: (song?: Song) => song?.catalogNumber || '-',
-		formatViewerValue: (song: Song) => song.catalogNumber || '',
+		formatDisplay: (song?: Song) => getEffectiveSongCatalogNumber(song) || '-',
+		formatViewerValue: (song: Song) => getEffectiveSongCatalogNumber(song),
 	},
 	{
 		key: 'songNumber',
@@ -517,8 +520,8 @@ export const SONG_SCALAR_FIELDS: SongScalarFieldDef[] = [
 		cardLabel: () => t('sheetmusic', 'Publisher:'),
 		inputLabel: () => t('sheetmusic', 'Publisher'),
 		placeholder: () => t('sheetmusic', 'e.g. Schott, Hal Leonard, Breitkopf'),
-		formatDisplay: (song?: Song) => song?.publisher || '-',
-		formatViewerValue: (song: Song) => song.publisher || '',
+		formatDisplay: (song?: Song) => getEffectiveSongPublisher(song) || '-',
+		formatViewerValue: (song: Song) => getEffectiveSongPublisher(song),
 	},
 	{
 		key: 'proId',

@@ -20,6 +20,7 @@ import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import type { AudioFile, Book, Song, SongEntityLists } from '../../types/song'
 import { formatBookWithNumber, getEffectiveBooks } from '../../utils/song-formatter'
+import { formatWorkWithPart } from '../../utils/work-meta'
 import { ENTITY_COLUMNS, SONG_SCALAR_FIELDS } from '../songs/song-view-columns'
 
 const props = defineProps<SongEntityLists & {
@@ -43,6 +44,12 @@ const entityItems = computed(() =>
     if (col.songProp === 'books') {
       if (effectiveBooks.value.length === 0) return []
       const value = effectiveBooks.value.map((b) => formatBookWithNumber(b)).filter(Boolean).join(', ')
+      return value ? [{ key: col.songProp, label: col.cardLabel(), value }] : []
+    }
+    if (col.songProp === 'works') {
+      const items = props.works ?? props.song.works ?? []
+      if (items.length === 0) return []
+      const value = items.map((w) => formatWorkWithPart(w)).filter(Boolean).join(', ')
       return value ? [{ key: col.songProp, label: col.cardLabel(), value }] : []
     }
     const items = props[col.songProp] ?? col.getItems(props.song)

@@ -8,6 +8,7 @@ import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars } from '../../utils/song-formatter'
+import { getEffectiveSongCatalogNumber, getEffectiveSongOpus } from '../../utils/work-meta'
 import type { SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
 import { isTouchPrimary } from '../../utils/touch-device'
@@ -131,13 +132,13 @@ const {
 					</div>
 				</template>
 
-				<div v-if="isColVisible('opus') && song.opus" :class="$style.metaRow">
+				<div v-if="isColVisible('opus') && getEffectiveSongOpus(song)" :class="$style.metaRow">
 					<span :class="$style.metaLabel">{{ t('sheetmusic', 'Opus:') }}</span>
-					<span>{{ song.opus }}</span>
+					<span>{{ getEffectiveSongOpus(song) }}</span>
 				</div>
-				<div v-if="isColVisible('catalogNumber') && song.catalogNumber" :class="$style.metaRow">
+				<div v-if="isColVisible('catalogNumber') && getEffectiveSongCatalogNumber(song)" :class="$style.metaRow">
 					<span :class="$style.metaLabel">{{ t('sheetmusic', 'Catalog No.:') }}</span>
-					<span>{{ song.catalogNumber }}</span>
+					<span>{{ getEffectiveSongCatalogNumber(song) }}</span>
 				</div>
 				<div v-if="isColVisible('songNumber') && song.songNumber" :class="$style.metaRow">
 					<span :class="$style.metaLabel">{{ t('sheetmusic', 'Song No.:') }}</span>

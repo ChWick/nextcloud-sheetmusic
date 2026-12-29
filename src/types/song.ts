@@ -4,8 +4,22 @@ import type { NormalizedCropBox } from '../utils/pdfCrop'
 export type Composer = components['schemas']['Composer']
 export type Book = components['schemas']['Book'] & {
 	songNumber?: string | null
+	publisher?: string
+	edition?: string
+	editor?: string
+	isbn?: string
 }
-export type Work = { id: number; name: string }
+export type WorkType = '' | 'opera' | 'musical' | 'song_cycle' | 'oratorio' | 'collection' | 'other'
+export type Work = {
+	id: number
+	name: string
+	workType?: WorkType
+	opus?: string
+	catalogNumber?: string
+	altTitles?: string
+	composerIds?: number[]
+	partNumber?: string | null
+}
 export type Artist = components['schemas']['Artist']
 export type Genre = { id: number; name: string }
 export type Key = { id: number; name: string }

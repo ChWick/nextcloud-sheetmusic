@@ -8,6 +8,7 @@ import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed, ref, watch, type ComputedRef } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars, sortSongs, type SortKey, type SortOrder } from '../../utils/song-formatter'
+import { getEffectiveSongCatalogNumber, getEffectiveSongOpus } from '../../utils/work-meta'
 import { groupSongsByCluster, type SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
 import { isTouchPrimary } from '../../utils/touch-device'
@@ -178,6 +179,17 @@ for (const entCol of ENTITY_COLUMNS) {
 
 function handleInlineSave(song: Song, field: InlineEditableField, value: string | number) {
 	emit('inline-update-song', song, { [field]: value })
+}
+
+function getIdentifierDisplayValue(song: Song, field: InlineEditableField): string {
+	if (field === 'opus') {
+		return getEffectiveSongOpus(song) || '—'
+	}
+	if (field === 'catalogNumber') {
+		return getEffectiveSongCatalogNumber(song) || '—'
+	}
+	const raw = (song as Record<string, unknown>)[field]
+	return raw ? String(raw) : '—'
 }
 
 function handleInlineEntitySave(
@@ -367,9 +379,11 @@ const {
 							:aria-label="textCol.ariaLabel()"
 							:edit-title="textCol.editTitle()"
 							:can-write="canWrite"
-							@save="handleInlineSave(song, textCol.field, $event)" />
+							@save="handleInlineSave(song, textCol.field, $event)">
+							{{ getIdentifierDisplayValue(song, textCol.field) }}
+						</SongInlineEditableCell>
 						<td v-else :class="$style.metaCell">
-							{{ song[textCol.field] ? String(song[textCol.field]) : '—' }}
+							{{ getIdentifierDisplayValue(song, textCol.field) }}
 						</td>
 					</template>
 

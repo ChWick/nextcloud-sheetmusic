@@ -1,5 +1,6 @@
 import type { Book, Bookmark, Song } from '../types/song'
 import { naturalCompare } from './string'
+import { formatWorkWithPart } from './work-meta'
 
 function formatNamedEntities<T>(
 	items?: T[] | null,
@@ -195,7 +196,7 @@ export function getSongTypeBadge(song: Song): string {
 }
 
 export function formatWorks(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.works, w => w.name, fallback)
+	return formatNamedEntities(song.works, w => formatWorkWithPart(w), fallback)
 }
 
 export function formatArtists(song: Song, fallback = '—'): string {

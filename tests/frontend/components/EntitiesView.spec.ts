@@ -601,4 +601,248 @@ describe('EntitiesView.vue', () => {
 		expect(wrapper.text()).toContain('1 song')
 		expect(wrapper.text()).toContain('0 songs')
 	})
+
+	it('renders work badges, searches by alt title/catalog, and saves work metadata via dialog', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{
+								id: 101,
+								title: 'Der Hölle Rache',
+								works: [{ id: 10, name: 'Die Zauberflöte', workType: 'opera', catalogNumber: 'K. 620', altTitles: 'The Magic Flute', composerIds: [1] }],
+							},
+						],
+						composers: [{ id: 1, name: 'W. A. Mozart' }],
+						works: [
+							{ id: 10, name: 'Die Zauberflöte', workType: 'opera', catalogNumber: 'K. 620', altTitles: 'The Magic Flute', composerIds: [1] },
+							{ id: 11, name: 'Carmen', workType: 'opera' },
+						],
+					},
+				},
+			},
+		})
+		vi.mocked(axios.post).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						composers: [{ id: 1, name: 'W. A. Mozart' }],
+						works: [
+							{ id: 10, name: 'Die Zauberflöte', workType: 'opera', opus: 'Op. 1', catalogNumber: 'K. 620', altTitles: 'The Magic Flute', composerIds: [1] },
+							{ id: 11, name: 'Carmen', workType: 'opera' },
+						],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		expect(wrapper.find('[data-test="entity-work-meta-badge"]').text()).toBe('Opera · W. A. Mozart · K. 620')
+		expect(wrapper.find('[data-test="entity-work-alt-titles"]').text()).toContain('The Magic Flute')
+
+		// Searching by translated alt title finds Die Zauberflöte and filters out Carmen
+		const searchInput = wrapper.find('input')
+		await searchInput.setValue('Magic Flute')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).toContain('Die Zauberflöte')
+		expect(wrapper.text()).not.toContain('Carmen')
+
+		// Open WorkMetaDialog, update opus, and save
+		await wrapper.find('[data-test="edit-work-meta-btn"]').trigger('click')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="work-meta-dialog"]').exists()).toBe(true)
+
+		await wrapper.find('[data-test="work-meta-opus-input"]').setValue('Op. 1')
+		await wrapper.find('[data-test="work-meta-save-btn"]').trigger('click')
+		await new Promise((r) => setTimeout(r, 10))
+
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/works/10/meta',
+			{
+				libraryId: 1,
+				workType: 'opera',
+				opus: 'Op. 1',
+				catalogNumber: 'K. 620',
+				altTitles: 'The Magic Flute',
+				composerIds: [1],
+				syncSongComposers: false,
+			},
+		)
+		expect(showSuccess).toHaveBeenCalledWith('Work details updated.')
+	})
+
+	it('creates newly tagged composers when saving work metadata', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						composers: [{ id: 1, name: 'W. A. Mozart' }],
+						works: [{ id: 12, name: 'Carmen', workType: 'opera' }],
+					},
+				},
+			},
+		})
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({
+				data: { ocs: { data: { id: 9, name: 'Georges Bizet' } } },
+			})
+			.mockResolvedValueOnce({
+				data: {
+					ocs: {
+						data: {
+							songs: [],
+							composers: [
+								{ id: 1, name: 'W. A. Mozart' },
+								{ id: 9, name: 'Georges Bizet' },
+							],
+							works: [{ id: 12, name: 'Carmen', workType: 'opera', composerIds: [9] }],
+						},
+					},
+				},
+			})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		await wrapper.find('[data-test="edit-work-meta-btn"]').trigger('click')
+		await wrapper.vm.$nextTick()
+
+		const dialog = wrapper.findComponent({ name: 'WorkMetaDialog' })
+		dialog.vm.$emit('save', {
+			workType: 'opera',
+			opus: '',
+			catalogNumber: 'WD 31',
+			altTitles: '',
+			composerIds: [],
+			newComposerNames: ['Georges Bizet'],
+			syncSongComposers: false,
+		})
+		await new Promise((r) => setTimeout(r, 15))
+
+		expect(axios.post).toHaveBeenNthCalledWith(
+			1,
+			'/ocs/v2.php/apps/sheetmusic/api/composers',
+			{ libraryId: 1, name: 'Georges Bizet' },
+		)
+		expect(axios.post).toHaveBeenNthCalledWith(
+			2,
+			'/ocs/v2.php/apps/sheetmusic/api/works/12/meta',
+			{
+				libraryId: 1,
+				workType: 'opera',
+				opus: '',
+				catalogNumber: 'WD 31',
+				altTitles: '',
+				composerIds: [9],
+				syncSongComposers: false,
+			},
+		)
+		expect(showSuccess).toHaveBeenCalledWith('Work details updated.')
+	})
+
+	it('renders book metadata badges, searches by publisher, and saves book details via dialog', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						books: [
+							{ id: 20, title: 'Real Book Vol. 1', publisher: 'Hal Leonard', edition: '6th Ed.' },
+							{ id: 21, title: 'Gotteslob', publisher: 'Herder' },
+						],
+					},
+				},
+			},
+		})
+		vi.mocked(axios.post).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						books: [
+							{ id: 20, title: 'Real Book Vol. 1', publisher: 'Hal Leonard', edition: '7th Ed.' },
+							{ id: 21, title: 'Gotteslob', publisher: 'Herder' },
+						],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		expect(wrapper.find('[data-test="entity-book-meta-badge"]').text()).toBe('Hal Leonard · 6th Ed.')
+
+		await wrapper.find('input').setValue('Hal Leonard')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).toContain('Real Book Vol. 1')
+		expect(wrapper.text()).not.toContain('Gotteslob')
+
+		await wrapper.find('[data-test="edit-book-meta-btn"]').trigger('click')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="book-meta-dialog"]').exists()).toBe(true)
+
+		await wrapper.find('[data-test="book-meta-edition-input"]').setValue('7th Ed.')
+		await wrapper.find('[data-test="book-meta-save-btn"]').trigger('click')
+		await new Promise((r) => setTimeout(r, 15))
+
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/books/20/meta',
+			{
+				libraryId: 1,
+				publisher: 'Hal Leonard',
+				edition: '7th Ed.',
+				editor: '',
+				isbn: '',
+			},
+		)
+		expect(showSuccess).toHaveBeenCalledWith('Book details updated.')
+	})
+
+	it('opens WorkMetaDialog directly for New work and navigates to new-song with workId on Add song', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						composers: [{ id: 1, name: 'Franz Schubert' }],
+						works: [{ id: 30, name: 'Winterreise', workType: 'song_cycle', opus: 'Op. 89', composerIds: [1] }],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		// Clicking "New work" opens WorkMetaDialog in create mode (instead of NameInputDialog)
+		wrapper.findComponent({ name: 'ViewHeader' }).vm.$emit('create')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="work-meta-dialog"]').exists()).toBe(true)
+
+		// Clicking "Add song to this work" pushes new-song route with workId query
+		await wrapper.find('[data-test="add-song-to-work-btn"]').trigger('click')
+		expect(mockRouter.push).toHaveBeenCalledWith({
+			name: 'LibraryView',
+			params: { library: 1, view: 'new-song' },
+			query: { workId: '30' },
+		})
+	})
 })

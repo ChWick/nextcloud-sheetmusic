@@ -377,4 +377,26 @@ describe('SongTableView.vue', () => {
 			setTouchPrimaryForTest(false)
 		}
 	})
+
+	it('displays work partNumber and inherits work opus/catalogNumber when song leaves them blank', () => {
+		const wrapper = mount(SongTableView, {
+			props: {
+				songs: [
+					{
+						id: 50,
+						title: 'Der Hölle Rache',
+						composers: [{ id: 1, name: 'Mozart' }],
+						works: [{ id: 10, name: 'Die Zauberflöte', opus: 'Op. 99', catalogNumber: 'K. 620', partNumber: 'Act II, No. 14' }],
+						opus: '',
+						catalogNumber: '',
+					},
+				],
+				visibleColumns: ['title', 'work', 'opus', 'catalogNumber'],
+			},
+		})
+
+		expect(wrapper.text()).toContain('Die Zauberflöte (Act II, No. 14)')
+		expect(wrapper.text()).toContain('Op. 99')
+		expect(wrapper.text()).toContain('K. 620')
+	})
 })

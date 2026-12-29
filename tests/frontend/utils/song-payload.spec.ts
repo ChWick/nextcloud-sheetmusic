@@ -104,4 +104,11 @@ describe('buildSongSavePayload', () => {
 		expect(payload.publisher).toBe('Breitkopf')
 		expect(payload.midiCommands).toHaveLength(1)
 	})
+
+	it('includes workNumbers when any linked work carries a partNumber', () => {
+		const song = makeFullSong()
+		song.works = [{ id: 3, name: 'Ellens Gesänge', partNumber: 'No. 6' }]
+		const payload = buildSongSavePayload(7, song)
+		expect(payload.workNumbers).toEqual({ 3: 'No. 6' })
+	})
 })

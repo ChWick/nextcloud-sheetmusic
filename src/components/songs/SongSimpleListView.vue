@@ -8,6 +8,7 @@ import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
 import { computed } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars } from '../../utils/song-formatter'
+import { getEffectiveSongCatalogNumber, getEffectiveSongOpus } from '../../utils/work-meta'
 import type { SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
 import { isTouchPrimary } from '../../utils/touch-device'
@@ -132,11 +133,11 @@ const {
 								:is-filtered="isFiltered"
 								@filter-entity="(type, ent) => emit('filter-entity', type, ent)" />
 						</template>
-						<template v-if="isColVisible('opus') && song.opus">
-							<span> • {{ t('sheetmusic', 'Opus: {val}', { val: song.opus }, { escape: false }) }}</span>
+						<template v-if="isColVisible('opus') && getEffectiveSongOpus(song)">
+							<span> • {{ t('sheetmusic', 'Opus: {val}', { val: getEffectiveSongOpus(song) }, { escape: false }) }}</span>
 						</template>
-						<template v-if="isColVisible('catalogNumber') && song.catalogNumber">
-							<span> • {{ song.catalogNumber }}</span>
+						<template v-if="isColVisible('catalogNumber') && getEffectiveSongCatalogNumber(song)">
+							<span> • {{ getEffectiveSongCatalogNumber(song) }}</span>
 						</template>
 						<template v-if="isColVisible('songNumber') && song.songNumber">
 							<span> • {{ t('sheetmusic', 'No. {val}', { val: song.songNumber }, { escape: false }) }}</span>
