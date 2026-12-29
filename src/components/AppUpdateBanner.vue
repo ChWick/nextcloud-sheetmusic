@@ -70,9 +70,9 @@ const {
 	width: min(340px, calc(100vw - 32px));
 	padding: 12px 14px;
 	border-radius: var(--border-radius-large, 10px);
-	background-color: var(--color-main-background, #fff);
-	color: var(--color-main-text, #222);
-	border: 1px solid var(--color-border, #ddd);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	border: 1px solid var(--color-border);
 	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
 	display: flex;
 	flex-direction: column;
@@ -86,7 +86,7 @@ const {
 }
 
 .icon {
-	color: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element);
 	flex-shrink: 0;
 }
 
@@ -101,13 +101,13 @@ const {
 	font-size: 0.85rem;
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
-	color: var(--color-text-maxcontrast, #555);
+	color: var(--color-text-maxcontrast);
 }
 
 .detail {
 	margin: 0;
 	font-size: 0.8rem;
-	color: var(--color-text-maxcontrast, #555);
+	color: var(--color-text-maxcontrast);
 	font-variant-numeric: tabular-nums;
 }
 

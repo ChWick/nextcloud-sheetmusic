@@ -758,9 +758,9 @@ button[type='button'].editorTabBtn {
 }
 
 button[type='button'].editorTabBtnActive {
-	background: var(--color-primary-element, #0082c9);
-	border-color: var(--color-primary-element, #0082c9);
-	color: var(--color-primary-element-text, #ffffff);
+	background: var(--color-primary-element);
+	border-color: var(--color-primary-element);
+	color: var(--color-primary-element-text);
 	font-weight: 600;
 }
 </style>

@@ -58,7 +58,7 @@ function onSliderInput(pos: number) {
 
 <style module>
 .slider {
-	accent-color: var(--color-primary-element, #0082c9);
+	accent-color: var(--color-primary-element);
 	cursor: pointer;
 }
 </style>

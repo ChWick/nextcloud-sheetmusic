@@ -373,13 +373,13 @@ watch(
 	padding: 16px 20px;
 	background-color: var(--color-background-hover);
 	border: 1px solid var(--color-border);
-	border-left: 4px solid var(--color-primary-element, #0082c9);
+	border-left: 4px solid var(--color-primary-element);
 	border-radius: var(--border-radius-large, 8px);
 	margin-bottom: 24px;
 }
 
 .bannerIcon {
-	color: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element);
 	flex-shrink: 0;
 	margin-top: 2px;
 }

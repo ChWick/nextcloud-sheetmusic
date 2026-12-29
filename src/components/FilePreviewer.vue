@@ -692,10 +692,10 @@ button[type='button'].linkJumpBackChip {
 	gap: 6px;
 	margin: 0;
 	padding: 6px 14px;
-	border: 1px solid var(--color-primary-element, #0082c9);
+	border: 1px solid var(--color-primary-element);
 	border-radius: 999px;
-	background: var(--color-main-background, #ffffff);
-	color: var(--color-main-text, #222222);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
 	font-size: 0.85rem;
 	font-weight: 600;
 	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
@@ -703,8 +703,8 @@ button[type='button'].linkJumpBackChip {
 }
 
 button[type='button'].linkJumpBackChip:hover {
-	background: var(--color-primary-element, #0082c9);
-	color: var(--color-primary-text, #ffffff);
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text, var(--color-primary-text));
 }
 
 .loading {
@@ -726,7 +726,7 @@ button[type='button'].linkJumpBackChip:hover {
 	padding: 12px 16px;
 	border-radius: 999px;
 	background: rgba(15, 23, 42, 0.72);
-	color: #ffffff;
+	color: white;
 	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 	pointer-events: none;
 }
@@ -748,7 +748,7 @@ button[type='button'].linkJumpBackChip:hover {
 	min-height: 0;
 	width: 100%;
 	box-sizing: border-box;
-	background-color: var(--color-background-dark, #f5f5f5);
+	background-color: var(--color-background-dark);
 	touch-action: pan-x pan-y;
 	-webkit-overflow-scrolling: touch;
 }

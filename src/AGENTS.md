@@ -11,7 +11,7 @@
 ## Nextcloud UI Guardrails
 - **No native browser dialogs or raw form controls**: Never use `alert`/`confirm`/`prompt` (enforced by ESLint), raw `<select>`, or bare `<input type="radio|checkbox">`. Use `ConfirmDeleteDialog.vue`/`NcDialog`, `NcActions`/`NcSelect`/`ViewportPopover`, and `NcCheckboxRadioSwitch`.
 - **`NcSelect` (v9) gotchas**: Never pass `:searchable="false"` on single-selects (collapses the wrapper). Inside flex rows, set `min-width: 0; max-width: 100%; width: 100%; margin: 0` on `.input-field`, `.input-field__main-wrapper`, and `.vs__dropdown-toggle` so dropdowns never overlap adjacent controls.
-- **Theme color tokens**: Never hardcode hex/rgba UI colors (except physical white paper canvases).
+- **Theme color tokens**: Never hardcode hex/rgba UI colors (hex colors are banned by Stylelint `color-no-hex`; use an inline disable only for physical white paper canvases).
   - Pair `--color-primary-element-light` backgrounds with `var(--color-primary-element-light-text, var(--color-main-text))` and a `var(--color-primary-element)` border (never `--color-primary-element-text`, which is for solid primary fills).
   - Treat `--color-success`, `--color-warning`, and `--color-error` as pastel **backgrounds**; use `--color-element-*` / `--color-*-text` for icons, text, and borders.
 - **Headers & toolbars**:

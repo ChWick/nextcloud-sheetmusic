@@ -5,5 +5,6 @@ module.exports = {
 	],
 	rules: {
 		'no-descending-specificity': null,
+		'color-no-hex': true,
 	},
 }

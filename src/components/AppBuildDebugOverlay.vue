@@ -123,9 +123,9 @@ onUnmounted(() => {
 	align-items: flex-start;
 	padding: 4px 8px;
 	border-radius: var(--border-radius, 6px);
-	border: 1px solid color-mix(in srgb, var(--color-primary-element, #0082c9) 45%, transparent);
-	background: color-mix(in srgb, var(--color-main-background, #ffffff) 55%, transparent);
-	color: var(--color-main-text, #222222);
+	border: 1px solid color-mix(in srgb, var(--color-primary-element) 45%, transparent);
+	background: color-mix(in srgb, var(--color-main-background) 55%, transparent);
+	color: var(--color-main-text);
 	opacity: 0.72;
 	font-family: monospace;
 	font-size: 0.72rem;
@@ -144,12 +144,12 @@ onUnmounted(() => {
 
 .primary {
 	font-weight: 700;
-	color: var(--color-main-text, #222222);
+	color: var(--color-main-text);
 	white-space: nowrap;
 }
 
 .meta {
-	color: var(--color-text-maxcontrast, #555555);
+	color: var(--color-text-maxcontrast);
 	white-space: nowrap;
 }
 </style>

@@ -906,7 +906,7 @@ button[type='button'].textLinkBtn {
 	border: none;
 	border-radius: 4px;
 	background: transparent;
-	color: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element);
 	font-size: 0.8rem;
 	font-weight: 600;
 	cursor: pointer;

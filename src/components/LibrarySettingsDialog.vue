@@ -404,12 +404,12 @@ function handleDelete() {
 
 .badgeWrite {
 	background-color: var(--color-success);
-	color: var(--color-success-text, #137333);
+	color: var(--color-success-text, var(--color-element-success));
 }
 
 .badgeRead {
 	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element, #1a73e8);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 
 .settingRow {
