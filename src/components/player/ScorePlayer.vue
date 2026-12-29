@@ -42,6 +42,10 @@ import {
 import type { SheetAnnotation } from '../../types/annotation'
 import type { LibraryData, SetlistFile, SetlistItem, Song, Voice } from '../../types/song'
 
+// Keep interactive player capabilities (e.g. `:can-inspect` + `SongInspectorDrawer`)
+// wired consistently across all write-capable mount sites (`SongViewerModals.vue`,
+// `SongsViewModals.vue`, `SetlistsView.vue`). Omit `:setlist-name` for single-song
+// playback so the song title is not duplicated on the subtitle line.
 const props = withDefaults(defineProps<{
 	setlistId?: number
 	setlistName?: string
