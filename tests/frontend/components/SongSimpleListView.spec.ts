@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import SongSimpleListView from '../../../src/components/songs/SongSimpleListView.vue'
+import SongInlineEditableCell from '../../../src/components/songs/SongInlineEditableCell.vue'
+import { setTouchPrimaryForTest } from '../../../src/utils/touch-device'
 import type { Song } from '../../../src/types/song'
 
 vi.mock('@nextcloud/l10n', () => ({
@@ -58,5 +60,18 @@ describe('SongSimpleListView.vue', () => {
 
 		await chopinBtn?.trigger('click')
 		expect(wrapper.emitted('filter-entity')?.[0]).toEqual(['composers', { id: 10, name: 'Chopin' }])
+	})
+
+	it('skips mounting SongInlineEditableCell on touch-primary devices', () => {
+		setTouchPrimaryForTest(true)
+		try {
+			const wrapper = mount(SongSimpleListView, {
+				props: { songs },
+			})
+			expect(wrapper.findAllComponents(SongInlineEditableCell)).toHaveLength(0)
+			expect(wrapper.text()).toContain('List Song Title')
+		} finally {
+			setTouchPrimaryForTest(false)
+		}
 	})
 })

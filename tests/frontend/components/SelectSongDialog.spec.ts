@@ -115,4 +115,69 @@ describe('SelectSongDialog.vue', () => {
 		await attachButtons[0].trigger('click')
 		expect(wrapper.emitted('selectSong')?.[0]).toEqual([101])
 	})
+
+	it('caps rendered songs to 50 initially and reveals more on demand', async () => {
+		const manySongs = Array.from({ length: 120 }, (_, i) => ({
+			id: i + 1,
+			title: `Song ${i + 1}`,
+			composers: [],
+			files: [],
+		}))
+		const wrapper = mount(SelectSongDialog, {
+			props: {
+				open: true,
+				filename: 'score.pdf',
+				libraryData: { ...mockLibraryData, songs: manySongs } as any,
+			},
+			...globalStubs,
+		})
+
+		expect(wrapper.findAll('button').filter(b => b.text().includes('Select & Attach'))).toHaveLength(50)
+		const showMoreBtn = wrapper.find('[data-test="select-song-show-more"]')
+		expect(showMoreBtn.exists()).toBe(true)
+		expect(showMoreBtn.text()).toContain('70')
+
+		await showMoreBtn.trigger('click')
+		expect(wrapper.findAll('button').filter(b => b.text().includes('Select & Attach'))).toHaveLength(100)
+
+		await wrapper.find('[data-test="select-song-show-more"]').trigger('click')
+		expect(wrapper.findAll('button').filter(b => b.text().includes('Select & Attach'))).toHaveLength(120)
+		expect(wrapper.find('[data-test="select-song-show-more"]').exists()).toBe(false)
+	})
+
+	it('combines title search and entity filter using real SongFilterBar and NcSelect components', async () => {
+		const wrapper = mount(SelectSongDialog, {
+			props: {
+				open: true,
+				filename: 'messiah.pdf',
+				libraryData: mockLibraryData as any,
+			},
+			global: {
+				stubs: {
+					NcDialog: {
+						template: '<div class="nc-dialog-stub"><slot /><slot name="actions" /></div>',
+						props: ['name'],
+					},
+					teleport: true,
+				},
+			},
+		})
+
+		const composerSelect = wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === 'Composers')!
+		expect(composerSelect).toBeDefined()
+
+		// Filter by composer Händel -> Joshua & Messiah match
+		await composerSelect.vm.$emit('update:modelValue', [mockLibraryData.composers[0]])
+		expect(wrapper.text()).toContain('Joshua')
+		expect(wrapper.text()).toContain('Messiah')
+		expect(wrapper.text()).not.toContain('Toccata')
+
+		// Add second filter: title search "messiah" -> only Messiah matches
+		const titleInput = wrapper.findComponent({ name: 'NcTextField' })
+		await titleInput.vm.$emit('update:modelValue', 'messiah')
+		await new Promise((r) => setTimeout(r, 200))
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).toContain('Messiah')
+		expect(wrapper.text()).not.toContain('Joshua')
+	})
 })

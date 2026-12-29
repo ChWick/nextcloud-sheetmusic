@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { Arranger, Artist, Book, Work, Composer, Tag, FilterEntity, Genre, Key, LibraryData, Signature, Song, VersionLabel, Voice, Year } from '../../types/song'
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import SongFilterBar from '../SongFilterBar.vue'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
+import { normalizeSearchString } from '../../utils/string'
 import MusicIcon from 'vue-material-design-icons/Music.vue'
 import PaperclipIcon from 'vue-material-design-icons/Paperclip.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -81,9 +82,12 @@ function clearFilters() {
 	}
 }
 
-function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, selected: T[]): boolean {
-	if (selected.length === 0) return true
-	const selectedIds = new Set(selected.map((item) => item.id))
+const INITIAL_VISIBLE_SONGS = 50
+const VISIBLE_SONGS_STEP = 50
+const visibleLimit = ref(INITIAL_VISIBLE_SONGS)
+
+function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, selectedIds: ReadonlySet<number>): boolean {
+	if (selectedIds.size === 0) return true
 	const hasUnassignedSelected = selectedIds.has(-1)
 	const isUnassigned = !songItems || songItems.length === 0
 	if (hasUnassignedSelected && isUnassigned) return true
@@ -92,10 +96,18 @@ function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, s
 }
 
 const filteredSongs = computed<Song[]>(() => {
-	const query = searchTitle.value.trim().toLowerCase()
+	const query = normalizeSearchString(searchTitle.value)
+	const activeFilters = ENTITY_COLUMNS
+		.map((col) => {
+			const selected = selectedFiltersByProp[col.songProp].value
+			return selected.length > 0
+				? { getItems: col.getItems, ids: new Set(selected.map((item) => item.id)) }
+				: null
+		})
+		.filter((entry): entry is { getItems: (song: Song) => FilterEntity[]; ids: Set<number> } => entry !== null)
 
 	return allSongs.value.filter((song) => {
-		if (query && !song.title.toLowerCase().includes(query)) {
+		if (query && !normalizeSearchString(song.title).includes(query)) {
 			return false
 		}
 
@@ -103,8 +115,8 @@ const filteredSongs = computed<Song[]>(() => {
 			return false
 		}
 
-		for (const col of ENTITY_COLUMNS) {
-			if (!matchesCategory(col.getItems(song), selectedFiltersByProp[col.songProp].value)) {
+		for (const filter of activeFilters) {
+			if (!matchesCategory(filter.getItems(song), filter.ids)) {
 				return false
 			}
 		}
@@ -112,6 +124,23 @@ const filteredSongs = computed<Song[]>(() => {
 		return true
 	})
 })
+
+watch(filteredSongs, () => {
+	visibleLimit.value = INITIAL_VISIBLE_SONGS
+})
+
+watch(() => props.open, (isOpen) => {
+	if (isOpen) {
+		visibleLimit.value = INITIAL_VISIBLE_SONGS
+	}
+})
+
+const visibleSongs = computed<Song[]>(() => filteredSongs.value.slice(0, visibleLimit.value))
+const remainingSongCount = computed(() => Math.max(0, filteredSongs.value.length - visibleSongs.value.length))
+
+function showMoreSongs() {
+	visibleLimit.value += VISIBLE_SONGS_STEP
+}
 
 function getSongSubtext(song: Song): string {
 	const parts: string[] = []
@@ -197,7 +226,7 @@ function getSongSubtext(song: Song): string {
 				</div>
 
 				<ul v-else :class="$style.songList">
-					<li v-for="song in filteredSongs" :key="song.id" :class="$style.songItem">
+					<li v-for="song in visibleSongs" :key="song.id" :class="$style.songItem">
 						<div :class="$style.songInfo">
 							<span :class="$style.songTitle">{{ song.title }}</span>
 							<span v-if="getSongSubtext(song)" :class="$style.songSubtext">{{ getSongSubtext(song) }}</span>
@@ -213,6 +242,15 @@ function getSongSubtext(song: Song): string {
 							:disabled="isAttaching"
 							@click="emit('selectSong', song.id)">
 							{{ isAttaching ? t('sheetmusic', 'Linking…') : t('sheetmusic', 'Select & Attach') }}
+						</NcButton>
+					</li>
+					<li v-if="remainingSongCount > 0" :class="$style.showMoreItem">
+						<NcButton
+							variant="secondary"
+							size="small"
+							data-test="select-song-show-more"
+							@click="showMoreSongs">
+							{{ t('sheetmusic', 'Show more ({count} remaining)', { count: remainingSongCount }, { escape: false }) }}
 						</NcButton>
 					</li>
 				</ul>
@@ -318,6 +356,12 @@ function getSongSubtext(song: Song): string {
 	gap: 4px;
 	font-size: 0.78rem;
 	color: var(--color-text-maxcontrast);
+}
+
+.showMoreItem {
+	display: flex;
+	justify-content: center;
+	padding: 12px 16px;
 }
 
 @media (max-width: 768px) {

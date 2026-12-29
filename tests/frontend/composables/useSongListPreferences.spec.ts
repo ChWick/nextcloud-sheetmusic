@@ -1,11 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { useSongListPreferences } from '../../../src/composables/useSongListPreferences'
 import { DEFAULT_VISIBLE_COLUMNS } from '../../../src/types/song'
+import { setTouchPrimaryForTest } from '../../../src/utils/touch-device'
 
 describe('useSongListPreferences', () => {
 	beforeEach(() => {
 		localStorage.clear()
+		setTouchPrimaryForTest(false)
+	})
+
+	afterEach(() => {
+		setTouchPrimaryForTest(false)
 	})
 
 	it('returns default values when localStorage is empty', () => {
@@ -59,5 +65,18 @@ describe('useSongListPreferences', () => {
 		expect(localStorage.getItem('sheetmusic_song_sort_order')).toBe('desc')
 		expect(localStorage.getItem('sheetmusic_song_visible_columns')).toBe(JSON.stringify(['title', 'duration']))
 		expect(localStorage.getItem('sheetmusic_songs_page_size')).toBe('100')
+	})
+
+	it('clamps persisted all/250 pageSize to 50 on touch-primary tablets while keeping <= 100 intact', () => {
+		setTouchPrimaryForTest(true)
+
+		localStorage.setItem('sheetmusic_songs_page_size', 'all')
+		expect(useSongListPreferences().pageSize.value).toBe(50)
+
+		localStorage.setItem('sheetmusic_songs_page_size', '250')
+		expect(useSongListPreferences().pageSize.value).toBe(50)
+
+		localStorage.setItem('sheetmusic_songs_page_size', '100')
+		expect(useSongListPreferences().pageSize.value).toBe(100)
 	})
 })

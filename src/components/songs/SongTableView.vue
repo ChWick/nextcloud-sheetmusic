@@ -6,10 +6,11 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlayIcon from 'vue-material-design-icons/Play.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type ComputedRef } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars, sortSongs, type SortKey, type SortOrder } from '../../utils/song-formatter'
 import { groupSongsByCluster, type SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
+import { isTouchPrimary } from '../../utils/touch-device'
 import { createEntityTag } from '../song-editor/entity-utils'
 import SongEntityChips from './SongEntityChips.vue'
 import SongGroupBadges from './SongGroupBadges.vue'
@@ -132,18 +133,23 @@ function getRowGroupStyle(songId: number): Record<string, string> | undefined {
 	return { boxShadow: `inset 4px 0 0 ${primary.accentColor}` }
 }
 const visibleTableColumns = computed(() => TABLE_COLUMNS.filter((c) => isColVisible(c.col)))
+const canInlineEdit = computed(() => props.canWrite !== false && !isTouchPrimary.value)
 const selectedSongIdSet = computed(() => new Set(props.selectedSongIds ?? []))
 const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleIdentifierColumns = computed(() => IDENTIFIER_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
 const visibleExtraTextColumns = computed(() => EXTRA_TEXT_COLUMNS.filter((c) => isColVisible(c.col)))
 
-const entityOptionsByCol = computed<Record<string, any[]>>(() => {
-	const out: Record<string, any[]> = {}
-	for (const entCol of visibleEntityColumns.value) {
+// Memoize per-column entity options and tag creators independently so filtering
+// songs does not recreate option arrays or callbacks for populated columns.
+const entityOptionsRefByCol: Record<string, ComputedRef<any[]>> = {}
+const entityTagCreatorByCol: Record<string, (val: string) => any> = {}
+
+for (const entCol of ENTITY_COLUMNS) {
+	let cachedFallback: any[] = []
+	const colOptions = computed<any[]>(() => {
 		const propOptions = (props[entCol.songProp] ?? []) as any[]
 		if (propOptions.length > 0) {
-			out[entCol.col] = propOptions
-			continue
+			return propOptions
 		}
 		const map = new Map<string, any>()
 		for (const song of props.songs) {
@@ -155,23 +161,20 @@ const entityOptionsByCol = computed<Record<string, any[]>>(() => {
 				}
 			}
 		}
-		out[entCol.col] = Array.from(map.values())
-	}
-	return out
-})
-
-const entityTagCreatorByCol = computed<Record<string, (val: string) => any>>(() => {
-	const out: Record<string, (val: string) => any> = {}
-	for (const entCol of visibleEntityColumns.value) {
-		const options = entityOptionsByCol.value[entCol.col] ?? []
-		out[entCol.col] = createEntityTag(
-			options,
+		if (map.size === 0 && cachedFallback.length === 0) {
+			return cachedFallback
+		}
+		cachedFallback = Array.from(map.values())
+		return cachedFallback
+	})
+	entityOptionsRefByCol[entCol.col] = colOptions
+	entityTagCreatorByCol[entCol.col] = (val: string) =>
+		createEntityTag(
+			colOptions.value,
 			(item: any) => entCol.getItemLabel(item),
-			(val: string) => (entCol.nameKey === 'title' ? { title: val } : { name: val }),
-		)
-	}
-	return out
-})
+			(v: string) => (entCol.nameKey === 'title' ? { title: v } : { name: v }),
+		)(val)
+}
 
 function handleInlineSave(song: Song, field: InlineEditableField, value: string | number) {
 	emit('inline-update-song', song, { [field]: value })
@@ -296,7 +299,7 @@ const {
 					</td>
 
 					<SongInlineEditableCell
-						v-if="isColVisible('title')"
+						v-if="isColVisible('title') && canInlineEdit"
 						tag="td"
 						:class="$style.titleCell"
 						field="title"
@@ -313,46 +316,65 @@ const {
 							<SongGroupBadges :badges="groupVisuals?.get(song.id)" />
 						</span>
 					</SongInlineEditableCell>
+					<td v-else-if="isColVisible('title')" :class="$style.titleCell">
+						<span :class="$style.titleWithGroups">
+							<span :class="$style.titleText">{{ song.title }}</span>
+							<SongGroupBadges :badges="groupVisuals?.get(song.id)" />
+						</span>
+					</td>
+
+					<template v-for="entCol in visibleEntityColumns" :key="entCol.col">
+						<SongInlineEditableCell
+							v-if="canInlineEdit"
+							tag="td"
+							:class="$style.metaCell"
+							:field="entCol.field"
+							mode="entity"
+							:entity-options="entityOptionsRefByCol[entCol.col].value"
+							:entity-label-key="entCol.nameKey"
+							:create-entity-tag="entityTagCreatorByCol[entCol.col]"
+							:initial-entities="entCol.getItems(song)"
+							:value="entCol.formatEditValue(song)"
+							:placeholder="t('sheetmusic', 'Select or type…')"
+							:aria-label="entCol.ariaLabel()"
+							:edit-title="entCol.editTitle()"
+							:can-write="canWrite"
+							@save="handleInlineEntitySave(song, entCol, $event)">
+							<SongEntityChips
+								:def="entCol"
+								:items="entCol.getItems(song)"
+								:is-filtered="isFiltered"
+								show-empty-dash
+								@filter-entity="(type, ent) => emit('filter-entity', type, ent)" />
+						</SongInlineEditableCell>
+						<td v-else :class="$style.metaCell">
+							<SongEntityChips
+								:def="entCol"
+								:items="entCol.getItems(song)"
+								:is-filtered="isFiltered"
+								show-empty-dash
+								@filter-entity="(type, ent) => emit('filter-entity', type, ent)" />
+						</td>
+					</template>
+
+					<template v-for="textCol in visibleIdentifierColumns" :key="textCol.col">
+						<SongInlineEditableCell
+							v-if="canInlineEdit"
+							tag="td"
+							:class="$style.metaCell"
+							:field="textCol.field"
+							:value="song[textCol.field]"
+							:aria-label="textCol.ariaLabel()"
+							:edit-title="textCol.editTitle()"
+							:can-write="canWrite"
+							@save="handleInlineSave(song, textCol.field, $event)" />
+						<td v-else :class="$style.metaCell">
+							{{ song[textCol.field] ? String(song[textCol.field]) : '—' }}
+						</td>
+					</template>
 
 					<SongInlineEditableCell
-						v-for="entCol in visibleEntityColumns"
-						:key="entCol.col"
-						tag="td"
-						:class="$style.metaCell"
-						:field="entCol.field"
-						mode="entity"
-						:entity-options="entityOptionsByCol[entCol.col]"
-						:entity-label-key="entCol.nameKey"
-						:create-entity-tag="entityTagCreatorByCol[entCol.col]"
-						:initial-entities="entCol.getItems(song)"
-						:value="entCol.formatEditValue(song)"
-						:placeholder="t('sheetmusic', 'Select or type…')"
-						:aria-label="entCol.ariaLabel()"
-						:edit-title="entCol.editTitle()"
-						:can-write="canWrite"
-						@save="handleInlineEntitySave(song, entCol, $event)">
-						<SongEntityChips
-							:def="entCol"
-							:items="entCol.getItems(song)"
-							:is-filtered="isFiltered"
-							show-empty-dash
-							@filter-entity="(type, ent) => emit('filter-entity', type, ent)" />
-					</SongInlineEditableCell>
-
-					<SongInlineEditableCell
-						v-for="textCol in visibleIdentifierColumns"
-						:key="textCol.col"
-						tag="td"
-						:class="$style.metaCell"
-						:field="textCol.field"
-						:value="song[textCol.field]"
-						:aria-label="textCol.ariaLabel()"
-						:edit-title="textCol.editTitle()"
-						:can-write="canWrite"
-						@save="handleInlineSave(song, textCol.field, $event)" />
-
-					<SongInlineEditableCell
-						v-if="isColVisible('stars')"
+						v-if="isColVisible('stars') && canInlineEdit"
 						tag="td"
 						:class="$style.metaCell"
 						field="stars"
@@ -364,9 +386,12 @@ const {
 						:edit-title="t('sheetmusic', 'Edit rating inline')"
 						:can-write="canWrite"
 						@save="handleInlineSave(song, 'stars', $event)" />
+					<td v-else-if="isColVisible('stars')" :class="$style.metaCell">
+						{{ formatStars(song.stars) }}
+					</td>
 
 					<SongInlineEditableCell
-						v-if="isColVisible('difficulty')"
+						v-if="isColVisible('difficulty') && canInlineEdit"
 						tag="td"
 						:class="$style.metaCell"
 						field="difficulty"
@@ -378,9 +403,12 @@ const {
 						:edit-title="t('sheetmusic', 'Edit difficulty inline')"
 						:can-write="canWrite"
 						@save="handleInlineSave(song, 'difficulty', $event)" />
+					<td v-else-if="isColVisible('difficulty')" :class="$style.metaCell">
+						{{ formatDifficulty(song.difficulty) }}
+					</td>
 
 					<SongInlineEditableCell
-						v-if="isColVisible('duration')"
+						v-if="isColVisible('duration') && canInlineEdit"
 						tag="td"
 						:class="$style.metaCell"
 						field="duration"
@@ -391,18 +419,25 @@ const {
 						:edit-title="t('sheetmusic', 'Edit duration inline')"
 						:can-write="canWrite"
 						@save="handleInlineDurationSave(song, $event)" />
+					<td v-else-if="isColVisible('duration')" :class="$style.metaCell">
+						{{ formatDurationHms(song.duration) }}
+					</td>
 
-					<SongInlineEditableCell
-						v-for="extraCol in visibleExtraTextColumns"
-						:key="extraCol.col"
-						tag="td"
-						:class="$style.metaCell"
-						:field="extraCol.field"
-						:value="song[extraCol.field]"
-						:aria-label="extraCol.ariaLabel()"
-						:edit-title="extraCol.editTitle()"
-						:can-write="canWrite"
-						@save="handleInlineSave(song, extraCol.field, $event)" />
+					<template v-for="extraCol in visibleExtraTextColumns" :key="extraCol.col">
+						<SongInlineEditableCell
+							v-if="canInlineEdit"
+							tag="td"
+							:class="$style.metaCell"
+							:field="extraCol.field"
+							:value="song[extraCol.field]"
+							:aria-label="extraCol.ariaLabel()"
+							:edit-title="extraCol.editTitle()"
+							:can-write="canWrite"
+							@save="handleInlineSave(song, extraCol.field, $event)" />
+						<td v-else :class="$style.metaCell">
+							{{ song[extraCol.field] ? String(song[extraCol.field]) : '—' }}
+						</td>
+					</template>
 
 					<td v-if="isColVisible('lastModified')" :class="$style.dateCell">
 						{{ formatDateTimestamp(song.lastModified) }}

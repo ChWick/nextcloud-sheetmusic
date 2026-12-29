@@ -1,21 +1,3 @@
-<script lang="ts">
-import { ref as vueRef } from 'vue'
-
-const TOUCH_PRIMARY_QUERY = '(hover: none), (pointer: coarse)'
-const isTouchPrimary = vueRef(false)
-
-if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-	const mql = window.matchMedia(TOUCH_PRIMARY_QUERY)
-	isTouchPrimary.value = mql.matches
-	const onMediaChange = (event: MediaQueryListEvent) => {
-		isTouchPrimary.value = event.matches
-	}
-	if (typeof mql.addEventListener === 'function') {
-		mql.addEventListener('change', onMediaChange)
-	}
-}
-</script>
-
 <script setup lang="ts">
 import { translate as t } from '@nextcloud/l10n'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
@@ -23,6 +5,7 @@ import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import { computed, nextTick, ref, useId } from 'vue'
+import { isTouchPrimary } from '../../utils/touch-device'
 import DurationInput from '../song-editor/DurationInput.vue'
 import type { InlineEditableField } from './song-view-columns'
 

@@ -8,10 +8,25 @@ import {
 	onUserPreferencesHydrated,
 	queueUserPreferencesUpdate,
 } from '../utils/user-preferences-sync'
+import { isTouchPrimary } from '../utils/touch-device'
 
 export type SongClickMode = 'hub' | 'player'
 
 const DEFAULT_PAGE_SIZE: PageSize = 50
+const MAX_TOUCH_HYDRATED_PAGE_SIZE = 100
+
+/**
+ * Clamp persisted/synced page sizes on touch-primary devices (tablets/phones)
+ * so a desktop `'all'` or `250` setting cannot mount thousands of DOM rows and
+ * trigger browser tab OOM crashes on load or filter changes.
+ */
+function sanitizeInitialPageSize(size: PageSize): PageSize {
+	if (!isTouchPrimary.value) return size
+	if (size === 'all' || (typeof size === 'number' && size > MAX_TOUCH_HYDRATED_PAGE_SIZE)) {
+		return DEFAULT_PAGE_SIZE
+	}
+	return size
+}
 
 function readStoredColumns(): SongColumn[] {
 	const stored = localStorage.getItem('sheetmusic_song_visible_columns')
@@ -57,7 +72,7 @@ export function useSongListPreferences() {
 	)
 
 	const visibleColumns = ref<SongColumn[]>(readStoredColumns())
-	const pageSize = ref<PageSize>(readStoredPageSize())
+	const pageSize = ref<PageSize>(sanitizeInitialPageSize(readStoredPageSize()))
 	const songClickMode = ref<SongClickMode>(
 		localStorage.getItem('sheetmusic_song_click_mode') === 'player' ? 'player' : 'hub',
 	)
@@ -76,7 +91,7 @@ export function useSongListPreferences() {
 				visibleColumns.value = remote.song_visible_columns as SongColumn[]
 			}
 			if (remote.songs_page_size === 'all' || (typeof remote.songs_page_size === 'number' && remote.songs_page_size > 0)) {
-				pageSize.value = remote.songs_page_size
+				pageSize.value = sanitizeInitialPageSize(remote.songs_page_size)
 			}
 			if (remote.song_click_mode === 'player' || remote.song_click_mode === 'hub') {
 				songClickMode.value = remote.song_click_mode

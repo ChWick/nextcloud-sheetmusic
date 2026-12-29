@@ -4,6 +4,8 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SongTableView from '../../../src/components/songs/SongTableView.vue'
 import type { Song } from '../../../src/types/song'
 import { buildSongGroupVisuals } from '../../../src/utils/song-group-visuals'
+import { setTouchPrimaryForTest } from '../../../src/utils/touch-device'
+import SongInlineEditableCell from '../../../src/components/songs/SongInlineEditableCell.vue'
 
 vi.mock('@nextcloud/l10n', () => ({
 	translate: (_app: string, text: string) => text,
@@ -355,5 +357,24 @@ describe('SongTableView.vue', () => {
 		const rows = wrapper.findAll('tbody tr')
 		expect(rows[0].text()).toContain('Zebra Song')
 		expect(rows[1].text()).toContain('Alpha Song')
+	})
+
+	it('skips mounting SongInlineEditableCell on touch-primary devices while keeping filter chips clickable', async () => {
+		setTouchPrimaryForTest(true)
+		try {
+			const wrapper = mount(SongTableView, {
+				props: { songs },
+			})
+
+			expect(wrapper.findAllComponents(SongInlineEditableCell)).toHaveLength(0)
+
+			// Composer chip still renders and emits filter-entity when tapped
+			const bachBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Bach')
+			expect(bachBtn).toBeDefined()
+			await bachBtn!.trigger('click')
+			expect(wrapper.emitted('filter-entity')?.[0]).toEqual(['composers', { id: 2, name: 'Bach' }])
+		} finally {
+			setTouchPrimaryForTest(false)
+		}
 	})
 })

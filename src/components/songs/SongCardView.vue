@@ -10,6 +10,7 @@ import { computed } from 'vue'
 import { formatDateTimestamp, formatDifficulty, formatDurationHms, formatStars } from '../../utils/song-formatter'
 import type { SongGroupBadge } from '../../utils/song-group-visuals'
 import { useSongRowInteraction } from '../../composables/useSongRowInteraction'
+import { isTouchPrimary } from '../../utils/touch-device'
 import SongEntityChips from './SongEntityChips.vue'
 import SongGroupBadges from './SongGroupBadges.vue'
 import SongInlineEditableCell from './SongInlineEditableCell.vue'
@@ -48,6 +49,7 @@ function isColVisible(col: SongColumn): boolean {
 }
 
 const visibleEntityColumns = computed(() => ENTITY_COLUMNS.filter((c) => isColVisible(c.col)))
+const canInlineEdit = computed(() => props.canWrite !== false && !isTouchPrimary.value)
 const selectedSongIdSet = computed(() => new Set(props.selectedSongIds ?? []))
 
 function getCardGroupStyle(songId: number): Record<string, string> | undefined {
@@ -94,7 +96,7 @@ const {
 						@update:model-value="emit('toggle-select-song', song.id)" />
 				</div>
 				<SongInlineEditableCell
-					v-if="isColVisible('title')"
+					v-if="isColVisible('title') && canInlineEdit"
 					field="title"
 					variant="card-title"
 					:allow-empty="false"
@@ -109,6 +111,10 @@ const {
 						<SongGroupBadges :badges="groupVisuals?.get(song.id)" />
 					</span>
 				</SongInlineEditableCell>
+				<span v-else-if="isColVisible('title')" :class="$style.titleWithGroups">
+					<span>{{ song.title }}</span>
+					<SongGroupBadges :badges="groupVisuals?.get(song.id)" />
+				</span>
 			</div>
 
 			<div :class="$style.cardBody">
