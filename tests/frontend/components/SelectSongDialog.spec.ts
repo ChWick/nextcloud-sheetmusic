@@ -163,6 +163,7 @@ describe('SelectSongDialog.vue', () => {
 			},
 		})
 
+		await wrapper.find('[data-test="toggle-more-filters"]').trigger('click')
 		const composerSelect = wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === 'Composers')!
 		expect(composerSelect).toBeDefined()
 
@@ -172,12 +173,40 @@ describe('SelectSongDialog.vue', () => {
 		expect(wrapper.text()).toContain('Messiah')
 		expect(wrapper.text()).not.toContain('Toccata')
 
-		// Add second filter: title search "messiah" -> only Messiah matches
+		// Add second filter: smart search "messiah" -> only Messiah matches
 		const titleInput = wrapper.findComponent({ name: 'NcTextField' })
 		await titleInput.vm.$emit('update:modelValue', 'messiah')
 		await new Promise((r) => setTimeout(r, 200))
 		await wrapper.vm.$nextTick()
 		expect(wrapper.text()).toContain('Messiah')
 		expect(wrapper.text()).not.toContain('Joshua')
+	})
+
+	it('supports smart multi-field search (composer + title) in SelectSongDialog', async () => {
+		const wrapper = mount(SelectSongDialog, {
+			props: {
+				open: true,
+				filename: 'messiah.pdf',
+				libraryData: mockLibraryData as any,
+			},
+			global: {
+				stubs: {
+					NcDialog: {
+						template: '<div class="nc-dialog-stub"><slot /><slot name="actions" /></div>',
+						props: ['name'],
+					},
+					teleport: true,
+				},
+			},
+		})
+
+		const searchInput = wrapper.findComponent({ name: 'NcTextField' })
+		await searchInput.vm.$emit('update:modelValue', 'handel joshua')
+		await new Promise((r) => setTimeout(r, 200))
+		await wrapper.vm.$nextTick()
+
+		expect(wrapper.text()).toContain('Joshua')
+		expect(wrapper.text()).not.toContain('Messiah')
+		expect(wrapper.text()).not.toContain('Toccata')
 	})
 })

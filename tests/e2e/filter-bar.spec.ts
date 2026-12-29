@@ -7,12 +7,16 @@ test.describe('Song Filter Bar', () => {
 		await page.goto('/#/library/1/songs')
 	})
 
-	test('renders all filter dropdowns without horizontal overlap', async ({ page }) => {
+	test('shows compact single-field smart search by default and renders expanded dropdowns without overlap', async ({ page }) => {
 		const filterBar = page.locator('[role="region"][aria-label="Song filters"]')
 		await expect(filterBar).toBeVisible()
 
-		// Locate the select elements inside the filter groups
+		// Collapsed by default: no select dropdowns visible
 		const selects = filterBar.locator('.nc-select, .v-select')
+		await expect(selects).toHaveCount(0)
+
+		// Expand structured filters
+		await filterBar.locator('[data-test="toggle-more-filters"]').click()
 		const count = await selects.count()
 		expect(count).toBeGreaterThanOrEqual(4)
 
@@ -28,9 +32,11 @@ test.describe('Song Filter Bar', () => {
 		}
 	})
 
-	test('filters list options when dropdown is clicked', async ({ page }) => {
+	test('filters list options when expanded dropdown is clicked', async ({ page }) => {
 		const filterBar = page.locator('[role="region"][aria-label="Song filters"]')
 		await expect(filterBar).toBeVisible()
+
+		await filterBar.locator('[data-test="toggle-more-filters"]').click()
 
 		// Click the first select (Composers)
 		const composerSelect = filterBar.locator('.nc-select, .v-select').first()
@@ -41,15 +47,15 @@ test.describe('Song Filter Bar', () => {
 		await expect(dropdownOption).toBeVisible()
 	})
 
-	test('filters songs by title search query', async ({ page }) => {
+	test('filters songs with smart multi-field search across composer and title', async ({ page }) => {
 		const filterBar = page.locator('[role="region"][aria-label="Song filters"]')
 		await expect(filterBar).toBeVisible()
 
-		const titleInput = filterBar.getByPlaceholder('Search by title…')
-		await expect(titleInput).toBeVisible()
+		const searchInput = filterBar.getByPlaceholder('Search title, composer, book, key, catalog…')
+		await expect(searchInput).toBeVisible()
 
-		// Type "requiem" to filter songs
-		await titleInput.fill('requiem')
+		// Smart search combining composer ("Mozart") and title ("Requiem")
+		await searchInput.fill('Mozart requiem')
 
 		// Verify table only shows Requiem in D minor
 		await expect(page.getByText('Requiem in D minor')).toBeVisible()
@@ -59,6 +65,8 @@ test.describe('Song Filter Bar', () => {
 	test('expands container height while maintaining fixed selected tag chip height', async ({ page }) => {
 		const filterBar = page.locator('[role="region"][aria-label="Song filters"]')
 		await expect(filterBar).toBeVisible()
+
+		await filterBar.locator('[data-test="toggle-more-filters"]').click()
 
 		const composerSelect = filterBar.locator('.nc-select, .v-select').first()
 		const initialBox = await composerSelect.locator('.vs__dropdown-toggle').boundingBox()
@@ -163,6 +171,8 @@ test.describe('Song Filter Bar', () => {
 		const filterBar = page.locator('[role="region"][aria-label="Song filters"]')
 		await expect(filterBar).toBeVisible()
 
+		await filterBar.locator('[data-test="toggle-more-filters"]').click()
+
 		// Filter 1: search inside large Composers dropdown (>150 items) and select Bach
 		const composerSelect = filterBar.locator('.nc-select, .v-select').filter({
 			has: page.locator('label', { hasText: 'Composers' }),
@@ -196,8 +206,8 @@ test.describe('Song Filter Bar', () => {
 		await expect(page.getByText('Toccata in D minor')).toBeVisible()
 		await expect(page.getByText('Goldberg Variations')).not.toBeVisible()
 
-		// Filter 3: combine with title search
-		await filterBar.getByPlaceholder('Search by title…').fill('toccata')
+		// Filter 3: combine with smart search
+		await filterBar.getByPlaceholder('Search title, composer, book, key, catalog…').fill('toccata')
 		await expect(page.getByText('Toccata in D minor')).toBeVisible()
 		expect(pageErrors).toEqual([])
 	})

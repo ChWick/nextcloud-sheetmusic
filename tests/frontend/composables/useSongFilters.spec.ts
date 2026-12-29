@@ -467,5 +467,99 @@ describe('useSongFilters composable with unassigned matching', () => {
 
 			stop()
 		})
+
+		it('performs smart multi-field search across composer, title, key, voice, book, and catalog number', () => {
+			const smartSongs: Song[] = [
+				{
+					id: 1,
+					title: 'Präludium in C-Dur',
+					composers: [{ id: 10, name: 'Johann Sebastian Bach' }],
+					keys: [{ id: 1, name: 'C major' }],
+					voices: [{ id: 2, name: 'Piano' }],
+					catalogNumber: 'BWV 846',
+				},
+				{
+					id: 2,
+					title: 'Präludium in G-Dur',
+					composers: [{ id: 10, name: 'Johann Sebastian Bach' }],
+					keys: [{ id: 3, name: 'G major' }],
+					voices: [{ id: 2, name: 'Piano' }],
+					catalogNumber: 'BWV 860',
+				},
+				{
+					id: 3,
+					title: 'Toccata in d-Moll',
+					composers: [{ id: 10, name: 'Johann Sebastian Bach' }],
+					voices: [{ id: 4, name: 'Orgel' }],
+					catalogNumber: 'BWV 565',
+				},
+			]
+
+			const { filterSongs } = useSongFilters(options)
+
+			mockRoute.query = { title: 'Bach Präludium in C' }
+			expect(filterSongs(smartSongs).map(s => s.id)).toEqual([1])
+
+			mockRoute.query = { title: 'bach orgel 565' }
+			expect(filterSongs(smartSongs).map(s => s.id)).toEqual([3])
+
+			mockRoute.query = { title: 'piano g major' }
+			expect(filterSongs(smartSongs).map(s => s.id)).toEqual([2])
+		})
+
+		it('matches composer filter and text search with OR across song and work metadata', () => {
+			const mozart = { id: 10, name: 'Wolfgang Amadeus Mozart' }
+			const salieri = { id: 20, name: 'Antonio Salieri' }
+			const figaroWork = {
+				id: 100,
+				name: 'Le nozze di Figaro',
+				catalogNumber: 'K. 492',
+				altTitles: 'The Marriage of Figaro',
+				composerIds: [10],
+			}
+			const workOptions = () => ({
+				...options(),
+				composers: [mozart, salieri],
+				works: [figaroWork],
+			})
+			const workSongs: Song[] = [
+				{
+					id: 1,
+					title: 'Voi che sapete',
+					composers: [mozart],
+					works: [figaroWork],
+				},
+				{
+					id: 2,
+					title: 'Insertion Aria',
+					composers: [salieri],
+					works: [figaroWork],
+				},
+				{
+					id: 3,
+					title: 'Der Vogelfänger bin ich ja',
+					composers: [],
+					works: [{ id: 101, name: 'Die Zauberflöte', composerIds: [10] }],
+				},
+			]
+
+			const { filterSongs } = useSongFilters(workOptions)
+
+			// Filtering by Composer=Mozart returns ALL songs of Mozart's works (including Salieri's insertion aria and missing-composer aria)
+			mockRoute.query = { composers: '10' }
+			expect(filterSongs(workSongs).map(s => s.id)).toEqual([1, 2, 3])
+
+			// Filtering by Composer=Salieri returns Salieri's insertion aria
+			mockRoute.query = { composers: '20' }
+			expect(filterSongs(workSongs).map(s => s.id)).toEqual([2])
+
+			// Filtering by (No composer) still finds songs missing a composer on the song itself
+			mockRoute.query = { composers: String(UNASSIGNED_ID) }
+			expect(filterSongs(workSongs).map(s => s.id)).toEqual([3])
+
+			// Text search by work composer OR work catalog number finds both songs of Figaro
+			mockRoute.query = { title: 'Mozart K. 492' }
+			expect(filterSongs(workSongs).map(s => s.id)).toEqual([1, 2])
+		})
 	})
 })

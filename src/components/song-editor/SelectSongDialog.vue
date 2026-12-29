@@ -6,7 +6,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import SongFilterBar from '../SongFilterBar.vue'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
-import { normalizeSearchString } from '../../utils/string'
+import { getSongSearchIndex, matchesSmartSongSearch, songMatchesComposerFilter, tokenizeSmartSearch } from '../../utils/song-search'
 import MusicIcon from 'vue-material-design-icons/Music.vue'
 import PaperclipIcon from 'vue-material-design-icons/Paperclip.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -96,18 +96,29 @@ function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, s
 }
 
 const filteredSongs = computed<Song[]>(() => {
-	const query = normalizeSearchString(searchTitle.value)
+	const searchTokens = tokenizeSmartSearch(searchTitle.value)
 	const activeFilters = ENTITY_COLUMNS
 		.map((col) => {
 			const selected = selectedFiltersByProp[col.songProp].value
 			return selected.length > 0
-				? { getItems: col.getItems, ids: new Set(selected.map((item) => item.id)) }
+				? { entityType: col.entityType, getItems: col.getItems, ids: new Set(selected.map((item) => item.id)) }
 				: null
 		})
-		.filter((entry): entry is { getItems: (song: Song) => FilterEntity[]; ids: Set<number> } => entry !== null)
+		.filter((entry): entry is { entityType: (typeof ENTITY_COLUMNS)[number]['entityType']; getItems: (song: Song) => FilterEntity[]; ids: Set<number> } => entry !== null)
+
+	const searchIndex = searchTokens.length > 0
+		? getSongSearchIndex(allSongs.value, {
+			composers: composers.value,
+			works: works.value,
+			books: books.value,
+		})
+		: null
+	const worksById = activeFilters.some((f) => f.entityType === 'composers') && works.value.length > 0
+		? new Map(works.value.map((w) => [w.id, w]))
+		: undefined
 
 	return allSongs.value.filter((song) => {
-		if (query && !normalizeSearchString(song.title).includes(query)) {
+		if (searchTokens.length > 0 && !matchesSmartSongSearch(song, searchTokens, searchIndex)) {
 			return false
 		}
 
@@ -116,6 +127,12 @@ const filteredSongs = computed<Song[]>(() => {
 		}
 
 		for (const filter of activeFilters) {
+			if (filter.entityType === 'composers') {
+				if (!songMatchesComposerFilter(song, filter.ids, -1, worksById)) {
+					return false
+				}
+				continue
+			}
 			if (!matchesCategory(filter.getItems(song), filter.ids)) {
 				return false
 			}
@@ -186,6 +203,7 @@ function getSongSubtext(song: Song): string {
 				id="select-song-filter-panel"
 				:class="[$style.filterSection, !filtersExpanded && $style.filtersCollapsed]">
 				<SongFilterBar
+					:disable-shortcut="true"
 					v-model:search-title="searchTitle"
 					v-model:without-files="withoutFiles"
 					v-model:selected-composers="selectedComposers"

@@ -7,9 +7,11 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
 import FilterOffIcon from 'vue-material-design-icons/FilterOff.vue'
-import { computed, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { ENTITY_COLUMNS, type EntityColumnDef, type SongEntityProp } from './songs/song-view-columns'
+import FilterVariantIcon from 'vue-material-design-icons/FilterVariant.vue'
+import { computed, onMounted, onUnmounted, ref, useId, watch, type ComputedRef, type Ref } from 'vue'
+import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { noneEntryOf } from '../composables/useSongFilters'
 import { useCtrlKey } from '../composables/useCtrlKey'
 import {
@@ -18,12 +20,19 @@ import {
 } from '../utils/filter-options'
 import { calculateFilterDropdownPosition } from '../utils/nc-select-position'
 
+interface ActiveFilterChip {
+	key: string
+	label: string
+	remove: () => void
+}
+
 const { isCtrlPressed } = useCtrlKey()
 
 const props = withDefaults(
 	defineProps<{
 		searchTitle?: string
 		withoutFiles?: boolean
+		disableShortcut?: boolean
 		composers?: Composer[]
 		books?: Book[]
 		works?: Work[]
@@ -54,6 +63,7 @@ const props = withDefaults(
 	{
 		searchTitle: '',
 		withoutFiles: false,
+		disableShortcut: false,
 		composers: () => [],
 		books: () => [],
 		works: () => [],
@@ -131,7 +141,54 @@ function onSearchTitleInput(val: string) {
 	}, SEARCH_DEBOUNCE_MS)
 }
 
+const searchFieldRef = ref<HTMLElement | null>(null)
+
+function isEditableTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false
+	const tag = target.tagName
+	return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+}
+
+function isBlockedByModalDialog(): boolean {
+	const root = searchFieldRef.value
+	if (!root || !root.isConnected) return true
+	const dialogs = document.querySelectorAll('[role="dialog"], dialog[open]')
+	for (const dialog of dialogs) {
+		if (!dialog.contains(root)) {
+			return true
+		}
+	}
+	return false
+}
+
+function focusSearchInput() {
+	const input = searchFieldRef.value?.querySelector('input')
+	if (!input) return
+	input.focus()
+	if (input.value) {
+		input.select()
+	}
+}
+
+function onGlobalKeydown(e: KeyboardEvent) {
+	if (props.disableShortcut || e.defaultPrevented) return
+	if (e.altKey) return
+
+	const isSlashShortcut = e.key === '/' && !e.ctrlKey && !e.metaKey && !isEditableTarget(e.target)
+	const isCmdKShortcut = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'
+	if (!isSlashShortcut && !isCmdKShortcut) return
+	if (isBlockedByModalDialog()) return
+
+	e.preventDefault()
+	focusSearchInput()
+}
+
+onMounted(() => {
+	window.addEventListener('keydown', onGlobalKeydown)
+})
+
 onUnmounted(() => {
+	window.removeEventListener('keydown', onGlobalKeydown)
 	if (searchDebounceTimer !== null) {
 		clearTimeout(searchDebounceTimer)
 		searchDebounceTimer = null
@@ -246,38 +303,72 @@ for (const col of ENTITY_COLUMNS) {
 	updateHandlerByKey[key] = (val: FilterEntity[]) => (emit as any)(`update:${selectedKey}`, val ?? [])
 }
 
-const PRIMARY_FILTER_KEYS = new Set<SongEntityProp>(['composers', 'voices', 'genres', 'books'])
-const showMoreFilters = ref(false)
+const showFilters = ref(false)
+const advancedFiltersPanelId = `song-filters-panel-${useId()}`
 
-let cachedVisibleColumns: EntityColumnDef[] = []
-const visibleColumns = computed<EntityColumnDef[]>(() => {
-	const next = showMoreFilters.value
-		? ENTITY_COLUMNS
-		: ENTITY_COLUMNS.filter(
-			(col) => PRIMARY_FILTER_KEYS.has(col.songProp) || getFieldSelected(col.songProp).length > 0,
-		)
-	if (
-		next.length === cachedVisibleColumns.length
-		&& next.every((col, idx) => col.songProp === cachedVisibleColumns[idx]?.songProp)
-	) {
-		return cachedVisibleColumns
+function clearSearchText() {
+	const hadPendingTimer = searchDebounceTimer !== null
+	if (searchDebounceTimer !== null) {
+		clearTimeout(searchDebounceTimer)
+		searchDebounceTimer = null
 	}
-	cachedVisibleColumns = next
-	return next
+	if (!localSearchTitle.value && !hadPendingTimer) {
+		return
+	}
+	localSearchTitle.value = ''
+	emit('update:searchTitle', '')
+}
+
+const activeFilterChips = computed<ActiveFilterChip[]>(() => {
+	const chips: ActiveFilterChip[] = []
+
+	for (const sub of props.selectedSublibraries ?? []) {
+		chips.push({
+			key: `sub-${sub.id}`,
+			label: `${t('sheetmusic', 'Sub-Library')}: ${sub.name}`,
+			remove: () => {
+				emit(
+					'update:selectedSublibraries',
+					(props.selectedSublibraries ?? []).filter((s) => s.id !== sub.id),
+				)
+			},
+		})
+	}
+
+	for (const col of ENTITY_COLUMNS) {
+		const selected = getFieldSelected(col.songProp)
+		for (const item of selected) {
+			const itemLabel = String((item as Record<string, unknown>)[col.nameKey] ?? '')
+			chips.push({
+				key: `${col.songProp}-${item.id}`,
+				label: `${col.ariaLabel()}: ${itemLabel}`,
+				remove: () => {
+					updateHandlerByKey[col.songProp](selected.filter((entry) => entry.id !== item.id))
+				},
+			})
+		}
+	}
+
+	if (props.withoutFiles) {
+		chips.push({
+			key: 'without-files',
+			label: t('sheetmusic', 'Without files'),
+			remove: () => emit('update:withoutFiles', false),
+		})
+	}
+
+	return chips
 })
 
-const hiddenFilterCount = computed(() => {
-	return ENTITY_COLUMNS.length - visibleColumns.value.length + (showMoreFilters.value || props.withoutFiles ? 0 : 1)
-})
+const activeStructuredFilterCount = computed(() => activeFilterChips.value.length)
 
 const hasActiveFilters = computed(() => {
-	return (
-		Boolean(localSearchTitle.value?.trim())
-		|| props.withoutFiles
-		|| (props.selectedSublibraries && props.selectedSublibraries.length > 0)
-		|| ENTITY_COLUMNS.some((col) => getFieldSelected(col.songProp).length > 0)
-	)
+	return Boolean(localSearchTitle.value?.trim()) || activeStructuredFilterCount.value > 0
 })
+
+function toggleFilters() {
+	showFilters.value = !showFilters.value
+}
 
 function clearAllFilters() {
 	if (searchDebounceTimer !== null) {
@@ -293,86 +384,127 @@ function clearAllFilters() {
 
 <template>
 	<div :class="$style.filterBar" role="region" :aria-label="t('sheetmusic', 'Song filters')">
-		<div :class="$style.filterGroup">
-			<NcTextField
-				:model-value="localSearchTitle"
-				:placeholder="t('sheetmusic', 'Search by title…')"
-				:label="t('sheetmusic', 'Search title')"
-				:class="$style.input"
-				@update:model-value="onSearchTitleInput" />
+		<div :class="$style.searchRow">
+			<div
+				ref="searchFieldRef"
+				:class="$style.searchField"
+				:title="t('sheetmusic', 'Search across all fields, or use prefixes like composer:bach key:c. Press / or Ctrl+K to focus.')"
+				@keydown.escape="clearSearchText">
+				<NcTextField
+					:model-value="localSearchTitle"
+					:placeholder="t('sheetmusic', 'Search title, composer, book, key, catalog…')"
+					:label="t('sheetmusic', 'Search songs')"
+					:show-trailing-button="Boolean(localSearchTitle)"
+					trailing-button-icon="close"
+					:trailing-button-label="t('sheetmusic', 'Clear search')"
+					:class="$style.input"
+					data-test="song-smart-search"
+					@update:model-value="onSearchTitleInput"
+					@trailing-button-click="clearSearchText" />
+			</div>
+
+			<div :class="$style.actions">
+				<NcButton
+					type="secondary"
+					:aria-expanded="showFilters"
+					:aria-controls="advancedFiltersPanelId"
+					data-test="toggle-more-filters"
+					@click="toggleFilters">
+					<template #icon>
+						<FilterVariantIcon :size="18" />
+					</template>
+					{{ showFilters
+						? t('sheetmusic', 'Hide filters')
+						: activeStructuredFilterCount > 0
+							? t('sheetmusic', 'Filters ({count})', { count: activeStructuredFilterCount }, { escape: false })
+							: t('sheetmusic', 'Filters') }}
+				</NcButton>
+				<NcButton
+					v-if="hasActiveFilters"
+					type="tertiary"
+					:title="t('sheetmusic', 'Clear filters')"
+					:aria-label="t('sheetmusic', 'Clear filters')"
+					data-test="clear-filters"
+					@click="clearAllFilters">
+					<template #icon>
+						<FilterOffIcon :size="20" />
+					</template>
+				</NcButton>
+			</div>
 		</div>
 
-		<div v-if="showMoreFilters || withoutFiles" :class="[$style.filterGroup, $style.checkboxGroup]">
-			<NcCheckboxRadioSwitch
-				v-model="withoutFilesModel"
-				type="checkbox">
-				{{ t('sheetmusic', 'Without files') }}
-			</NcCheckboxRadioSwitch>
+		<div
+			v-if="!showFilters && activeFilterChips.length > 0"
+			:class="$style.activeChips"
+			role="list"
+			:aria-label="t('sheetmusic', 'Active filters')"
+			data-test="active-filter-chips">
+			<button
+				v-for="chip in activeFilterChips"
+				:key="chip.key"
+				type="button"
+				role="listitem"
+				:class="$style.activeChip"
+				:aria-label="t('sheetmusic', 'Remove filter {label}', { label: chip.label }, { escape: false })"
+				:title="t('sheetmusic', 'Remove filter {label}', { label: chip.label }, { escape: false })"
+				@click="chip.remove()">
+				<span :class="$style.activeChipLabel">{{ chip.label }}</span>
+				<CloseIcon :size="14" :class="$style.activeChipClose" />
+			</button>
 		</div>
 
-		<div v-if="sublibraries && sublibraries.length > 0" :class="$style.filterGroup">
-			<NcSelect
-				:model-value="selectedSublibraries"
-				:options="sublibraries"
-				:multiple="true"
-				:keep-open="isCtrlPressed"
-				:calculate-position="calculateFilterDropdownPosition"
-				:placeholder="t('sheetmusic', 'Filter by sub-library…')"
-				:input-label="t('sheetmusic', 'Sub-Libraries')"
-				label="name"
-				:class="$style.select"
-				@update:model-value="emit('update:selectedSublibraries', $event ?? [])">
-				<template #option="option">
-					<span :class="$style.optionLabel" :title="String(option.name ?? '')">{{ option.name }}</span>
-				</template>
-				<template #selected-option="option">
-					<span :class="$style.optionLabel" :title="String(option.name ?? '')">{{ option.name }}</span>
-				</template>
-			</NcSelect>
-		</div>
+		<div v-if="showFilters" :id="advancedFiltersPanelId" :class="$style.advancedFilters" data-test="advanced-filters-panel">
+			<div v-if="sublibraries && sublibraries.length > 0" :class="$style.filterGroup">
+				<NcSelect
+					:model-value="selectedSublibraries"
+					:options="sublibraries"
+					:multiple="true"
+					:keep-open="isCtrlPressed"
+					:calculate-position="calculateFilterDropdownPosition"
+					:placeholder="t('sheetmusic', 'Filter by sub-library…')"
+					:input-label="t('sheetmusic', 'Sub-Libraries')"
+					label="name"
+					:class="$style.select"
+					@update:model-value="emit('update:selectedSublibraries', $event ?? [])">
+					<template #option="option">
+						<span :class="$style.optionLabel" :title="String(option.name ?? '')">{{ option.name }}</span>
+					</template>
+					<template #selected-option="option">
+						<span :class="$style.optionLabel" :title="String(option.name ?? '')">{{ option.name }}</span>
+					</template>
+				</NcSelect>
+			</div>
 
-		<div v-for="col in visibleColumns" :key="col.songProp" :class="$style.filterGroup">
-			<NcSelect
-				:model-value="getFieldSelected(col.songProp)"
-				:options="displayOptionsByKey[col.songProp].value"
-				:filterable="!isLargeListByKey[col.songProp].value"
-				:multiple="true"
-				:keep-open="isCtrlPressed"
-				:calculate-position="calculateFilterDropdownPosition"
-				:placeholder="col.filterPlaceholder()"
-				:input-label="col.pluralLabel()"
-				:label="col.nameKey"
-				:class="$style.select"
-				@search="searchHandlerByKey[col.songProp]"
-				@update:model-value="updateHandlerByKey[col.songProp]">
-				<template #option="option">
-					<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
-				</template>
-				<template #selected-option="option">
-					<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
-				</template>
-			</NcSelect>
-		</div>
+			<div v-for="col in ENTITY_COLUMNS" :key="col.songProp" :class="$style.filterGroup">
+				<NcSelect
+					:model-value="getFieldSelected(col.songProp)"
+					:options="displayOptionsByKey[col.songProp].value"
+					:filterable="!isLargeListByKey[col.songProp].value"
+					:multiple="true"
+					:keep-open="isCtrlPressed"
+					:calculate-position="calculateFilterDropdownPosition"
+					:placeholder="col.filterPlaceholder()"
+					:input-label="col.pluralLabel()"
+					:label="col.nameKey"
+					:class="$style.select"
+					@search="searchHandlerByKey[col.songProp]"
+					@update:model-value="updateHandlerByKey[col.songProp]">
+					<template #option="option">
+						<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
+					</template>
+					<template #selected-option="option">
+						<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
+					</template>
+				</NcSelect>
+			</div>
 
-		<div :class="$style.actions">
-			<NcButton
-				type="secondary"
-				data-test="toggle-more-filters"
-				@click="showMoreFilters = !showMoreFilters">
-				{{ showMoreFilters
-					? t('sheetmusic', 'Fewer filters')
-					: t('sheetmusic', 'More filters ({count})', { count: hiddenFilterCount }, { escape: false }) }}
-			</NcButton>
-			<NcButton
-				v-if="hasActiveFilters"
-				type="tertiary"
-				:title="t('sheetmusic', 'Clear filters')"
-				:aria-label="t('sheetmusic', 'Clear filters')"
-				@click="clearAllFilters">
-				<template #icon>
-					<FilterOffIcon :size="20" />
-				</template>
-			</NcButton>
+			<div :class="[$style.filterGroup, $style.checkboxGroup]">
+				<NcCheckboxRadioSwitch
+					v-model="withoutFilesModel"
+					type="checkbox">
+					{{ t('sheetmusic', 'Without files') }}
+				</NcCheckboxRadioSwitch>
+			</div>
 		</div>
 	</div>
 </template>
@@ -380,12 +512,10 @@ function clearAllFilters() {
 <style module>
 .filterBar {
 	display: flex;
-	flex-direction: row;
-	flex-wrap: wrap;
-	gap: 12px 16px;
-	align-items: stretch;
-	padding: 12px 16px;
-	margin-bottom: 16px;
+	flex-direction: column;
+	gap: 10px;
+	padding: 8px 12px;
+	margin-bottom: 12px;
 	background-color: var(--color-background-hover);
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large, 8px);
@@ -393,11 +523,82 @@ function clearAllFilters() {
 	z-index: 2;
 }
 
+.searchRow {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	width: 100%;
+	min-width: 0;
+}
+
+.searchField {
+	flex: 1 1 260px;
+	min-width: 0;
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.activeChips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.activeChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 3px 8px;
+	font-size: 0.85em;
+	line-height: 1.3;
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	background-color: var(--color-primary-element-light);
+	border: 1px solid var(--color-primary-element);
+	border-radius: var(--border-radius-pill, 999px);
+	cursor: pointer;
+}
+
+.activeChip:hover {
+	background-color: var(--color-background-dark);
+}
+
+.activeChipLabel {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.activeChipClose {
+	flex-shrink: 0;
+	display: inline-flex;
+}
+
+.advancedFilters {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: 10px 14px;
+	align-items: stretch;
+	padding-top: 10px;
+	border-top: 1px solid var(--color-border);
+}
+
 .filterGroup {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
-	flex: 1 1 240px;
+	flex: 1 1 220px;
 	min-width: 0;
 	position: relative;
 }
@@ -507,15 +708,6 @@ function clearAllFilters() {
 	box-sizing: border-box;
 }
 
-.actions {
-	display: flex;
-	align-items: center;
-	align-self: flex-end;
-	flex-shrink: 0;
-	padding-bottom: 2px;
-	margin-inline-start: auto;
-}
-
 .optionLabel {
 	display: block;
 	overflow: hidden;
@@ -526,8 +718,7 @@ function clearAllFilters() {
 
 @media (max-width: 768px) {
 	.actions {
-		flex-basis: 100%;
-		justify-content: flex-end;
+		margin-inline-start: auto;
 	}
 }
 </style>

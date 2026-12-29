@@ -3,9 +3,8 @@ import type { Sublibrary } from '../types/library'
 import { translate as t } from '@nextcloud/l10n'
 import { computed, ref, type ComputedRef } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
-import { buildClusterSongMap, getEffectiveBooks } from '../utils/song-formatter'
+import { getSongSearchIndex, matchesSmartSongSearch, songMatchesComposerFilter, tokenizeSmartSearch } from '../utils/song-search'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
-import { normalizeSearchString } from '../utils/string'
 import { firstQueryValue } from '../utils/route'
 import type { SmartCollection } from '../utils/smart-collections'
 import { matchesSublibraryFilters } from '../utils/sublibrary'
@@ -101,42 +100,6 @@ export function resetFilterBarState(options?: { isMobile?: boolean }): void {
 	} else {
 		filterBarVisible.value = !isMobileViewport()
 	}
-}
-
-interface IndexedSongSearch {
-	titleNorm: string
-	catalogNorm: string
-	effectiveBooks: Book[]
-	bookSearchNorms: string[]
-}
-
-const songSearchIndexCache = new WeakMap<Song[], Map<number, IndexedSongSearch>>()
-
-function getSongSearchIndex(songs: Song[]): Map<number, IndexedSongSearch> {
-	const cached = songSearchIndexCache.get(songs)
-	if (cached) return cached
-
-	const songsByCluster = buildClusterSongMap(songs)
-	const index = new Map<number, IndexedSongSearch>()
-	for (const song of songs) {
-		const effectiveBooks = getEffectiveBooks(song, undefined, songsByCluster)
-		const bookSearchNorms: string[] = []
-		for (const b of effectiveBooks) {
-			const num = b.songNumber?.trim() ?? ''
-			if (num) {
-				bookSearchNorms.push(normalizeSearchString(num))
-				bookSearchNorms.push(normalizeSearchString(`${b.title} ${num}`))
-			}
-		}
-		index.set(song.id, {
-			titleNorm: normalizeSearchString(song.title),
-			catalogNorm: song.catalogNumber ? normalizeSearchString(song.catalogNumber) : '',
-			effectiveBooks,
-			bookSearchNorms,
-		})
-	}
-	songSearchIndexCache.set(songs, index)
-	return index
 }
 
 /**
@@ -343,11 +306,12 @@ export function useSongFilters(options: () => FilterOptions) {
 
 	/**
 	 * Filter songs matching active criteria:
+	 * - Smart text query splits into tokens matched with AND across all song metadata fields.
 	 * - Multiple selections within the same entity type match with OR (e.g. Composer = Bach OR Mozart).
-	 * - Different entity types, title search query, and "without files" match with AND.
+	 * - Different entity types, smart search query, and "without files" match with AND.
 	 */
 	function filterSongs(songs: Song[]): Song[] {
-		const titleQuery = normalizeSearchString(titleFilterOf())
+		const searchTokens = tokenizeSmartSearch(titleFilterOf())
 		const requireNoFiles = withoutFilesFilterOf()
 		const activeSubs = selectedSublibraries.value
 		const activeMap = activeIdsByEntity.value
@@ -359,22 +323,22 @@ export function useSongFilters(options: () => FilterOptions) {
 			}))
 			.filter((f): f is { entityType: EntityType; getItems: (song: Song) => any[]; ids: ReadonlySet<number> } => Boolean(f.ids && f.ids.size > 0))
 
-		const needsSearchIndex = Boolean(titleQuery) || activeFilters.some(f => f.entityType === 'books')
-		const searchIndex = needsSearchIndex ? getSongSearchIndex(songs) : null
+		const opts = options()
+		const needsSearchIndex = searchTokens.length > 0 || activeFilters.some(f => f.entityType === 'books')
+		const searchIndex = needsSearchIndex
+			? getSongSearchIndex(songs, {
+				composers: opts.composers,
+				works: opts.works,
+				books: opts.books,
+			})
+			: null
+		const worksById = activeFilters.some(f => f.entityType === 'composers') && opts.works?.length
+			? new Map(opts.works.map((w) => [w.id, w]))
+			: undefined
 
 		return songs.filter(song => {
-			if (titleQuery) {
-				const indexed = searchIndex!.get(song.id)
-				const matchesTitle = indexed ? indexed.titleNorm.includes(titleQuery) : normalizeSearchString(song.title).includes(titleQuery)
-				const matchesBookRef = indexed
-					? indexed.bookSearchNorms.some(norm => norm.includes(titleQuery))
-					: false
-				const matchesCatalog = indexed
-					? Boolean(indexed.catalogNorm && indexed.catalogNorm.includes(titleQuery))
-					: false
-				if (!matchesTitle && !matchesBookRef && !matchesCatalog) {
-					return false
-				}
+			if (searchTokens.length > 0 && !matchesSmartSongSearch(song, searchTokens, searchIndex)) {
+				return false
 			}
 			if (requireNoFiles && song.files && song.files.length > 0) {
 				return false
@@ -386,6 +350,12 @@ export function useSongFilters(options: () => FilterOptions) {
 				}
 			}
 			for (const { entityType, getItems, ids } of activeFilters) {
+				if (entityType === 'composers') {
+					if (!songMatchesComposerFilter(song, ids, UNASSIGNED_ID, worksById)) {
+						return false
+					}
+					continue
+				}
 				const items = entityType === 'books'
 					? (searchIndex!.get(song.id)?.effectiveBooks ?? song.books)
 					: getItems(song)
