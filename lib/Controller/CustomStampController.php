@@ -19,13 +19,12 @@ use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
 
+// Keep this controller non-ignored for nextcloud/openapi-extractor (at least
+// one exposed OCS controller is required for `generate-spec` to succeed):
+// use typed method parameters (never $this->request->getParam()) and omit
+// trailing periods in docblock summaries.
 /**
  * Manage user-scoped custom annotation stamps.
- *
- * Keep this controller non-ignored for nextcloud/openapi-extractor (at least
- * one exposed OCS controller is required for `generate-spec` to succeed):
- * use typed method parameters (never $this->request->getParam()) and omit
- * trailing periods in docblock summaries.
  */
 class CustomStampController extends OCSController {
 	use SheetMusicControllerTrait;
