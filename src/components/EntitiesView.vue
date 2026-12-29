@@ -36,7 +36,7 @@
               v-model="editingEntityName"
               type="text"
               :class="$style.inlineEditInput"
-              :aria-label="t('sheetmusic', 'Edit {entity}', { entity: config.singular }, { escape: false })"
+              :aria-label="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
               :disabled="isUpdatingEntity"
               @keyup.enter="saveEditEntity(entity)"
               @keyup.escape="cancelEditEntity" >
@@ -109,7 +109,7 @@
                 data-test="edit-book-meta-btn"
                 @click="openBookMetaDialog(entity)">
                 <template #icon>
-                  <TuneVariantIcon :size="18" />
+                  <PencilIcon :size="18" />
                 </template>
               </NcButton>
               <NcButton
@@ -133,7 +133,7 @@
                 data-test="edit-voice-variant-btn"
                 @click="openVoiceVariantDialog(entity)">
                 <template #icon>
-                  <TuneVariantIcon :size="18" />
+                  <PencilIcon :size="18" />
                 </template>
               </NcButton>
               <NcButton
@@ -157,17 +157,18 @@
                 data-test="edit-work-meta-btn"
                 @click="openWorkMetaDialog(entity)">
                 <template #icon>
-                  <TuneVariantIcon :size="18" />
+                  <PencilIcon :size="18" />
                 </template>
               </NcButton>
               <NcButton
                 size="small"
                 :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Edit {entity}', { entity: config.singular }, { escape: false })"
-                :title="t('sheetmusic', 'Edit {entity}', { entity: config.singular }, { escape: false })"
+                :aria-label="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
+                :title="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
+                data-test="rename-entity-btn"
                 @click="startEditEntity(entity)">
                 <template #icon>
-                  <PencilIcon :size="18" />
+                  <FormTextboxIcon :size="18" />
                 </template>
               </NcButton>
               <NcButton
@@ -289,10 +290,10 @@ import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteIcon from 'vue-material-design-icons/Delete.vue'
+import FormTextboxIcon from 'vue-material-design-icons/FormTextbox.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
-import TuneVariantIcon from 'vue-material-design-icons/TuneVariant.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ViewHeader from './ViewHeader.vue'

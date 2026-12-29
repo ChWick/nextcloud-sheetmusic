@@ -449,12 +449,12 @@ describe('EntitiesView.vue', () => {
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		const editBtn = wrapper.find('button[aria-label="Edit composer"]')
+		const editBtn = wrapper.find('button[aria-label="Rename composer"]')
 		expect(editBtn.exists()).toBe(true)
 		await editBtn.trigger('click')
 		await wrapper.vm.$nextTick()
 
-		const input = wrapper.find('input[aria-label="Edit composer"]')
+		const input = wrapper.find('input[aria-label="Rename composer"]')
 		expect(input.exists()).toBe(true)
 		await input.setValue('Ludwig van Beethoven')
 
@@ -502,9 +502,9 @@ describe('EntitiesView.vue', () => {
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		await wrapper.find('button[aria-label="Edit work"]').trigger('click')
+		await wrapper.find('button[aria-label="Rename work"]').trigger('click')
 		await wrapper.vm.$nextTick()
-		await wrapper.find('input[aria-label="Edit work"]').setValue('Early Baroque')
+		await wrapper.find('input[aria-label="Rename work"]').setValue('Early Baroque')
 		await wrapper.find('button[aria-label="Save work"]').trigger('click')
 		await new Promise((r) => setTimeout(r, 10))
 
@@ -552,9 +552,9 @@ describe('EntitiesView.vue', () => {
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		await wrapper.findAll('button[aria-label="Edit book"]')[0].trigger('click')
+		await wrapper.findAll('button[aria-label="Rename book"]')[0].trigger('click')
 		await wrapper.vm.$nextTick()
-		await wrapper.find('input[aria-label="Edit book"]').setValue('Real Book 2')
+		await wrapper.find('input[aria-label="Rename book"]').setValue('Real Book 2')
 		await wrapper.find('button[aria-label="Save book"]').trigger('click')
 		await new Promise((r) => setTimeout(r, 10))
 
@@ -567,7 +567,7 @@ describe('EntitiesView.vue', () => {
 			},
 		)
 		expect(showError).toHaveBeenCalledWith('An entry with this name already exists. Use Merge to combine them.')
-		expect(wrapper.find('input[aria-label="Edit book"]').exists()).toBe(true)
+		expect(wrapper.find('input[aria-label="Rename book"]').exists()).toBe(true)
 	})
 
 	it('renders voices and counts songs from song.voices when entityType is voices', async () => {
