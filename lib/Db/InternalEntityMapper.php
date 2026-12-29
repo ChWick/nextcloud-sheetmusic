@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Db;
 
+use OCA\SheetMusic\Service\BookMetadataStore;
+use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
@@ -204,6 +206,22 @@ class InternalEntityMapper {
 	public function delete(int $id, bool $hardDelete = false): bool {
 		$entity = $this->findById($id);
 		$qb = $this->db->getQueryBuilder();
+
+		if ($entity !== null) {
+			$normType = self::normalizeType($entity->type);
+			try {
+				$workMetaStore = new WorkMetadataStore($this->db);
+				if ($normType === 'work') {
+					$workMetaStore->deleteForWork($id);
+				} elseif ($normType === 'composer') {
+					$workMetaStore->deleteForComposer($id);
+				} elseif ($normType === 'book') {
+					(new BookMetadataStore($this->db))->deleteForBook($id);
+				}
+			} catch (\Throwable) {
+				// Ignore if metadata tables are not migrated yet
+			}
+		}
 
 		if ($hardDelete) {
 			// Unlink all songs and file voice links
@@ -443,7 +461,20 @@ class InternalEntityMapper {
 	 * @param list<int> $duplicateIds
 	 */
 	public function mergeEntities(int $libraryId, string $type, int $keepId, array $duplicateIds): int {
-		return TransactionHelper::runInTransaction($this->db, function () use ($keepId, $duplicateIds): int {
+		return TransactionHelper::runInTransaction($this->db, function () use ($libraryId, $type, $keepId, $duplicateIds): int {
+			$normMergeType = self::normalizeType($type);
+			try {
+				$workMetaStore = new WorkMetadataStore($this->db);
+				if ($normMergeType === 'work') {
+					$workMetaStore->mergeWorks($libraryId, $keepId, $duplicateIds);
+				} elseif ($normMergeType === 'composer') {
+					$workMetaStore->mergeComposers($keepId, $duplicateIds);
+				} elseif ($normMergeType === 'book') {
+					(new BookMetadataStore($this->db))->mergeBooks($libraryId, $keepId, $duplicateIds);
+				}
+			} catch (\Throwable) {
+				// Ignore if metadata tables are not migrated yet
+			}
 			$mergedCount = 0;
 			$now = time();
 			$affectedSongIds = [];

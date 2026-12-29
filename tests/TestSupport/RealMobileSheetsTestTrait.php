@@ -26,6 +26,7 @@ use OCA\SheetMusic\Service\FileManager;
 use OCA\SheetMusic\Service\LibraryIntegrityService;
 use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\SublibraryService;
+use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSqliteImporter;
 use OCP\Files\File;
@@ -161,6 +162,13 @@ trait RealMobileSheetsTestTrait {
 		$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_song_file_voices WHERE song_file_id NOT IN (SELECT id FROM *PREFIX*sheetmusic_song_files)');
 		$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_song_history WHERE library_id = ?', [$libraryId]);
 		$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_songs WHERE library_id = ?', [$libraryId]);
+		try {
+			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_work_composers WHERE library_id = ?', [$libraryId]);
+			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_work_meta WHERE library_id = ?', [$libraryId]);
+			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_book_meta WHERE library_id = ?', [$libraryId]);
+		} catch (\Throwable) {
+			// Ignore if tables do not exist yet
+		}
 		$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_entities WHERE library_id = ?', [$libraryId]);
 		$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_sublibraries WHERE library_id = ?', [$libraryId]);
 		if ($deleteLibraryRow) {
@@ -270,6 +278,9 @@ trait RealMobileSheetsTestTrait {
 			$this->songFileMapper,
 			$this->libraryMapper,
 			$this->attributeMapper,
+			null,
+			null,
+			new WorkMetadataStore($this->dbConn),
 		);
 	}
 }

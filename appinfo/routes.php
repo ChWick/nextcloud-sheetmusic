@@ -521,8 +521,20 @@ return [
 			'requirements' => ['id' => '\d+'],
 		],
 		[
+			'name' => 'Entity#updateBookMeta',
+			'url' => '/api/books/{id}/meta',
+			'verb' => 'POST',
+			'requirements' => ['id' => '\d+'],
+		],
+		[
 			'name' => 'Entity#updateVoiceVariant',
 			'url' => '/api/voices/{id}/variant',
+			'verb' => 'POST',
+			'requirements' => ['id' => '\d+'],
+		],
+		[
+			'name' => 'Entity#updateWorkMeta',
+			'url' => '/api/works/{id}/meta',
 			'verb' => 'POST',
 			'requirements' => ['id' => '\d+'],
 		],

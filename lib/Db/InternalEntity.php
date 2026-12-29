@@ -87,7 +87,7 @@ class InternalEntity {
 		return match ($normType) {
 			'composer' => new MobileSheetsComposer($id, $this->name),
 			'book' => new MobileSheetsBook($id, $this->name, $entryNumber),
-			'work' => new MobileSheetsCustomGroup($id, $this->name),
+			'work' => new MobileSheetsCustomGroup($id, $this->name, partNumber: $entryNumber),
 			'tag' => new MobileSheetsCustomGroup($id, $this->name),
 			'setlist' => new MobileSheetsSetlist($id, $this->name),
 			'artist' => new MobileSheetsArtist($id, $this->name),

@@ -8,6 +8,7 @@ use OCA\SheetMusic\Controller\EntityController;
 use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Service\EntityService;
 use OCA\SheetMusic\Service\LibraryService;
+use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCP\AppFramework\Http;
 use OCP\IRequest;
 use OCP\IUser;
@@ -40,6 +41,10 @@ final class EntityControllerTest extends TestCase {
 			$this->entityMapper,
 			$this->songMapper,
 			$this->libraryMapper,
+			null,
+			null,
+			null,
+			new WorkMetadataStore($this->dbConn),
 		);
 
 		$this->userSession = new FakeUserSession($this->user);
@@ -185,5 +190,48 @@ final class EntityControllerTest extends TestCase {
 		$bookRes = $this->controller->updateEntity($book->id, $this->libraryId, 'books', null, 'New Real Book');
 		$this->assertSame(Http::STATUS_OK, $bookRes->getStatus());
 		$this->assertSame('New Real Book', $this->entityMapper->findById($book->id)?->name);
+	}
+
+	public function testUpdateWorkMetaValidatesPersistsAndOptionallySyncsSongComposers(): void {
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateWorkMeta(0, $this->libraryId)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateWorkMeta(1, 0)->getStatus());
+
+		$composer = $this->insertTestEntity($this->libraryId, 'composer', 'W. A. Mozart');
+		$work = $this->insertTestEntity($this->libraryId, 'work', 'Die Zauberflöte');
+		$song = $this->insertTestSong($this->libraryId, 'Der Hölle Rache');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$work->id);
+
+		// Non-work entity returns 404
+		$nonWorkReq = $this->createMock(IRequest::class);
+		$nonWorkReq->method('getParams')->willReturn(['libraryId' => $this->libraryId, 'workType' => 'opera']);
+		$nonWorkReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $k === 'libraryId' ? $this->libraryId : $d);
+		$nonWorkCtrl = new EntityController('sheetmusic', $nonWorkReq, $this->entityService, $this->userSession);
+		$this->assertSame(Http::STATUS_NOT_FOUND, $nonWorkCtrl->updateWorkMeta((int)$composer->id, $this->libraryId)->getStatus());
+
+		// Valid work update with syncSongComposers
+		$params = [
+			'libraryId' => $this->libraryId,
+			'workType' => 'opera',
+			'opus' => '',
+			'catalogNumber' => 'K. 620',
+			'altTitles' => 'The Magic Flute',
+			'composerIds' => [(int)$composer->id],
+			'syncSongComposers' => true,
+		];
+		$req = $this->createMock(IRequest::class);
+		$req->method('getParams')->willReturn($params);
+		$req->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $params[$k] ?? $d);
+		$ctrl = new EntityController('sheetmusic', $req, $this->entityService, $this->userSession);
+
+		$res = $ctrl->updateWorkMeta((int)$work->id, $this->libraryId);
+		$this->assertSame(Http::STATUS_OK, $res->getStatus());
+		$this->assertSame([(int)$composer->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'composer'));
+
+		$store = new WorkMetadataStore($this->dbConn);
+		$saved = $store->getWorkMeta($this->libraryId, (int)$work->id);
+		$this->assertSame('opera', $saved['workType']);
+		$this->assertSame('K. 620', $saved['catalogNumber']);
+		$this->assertSame('The Magic Flute', $saved['altTitles']);
+		$this->assertSame([(int)$composer->id], $saved['composerIds']);
 	}
 }

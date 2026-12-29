@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Db;
 
+use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\EntityMetadataStore;
 use OCA\SheetMusic\Service\SublibraryService;
+use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
@@ -137,6 +139,8 @@ class LibraryDataAssembler {
 		$sid = (int)$internalSong->id;
 		$entitiesByType = [];
 		$entitiesById = [];
+		$workMetaMap = $this->loadWorkMetaMap($internalSong->libraryId);
+		$bookMetaMap = $this->loadBookMetaMap($internalSong->libraryId);
 		if ($this->entityMapper !== null) {
 			foreach ($this->entityMapper->findEntityLinksForSongOrderedByLink($sid) as $linkItem) {
 				$entity = $linkItem['entity'];
@@ -144,7 +148,13 @@ class LibraryDataAssembler {
 					$entitiesById[(int)$entity->id] = $entity;
 				}
 				$normType = InternalEntityMapper::normalizeType($entity->type);
-				$entitiesByType[$normType][] = $entity->toMobileSheetsEntity($normType, $linkItem['entryNumber']);
+				$dto = $entity->toMobileSheetsEntity($normType, $linkItem['entryNumber']);
+				if ($normType === 'work' && $dto instanceof MobileSheetsCustomGroup) {
+					$this->applyWorkMeta($dto, $workMetaMap);
+				} elseif ($normType === 'book' && $dto instanceof MobileSheetsBook) {
+					$this->applyBookMeta($dto, $bookMetaMap);
+				}
+				$entitiesByType[$normType][] = $dto;
 			}
 		}
 
@@ -214,12 +224,20 @@ class LibraryDataAssembler {
 
 		$groupedEntities = [];
 		$entitiesById = [];
+		$workMetaMap = $this->loadWorkMetaMap($libraryId);
+		$bookMetaMap = $this->loadBookMetaMap($libraryId);
 
 		foreach ($entities as $e) {
 			$eid = (int)$e->id;
 			$entitiesById[$eid] = $e;
 			$type = InternalEntityMapper::normalizeType($e->type);
-			$groupedEntities[$type][] = $e->toMobileSheetsEntity($type);
+			$dto = $e->toMobileSheetsEntity($type);
+			if ($type === 'work' && $dto instanceof MobileSheetsCustomGroup) {
+				$this->applyWorkMeta($dto, $workMetaMap);
+			} elseif ($type === 'book' && $dto instanceof MobileSheetsBook) {
+				$this->applyBookMeta($dto, $bookMetaMap);
+			}
+			$groupedEntities[$type][] = $dto;
 		}
 
 		$songEntities = [];
@@ -309,7 +327,13 @@ class LibraryDataAssembler {
 				foreach ($ids as $id) {
 					if (isset($entitiesById[$id])) {
 						$entryNumber = $songEntityNumbers[$sid][$id] ?? null;
-						$resolvedEntities[$type][] = $entitiesById[$id]->toMobileSheetsEntity($type, $entryNumber);
+						$dto = $entitiesById[$id]->toMobileSheetsEntity($type, $entryNumber);
+						if ($type === 'work' && $dto instanceof MobileSheetsCustomGroup) {
+							$this->applyWorkMeta($dto, $workMetaMap);
+						} elseif ($type === 'book' && $dto instanceof MobileSheetsBook) {
+							$this->applyBookMeta($dto, $bookMetaMap);
+						}
+						$resolvedEntities[$type][] = $dto;
 					}
 				}
 			}
@@ -362,6 +386,58 @@ class LibraryDataAssembler {
 			arrangers: $groupedEntities['arranger'] ?? [],
 			voices: $mergedVoices,
 		);
+	}
+
+	/**
+	 * @return array<int, array{workType: string, opus: string, catalogNumber: string, altTitles: string, composerIds: list<int>}>
+	 */
+	private function loadWorkMetaMap(int $libraryId): array {
+		try {
+			return (new WorkMetadataStore($this->db))->getWorksMetaMap($libraryId);
+		} catch (\Throwable) {
+			// Ignore if table has not been migrated in isolated schema test
+			return [];
+		}
+	}
+
+	/**
+	 * @param array<int, array{workType: string, opus: string, catalogNumber: string, altTitles: string, composerIds: list<int>}> $workMetaMap
+	 */
+	private function applyWorkMeta(MobileSheetsCustomGroup $workObj, array $workMetaMap): void {
+		if (!isset($workMetaMap[$workObj->id])) {
+			return;
+		}
+		$meta = $workMetaMap[$workObj->id];
+		$workObj->workType = $meta['workType'] !== '' ? $meta['workType'] : null;
+		$workObj->opus = $meta['opus'] !== '' ? $meta['opus'] : null;
+		$workObj->catalogNumber = $meta['catalogNumber'] !== '' ? $meta['catalogNumber'] : null;
+		$workObj->altTitles = $meta['altTitles'] !== '' ? $meta['altTitles'] : null;
+		$workObj->composerIds = $meta['composerIds'] !== [] ? $meta['composerIds'] : null;
+	}
+
+	/**
+	 * @return array<int, array{publisher: string, edition: string, editor: string, isbn: string}>
+	 */
+	private function loadBookMetaMap(int $libraryId): array {
+		try {
+			return (new BookMetadataStore($this->db))->getBooksMetaMap($libraryId);
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
+	/**
+	 * @param array<int, array{publisher: string, edition: string, editor: string, isbn: string}> $bookMetaMap
+	 */
+	private function applyBookMeta(MobileSheetsBook $bookObj, array $bookMetaMap): void {
+		if (!isset($bookMetaMap[$bookObj->id])) {
+			return;
+		}
+		$meta = $bookMetaMap[$bookObj->id];
+		$bookObj->publisher = $meta['publisher'] !== '' ? $meta['publisher'] : null;
+		$bookObj->edition = $meta['edition'] !== '' ? $meta['edition'] : null;
+		$bookObj->editor = $meta['editor'] !== '' ? $meta['editor'] : null;
+		$bookObj->isbn = $meta['isbn'] !== '' ? $meta['isbn'] : null;
 	}
 
 	/**

@@ -22,6 +22,8 @@ class EntityService {
 		private ?SublibraryService $sublibraryService = null,
 		private ?SongService $songService = null,
 		private ?EntityMetadataStore $entityMetadataStore = null,
+		private ?WorkMetadataStore $workMetadataStore = null,
+		private ?BookMetadataStore $bookMetadataStore = null,
 	) {
 	}
 
@@ -105,6 +107,13 @@ class EntityService {
 			}
 		}
 
+		if ($this->bookMetadataStore !== null) {
+			$sourceMeta = $this->bookMetadataStore->getBookMeta($targetLibraryId, $bookId);
+			if ($sourceMeta['publisher'] !== '' || $sourceMeta['edition'] !== '' || $sourceMeta['editor'] !== '' || $sourceMeta['isbn'] !== '') {
+				$this->bookMetadataStore->setBookMeta($targetLibraryId, $newBookId, $sourceMeta);
+			}
+		}
+
 		$this->libraryMapper->touch($targetLibraryId);
 		return $this->internalSongMapper->findLibraryData($targetLibraryId, $user);
 	}
@@ -134,6 +143,96 @@ class EntityService {
 		$this->entityMetadataStore->setVoiceVariant($targetLibraryId, $voiceId, $variant);
 		$this->libraryMapper->touch($targetLibraryId);
 		return $this->internalSongMapper->findLibraryData($targetLibraryId, $user);
+	}
+
+	/**
+	 * Update structured Work metadata (type, opus, catalogNumber, altTitles, default composerIds)
+	 * and optionally sync linked songs' composers to match the work's composers.
+	 *
+	 * @param array<string, mixed> $meta
+	 */
+	public function updateWorkMeta(
+		IUser $user,
+		int $libraryId,
+		int $workId,
+		array $meta,
+		bool $syncSongComposers = false,
+	): ?LibraryData {
+		if ($workId <= 0 || $this->workMetadataStore === null) {
+			return null;
+		}
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+		$entity = $this->internalEntityMapper->findById($workId);
+		if ($entity === null || $entity->deletedAt !== null || $entity->libraryId !== $targetLibraryId) {
+			return null;
+		}
+		if (InternalEntityMapper::normalizeType($entity->type) !== 'work') {
+			return null;
+		}
+
+		// Filter composerIds to valid active composers in the same library
+		if (array_key_exists('composerIds', $meta) && is_array($meta['composerIds'])) {
+			$candidateIds = array_values(array_unique(array_filter(
+				array_map('intval', $meta['composerIds']),
+				static fn (int $id): bool => $id > 0,
+			)));
+			$validComposerIds = [];
+			if ($candidateIds !== []) {
+				foreach ($this->internalEntityMapper->findByIds($candidateIds) as $cid => $compEntity) {
+					if (
+						$compEntity->libraryId === $targetLibraryId
+						&& InternalEntityMapper::normalizeType($compEntity->type) === 'composer'
+					) {
+						$validComposerIds[] = $cid;
+					}
+				}
+			}
+			$meta['composerIds'] = $validComposerIds;
+		}
+
+		$saved = $this->workMetadataStore->setWorkMeta($targetLibraryId, $workId, $meta);
+
+		if ($syncSongComposers && $saved['composerIds'] !== []) {
+			$songIds = $this->internalEntityMapper->findSongIdsForEntity($workId);
+			foreach ($songIds as $songId) {
+				$this->internalEntityMapper->setSongEntitiesForType($songId, 'composer', $saved['composerIds']);
+			}
+			if ($songIds !== [] && $this->songService !== null) {
+				$this->songService->syncMultipleSongFilesAfterUpdate($user, $songIds, $targetLibraryId);
+			}
+		}
+
+		$this->libraryMapper->touch($targetLibraryId);
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+	}
+
+	/**
+	 * Update structured Book metadata (publisher, edition, editor, isbn).
+	 *
+	 * @param array<string, mixed> $meta
+	 */
+	public function updateBookMeta(IUser $user, int $libraryId, int $bookId, array $meta): ?LibraryData {
+		if ($bookId <= 0 || $this->bookMetadataStore === null) {
+			return null;
+		}
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+		$entity = $this->internalEntityMapper->findById($bookId);
+		if ($entity === null || $entity->deletedAt !== null || $entity->libraryId !== $targetLibraryId) {
+			return null;
+		}
+		if (InternalEntityMapper::normalizeType($entity->type) !== 'book') {
+			return null;
+		}
+
+		$this->bookMetadataStore->setBookMeta($targetLibraryId, $bookId, $meta);
+		$this->libraryMapper->touch($targetLibraryId);
+		return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
 	}
 
 	/**

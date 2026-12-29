@@ -175,6 +175,7 @@ class SongService {
 		?string $medleyContents = null,
 		?array $referenceAudioLinks = null,
 		?array $externalIds = null,
+		?array $workNumbers = null,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -192,6 +193,7 @@ class SongService {
 
 		try {
 			$normalizedBookNumbers = $this->normalizeBookNumbersMap($bookNumbers);
+			$normalizedWorkNumbers = $this->normalizeBookNumbersMap($workNumbers);
 			$effectiveSongNumber = $this->resolvePrimaryBookNumber($bookIds, $normalizedBookNumbers, $songNumber);
 
 			$now = time();
@@ -220,7 +222,7 @@ class SongService {
 				$versionLabelIds,
 				$instrumentIds,
 				$arrangerIds,
-			), $normalizedBookNumbers);
+			), $normalizedBookNumbers, $normalizedWorkNumbers);
 
 			$this->syncExtendedAttributes($songId, $publisher, $proId, $medleyContents, $referenceAudioLinks, $externalIds);
 
@@ -292,6 +294,7 @@ class SongService {
 		?string $medleyContents = null,
 		?array $referenceAudioLinks = null,
 		?array $externalIds = null,
+		?array $workNumbers = null,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -308,6 +311,7 @@ class SongService {
 				$this->recordInitialHistoryIfMissing($song, $user->getUID());
 
 				$normalizedBookNumbers = $this->normalizeBookNumbersMap($bookNumbers);
+				$normalizedWorkNumbers = $this->normalizeBookNumbersMap($workNumbers);
 				$effectiveSongNumber = $this->resolvePrimaryBookNumber($bookIds, $normalizedBookNumbers, $songNumber);
 
 				$this->applySongMetadata($song, $title, $sortTitle, $stars, $difficulty, $duration, $keywords, $custom, $opus, $catalogNumber, $effectiveSongNumber, $midiCommands);
@@ -327,7 +331,7 @@ class SongService {
 					$versionLabelIds,
 					$instrumentIds,
 					$arrangerIds,
-				), $normalizedBookNumbers);
+				), $normalizedBookNumbers, $normalizedWorkNumbers);
 
 				if ($this->internalSongBookmarkMapper !== null) {
 					$this->internalSongBookmarkMapper->setBookmarksForSong($songId, $bookmarks);
@@ -792,14 +796,24 @@ class SongService {
 	 *
 	 * @param array<string, array<int|string>|array{action: string, ids: array<int|string>}|null> $entitiesByType
 	 * @param array<int, ?string>|null $bookNumbers
+	 * @param array<int, ?string>|null $workNumbers
 	 */
-	private function setSongEntities(int $songId, array $entitiesByType, ?array $bookNumbers = null): void {
+	private function setSongEntities(
+		int $songId,
+		array $entitiesByType,
+		?array $bookNumbers = null,
+		?array $workNumbers = null,
+	): void {
 		foreach ($entitiesByType as $type => $spec) {
 			if ($spec === null) {
 				continue;
 			}
 			$typeStr = (string)$type;
-			$entryNums = $typeStr === 'book' ? $bookNumbers : null;
+			$entryNums = match ($typeStr) {
+				'book' => $bookNumbers,
+				'work' => $workNumbers,
+				default => null,
+			};
 			if (is_array($spec) && isset($spec['action'], $spec['ids']) && is_array($spec['ids'])) {
 				$action = (string)$spec['action'];
 				$targetIds = array_map('intval', $spec['ids']);

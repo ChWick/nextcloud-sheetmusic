@@ -57,6 +57,33 @@ class EntityController extends OCSController {
 	}
 
 	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/books/{id}/meta', requirements: ['id' => '\d+'])]
+	public function updateBookMeta(int $id, ?int $libraryId = null): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+		if ($libraryId <= 0 || $id <= 0) {
+			return new DataResponse(['error' => 'libraryId and book id are required'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$params = $this->request->getParams();
+		$meta = [];
+		foreach (['publisher', 'edition', 'editor', 'isbn'] as $key) {
+			if (array_key_exists($key, $params)) {
+				$meta[$key] = (string)($params[$key] ?? '');
+			}
+		}
+
+		$result = $this->entityService->updateBookMeta($user, $libraryId, $id, $meta);
+		if ($result === null) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		}
+		return new DataResponse($result);
+	}
+
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/voices/{id}/variant')]
 	public function updateVoiceVariant(int $id, ?int $libraryId = null): DataResponse {
 		$user = $this->userSession->getUser();
@@ -82,6 +109,49 @@ class EntityController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/works')]
 	public function createWork(?int $libraryId = null, ?string $name = null): DataResponse {
 		return $this->handleCreate('work', $libraryId, $this->resolveParam($name, 'name'));
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/works/{id}/meta', requirements: ['id' => '\d+'])]
+	public function updateWorkMeta(int $id, ?int $libraryId = null): DataResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new DataResponse([], Http::STATUS_UNAUTHORIZED);
+		}
+		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+		if ($libraryId <= 0 || $id <= 0) {
+			return new DataResponse(['error' => 'libraryId and work id are required'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$params = $this->request->getParams();
+		$meta = [];
+		if (array_key_exists('workType', $params)) {
+			$meta['workType'] = (string)($params['workType'] ?? '');
+		}
+		if (array_key_exists('opus', $params)) {
+			$meta['opus'] = (string)($params['opus'] ?? '');
+		}
+		if (array_key_exists('catalogNumber', $params)) {
+			$meta['catalogNumber'] = (string)($params['catalogNumber'] ?? '');
+		}
+		if (array_key_exists('altTitles', $params)) {
+			$meta['altTitles'] = (string)($params['altTitles'] ?? '');
+		}
+		if (array_key_exists('composerIds', $params)) {
+			$rawCompIds = $params['composerIds'];
+			if (is_string($rawCompIds)) {
+				$decoded = json_decode($rawCompIds, true);
+				$rawCompIds = is_array($decoded) ? $decoded : explode(',', $rawCompIds);
+			}
+			$meta['composerIds'] = is_array($rawCompIds) ? $rawCompIds : [];
+		}
+		$syncSongComposers = filter_var($this->request->getParam('syncSongComposers', false), FILTER_VALIDATE_BOOLEAN);
+
+		$result = $this->entityService->updateWorkMeta($user, $libraryId, $id, $meta, $syncSongComposers);
+		if ($result === null) {
+			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		}
+		return new DataResponse($result);
 	}
 
 	#[NoAdminRequired]
