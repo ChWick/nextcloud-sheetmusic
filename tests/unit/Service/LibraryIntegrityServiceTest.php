@@ -1462,10 +1462,6 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		self::assertTrue($result['success']);
 		self::assertSame(1, $result['fixedCount']);
 
-		$filesInDb = $database->query('SELECT * FROM Files WHERE SongId = 1')->fetchAll();
-		self::assertCount(1, $filesInDb);
-		self::assertSame('Moonlight Sonata.pdf', $filesInDb[0]['Path']);
-
 		$filesInNc = $this->songFileMapper->findAllForSong(1);
 		self::assertCount(1, $filesInNc);
 		self::assertSame(101, $filesInNc[0]->fileId);
@@ -1827,10 +1823,10 @@ final class LibraryIntegrityServiceTest extends TestCase {
 		self::assertTrue($fixResult['success']);
 		self::assertSame(1, $fixResult['fixedCount']);
 
-		// Verify Files row in SQLite database was updated to the orphan file path
-		$filesInDb = $database->query('SELECT * FROM Files WHERE SongId = 1')->fetchAll();
-		self::assertCount(1, $filesInDb);
-		self::assertSame('Moonlight Sonata.pdf', $filesInDb[0]['Path']);
+		// Verify internal song file record was updated to the orphan file node
+		$filesInNc = $this->songFileMapper->findAllForSong(1);
+		self::assertCount(1, $filesInNc);
+		self::assertSame(101, $filesInNc[0]->fileId);
 
 		unlink($fixture['path']);
 	}

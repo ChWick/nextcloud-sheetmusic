@@ -16,9 +16,7 @@ use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsTableHelper;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -82,26 +80,6 @@ class LibraryIntegrityFixer {
 					$this->internalSongFileMapper->delete($fileId, hardDelete: false);
 					$fixed++;
 				}
-			}
-
-			try {
-				['databasePath' => $databasePath] = $this->getUserLibraryContext($libraryId, $userId);
-				if ($databasePath !== '' && file_exists($databasePath)) {
-					$db = new \PDO('sqlite:' . $databasePath);
-					$db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-					if (MobileSheetsTableHelper::tableExists($db, 'Files')) {
-						$stmt = $db->prepare('DELETE FROM Files WHERE Id = :id OR (Path = :path AND :path != \'\')');
-						$stmt->execute([
-							':id' => $fileId ?? -1,
-							':path' => $path ?? '',
-						]);
-						if ($stmt->rowCount() > 0) {
-							$fixed += $stmt->rowCount();
-						}
-					}
-				}
-			} catch (\Throwable $e) {
-				$this->logger->warning('Could not remove file from SQLite database: ' . $e->getMessage());
 			}
 
 			if ($fixed > 0) {
@@ -210,8 +188,7 @@ class LibraryIntegrityFixer {
 		}
 
 		if ($issueType === IntegrityIssue::TYPE_INVALID_NAMING_RULE && $songId !== null) {
-			['user' => $user, 'databasePath' => $databasePath, 'targetFolder' => $targetFolder] = $this->getUserLibraryContext($libraryId, $userId);
-			$hashCodes = MobileSheetsHashCodesFile::forDatabase($databasePath, $this->logger);
+			['user' => $user, 'targetFolder' => $targetFolder] = $this->getUserLibraryContext($libraryId, $userId);
 
 			$song = $this->internalSongMapper->findSong($songId, $user);
 			if ($song !== null) {
@@ -237,10 +214,8 @@ class LibraryIntegrityFixer {
 			}
 
 			try {
-				$this->fileManager->regenerateSongFilePaths($songId, $user, $targetFolder, $databasePath, $hashCodes);
-				$hashCodes?->save();
+				$this->fileManager->regenerateSongFilePaths($songId, $user, $targetFolder);
 				$this->libraryMapper->touch($libraryId);
-				$this->refreshFolderDatabaseAndHashcodes($targetFolder, $libraryId, $user);
 
 				return [
 					'success' => true,
@@ -265,7 +240,7 @@ class LibraryIntegrityFixer {
 			];
 		}
 
-		['user' => $user, 'databasePath' => $databasePath, 'targetFolder' => $targetFolder] = $this->getUserLibraryContext($libraryId, $userId);
+		['user' => $user] = $this->getUserLibraryContext($libraryId, $userId);
 		$issue = $this->findPdfMetadataMismatch($libraryId, $userId, $songId, $fileId);
 		if ($issue === null) {
 			return [
@@ -275,11 +250,8 @@ class LibraryIntegrityFixer {
 			];
 		}
 
-		$hashCodes = MobileSheetsHashCodesFile::forDatabase($databasePath, $this->logger);
-		$this->fixPdfMetadataMismatch($issue, $libraryId, $databasePath, $user, $hashCodes);
-		$hashCodes?->save();
+		$this->fixPdfMetadataMismatch($issue, $libraryId, $user);
 		$this->libraryMapper->touch($libraryId);
-		$this->refreshFolderDatabaseAndHashcodes($targetFolder, $libraryId, $user);
 
 		return [
 			'success' => true,
@@ -294,10 +266,9 @@ class LibraryIntegrityFixer {
 	 * @return array{success: bool, fixedCount: int, message: string}
 	 */
 	public function fixAllIssues(int $libraryId, string $userId, ?string $issueType = null, ?callable $onProgress = null): array {
-		['user' => $user, 'databasePath' => $databasePath, 'targetFolder' => $targetFolder] = $this->getUserLibraryContext($libraryId, $userId);
+		['user' => $user, 'targetFolder' => $targetFolder] = $this->getUserLibraryContext($libraryId, $userId);
 
 		$issues = $this->checkIntegrity($libraryId, $userId);
-		$hashCodes = MobileSheetsHashCodesFile::forDatabase($databasePath, $this->logger);
 
 		$fixedCount = 0;
 		$processedSongs = [];
@@ -339,7 +310,7 @@ class LibraryIntegrityFixer {
 					continue;
 				}
 				try {
-					$this->fileManager->regenerateSongFilePaths($issue->songId, $user, $targetFolder, $databasePath, $hashCodes);
+					$this->fileManager->regenerateSongFilePaths($issue->songId, $user, $targetFolder);
 					$processedSongs[$issue->songId] = true;
 					$fixedCount++;
 				} catch (\Throwable $e) {
@@ -423,7 +394,7 @@ class LibraryIntegrityFixer {
 							$songsByIdCache[$s->id] = $s;
 						}
 					}
-					$this->fixPdfMetadataMismatch($issue, $libraryId, $databasePath, $user, $hashCodes, $songsByIdCache[$issue->songId] ?? null);
+					$this->fixPdfMetadataMismatch($issue, $libraryId, $user, $songsByIdCache[$issue->songId] ?? null);
 					$fixedCount++;
 				} catch (\Throwable $e) {
 					$this->logger->warning(sprintf(
@@ -485,10 +456,8 @@ class LibraryIntegrityFixer {
 			$onProgress('finalizing', $totalFixable, $totalFixable, 'Finalizing changes...');
 		}
 
-		$hashCodes?->save();
 		if ($fixedCount > 0) {
 			$this->libraryMapper->touch($libraryId);
-			$this->refreshFolderDatabaseAndHashcodes($targetFolder, $libraryId, $user);
 		}
 
 		$success = $fixedCount > 0 || empty($errors);
@@ -510,64 +479,48 @@ class LibraryIntegrityFixer {
 	}
 
 	public function fixPageCountMismatch(int $libraryId, string $userId, int $fileId): array {
-		$fileRecord = $this->internalSongFileMapper->findById($fileId);
-		if ($fileRecord === null) {
-			return [
-				'success' => false,
-				'fixedCount' => 0,
-				'message' => 'Song file record not found.',
-			];
-		}
-
-		$user = null;
-		$targetFolder = null;
-		try {
-			['user' => $user, 'targetFolder' => $targetFolder] = $this->getUserLibraryContext($libraryId, $userId);
-		} catch (\Throwable) {
-			try {
-				$userFolder = $this->rootFolder->getUserFolder($userId);
-				$user = $userFolder->getOwner();
-			} catch (\Throwable) {
+		return $this->updateSongFilePageMetadata($libraryId, $userId, $fileId, static function (InternalSongFile $fileRecord, int $actualPageCount): array {
+			if ($actualPageCount <= 0) {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'Could not determine physical page count from file.',
+				];
 			}
-		}
 
-		$actualPageCount = $user !== null ? $this->resolvePhysicalPageCount($fileRecord, $user, $targetFolder) : 0;
-		if ($actualPageCount <= 0) {
-			return [
-				'success' => false,
-				'fixedCount' => 0,
-				'message' => 'Could not determine physical page count from file.',
-			];
-		}
-
-		$fileRecord->pageCount = $actualPageCount;
-		$trimmedOrder = trim((string)($fileRecord->pageOrder ?? ''));
-		if ($trimmedOrder === '') {
-			$fileRecord->pageOrder = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf::pageOrder($actualPageCount);
-		}
-
-		$now = time();
-		$fileRecord->updatedAt = $now;
-		$this->internalSongFileMapper->update($fileRecord);
-
-		if ($fileRecord->songId > 0) {
-			$song = $this->internalSongMapper->findById($fileRecord->songId);
-			if ($song !== null) {
-				$song->updatedAt = $now;
-				$this->internalSongMapper->update($song);
+			$fileRecord->pageCount = $actualPageCount;
+			if (trim((string)($fileRecord->pageOrder ?? '')) === '') {
+				$fileRecord->pageOrder = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf::pageOrder($actualPageCount);
 			}
-		}
 
-		$this->libraryMapper->touch($libraryId);
-
-		return [
-			'success' => true,
-			'fixedCount' => 1,
-			'message' => sprintf('Updated page count to %d.', $actualPageCount),
-		];
+			return [
+				'success' => true,
+				'fixedCount' => 1,
+				'message' => sprintf('Updated page count to %d.', $actualPageCount),
+			];
+		});
 	}
 
 	public function fixStuckPageOrder(int $libraryId, string $userId, int $fileId): array {
+		return $this->updateSongFilePageMetadata($libraryId, $userId, $fileId, static function (InternalSongFile $fileRecord, int $actualPageCount): array {
+			$pageCount = $actualPageCount > 0 ? $actualPageCount : max(1, $fileRecord->pageCount);
+			$newOrder = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf::pageOrder($pageCount);
+			$fileRecord->pageOrder = $newOrder;
+			$fileRecord->pageCount = $pageCount;
+
+			return [
+				'success' => true,
+				'fixedCount' => 1,
+				'message' => sprintf('Reset page order to "%s".', $newOrder),
+			];
+		});
+	}
+
+	/**
+	 * @param callable(InternalSongFile, int): array{success: bool, fixedCount: int, message: string} $mutator
+	 * @return array{success: bool, fixedCount: int, message: string}
+	 */
+	private function updateSongFilePageMetadata(int $libraryId, string $userId, int $fileId, callable $mutator): array {
 		$fileRecord = $this->internalSongFileMapper->findById($fileId);
 		if ($fileRecord === null) {
 			return [
@@ -590,11 +543,11 @@ class LibraryIntegrityFixer {
 		}
 
 		$actualPageCount = $user !== null ? $this->resolvePhysicalPageCount($fileRecord, $user, $targetFolder) : 0;
-		$pageCount = $actualPageCount > 0 ? $actualPageCount : max(1, $fileRecord->pageCount);
+		$result = $mutator($fileRecord, $actualPageCount);
+		if (!$result['success']) {
+			return $result;
+		}
 
-		$newOrder = \OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdf::pageOrder($pageCount);
-		$fileRecord->pageOrder = $newOrder;
-		$fileRecord->pageCount = $pageCount;
 		$now = time();
 		$fileRecord->updatedAt = $now;
 		$this->internalSongFileMapper->update($fileRecord);
@@ -609,11 +562,7 @@ class LibraryIntegrityFixer {
 
 		$this->libraryMapper->touch($libraryId);
 
-		return [
-			'success' => true,
-			'fixedCount' => 1,
-			'message' => sprintf('Reset page order to "%s".', $newOrder),
-		];
+		return $result;
 	}
 
 	private function resolvePhysicalPageCount(InternalSongFile $fileRecord, IUser $user, ?Folder $targetFolder): int {
@@ -681,9 +630,7 @@ class LibraryIntegrityFixer {
 	public function fixPdfMetadataMismatch(
 		IntegrityIssue $issue,
 		int $libraryId,
-		string $databasePath,
 		\OCP\IUser $user,
-		?MobileSheetsHashCodesFile $hashCodes,
 		?\OCA\SheetMusic\Db\Song $preloadedSong = null,
 	): void {
 		if ($issue->songId === null || $issue->fileId === null) {
@@ -697,7 +644,7 @@ class LibraryIntegrityFixer {
 
 		foreach ($song->files as $file) {
 			if ($file->id === $issue->fileId) {
-				$this->fileManager->syncMetadataIntoFile($song, $file, $user, $databasePath, $hashCodes);
+				$this->fileManager->syncMetadataIntoFile($song, $file, $user, '');
 				return;
 			}
 		}
@@ -777,10 +724,6 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => sprintf('Reset %d duplicate client_id record(s).', $fixed),
 			default => sprintf('Fixed %d record(s).', $fixed),
 		};
-	}
-
-	private function refreshFolderDatabaseAndHashcodes(Folder $targetFolder, int $libraryId, \OCP\IUser $user): void {
-		// No-op: live MobileSheets WebDAV sync / database export has been removed.
 	}
 
 	/**

@@ -16,10 +16,7 @@ use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Db\Song;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsHashCodesFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
-use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsTableHelper;
 use OCP\Files\Folder;
 use OCP\Files\Node;
 use OCP\IUser;
@@ -97,8 +94,7 @@ final class OrphanFileLinker {
 
 		$missingFiles = $this->findMissingFilesForSong($candidateSong, $user, $targetFolder, $targetFolderPath);
 		$this->linkInternalSongFile($libraryId, $candidateSong, $orphanNode, $missingFiles);
-		$this->syncLinkedFileToSqlite($databasePath, $candidateSong, $orphanNode, $cleanPath, $user, $targetFolderPath, $missingFiles);
-		$this->regenerateSongPathsIfEnabled($libraryId, $userId, $user, $targetFolder, $databasePath, $candidateSong->id);
+		$this->regenerateSongPathsIfEnabled($libraryId, $userId, $user, $targetFolder, $candidateSong->id);
 
 		return [
 			'success' => true,
@@ -164,115 +160,18 @@ final class OrphanFileLinker {
 		$this->libraryMapper->touch($libraryId);
 	}
 
-	/**
-	 * @param list<MobileSheetsFile> $missingFiles
-	 */
-	private function syncLinkedFileToSqlite(
-		string $databasePath,
-		Song $candidateSong,
-		Node $orphanNode,
-		string $cleanPath,
-		IUser $user,
-		string $targetFolderPath,
-		array $missingFiles,
-	): void {
-		if ($databasePath === '' || !file_exists($databasePath)) {
-			return;
-		}
-
-		try {
-			$db = new \PDO('sqlite:' . $databasePath);
-			$db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-			$tables = $db->query("SELECT name FROM sqlite_master WHERE type='table' AND name='Files'")->fetchAll();
-			if (empty($tables)) {
-				return;
-			}
-
-			$internalSong = $this->internalSongMapper->findById($candidateSong->id);
-			$sqliteSongId = $internalSong?->clientId;
-			if ($sqliteSongId === null && MobileSheetsTableHelper::tableExists($db, 'Songs')) {
-				$check = $db->prepare('SELECT Id FROM Songs WHERE Id = :id');
-				$check->execute([':id' => $candidateSong->id]);
-				if ($check->fetch() !== false) {
-					$sqliteSongId = $candidateSong->id;
-				}
-			}
-
-			if ($sqliteSongId === null) {
-				return;
-			}
-
-			$facts = MobileSheetsFileFacts::fromNode($orphanNode);
-			$fileType = InternalSongFile::determineFileType($cleanPath);
-			$updatedExisting = false;
-
-			foreach ($missingFiles as $mf) {
-				$mfPathObj = $this->pathResolver->fromStored($mf->path, $user);
-				$mfRel = ($mfPathObj !== null ? $this->pathResolver->relativeToFolder($mfPathObj->internal, $targetFolderPath) : null)
-					?? basename($mf->path);
-
-				$stmtFind = $db->prepare('SELECT Id FROM Files WHERE SongId = :songId AND (Path = :p1 OR Path = :p2 OR Id = :fid)');
-				$stmtFind->execute([
-					':songId' => $sqliteSongId,
-					':p1' => $mfRel,
-					':p2' => $mf->path,
-					':fid' => $mf->id,
-				]);
-				$row = $stmtFind->fetch();
-				if ($row !== false) {
-					$stmtUpdate = $db->prepare('UPDATE Files SET Path = :path, PageOrder = :pageOrder, FileSize = :fileSize, LastModified = :lastModified, Type = :type, SourceFilePageCount = :pageCount, FileHash = :fileHash WHERE Id = :id');
-					$stmtUpdate->execute([
-						':id' => $row['Id'],
-						':path' => $cleanPath,
-						':pageOrder' => $facts->pageOrder,
-						':fileSize' => $facts->fileSize,
-						':lastModified' => $facts->lastModified,
-						':type' => $fileType,
-						':pageCount' => $facts->sourceFilePageCount,
-						':fileHash' => $facts->fileHash,
-					]);
-					$updatedExisting = true;
-					break;
-				}
-			}
-
-			if (!$updatedExisting) {
-				$existing = $db->prepare('SELECT Id FROM Files WHERE SongId = :songId AND Path = :path');
-				$existing->execute([':songId' => $sqliteSongId, ':path' => $cleanPath]);
-				if ($existing->fetch() === false) {
-					$stmt = $db->prepare('INSERT INTO Files (SongId, Path, PageOrder, FileSize, LastModified, Source, Type, Password, SourceFilePageCount, FileHash, Width, Height) VALUES (:songId, :path, :pageOrder, :fileSize, :lastModified, 0, :type, \'\', :pageCount, :fileHash, 0, 0)');
-					$stmt->execute([
-						':songId' => $sqliteSongId,
-						':path' => $cleanPath,
-						':pageOrder' => $facts->pageOrder,
-						':fileSize' => $facts->fileSize,
-						':lastModified' => $facts->lastModified,
-						':type' => $fileType,
-						':pageCount' => $facts->sourceFilePageCount,
-						':fileHash' => $facts->fileHash,
-					]);
-				}
-			}
-		} catch (\Throwable $e) {
-			$this->logger->warning('Could not record orphan file in SQLite database: ' . $e->getMessage());
-		}
-	}
-
 	private function regenerateSongPathsIfEnabled(
 		int $libraryId,
 		string $userId,
 		IUser $user,
 		Folder $targetFolder,
-		string $databasePath,
 		int $songId,
 	): void {
 		if (!$this->libraryService->isAutoPathsEnabled($userId, $libraryId)) {
 			return;
 		}
-		$hashCodes = MobileSheetsHashCodesFile::forDatabase($databasePath, $this->logger);
 		try {
-			$this->fileManager->regenerateSongFilePaths($songId, $user, $targetFolder, $databasePath, $hashCodes);
-			$hashCodes?->save();
+			$this->fileManager->regenerateSongFilePaths($songId, $user, $targetFolder);
 		} catch (\Throwable $e) {
 			$this->logger->debug('Naming rule not applied after linking orphan file: ' . $e->getMessage());
 		}
