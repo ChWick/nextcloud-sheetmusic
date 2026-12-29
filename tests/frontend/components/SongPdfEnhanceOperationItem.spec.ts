@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SongPdfEnhanceOperationItem from '../../../src/components/song-pdf/SongPdfEnhanceOperationItem.vue'
 import type { AdaptiveThresholdOp, CompressionOp, GaussianOp, GrayLevelMappingOp } from '../../../src/components/song-pdf/scan-types'
 
@@ -55,9 +56,10 @@ describe('SongPdfEnhanceOperationItem.vue', () => {
 		const sliders = wrapper.findAll('input[type="range"]')
 		expect(sliders.length).toBe(2)
 
-		const select = wrapper.find('select')
+		const select = wrapper.findComponent(NcSelect)
 		expect(select.exists()).toBe(true)
-		await select.setValue('grayscale')
+		select.vm.$emit('update:modelValue', { value: 'grayscale', label: 'Convert to Grayscale' })
+		await wrapper.vm.$nextTick()
 		expect(wrapper.emitted('input')).toBeTruthy()
 		expect(wrapper.emitted('change')).toBeTruthy()
 	})
@@ -86,9 +88,10 @@ describe('SongPdfEnhanceOperationItem.vue', () => {
 		const sliders = wrapper.findAll('input[type="range"]')
 		expect(sliders.length).toBe(5) // windowSize, delta, softness, blackValue, whiteValue
 
-		const select = wrapper.find('select')
+		const select = wrapper.findComponent(NcSelect)
 		expect(select.exists()).toBe(true)
-		await select.setValue('preserveColor')
+		select.vm.$emit('update:modelValue', { value: 'preserveColor', label: 'Whiten Paper, Keep Colored Notes' })
+		await wrapper.vm.$nextTick()
 		expect(wrapper.emitted('input')).toBeTruthy()
 		expect(wrapper.emitted('change')).toBeTruthy()
 	})
@@ -114,14 +117,16 @@ describe('SongPdfEnhanceOperationItem.vue', () => {
 		expect(wrapper.text()).toContain('Image Compression')
 		expect(wrapper.text()).toContain('75%')
 
-		const formatSelect = wrapper.find('[data-test="compression-format-select"]')
+		const selects = wrapper.findAllComponents(NcSelect)
+		const formatSelect = selects.find((s) => s.attributes('data-test') === 'compression-format-select')
 		const qualitySlider = wrapper.find('[data-test="compression-quality-slider"]')
-		const colorModeSelect = wrapper.find('[data-test="compression-colormode-select"]')
-		expect(formatSelect.exists()).toBe(true)
+		const colorModeSelect = selects.find((s) => s.attributes('data-test') === 'compression-colormode-select')
+		expect(formatSelect?.exists()).toBe(true)
 		expect(qualitySlider.exists()).toBe(true)
-		expect(colorModeSelect.exists()).toBe(true)
+		expect(colorModeSelect?.exists()).toBe(true)
 
-		await formatSelect.setValue('grayscale-8bit')
+		formatSelect!.vm.$emit('update:modelValue', { value: 'grayscale-8bit', label: '8-bit Grayscale (256 shades)' })
+		await wrapper.vm.$nextTick()
 		expect(wrapper.emitted('input')).toBeTruthy()
 		expect(wrapper.emitted('change')).toBeTruthy()
 		// Quality slider is hidden when format is lossless 8-bit grayscale

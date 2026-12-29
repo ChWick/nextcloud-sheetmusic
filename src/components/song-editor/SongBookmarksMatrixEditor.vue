@@ -316,13 +316,13 @@ function unmapFile(bmIndex: number, fileId: number | string) {
 }
 
 .coverageComplete {
-	background: rgba(46, 125, 50, 0.14);
-	color: var(--color-text-success, var(--color-success-text));
+	background: var(--color-success);
+	color: var(--color-success-text, var(--color-element-success));
 }
 
 .coveragePartial {
-	background: rgba(230, 81, 0, 0.14);
-	color: var(--color-warning-text);
+	background: var(--color-warning);
+	color: var(--color-warning-text, var(--color-element-warning));
 }
 
 .partsGrid {
@@ -387,8 +387,8 @@ function unmapFile(bmIndex: number, fileId: number | string) {
 .unmappedPill {
 	padding: 1px 6px;
 	border-radius: 999px;
-	background: rgba(230, 81, 0, 0.14);
-	color: var(--color-warning-text);
+	background: var(--color-warning);
+	color: var(--color-warning-text, var(--color-element-warning));
 	font-size: 0.72rem;
 	font-weight: 600;
 	white-space: nowrap;

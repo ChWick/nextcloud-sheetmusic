@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SongInlineEditableCell from '../../../src/components/songs/SongInlineEditableCell.vue'
 
 vi.mock('@nextcloud/l10n', () => ({
@@ -74,11 +75,12 @@ describe('SongInlineEditableCell.vue', () => {
 		const triggerBtn = wrapper.find('[data-test="inline-edit-stars-btn"]')
 		await triggerBtn.trigger('click')
 
-		const select = wrapper.find('[data-test="inline-edit-select"]')
+		const select = wrapper.findComponent(NcSelect)
 		expect(select.exists()).toBe(true)
-		expect((select.element as HTMLSelectElement).value).toBe('3')
+		expect((select.props('modelValue') as { value: number } | null)?.value).toBe(3)
 
-		await select.setValue('5')
+		select.vm.$emit('update:modelValue', { value: 5, label: '5 Stars' })
+		await wrapper.vm.$nextTick()
 		expect(wrapper.emitted('save')?.[0]).toEqual([5])
 	})
 

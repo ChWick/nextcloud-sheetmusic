@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 import ArrowDown from 'vue-material-design-icons/ArrowDown.vue'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
@@ -20,6 +23,46 @@ const emit = defineEmits<{
 	input: []
 	change: []
 }>()
+
+interface SelectOption<T extends string = string> {
+	value: T
+	label: string
+}
+
+const grayLevelColorModeOptions = computed<SelectOption<GrayLevelMappingOp['colorMode']>[]>(() => [
+	{ value: 'color', label: t('sheetmusic', 'Preserve Color Tones') },
+	{ value: 'grayscale', label: t('sheetmusic', 'Convert to Grayscale') },
+])
+
+const adaptiveColorModeOptions = computed<SelectOption<AdaptiveThresholdOp['colorMode']>[]>(() => [
+	{ value: 'binarize', label: t('sheetmusic', 'Binarize (Black & White)') },
+	{ value: 'preserveColor', label: t('sheetmusic', 'Whiten Paper, Keep Colored Notes') },
+])
+
+const compressionFormatOptions = computed<SelectOption<CompressionOp['format']>[]>(() => [
+	{ value: 'jpeg', label: t('sheetmusic', 'JPEG (Lossy DCT)') },
+	{ value: 'grayscale-8bit', label: t('sheetmusic', '8-bit Grayscale (256 shades)') },
+	{ value: 'grayscale-4bit', label: t('sheetmusic', '4-bit Grayscale (16 shades)') },
+	{ value: 'grayscale-2bit', label: t('sheetmusic', '2-bit Grayscale (4 shades)') },
+	{ value: 'bw-1bit', label: t('sheetmusic', '1-bit B&W (2 shades)') },
+	{ value: 'rgb-24bit', label: t('sheetmusic', '24-bit RGB (Lossless Color)') },
+])
+
+const compressionColorModeOptions = computed<SelectOption<CompressionOp['colorMode']>[]>(() => [
+	{ value: 'grayscale', label: t('sheetmusic', 'Grayscale (8-bit)') },
+	{ value: 'color', label: t('sheetmusic', 'Color (24-bit YCbCr)') },
+])
+
+function findOption<T extends string>(options: SelectOption<T>[], value: T): SelectOption<T> | null {
+	return options.find((opt) => opt.value === value) ?? options[0] ?? null
+}
+
+function updateOperationProp<K extends string, V extends string>(op: any, key: K, opt: SelectOption<V> | null) {
+	if (!opt) return
+	op[key] = opt.value
+	emit('input')
+	emit('change')
+}
 </script>
 
 <template>
@@ -27,11 +70,11 @@ const emit = defineEmits<{
 		<!-- Op Card Header -->
 		<div :class="$style.opHeader">
 			<div :class="$style.opTitleRow">
-				<input
+				<NcCheckboxRadioSwitch
+					:model-value="operation.enabled"
 					type="checkbox"
-					:checked="operation.enabled"
 					:title="t('sheetmusic', 'Toggle operation')"
-					@change="emit('toggle')" />
+					@update:model-value="emit('toggle')" />
 				<strong :class="$style.opName">
 					{{ index + 1 }}.
 					{{
@@ -92,7 +135,7 @@ const emit = defineEmits<{
 						step="2"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 			</template>
 
@@ -110,7 +153,7 @@ const emit = defineEmits<{
 						max="255"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">
@@ -124,17 +167,18 @@ const emit = defineEmits<{
 						max="255"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">{{ t('sheetmusic', 'Color Mode:') }}</label>
-					<select
-						v-model="(operation as GrayLevelMappingOp).colorMode"
+					<NcSelect
+						:model-value="findOption(grayLevelColorModeOptions, (operation as GrayLevelMappingOp).colorMode)"
+						:options="grayLevelColorModeOptions"
+						:clearable="false"
+						label="label"
+						:input-label="t('sheetmusic', 'Color Mode:')"
 						:class="$style.select"
-						@change="emit('input'); emit('change')">
-						<option value="color">{{ t('sheetmusic', 'Preserve Color Tones') }}</option>
-						<option value="grayscale">{{ t('sheetmusic', 'Convert to Grayscale') }}</option>
-					</select>
+						@update:model-value="updateOperationProp(operation, 'colorMode', $event)" />
 				</div>
 			</template>
 
@@ -153,7 +197,7 @@ const emit = defineEmits<{
 						step="2"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">
@@ -167,7 +211,7 @@ const emit = defineEmits<{
 						max="40"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">
@@ -187,7 +231,7 @@ const emit = defineEmits<{
 						:class="$style.slider"
 						data-test="threshold-softness-slider"
 						@input="(operation as AdaptiveThresholdOp).softness = Number(($event.target as HTMLInputElement).value); emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">
@@ -201,7 +245,7 @@ const emit = defineEmits<{
 						max="100"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">
@@ -215,17 +259,18 @@ const emit = defineEmits<{
 						max="255"
 						:class="$style.slider"
 						@input="emit('input')"
-						@change="emit('change')" />
+						@change="emit('change')" >
 				</div>
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">{{ t('sheetmusic', 'Output Mode:') }}</label>
-					<select
-						v-model="(operation as AdaptiveThresholdOp).colorMode"
+					<NcSelect
+						:model-value="findOption(adaptiveColorModeOptions, (operation as AdaptiveThresholdOp).colorMode)"
+						:options="adaptiveColorModeOptions"
+						:clearable="false"
+						label="label"
+						:input-label="t('sheetmusic', 'Output Mode:')"
 						:class="$style.select"
-						@change="emit('input'); emit('change')">
-						<option value="binarize">{{ t('sheetmusic', 'Binarize (Black & White)') }}</option>
-						<option value="preserveColor">{{ t('sheetmusic', 'Whiten Paper, Keep Colored Notes') }}</option>
-					</select>
+						@update:model-value="updateOperationProp(operation, 'colorMode', $event)" />
 				</div>
 			</template>
 
@@ -233,18 +278,15 @@ const emit = defineEmits<{
 			<template v-else-if="operation.type === 'compression'">
 				<div :class="$style.paramRow">
 					<label :class="$style.paramLabel">{{ t('sheetmusic', 'Compression Format / Bit Depth:') }}</label>
-					<select
-						v-model="(operation as CompressionOp).format"
+					<NcSelect
+						:model-value="findOption(compressionFormatOptions, (operation as CompressionOp).format)"
+						:options="compressionFormatOptions"
+						:clearable="false"
+						label="label"
+						:input-label="t('sheetmusic', 'Compression Format / Bit Depth:')"
 						:class="$style.select"
 						data-test="compression-format-select"
-						@change="emit('input'); emit('change')">
-						<option value="jpeg">{{ t('sheetmusic', 'JPEG (Lossy DCT)') }}</option>
-						<option value="grayscale-8bit">{{ t('sheetmusic', '8-bit Grayscale (256 shades)') }}</option>
-						<option value="grayscale-4bit">{{ t('sheetmusic', '4-bit Grayscale (16 shades)') }}</option>
-						<option value="grayscale-2bit">{{ t('sheetmusic', '2-bit Grayscale (4 shades)') }}</option>
-						<option value="bw-1bit">{{ t('sheetmusic', '1-bit B&W (2 shades)') }}</option>
-						<option value="rgb-24bit">{{ t('sheetmusic', '24-bit RGB (Lossless Color)') }}</option>
-					</select>
+						@update:model-value="updateOperationProp(operation, 'format', $event)" />
 				</div>
 				<template v-if="(operation as CompressionOp).format === 'jpeg'">
 					<div :class="$style.paramRow">
@@ -261,18 +303,19 @@ const emit = defineEmits<{
 							:class="$style.slider"
 							data-test="compression-quality-slider"
 							@input="emit('input')"
-							@change="emit('change')" />
+							@change="emit('change')" >
 					</div>
 					<div :class="$style.paramRow">
 						<label :class="$style.paramLabel">{{ t('sheetmusic', 'JPEG Color Space:') }}</label>
-						<select
-							v-model="(operation as CompressionOp).colorMode"
+						<NcSelect
+							:model-value="findOption(compressionColorModeOptions, (operation as CompressionOp).colorMode)"
+							:options="compressionColorModeOptions"
+							:clearable="false"
+							label="label"
+							:input-label="t('sheetmusic', 'JPEG Color Space:')"
 							:class="$style.select"
 							data-test="compression-colormode-select"
-							@change="emit('input'); emit('change')">
-							<option value="grayscale">{{ t('sheetmusic', 'Grayscale (8-bit)') }}</option>
-							<option value="color">{{ t('sheetmusic', 'Color (24-bit YCbCr)') }}</option>
-						</select>
+							@update:model-value="updateOperationProp(operation, 'colorMode', $event)" />
 					</div>
 				</template>
 			</template>
@@ -371,11 +414,17 @@ const emit = defineEmits<{
 }
 
 .select {
-	padding: 4px;
-	border-radius: 4px;
-	border: 1px solid var(--color-border);
-	font-size: 12px;
-	background: var(--color-main-background);
-	color: var(--color-main-text);
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+}
+
+.select :global(.input-field),
+.select :global(.input-field__main-wrapper),
+.select :global(.vs__dropdown-toggle) {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+	margin: 0;
 }
 </style>

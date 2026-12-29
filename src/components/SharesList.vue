@@ -158,8 +158,9 @@ const emit = defineEmits<{
 }
 
 .badgeWrite {
-	background-color: rgba(0, 130, 200, 0.15);
-	color: var(--color-primary-element);
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	border: 1px solid var(--color-primary-element);
 }
 
 .badgeGroup {

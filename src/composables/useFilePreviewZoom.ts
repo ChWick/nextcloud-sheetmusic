@@ -85,8 +85,11 @@ export function useFilePreviewZoom(opts: UseFilePreviewZoomOptions) {
 		}
 	}
 
-	function onZoomSelect(event: Event) {
-		setZoomValue((event.target as HTMLSelectElement).value)
+	function onZoomSelect(eventOrValue: Event | string) {
+		const value = typeof eventOrValue === 'string'
+			? eventOrValue
+			: (eventOrValue.target as HTMLSelectElement).value
+		setZoomValue(value)
 	}
 
 	function zoomIn() {

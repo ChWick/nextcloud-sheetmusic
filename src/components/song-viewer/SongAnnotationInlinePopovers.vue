@@ -2,8 +2,9 @@
 import type { SheetAnnotation } from '../../types/annotation'
 import type { Bookmark } from '../../types/song'
 import { LINK_LABEL_PRESETS, type LinkMarkerStyle } from '../../utils/annotationLinks'
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 
 export interface PendingTextEdit {
 	mode: 'create' | 'edit'
@@ -53,14 +54,24 @@ const emit = defineEmits<{
 	'cancel-link': []
 }>()
 
-function applyBookmarkTarget(event: Event) {
-	const value = (event.target as HTMLSelectElement).value
-	if (!value) return
-	const idx = Number.parseInt(value, 10)
-	const bm = props.bookmarks[idx]
-	if (!bm) return
-	emit('update:pendingLinkPage', bm.pageNum)
-	emit('update:pendingLinkLabel', bm.name)
+interface BookmarkTargetOption {
+	index: number
+	label: string
+	bookmark: Bookmark
+}
+
+const bookmarkOptions = computed<BookmarkTargetOption[]>(() =>
+	props.bookmarks.map((bm, index) => ({
+		index,
+		label: `${bm.name} (p. ${bm.pageNum})`,
+		bookmark: bm,
+	})),
+)
+
+function applyBookmarkTarget(option: BookmarkTargetOption | null) {
+	if (!option) return
+	emit('update:pendingLinkPage', option.bookmark.pageNum)
+	emit('update:pendingLinkLabel', option.bookmark.name)
 }
 
 const textInputRef = ref<HTMLTextAreaElement | null>(null)
@@ -194,22 +205,20 @@ watch(
 					:max="totalPages"
 					class="sheetmusic-inline-input"
 					data-test="annotation-link-page-input"
-					@input="emit('update:pendingLinkPage', Number(($event.target as HTMLInputElement).value))" />
+					@input="emit('update:pendingLinkPage', Number(($event.target as HTMLInputElement).value))" >
 			</label>
 			<label v-if="bookmarks.length > 0">
 				<span>{{ t('sheetmusic', 'Or bookmark') }}</span>
-				<select
-					class="sheetmusic-inline-input"
+				<NcSelect
+					:model-value="null"
+					:options="bookmarkOptions"
+					:clearable="false"
+					label="label"
+					:placeholder="t('sheetmusic', 'Pick bookmark…')"
+					:input-label="t('sheetmusic', 'Or bookmark')"
+					class="sheetmusic-inline-select"
 					data-test="annotation-link-bookmark-select"
-					@change="applyBookmarkTarget">
-					<option value="">{{ t('sheetmusic', 'Pick bookmark…') }}</option>
-					<option
-						v-for="(bm, idx) in bookmarks"
-						:key="`${bm.name}-${bm.pageNum}-${idx}`"
-						:value="String(idx)">
-						{{ bm.name }} (p. {{ bm.pageNum }})
-					</option>
-				</select>
+					@update:model-value="applyBookmarkTarget" />
 			</label>
 			<label>
 				<span>{{ t('sheetmusic', 'Button label') }}</span>
@@ -219,7 +228,7 @@ watch(
 					:placeholder="t('sheetmusic', 'e.g. To Coda')"
 					class="sheetmusic-inline-input"
 					data-test="annotation-link-label-input"
-					@input="emit('update:pendingLinkLabel', ($event.target as HTMLInputElement).value)" />
+					@input="emit('update:pendingLinkLabel', ($event.target as HTMLInputElement).value)" >
 			</label>
 			<div class="sheetmusic-inline-presets" data-test="annotation-link-presets">
 				<button

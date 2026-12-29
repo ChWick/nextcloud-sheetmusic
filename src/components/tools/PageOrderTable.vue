@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import RotateLeft from 'vue-material-design-icons/RotateLeft.vue'
 import FormatListNumbered from 'vue-material-design-icons/FormatListNumbered.vue'
@@ -19,7 +20,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	'toggle-select': [id: number]
-	'select-all': [all: boolean]
 	'reset-item': [item: PageOrderAuditItem]
 	'edit-item': [item: PageOrderAuditItem]
 	'open-song': [songId: number]
@@ -28,6 +28,29 @@ const emit = defineEmits<{
 // Pagination
 const pageSize = ref(25)
 const currentPage = ref(1)
+
+interface PageSizeOption {
+	value: number
+	label: string
+}
+
+const pageSizeOptions = computed<PageSizeOption[]>(() => [
+	{ value: 10, label: '10' },
+	{ value: 25, label: '25' },
+	{ value: 50, label: '50' },
+	{ value: 100, label: '100' },
+	{ value: -1, label: t('sheetmusic', 'All') },
+])
+
+const selectedPageSizeOption = computed<PageSizeOption>(() =>
+	pageSizeOptions.value.find((opt) => opt.value === pageSize.value) ?? pageSizeOptions.value[1],
+)
+
+function onPageSizeSelect(opt: PageSizeOption | null) {
+	if (!opt) return
+	pageSize.value = opt.value
+	currentPage.value = 1
+}
 
 const totalPages = computed(() => {
 	if (pageSize.value <= 0 || props.items.length === 0) return 1
@@ -216,17 +239,15 @@ function nextPage() {
 			<div :class="$style.paginationControls">
 				<label :class="$style.pageSizeLabel">
 					<span>{{ t('sheetmusic', 'Rows:') }}</span>
-					<select
-						v-model.number="pageSize"
+					<NcSelect
+						:model-value="selectedPageSizeOption"
+						:options="pageSizeOptions"
+						:clearable="false"
+						label="label"
+						:input-label="t('sheetmusic', 'Rows per page')"
 						:class="$style.pageSizeSelect"
 						data-test="page-size-select"
-						@change="currentPage = 1">
-						<option :value="10">10</option>
-						<option :value="25">25</option>
-						<option :value="50">50</option>
-						<option :value="100">100</option>
-						<option :value="-1">{{ t('sheetmusic', 'All') }}</option>
-					</select>
+						@update:model-value="onPageSizeSelect" />
 				</label>
 
 				<div v-if="totalPages > 1" :class="$style.pageNav">
@@ -467,12 +488,17 @@ function nextPage() {
 }
 
 .pageSizeSelect {
-	padding: 4px 8px;
-	border-radius: var(--border-radius, 6px);
-	border: 1px solid var(--color-border, #ccc);
-	background: var(--color-main-background, #fff);
-	color: var(--color-main-text, #222);
-	font-size: 0.85rem;
+	min-width: 90px;
+	max-width: 120px;
+}
+
+.pageSizeSelect :global(.input-field),
+.pageSizeSelect :global(.input-field__main-wrapper),
+.pageSizeSelect :global(.vs__dropdown-toggle) {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+	margin: 0;
 }
 
 .pageNav {

@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import FilePreviewerToolbar from '../../../src/components/file-preview/FilePreviewerToolbar.vue'
 
 describe('FilePreviewerToolbar.vue', () => {
@@ -21,7 +22,9 @@ describe('FilePreviewerToolbar.vue', () => {
 		expect(wrapper.text()).toContain('Page 2 of 5')
 		expect(wrapper.get('button[aria-label="Previous page"]').exists()).toBe(true)
 		expect(wrapper.get('button[aria-label="Two pages side-by-side"]').exists()).toBe(true)
-		expect(wrapper.get('select[aria-label="Zoom level"]').exists()).toBe(true)
+		const zoomSelect = wrapper.findComponent(NcSelect)
+		expect(zoomSelect.exists()).toBe(true)
+		expect(zoomSelect.props('inputLabel')).toBe('Zoom level')
 		expect(wrapper.get('button[aria-label="Open in external viewer"]').exists()).toBe(true)
 	})
 

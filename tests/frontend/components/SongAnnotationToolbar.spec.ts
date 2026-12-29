@@ -5,6 +5,7 @@
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SongAnnotationToolbar from '../../../src/components/song-viewer/SongAnnotationToolbar.vue'
 import type { EditorToolStyle } from '../../../src/composables/useAnnotationEditor'
 
@@ -54,11 +55,12 @@ describe('SongAnnotationToolbar.vue', () => {
 			},
 		})
 
-		const select = wrapper.find('[data-test="annotation-music-font-select"]')
+		const select = wrapper.findComponent(NcSelect)
 		expect(select.exists()).toBe(true)
-		expect((select.element as HTMLSelectElement).value).toBe('bravura')
+		expect((select.props('modelValue') as { id: string } | null)?.id).toBe('bravura')
 
-		await select.setValue('petaluma')
+		select.vm.$emit('update:modelValue', { id: 'petaluma', label: 'Petaluma (Handwritten)' })
+		await wrapper.vm.$nextTick()
 		expect(wrapper.emitted('update:musicFont')?.[0]).toEqual(['petaluma'])
 	})
 

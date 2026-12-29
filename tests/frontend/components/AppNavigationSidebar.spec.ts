@@ -5,6 +5,7 @@
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import AppNavigationSidebar from '../../../src/components/AppNavigationSidebar.vue'
 import type { Library } from '../../../src/types/library'
 
@@ -46,8 +47,10 @@ describe('AppNavigationSidebar.vue', () => {
 			global: { stubs },
 		})
 
-		const select = wrapper.find('[data-test="library-selector"]')
-		await select.setValue('2')
+		const select = wrapper.findComponent(NcSelect)
+		expect(select.exists()).toBe(true)
+		select.vm.$emit('update:modelValue', { id: 2, label: '/Choir' })
+		await wrapper.vm.$nextTick()
 		expect(wrapper.emitted('select-library')?.[0]).toEqual([2])
 
 		expect(wrapper.find('.nav-item[data-name="Setlists"]').attributes('data-active')).toBe('true')

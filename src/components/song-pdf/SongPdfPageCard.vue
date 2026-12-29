@@ -47,6 +47,8 @@ const props = withDefaults(
 		isEnhanced: false,
 		isDeleted: false,
 		rotationDeg: 0,
+		pageCrop: undefined,
+		thumbnailSize: 'medium',
 		cropIndicatorText: '',
 		enhanceIndicatorText: '',
 		pageSegments: () => [],
@@ -147,7 +149,7 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 				<div
 					:ref="(el) => emit('set-container-ref', pageNum, el as HTMLElement | null)"
 					:class="$style.thumbnailSlot"
-					:data-page-num="pageNum"></div>
+					:data-page-num="pageNum"/>
 				<div
 					v-if="cropOverlayStyle"
 					:class="$style.cropPreviewFrame"
@@ -602,8 +604,8 @@ const formattedRotation = computed(() => `${Math.round(props.rotationDeg * 10) /
 
 .deletedBadge {
 	flex-shrink: 0;
-	background-color: rgba(220, 38, 38, 0.15);
-	color: #dc2626;
+	background-color: var(--color-error);
+	color: var(--color-error-text, var(--color-element-error));
 	padding: 1px 5px;
 	border-radius: 10px;
 	font-size: 11px;

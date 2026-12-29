@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SongTableView from '../../../src/components/songs/SongTableView.vue'
 import type { Song } from '../../../src/types/song'
 import { buildSongGroupVisuals } from '../../../src/utils/song-group-visuals'
@@ -170,8 +171,10 @@ describe('SongTableView.vue', () => {
 
 		const starsBtn = firstRow.find('[data-test="inline-edit-stars-btn"]')
 		await starsBtn.trigger('click')
-		const starsSelect = firstRow.find('[data-test="inline-edit-select"]')
-		await starsSelect.setValue('4')
+		const starsSelect = firstRow.findComponent(NcSelect)
+		expect(starsSelect.exists()).toBe(true)
+		starsSelect.vm.$emit('update:modelValue', { value: 4, label: '4' })
+		await wrapper.vm.$nextTick()
 
 		expect(wrapper.emitted('inline-update-song')?.[1]).toEqual([
 			songs[1],

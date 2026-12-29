@@ -7,6 +7,7 @@ import { buildStampFromDrawingAnnotation } from '../../utils/customStamps'
 import { MUSIC_FONT_OPTIONS, type MusicFontId } from '../../utils/musicFont'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import ViewportPopover from '../ViewportPopover.vue'
 import Check from 'vue-material-design-icons/Check.vue'
@@ -88,6 +89,16 @@ const showStampMenu = ref(false)
 const showCustomStampDialog = ref(false)
 const pendingStampDraft = ref<{ svg: string; aspectRatio: number; name?: string } | null>(null)
 const showStylusDialog = ref(false)
+
+const selectedMusicFontOption = computed(() =>
+	MUSIC_FONT_OPTIONS.find((opt) => opt.id === props.musicFont) ?? MUSIC_FONT_OPTIONS[0],
+)
+
+function onMusicFontSelect(opt: (typeof MUSIC_FONT_OPTIONS)[number] | null) {
+	if (opt) {
+		emit('update:musicFont', opt.id)
+	}
+}
 const showOverflowMenu = ref(false)
 const toolbarRef = ref<HTMLElement | null>(null)
 const toolbarWidth = ref(0)
@@ -348,21 +359,16 @@ function closeCustomStampDialog() {
 					@update-selected-layers="emit('update-selected-layers', $event)"
 					@toggle-selected-layer="emit('toggle-selected-layer', $event)" />
 
-				<select
+				<NcSelect
 					v-if="!overflowSecondary"
-					:value="musicFont"
+					:model-value="selectedMusicFontOption"
+					:options="MUSIC_FONT_OPTIONS"
+					:clearable="false"
+					label="label"
+					:input-label="t('sheetmusic', 'Music symbol font for this PDF')"
 					:class="$style.fontSelect"
-					:title="t('sheetmusic', 'Music symbol font for this PDF')"
-					:aria-label="t('sheetmusic', 'Music symbol font for this PDF')"
 					data-test="annotation-music-font-select"
-					@change="emit('update:musicFont', ($event.target as HTMLSelectElement).value as MusicFontId)">
-					<option
-						v-for="opt in MUSIC_FONT_OPTIONS"
-						:key="opt.id"
-						:value="opt.id">
-						{{ opt.label }}
-					</option>
-				</select>
+					@update:model-value="onMusicFontSelect" />
 
 				<button
 					v-if="!overflowSecondary"
@@ -426,20 +432,15 @@ function closeCustomStampDialog() {
 					</div>
 
 					<div v-if="overflowSecondary" :class="$style.overflowRow">
-						<select
-							:value="musicFont"
+						<NcSelect
+							:model-value="selectedMusicFontOption"
+							:options="MUSIC_FONT_OPTIONS"
+							:clearable="false"
+							label="label"
+							:input-label="t('sheetmusic', 'Music symbol font for this PDF')"
 							:class="[$style.fontSelect, $style.overflowSelect]"
-							:title="t('sheetmusic', 'Music symbol font for this PDF')"
-							:aria-label="t('sheetmusic', 'Music symbol font for this PDF')"
 							data-test="annotation-music-font-select"
-							@change="emit('update:musicFont', ($event.target as HTMLSelectElement).value as MusicFontId)">
-							<option
-								v-for="opt in MUSIC_FONT_OPTIONS"
-								:key="opt.id"
-								:value="opt.id">
-								{{ opt.label }}
-							</option>
-						</select>
+							@update:model-value="onMusicFontSelect" />
 					</div>
 
 					<div v-if="overflowSecondary" :class="$style.overflowActions">
@@ -583,17 +584,18 @@ button[type='button'].overflowActionBtn:hover {
 	background: var(--color-background-hover);
 }
 
-select.fontSelect {
-	width: auto;
-	height: var(--default-clickable-area, 44px);
+.fontSelect {
+	min-width: 130px;
+	max-width: 180px;
+}
+
+.fontSelect :global(.input-field),
+.fontSelect :global(.input-field__main-wrapper),
+.fontSelect :global(.vs__dropdown-toggle) {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
 	margin: 0;
-	padding: 0 10px;
-	border: 1px solid var(--color-border-dark, var(--color-border));
-	border-radius: var(--border-radius, 4px);
-	background: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.82rem;
-	cursor: pointer;
 }
 
 button[type='button'].toolBtn {

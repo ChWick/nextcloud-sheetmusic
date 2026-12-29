@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { computed, type Component } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import EyeOffOutline from 'vue-material-design-icons/EyeOffOutline.vue'
 import EyeOutline from 'vue-material-design-icons/EyeOutline.vue'
@@ -18,7 +19,7 @@ import type { DoublePageTurnMode } from '../../utils/page-turn'
 
 type PageLayoutMode = 'continuous' | 'single' | 'double'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
 	isPdf: boolean
 	currentPage: number
 	totalPages: number
@@ -45,7 +46,7 @@ const emit = defineEmits<{
 	nextPage: []
 	pageLayout: [mode: PageLayoutMode]
 	doublePageTurnMode: [mode: DoublePageTurnMode]
-	zoomSelect: [event: Event]
+	zoomSelect: [value: string]
 	zoomIn: []
 	zoomOut: []
 	fitWidth: []
@@ -59,6 +60,38 @@ const PAGE_LAYOUT_OPTIONS: Array<{ mode: PageLayoutMode; label: string; icon: Co
 	{ mode: 'single', label: t('sheetmusic', 'Single page'), icon: ViewDay },
 	{ mode: 'double', label: t('sheetmusic', 'Two pages side-by-side'), icon: ViewColumn },
 ]
+
+interface ZoomSelectOption {
+	value: string
+	label: string
+}
+
+const zoomOptions = computed<ZoomSelectOption[]>(() => {
+	const base: ZoomSelectOption[] = [
+		{ value: 'fit-width', label: t('sheetmusic', 'Fit width') },
+		{ value: 'fit-page', label: t('sheetmusic', 'Fit page') },
+		{ value: '0.5', label: '50%' },
+		{ value: '0.75', label: '75%' },
+		{ value: '1.0', label: '100%' },
+		{ value: '1.25', label: '125%' },
+		{ value: '1.5', label: '150%' },
+		{ value: '2.0', label: '200%' },
+	]
+	if (props.isCustomZoom) {
+		base.push({ value: 'custom', label: `${Math.round(props.displayScale * 100)}%` })
+	}
+	return base
+})
+
+const selectedZoomOption = computed<ZoomSelectOption | null>(() =>
+	zoomOptions.value.find((opt) => opt.value === props.zoomSelectValue) ?? zoomOptions.value[0] ?? null,
+)
+
+function onZoomOptionSelect(option: ZoomSelectOption | null) {
+	if (option) {
+		emit('zoomSelect', option.value)
+	}
+}
 </script>
 
 <template>
@@ -104,23 +137,14 @@ const PAGE_LAYOUT_OPTIONS: Array<{ mode: PageLayoutMode; label: string; icon: Co
 			</ResponsiveNcButton>
 
 			<div :class="$style.zoomSelector">
-				<select
-					:value="zoomSelectValue"
-					:aria-label="t('sheetmusic', 'Zoom level')"
+				<NcSelect
+					:model-value="selectedZoomOption"
+					:options="zoomOptions"
+					:clearable="false"
+					label="label"
+					:input-label="t('sheetmusic', 'Zoom level')"
 					:class="$style.zoomDropdown"
-					@change="emit('zoomSelect', $event)">
-					<option value="fit-width">{{ t('sheetmusic', 'Fit width') }}</option>
-					<option value="fit-page">{{ t('sheetmusic', 'Fit page') }}</option>
-					<option value="0.5">50%</option>
-					<option value="0.75">75%</option>
-					<option value="1.0">100%</option>
-					<option value="1.25">125%</option>
-					<option value="1.5">150%</option>
-					<option value="2.0">200%</option>
-					<option v-if="isCustomZoom" value="custom">
-						{{ Math.round(displayScale * 100) }}%
-					</option>
-				</select>
+					@update:model-value="onZoomOptionSelect" />
 			</div>
 
 			<ResponsiveNcButton
@@ -200,16 +224,21 @@ const PAGE_LAYOUT_OPTIONS: Array<{ mode: PageLayoutMode; label: string; icon: Co
 .zoomSelector {
 	display: flex;
 	align-items: center;
+	min-width: 120px;
 }
 
 .zoomDropdown {
-	height: var(--default-clickable-area, 44px);
-	padding: 0 10px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius, 4px);
-	background-color: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.85rem;
-	cursor: pointer;
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+}
+
+.zoomDropdown :global(.input-field),
+.zoomDropdown :global(.input-field__main-wrapper),
+.zoomDropdown :global(.vs__dropdown-toggle) {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+	margin: 0;
 }
 </style>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { translate as t } from '@nextcloud/l10n'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import ChevronLeftIcon from 'vue-material-design-icons/ChevronLeft.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import type { Bookmark } from '../../types/song'
@@ -77,11 +78,22 @@ function onSurfaceClick(event: MouseEvent) {
 	emit('pick-point', { x, y })
 }
 
-function onBookmarkChange(event: Event) {
-	const val = (event.target as HTMLSelectElement).value
-	if (!val) return
-	const bm = props.bookmarks[Number.parseInt(val, 10)]
-	if (bm) emit('select-bookmark', bm)
+interface BookmarkOption {
+	index: number
+	label: string
+	bookmark: Bookmark
+}
+
+const bookmarkOptions = computed<BookmarkOption[]>(() =>
+	props.bookmarks.map((bm, index) => ({
+		index,
+		label: `${bm.name} (p. ${bm.pageNum})`,
+		bookmark: bm,
+	})),
+)
+
+function onBookmarkSelect(opt: BookmarkOption | null) {
+	if (opt) emit('select-bookmark', opt.bookmark)
 }
 </script>
 
@@ -114,20 +126,17 @@ function onBookmarkChange(event: Event) {
 					<ChevronRightIcon :size="18" />
 				</button>
 			</div>
-			<select
+			<NcSelect
 				v-if="bookmarks.length > 0"
+				:model-value="null"
+				:options="bookmarkOptions"
+				:clearable="false"
+				label="label"
+				:placeholder="t('sheetmusic', 'Bookmark…')"
+				:input-label="t('sheetmusic', 'Jump target to bookmark')"
 				:class="$style.bmSelect"
-				:aria-label="t('sheetmusic', 'Jump target to bookmark')"
 				data-test="link-picker-bookmark-select"
-				@change="onBookmarkChange">
-				<option value="">{{ t('sheetmusic', 'Bookmark…') }}</option>
-				<option
-					v-for="(bm, idx) in bookmarks"
-					:key="`${bm.name}-${idx}`"
-					:value="String(idx)">
-					{{ bm.name }} (p. {{ bm.pageNum }})
-				</option>
-			</select>
+				@update:model-value="onBookmarkSelect" />
 		</div>
 		<div
 			:class="$style.canvasWrap"
@@ -176,11 +185,14 @@ function onBookmarkChange(event: Event) {
 }
 
 .paneBadgeSource {
-	background: #0082c9;
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text);
 }
 
 .paneBadgeTarget {
-	background: #e65100;
+	background: var(--color-warning);
+	color: var(--color-warning-text, var(--color-element-warning));
+	border: 1px solid var(--color-element-warning, var(--color-warning-text));
 }
 
 .pager {
@@ -204,12 +216,17 @@ button[type='button'].pageBtn {
 }
 
 .bmSelect {
-	height: 26px;
-	font-size: 0.78rem;
-	border: 1px solid var(--color-border);
-	border-radius: 4px;
-	background: var(--color-main-background);
-	color: var(--color-main-text);
+	min-width: 140px;
+	max-width: 220px;
+}
+
+.bmSelect :global(.input-field),
+.bmSelect :global(.input-field__main-wrapper),
+.bmSelect :global(.vs__dropdown-toggle) {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+	margin: 0;
 }
 
 .canvasWrap {
@@ -259,14 +276,14 @@ button[type='button'].pageBtn {
 }
 
 .sourcePin {
-	border: 2px solid #0082c9;
-	background: rgba(0, 130, 201, 0.22);
-	color: #0052cc;
+	border: 2px solid var(--color-primary-element);
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 
 .targetPin {
-	border: 2px solid #e65100;
-	background: rgba(230, 81, 0, 0.22);
-	color: #bf360c;
+	border: 2px solid var(--color-element-warning, var(--color-warning-text));
+	background: var(--color-warning);
+	color: var(--color-warning-text, var(--color-element-warning));
 }
 </style>

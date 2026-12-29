@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SongLinkPickerModal from '../../../src/components/song-viewer/SongLinkPickerModal.vue'
 
 vi.mock('../../../src/utils/file-binary', () => ({
@@ -35,9 +36,10 @@ describe('SongLinkPickerModal', () => {
 		expect(sourcePin.textContent?.trim()).toBe('→ p. 3')
 
 		// Select bookmark -> jumps to page 4 and fills label
-		const bmSelect = modal!.querySelector('[data-test="link-picker-bookmark-select"]') as HTMLSelectElement
-		bmSelect.value = '0'
-		bmSelect.dispatchEvent(new Event('change'))
+		const bmSelect = wrapper.findComponent(NcSelect)
+		expect(bmSelect.exists()).toBe(true)
+		const firstBookmarkOpt = (bmSelect.props('options') as unknown[])[0]
+		bmSelect.vm.$emit('update:modelValue', firstBookmarkOpt)
 		await wrapper.vm.$nextTick()
 		expect(modal!.querySelector('[data-test="link-picker-target-page"]')?.textContent).toContain('Page 4 / 4')
 		expect(sourcePin.textContent?.trim()).toBe('Coda')

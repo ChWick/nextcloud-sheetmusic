@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
+import { computed } from 'vue'
 import type { Library } from '../types/library'
 import { translate as t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -7,6 +8,7 @@ import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import AccountMusic from 'vue-material-design-icons/AccountMusic.vue'
 import AccountStar from 'vue-material-design-icons/AccountStar.vue'
 import BookIcon from 'vue-material-design-icons/Book.vue'
@@ -37,7 +39,7 @@ interface NavEntry {
 	icon: Component
 }
 
-defineProps<{
+const props = defineProps<{
 	libraries: Library[]
 	selectedLibrary: number
 	selectedView: string
@@ -72,10 +74,25 @@ const LIBRARY_NAV_ITEMS: NavEntry[] = [
 	{ view: 'arrangers', label: t('sheetmusic', 'Arrangers'), icon: AccountMusic },
 ]
 
-function onLibraryChange(event: Event) {
-	const value = Number((event.target as HTMLSelectElement).value)
-	if (Number.isFinite(value)) {
-		emit('select-library', value)
+interface LibrarySelectOption {
+	id: number
+	label: string
+}
+
+const libraryOptions = computed<LibrarySelectOption[]>(() =>
+	props.libraries.map((library) => ({
+		id: library.id,
+		label: props.formatLibraryOption(library),
+	})),
+)
+
+const selectedLibraryOption = computed<LibrarySelectOption | null>(() =>
+	libraryOptions.value.find((opt) => opt.id === props.selectedLibrary) ?? null,
+)
+
+function onLibraryChange(option: LibrarySelectOption | null) {
+	if (option && Number.isFinite(option.id)) {
+		emit('select-library', option.id)
 	}
 }
 </script>
@@ -89,17 +106,17 @@ function onLibraryChange(event: Event) {
 			<span v-if="isPublicShare" :class="[$style.librarySelect, $style.publicLibraryLabel]">
 				{{ publicLibraryPath ?? selectedLibraryPath }}
 			</span>
-			<select
+			<NcSelect
 				v-else
-				:value="selectedLibrary"
+				:model-value="selectedLibraryOption"
+				:options="libraryOptions"
+				:clearable="false"
+				label="label"
+				:input-label="t('sheetmusic', 'Select library')"
+				:placeholder="t('sheetmusic', 'Select library')"
 				:class="$style.librarySelect"
 				data-test="library-selector"
-				@change="onLibraryChange">
-				<option disabled value="-1">{{ t('sheetmusic', 'Select library') }}</option>
-				<option v-for="library in libraries" :key="library.id" :value="library.id">
-					{{ formatLibraryOption(library) }}
-				</option>
-			</select>
+				@update:model-value="onLibraryChange" />
 		</NcAppNavigationItem>
 
 		<template v-if="selectedLibrary >= 0">
@@ -233,8 +250,18 @@ function onLibraryChange(event: Event) {
 <style module>
 .librarySelect {
 	width: 100%;
-	padding: 8px;
-	margin: 8px 0;
+	min-width: 0;
+	max-width: 100%;
+	margin: 4px 0;
+}
+
+.librarySelect :global(.input-field),
+.librarySelect :global(.input-field__main-wrapper),
+.librarySelect :global(.vs__dropdown-toggle) {
+	min-width: 0;
+	max-width: 100%;
+	width: 100%;
+	margin: 0;
 }
 
 .publicLibraryLabel {

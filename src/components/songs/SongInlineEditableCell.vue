@@ -22,7 +22,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
-import { nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import DurationInput from '../song-editor/DurationInput.vue'
 import type { InlineEditableField } from './song-view-columns'
 
@@ -77,8 +77,18 @@ const draftDuration = ref<number | null>(null)
 const draftEntities = ref<any[]>([])
 const initialEntitiesSnapshot = ref<any[]>([])
 const inputRef = ref<HTMLInputElement | null>(null)
-const selectRef = ref<HTMLSelectElement | null>(null)
+const selectRef = ref<any>(null)
 const entitySelectRef = ref<any>(null)
+
+const selectedNumberOption = computed(() =>
+	props.options.find((opt) => opt.value === draftNumber.value) ?? null,
+)
+
+function onNumberSelect(opt: { value: number, label: string } | null) {
+	if (!opt) return
+	draftNumber.value = opt.value
+	commitEdit()
+}
 const durationInputRef = ref<InstanceType<typeof DurationInput> | null>(null)
 
 function defaultCreateEntityTag(name: string): any {
@@ -178,7 +188,8 @@ async function startEdit() {
 		inputRef.value.select?.()
 	}
 	if (selectRef.value) {
-		selectRef.value.focus()
+		const searchInput = (selectRef.value as any).$el?.querySelector?.('input')
+		searchInput?.focus?.()
 	}
 	if (entitySelectRef.value) {
 		const searchInput = (entitySelectRef.value as any).$el?.querySelector?.('input')
@@ -301,20 +312,17 @@ defineExpose({
 			@click.stop
 			@dblclick.stop
 			@keydown.esc.prevent="cancelEdit">
-			<select
+			<NcSelect
 				v-if="mode === 'select'"
 				ref="selectRef"
-				v-model.number="draftNumber"
+				:model-value="selectedNumberOption"
+				:options="options"
+				:clearable="false"
+				label="label"
+				:input-label="ariaLabel"
 				:class="$style.inlineEditSelect"
 				data-test="inline-edit-select"
-				:aria-label="ariaLabel"
-				@change="commitEdit"
-				@keydown.enter.prevent="commitEdit"
-				@keydown.esc.prevent="cancelEdit">
-				<option v-for="opt in options" :key="opt.value" :value="opt.value">
-					{{ opt.label }}
-				</option>
-			</select>
+				@update:model-value="onNumberSelect" />
 			<div
 				v-else-if="mode === 'entity'"
 				:class="$style.entitySelectWrapper"
