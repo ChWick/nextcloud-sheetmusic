@@ -156,4 +156,93 @@ describe('SongFilterBar.vue', () => {
 		const narrowed = composerSelect.props('options') as Array<{ id: number; name: string }>
 		expect(narrowed.map(c => c.name)).toEqual(['Antonio Vivaldi'])
 	})
+
+	it('preserves memoized options references for large lists when adding a second filter', async () => {
+		const manyComposers = Array.from({ length: 220 }, (_, i) => ({
+			id: i + 1,
+			name: `Composer ${i + 1}`,
+		}))
+		const manyBooks = Array.from({ length: 200 }, (_, i) => ({
+			id: i + 1,
+			title: `Book ${i + 1}`,
+		}))
+		const voices = [{ id: 1, name: 'Soprano' }, { id: 2, name: 'Organ' }]
+
+		const wrapper = mount(SongFilterBar, {
+			props: {
+				composers: manyComposers,
+				books: manyBooks,
+				voices,
+				selectedComposers: [manyComposers[0]],
+				selectedBooks: [],
+				selectedVoices: [],
+			},
+		})
+
+		const getSelect = (label: string) =>
+			wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === label)!
+
+		const initialComposerOptions = getSelect('Composers').props('options')
+		const initialBookOptions = getSelect('Books').props('options')
+
+		// Add a second filter (voices) -> large list options for Composers and Books must keep exact identity
+		await wrapper.setProps({ selectedVoices: [voices[1]] })
+		expect(getSelect('Composers').props('options')).toBe(initialComposerOptions)
+		expect(getSelect('Books').props('options')).toBe(initialBookOptions)
+
+		// Typing in Books search must not recreate Composers options
+		await getSelect('Books').vm.$emit('search', 'Book 199')
+		expect(getSelect('Composers').props('options')).toBe(initialComposerOptions)
+
+		// Every NcSelect receives the safe custom calculatePosition callback
+		for (const select of wrapper.findAllComponents({ name: 'NcSelect' })) {
+			expect(typeof select.props('calculatePosition')).toBe('function')
+		}
+	})
+
+	it('throttles rapid dropdown search bursts on large lists and flushes clear immediately', async () => {
+		vi.useFakeTimers()
+		try {
+			const manyComposers = Array.from({ length: 220 }, (_, i) => ({
+				id: i + 1,
+				name: i === 205 ? 'Antonio Vivaldi' : i === 206 ? 'Anton Bruckner' : `Composer ${i + 1}`,
+			}))
+
+			const wrapper = mount(SongFilterBar, {
+				props: {
+					composers: manyComposers,
+					selectedComposers: [],
+				},
+			})
+
+			const composerSelect = wrapper.findAllComponents({ name: 'NcSelect' }).find(s => s.props('inputLabel') === 'Composers')!
+
+			// Leading edge fires immediately
+			await composerSelect.vm.$emit('search', 'anton')
+			expect((composerSelect.props('options') as Array<{ name: string }>).map(c => c.name)).toEqual([
+				'Antonio Vivaldi',
+				'Anton Bruckner',
+			])
+
+			// Rapid follow-up within throttle window is coalesced until 120ms elapses
+			await composerSelect.vm.$emit('search', 'antonio')
+			await composerSelect.vm.$emit('search', 'antonio v')
+			expect((composerSelect.props('options') as Array<{ name: string }>).map(c => c.name)).toEqual([
+				'Antonio Vivaldi',
+				'Anton Bruckner',
+			])
+
+			vi.advanceTimersByTime(120)
+			await wrapper.vm.$nextTick()
+			expect((composerSelect.props('options') as Array<{ name: string }>).map(c => c.name)).toEqual([
+				'Antonio Vivaldi',
+			])
+
+			// Clearing flushes immediately without waiting for throttle timer
+			await composerSelect.vm.$emit('search', '')
+			expect((composerSelect.props('options') as unknown[]).length).toBe(100)
+		} finally {
+			vi.useRealTimers()
+		}
+	})
 })

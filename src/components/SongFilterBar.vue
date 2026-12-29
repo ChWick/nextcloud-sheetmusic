@@ -8,14 +8,15 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import FilterOffIcon from 'vue-material-design-icons/FilterOff.vue'
-import { computed, onUnmounted, reactive, ref, watch, type ComputedRef } from 'vue'
-import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
+import { computed, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { ENTITY_COLUMNS, type EntityColumnDef, type SongEntityProp } from './songs/song-view-columns'
 import { noneEntryOf } from '../composables/useSongFilters'
 import { useCtrlKey } from '../composables/useCtrlKey'
 import {
 	filterAndCapSelectOptions,
 	LARGE_FILTER_OPTION_THRESHOLD,
 } from '../utils/filter-options'
+import { calculateFilterDropdownPosition } from '../utils/nc-select-position'
 
 const { isCtrlPressed } = useCtrlKey()
 
@@ -102,8 +103,11 @@ const emit = defineEmits<{
 }>()
 
 const SEARCH_DEBOUNCE_MS = 180
+const DROPDOWN_SEARCH_THROTTLE_MS = 120
 const localSearchTitle = ref(props.searchTitle)
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+const dropdownSearchTimers = new Map<SongEntityProp, ReturnType<typeof setTimeout>>()
+const dropdownSearchPending = new Map<SongEntityProp, string>()
 
 watch(() => props.searchTitle, (next) => {
 	if (next !== localSearchTitle.value) {
@@ -132,6 +136,11 @@ onUnmounted(() => {
 		clearTimeout(searchDebounceTimer)
 		searchDebounceTimer = null
 	}
+	for (const timer of dropdownSearchTimers.values()) {
+		clearTimeout(timer)
+	}
+	dropdownSearchTimers.clear()
+	dropdownSearchPending.clear()
 })
 
 const withoutFilesModel = computed({
@@ -154,55 +163,107 @@ const SELECTED_PROP_BY_ENTITY: Record<SongEntityProp, keyof typeof props> = {
 	arrangers: 'selectedArrangers',
 }
 
-// Memoize per-entity base options independently so changing one filter never
-// recreates the options arrays of the other 11 NcSelect dropdowns.
+// Memoize per-entity base/display options and handlers independently so changing
+// one filter or typing in one dropdown never recreates arrays or closures for the
+// other 11 NcSelect instances (prevents tablet memory spikes & re-render storms).
 const baseOptionsByKey: Record<SongEntityProp, ComputedRef<FilterEntity[]>> = {} as Record<SongEntityProp, ComputedRef<FilterEntity[]>>
+const displayOptionsByKey: Record<SongEntityProp, ComputedRef<FilterEntity[]>> = {} as Record<SongEntityProp, ComputedRef<FilterEntity[]>>
+const isLargeListByKey: Record<SongEntityProp, ComputedRef<boolean>> = {} as Record<SongEntityProp, ComputedRef<boolean>>
+const searchQueryByKey: Record<SongEntityProp, Ref<string>> = {} as Record<SongEntityProp, Ref<string>>
+const searchHandlerByKey: Record<SongEntityProp, (query: string) => void> = {} as Record<SongEntityProp, (query: string) => void>
 const updateHandlerByKey: Record<SongEntityProp, (val: FilterEntity[]) => void> = {} as Record<SongEntityProp, (val: FilterEntity[]) => void>
-const dropdownSearchByKey = reactive<Record<string, string>>({})
-
-for (const col of ENTITY_COLUMNS) {
-	const selectedKey = SELECTED_PROP_BY_ENTITY[col.songProp]
-	const noneEntry = noneEntryOf(col.entityType)
-	baseOptionsByKey[col.songProp] = computed(() => [
-		noneEntry,
-		...((props[col.songProp] ?? []) as FilterEntity[]),
-	])
-	updateHandlerByKey[col.songProp] = (val: FilterEntity[]) => (emit as any)(`update:${selectedKey}`, val)
-}
-
-function onDropdownSearch(key: string, query: string) {
-	dropdownSearchByKey[key] = query ?? ''
-}
 
 function getFieldSelected(key: SongEntityProp): FilterEntity[] {
 	return (props[SELECTED_PROP_BY_ENTITY[key]] ?? []) as FilterEntity[]
 }
 
-function isLargeOptionList(key: SongEntityProp): boolean {
-	return baseOptionsByKey[key].value.length > LARGE_FILTER_OPTION_THRESHOLD
-}
+for (const col of ENTITY_COLUMNS) {
+	const key = col.songProp
+	const selectedKey = SELECTED_PROP_BY_ENTITY[key]
+	const noneEntry = noneEntryOf(col.entityType)
+	const searchQuery = ref('')
+	searchQueryByKey[key] = searchQuery
 
-function getDisplayOptions(key: SongEntityProp, labelKey: string): FilterEntity[] {
-	const all = baseOptionsByKey[key].value
-	if (all.length <= LARGE_FILTER_OPTION_THRESHOLD) {
-		return all
+	const baseOptions = computed(() => [
+		noneEntry,
+		...((props[key] ?? []) as FilterEntity[]),
+	])
+	baseOptionsByKey[key] = baseOptions
+
+	const isLarge = computed(() => baseOptions.value.length > LARGE_FILTER_OPTION_THRESHOLD)
+	isLargeListByKey[key] = isLarge
+
+	displayOptionsByKey[key] = computed(() => {
+		const all = baseOptions.value
+		if (all.length <= LARGE_FILTER_OPTION_THRESHOLD) {
+			return all
+		}
+		return filterAndCapSelectOptions(
+			all,
+			getFieldSelected(key),
+			col.nameKey,
+			searchQuery.value,
+		)
+	})
+
+	searchHandlerByKey[key] = (query: string) => {
+		if (!isLarge.value) return
+		const next = query ?? ''
+		const existingTimer = dropdownSearchTimers.get(key)
+
+		// Flush clears immediately so closing/selecting never lags behind.
+		if (!next) {
+			if (existingTimer !== undefined) {
+				clearTimeout(existingTimer)
+				dropdownSearchTimers.delete(key)
+			}
+			dropdownSearchPending.delete(key)
+			if (searchQuery.value !== '') {
+				searchQuery.value = ''
+			}
+			return
+		}
+
+		// Leading + trailing throttle: first keystroke updates immediately, rapid
+		// bursts within DROPDOWN_SEARCH_THROTTLE_MS coalesce into one trailing update.
+		if (existingTimer === undefined) {
+			if (searchQuery.value !== next) {
+				searchQuery.value = next
+			}
+			dropdownSearchTimers.set(key, setTimeout(() => {
+				dropdownSearchTimers.delete(key)
+				const pending = dropdownSearchPending.get(key)
+				dropdownSearchPending.delete(key)
+				if (pending !== undefined && searchQuery.value !== pending) {
+					searchQuery.value = pending
+				}
+			}, DROPDOWN_SEARCH_THROTTLE_MS))
+		} else {
+			dropdownSearchPending.set(key, next)
+		}
 	}
-	return filterAndCapSelectOptions(
-		all,
-		getFieldSelected(key),
-		labelKey,
-		dropdownSearchByKey[key] ?? '',
-	)
+
+	updateHandlerByKey[key] = (val: FilterEntity[]) => (emit as any)(`update:${selectedKey}`, val ?? [])
 }
 
 const PRIMARY_FILTER_KEYS = new Set<SongEntityProp>(['composers', 'voices', 'genres', 'books'])
 const showMoreFilters = ref(false)
 
-const visibleColumns = computed(() => {
-	if (showMoreFilters.value) return ENTITY_COLUMNS
-	return ENTITY_COLUMNS.filter(
-		(col) => PRIMARY_FILTER_KEYS.has(col.songProp) || getFieldSelected(col.songProp).length > 0,
-	)
+let cachedVisibleColumns: EntityColumnDef[] = []
+const visibleColumns = computed<EntityColumnDef[]>(() => {
+	const next = showMoreFilters.value
+		? ENTITY_COLUMNS
+		: ENTITY_COLUMNS.filter(
+			(col) => PRIMARY_FILTER_KEYS.has(col.songProp) || getFieldSelected(col.songProp).length > 0,
+		)
+	if (
+		next.length === cachedVisibleColumns.length
+		&& next.every((col, idx) => col.songProp === cachedVisibleColumns[idx]?.songProp)
+	) {
+		return cachedVisibleColumns
+	}
+	cachedVisibleColumns = next
+	return next
 })
 
 const hiddenFilterCount = computed(() => {
@@ -255,28 +316,42 @@ function clearAllFilters() {
 				:options="sublibraries"
 				:multiple="true"
 				:keep-open="isCtrlPressed"
+				:calculate-position="calculateFilterDropdownPosition"
 				:placeholder="t('sheetmusic', 'Filter by sub-library…')"
 				:input-label="t('sheetmusic', 'Sub-Libraries')"
 				label="name"
-				track-by="id"
 				:class="$style.select"
-				@update:model-value="emit('update:selectedSublibraries', $event)" />
+				@update:model-value="emit('update:selectedSublibraries', $event ?? [])">
+				<template #option="option">
+					<span :class="$style.optionLabel" :title="String(option.name ?? '')">{{ option.name }}</span>
+				</template>
+				<template #selected-option="option">
+					<span :class="$style.optionLabel" :title="String(option.name ?? '')">{{ option.name }}</span>
+				</template>
+			</NcSelect>
 		</div>
 
 		<div v-for="col in visibleColumns" :key="col.songProp" :class="$style.filterGroup">
 			<NcSelect
 				:model-value="getFieldSelected(col.songProp)"
-				:options="getDisplayOptions(col.songProp, col.nameKey)"
-				:filterable="!isLargeOptionList(col.songProp)"
+				:options="displayOptionsByKey[col.songProp].value"
+				:filterable="!isLargeListByKey[col.songProp].value"
 				:multiple="true"
 				:keep-open="isCtrlPressed"
+				:calculate-position="calculateFilterDropdownPosition"
 				:placeholder="col.filterPlaceholder()"
 				:input-label="col.pluralLabel()"
 				:label="col.nameKey"
-				track-by="id"
 				:class="$style.select"
-				@search="(q: string) => onDropdownSearch(col.songProp, q)"
-				@update:model-value="updateHandlerByKey[col.songProp]($event)" />
+				@search="searchHandlerByKey[col.songProp]"
+				@update:model-value="updateHandlerByKey[col.songProp]">
+				<template #option="option">
+					<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
+				</template>
+				<template #selected-option="option">
+					<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
+				</template>
+			</NcSelect>
 		</div>
 
 		<div :class="$style.actions">
@@ -439,6 +514,14 @@ function clearAllFilters() {
 	flex-shrink: 0;
 	padding-bottom: 2px;
 	margin-inline-start: auto;
+}
+
+.optionLabel {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
 }
 
 @media (max-width: 768px) {

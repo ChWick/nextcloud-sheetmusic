@@ -11,6 +11,28 @@ export const LARGE_FILTER_OPTION_THRESHOLD = 150
 /** Maximum number of options rendered in a single large filter dropdown at once. */
 export const MAX_FILTER_DROPDOWN_OPTIONS = 100
 
+const normalizedLabelCache = new WeakMap<object[], Map<string, string[]>>()
+
+function getNormalizedLabels<T extends Record<string, any>>(
+	allOptions: T[],
+	labelKey: string,
+): string[] {
+	let byKey = normalizedLabelCache.get(allOptions)
+	if (!byKey) {
+		byKey = new Map<string, string[]>()
+		normalizedLabelCache.set(allOptions, byKey)
+	}
+	let cached = byKey.get(labelKey)
+	if (cached && cached.length === allOptions.length) {
+		return cached
+	}
+	cached = allOptions.map((opt) =>
+		normalizeSearchString(String(opt[labelKey] ?? opt.name ?? opt.title ?? '')),
+	)
+	byKey.set(labelKey, cached)
+	return cached
+}
+
 /**
  * Filter and cap a dropdown option list for large libraries so mobile/tablet browsers
  * never mount thousands of DOM nodes inside a single `NcSelect` popover.
@@ -47,15 +69,15 @@ export function filterAndCapSelectOptions<T extends { id: number } & Record<stri
 		}
 	}
 
-	for (const opt of allOptions) {
+	const normalizedLabels = normalizedQuery ? getNormalizedLabels(allOptions, labelKey) : null
+
+	for (let i = 0; i < allOptions.length; i++) {
 		if (result.length >= maxItems) break
+		const opt = allOptions[i]
 		if (includedIds.has(opt.id)) continue
 
-		if (normalizedQuery) {
-			const rawLabel = String(opt[labelKey] ?? opt.name ?? opt.title ?? '')
-			if (!normalizeSearchString(rawLabel).includes(normalizedQuery)) {
-				continue
-			}
+		if (normalizedLabels && !normalizedLabels[i].includes(normalizedQuery)) {
+			continue
 		}
 
 		includedIds.add(opt.id)

@@ -46,4 +46,15 @@ describe('filterAndCapSelectOptions', () => {
 		const result = filterAndCapSelectOptions(options, selected, 'title', 'fur orgel')
 		expect(result.map((o) => o.id)).toEqual([1, 161])
 	})
+
+	it('reuses cached normalized labels accurately across repeated searches on the same list', () => {
+		const options = Array.from({ length: LARGE_FILTER_OPTION_THRESHOLD + 30 }, (_, idx) => ({
+			id: idx + 1,
+			name: idx === 10 ? 'Georg Friedrich Händel' : idx === 170 ? 'Johann Sebastian Bach' : `Composer ${idx + 1}`,
+		}))
+
+		expect(filterAndCapSelectOptions(options, [], 'name', 'handel').map(o => o.id)).toEqual([11])
+		expect(filterAndCapSelectOptions(options, [], 'name', 'bach').map(o => o.id)).toEqual([171])
+		expect(filterAndCapSelectOptions(options, [], 'name', '').length).toBe(MAX_FILTER_DROPDOWN_OPTIONS)
+	})
 })
