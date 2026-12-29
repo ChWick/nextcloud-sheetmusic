@@ -184,3 +184,35 @@ export function buildResolvedBookNumbers(
 	}
 	return result
 }
+
+export function getWorkNumberKey(work: { id?: number; name?: string }): string {
+	return typeof work.id === 'number' && work.id > 0 ? String(work.id) : `name:${(work.name ?? '').trim()}`
+}
+
+export function hydrateWorkNumbers(works?: Array<{ id: number; name?: string; partNumber?: string | null }>): Record<string, string> {
+	const map: Record<string, string> = {}
+	for (const work of works ?? []) {
+		if (work.partNumber && work.partNumber.trim() !== '') {
+			map[getWorkNumberKey(work)] = work.partNumber.trim()
+		}
+	}
+	return map
+}
+
+export function buildResolvedWorkNumbers(
+	selectedWorks: ReadonlyArray<{ id?: number; name?: string }>,
+	resolvedWorkIds: readonly number[],
+	workNumbers: Record<string, string>,
+): Record<number, string> {
+	const result: Record<number, string> = {}
+	for (let i = 0; i < selectedWorks.length; i++) {
+		const workId = resolvedWorkIds[i]
+		if (!workId || workId <= 0) continue
+		const raw = workNumbers[getWorkNumberKey(selectedWorks[i])] ?? ''
+		const trimmed = raw.trim()
+		if (trimmed !== '') {
+			result[workId] = trimmed
+		}
+	}
+	return result
+}

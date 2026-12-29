@@ -699,9 +699,9 @@ describe('SongEditor.vue', () => {
 			...globalStubs,
 		})
 
-		const starsInput = wrapper.find('input#song-rating-input')
-		expect((starsInput.element as HTMLInputElement).value).toBe('4')
-		await starsInput.setValue('5')
+		const star4 = wrapper.find('[data-test="rating-star-4"]')
+		expect(star4.attributes('aria-checked')).toBe('true')
+		await wrapper.find('[data-test="rating-star-5"]').trigger('click')
 
 		const hoursInput = wrapper.find('[data-test="duration-hours"]')
 		const minutesInput = wrapper.find('[data-test="duration-minutes"]')
@@ -777,5 +777,75 @@ describe('SongEditor.vue', () => {
 
 		expect(saveAndCloseBtn?.exists()).toBe(true)
 		expect(saveWithoutClosingBtn?.exists()).toBe(true)
+		expect(saveAndCloseBtn?.text()).toContain('Save and Close')
+		expect(saveWithoutClosingBtn?.text()).toContain('Save')
+		expect(wrapper.find('[data-test="editor-tab-files-count"]').text()).toBe('1')
+	})
+
+	it('saves and resets for the next piece in the same work with auto-incremented part number', async () => {
+		const schubert: Composer = { id: 2, name: 'Franz Schubert' }
+		const winterreise: Work = {
+			id: 10,
+			name: 'Winterreise',
+			composerIds: [2],
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+		}
+		vi.mocked(axios.post).mockResolvedValue({
+			data: {
+				ocs: {
+					data: {
+						createdSongId: 101,
+						songs: [],
+						composers: [schubert],
+						works: [winterreise],
+						books: [],
+						artists: [],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(SongEditor, {
+			props: {
+				libraryId: 1,
+				composers: [schubert],
+				books: [],
+				works: [winterreise],
+				artists: [],
+				prefill: {
+					title: 'Gute Nacht',
+					composers: ['Franz Schubert'],
+					books: [],
+					works: ['Winterreise'],
+					artists: [],
+				},
+			},
+			...globalStubs,
+		})
+
+		const partInput = wrapper.find('input#song-work-part-number-input')
+		expect(partInput.exists()).toBe(true)
+		await partInput.setValue('No. 1')
+
+		const saveAndAddNextBtn = wrapper.find('[data-test="save-and-add-next-in-work-btn"]')
+		expect(saveAndAddNextBtn.exists()).toBe(true)
+		await saveAndAddNextBtn.trigger('click')
+		await flushPromises()
+
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/songs',
+			expect.objectContaining({
+				libraryId: 1,
+				title: 'Gute Nacht',
+				composerIds: [2],
+				workIds: [10],
+				workNumbers: { 10: 'No. 1' },
+			}),
+		)
+		expect(wrapper.emitted('updated')).toHaveLength(1)
+		expect(wrapper.emitted('saved')).toBeUndefined()
+		expect((wrapper.find('input#song-title-input').element as HTMLInputElement).value).toBe('')
+		expect((wrapper.find('input#song-work-part-number-input').element as HTMLInputElement).value).toBe('No. 2')
 	})
 })

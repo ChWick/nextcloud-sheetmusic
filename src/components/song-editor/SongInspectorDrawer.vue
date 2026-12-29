@@ -27,10 +27,13 @@ import type {
 import { describeRequestFailure } from '../../utils/api'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
 import SongVoiceFilesMatrix from '../song-viewer/SongVoiceFilesMatrix.vue'
-import { buildResolvedBookNumbers, createEntityTag, createNamedTag, hydrateBookNumbers, matchSelected, resolveSongEntityIds } from './entity-utils'
+import { buildResolvedBookNumbers, buildResolvedWorkNumbers, createEntityTag, createNamedTag, hydrateBookNumbers, hydrateWorkNumbers, matchSelected, resolveSongEntityIds } from './entity-utils'
 import SongMetadataFields from './SongMetadataFields.vue'
 import SongMidiCommandsEditor from './SongMidiCommandsEditor.vue'
 import SongNotesBookmarksEditor, { type EditableBookmark, type EditableNote } from './SongNotesBookmarksEditor.vue'
+import BookMetaDialog from '../entities/BookMetaDialog.vue'
+import WorkMetaDialog from '../entities/WorkMetaDialog.vue'
+import { useSongEditorEntityDialogs } from '../../composables/useEntityMetaMutations'
 
 type InspectorTab = 'info' | 'files' | 'notes' | 'midi'
 
@@ -51,7 +54,6 @@ const props = withDefaults(defineProps<{
 	versionLabels?: VersionLabel[]
 	voices?: Voice[]
 	arrangers?: Arranger[]
-	allSongs?: Song[]
 	canWrite?: boolean
 	initialTab?: InspectorTab
 }>(), {
@@ -68,7 +70,6 @@ const props = withDefaults(defineProps<{
 	versionLabels: () => [],
 	voices: () => [],
 	arrangers: () => [],
-	allSongs: () => [],
 	canWrite: true,
 	initialTab: 'info',
 })
@@ -82,6 +83,9 @@ const emit = defineEmits<{
 const activeTab = ref<InspectorTab>('info')
 const isSaving = ref(false)
 const errorMessage = ref('')
+const filesCount = computed(() => props.song?.files?.length ?? 0)
+const notesCount = computed(() => notes.value.length + bookmarks.value.length)
+const midiCount = computed(() => midiCommands.value.length)
 
 const title = ref('')
 const selectedComposers = ref<any[]>([])
@@ -100,6 +104,7 @@ const opus = ref('')
 const catalogNumber = ref('')
 const songNumber = ref('')
 const bookNumbers = ref<Record<string, string>>({})
+const workNumbers = ref<Record<string, string>>({})
 const stars = ref<number | null>(null)
 const difficulty = ref<number | null>(null)
 const duration = ref<number | null>(null)
@@ -142,6 +147,7 @@ function hydrateFromSong(song: Song | null) {
 	catalogNumber.value = song.catalogNumber ?? ''
 	songNumber.value = song.songNumber ?? ''
 	bookNumbers.value = hydrateBookNumbers(song.books)
+	workNumbers.value = hydrateWorkNumbers(song.works)
 	stars.value = song.stars || null
 	difficulty.value = song.difficulty || null
 	duration.value = song.duration || null
@@ -186,6 +192,29 @@ const createVersionLabelTag = computed(() => createNamedTag(props.versionLabels)
 const createVoiceTag = computed(() => createNamedTag(props.voices))
 const createArrangerTag = computed(() => createNamedTag(props.arrangers))
 
+const {
+	editingWork,
+	isSavingWork,
+	editingBook,
+	isSavingBook,
+	openWorkEditor,
+	openBookEditor,
+	handleSaveWork,
+	handleSaveBook,
+} = useSongEditorEntityDialogs({
+	getLibraryId: () => props.libraryId,
+	getComposers: () => props.composers,
+	selectedComposers,
+	selectedWorks,
+	selectedBooks,
+	workNumbers,
+	bookNumbers,
+	opus,
+	catalogNumber,
+	publisher,
+	onLibraryUpdated: (data) => emit('updated', data),
+})
+
 async function saveInspector() {
 	if (!props.song || isSaving.value || !props.canWrite) return
 	if (!title.value.trim()) {
@@ -217,12 +246,18 @@ async function saveInspector() {
 			entityIds.bookIds,
 			bookNumbers.value,
 		)
+		const resolvedWorkNumbers = buildResolvedWorkNumbers(
+			selectedWorks.value,
+			entityIds.workIds,
+			workNumbers.value,
+		)
 
 		const payload = {
 			libraryId: props.libraryId,
 			title: title.value.trim(),
 			...entityIds,
 			bookNumbers: resolvedBookNumbers,
+			...(entityIds.workIds.length > 0 ? { workNumbers: resolvedWorkNumbers } : {}),
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
@@ -310,7 +345,8 @@ async function saveInspector() {
 						:class="[$style.tabBtn, activeTab === 'files' && $style.tabBtnActive]"
 						data-test="inspector-tab-files"
 						@click="activeTab = 'files'">
-						{{ t('sheetmusic', 'Files & Voices') }}
+						<span>{{ t('sheetmusic', 'Files & Voices') }}</span>
+						<span v-if="filesCount > 0" :class="$style.tabCountBadge">{{ filesCount }}</span>
 					</button>
 					<button
 						type="button"
@@ -319,7 +355,8 @@ async function saveInspector() {
 						:class="[$style.tabBtn, activeTab === 'notes' && $style.tabBtnActive]"
 						data-test="inspector-tab-notes"
 						@click="activeTab = 'notes'">
-						{{ t('sheetmusic', 'Bookmarks & Notes') }}
+						<span>{{ t('sheetmusic', 'Bookmarks & Notes') }}</span>
+						<span v-if="notesCount > 0" :class="$style.tabCountBadge">{{ notesCount }}</span>
 					</button>
 					<button
 						type="button"
@@ -328,7 +365,8 @@ async function saveInspector() {
 						:class="[$style.tabBtn, activeTab === 'midi' && $style.tabBtnActive]"
 						data-test="inspector-tab-midi"
 						@click="activeTab = 'midi'">
-						{{ t('sheetmusic', 'MIDI') }}
+						<span>{{ t('sheetmusic', 'MIDI') }}</span>
+						<span v-if="midiCount > 0" :class="$style.tabCountBadge">{{ midiCount }}</span>
 					</button>
 				</nav>
 
@@ -358,6 +396,7 @@ async function saveInspector() {
 							v-model:catalog-number="catalogNumber"
 							v-model:song-number="songNumber"
 							v-model:book-numbers="bookNumbers"
+							v-model:work-numbers="workNumbers"
 							v-model:stars="stars"
 							v-model:difficulty="difficulty"
 							v-model:duration="duration"
@@ -391,7 +430,10 @@ async function saveInspector() {
 							:create-signature-tag="createSignatureTag"
 							:create-version-label-tag="createVersionLabelTag"
 							:create-voice-tag="createVoiceTag"
-							:create-arranger-tag="createArrangerTag" />
+							:create-arranger-tag="createArrangerTag"
+							:can-edit-entities="canWrite"
+							@edit-work="openWorkEditor"
+							@edit-book="openBookEditor" />
 					</div>
 
 					<SongVoiceFilesMatrix
@@ -421,6 +463,25 @@ async function saveInspector() {
 				</div>
 			</aside>
 		</div>
+
+		<WorkMetaDialog
+			:open="Boolean(editingWork)"
+			:work="editingWork"
+			:composers="composers"
+			:suggested-composers="selectedComposers"
+			:suggested-opus="opus"
+			:suggested-catalog-number="catalogNumber"
+			:is-saving="isSavingWork"
+			@close="editingWork = null"
+			@save="handleSaveWork" />
+
+		<BookMetaDialog
+			:open="Boolean(editingBook)"
+			:book="editingBook"
+			:suggested-publisher="publisher"
+			:is-saving="isSavingBook"
+			@close="editingBook = null"
+			@save="handleSaveBook" />
 	</Teleport>
 </template>
 
@@ -510,6 +571,9 @@ button[type='button'].closeBtn:hover {
 }
 
 button[type='button'].tabBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	min-height: 30px;
 	margin: 0;
 	padding: 4px 11px;
@@ -524,10 +588,29 @@ button[type='button'].tabBtn {
 }
 
 button[type='button'].tabBtnActive {
-	background: var(--color-primary-element, #0082c9);
-	border-color: var(--color-primary-element, #0082c9);
-	color: var(--color-primary-element-text, #ffffff);
+	background: var(--color-primary-element);
+	border-color: var(--color-primary-element);
+	color: var(--color-primary-element-text);
 	font-weight: 600;
+}
+
+.tabCountBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: var(--border-radius-pill, 999px);
+	background-color: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+	font-size: 0.72rem;
+	font-weight: 600;
+}
+
+button[type='button'].tabBtnActive .tabCountBadge {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-text-dark, var(--color-main-text));
 }
 
 .body {

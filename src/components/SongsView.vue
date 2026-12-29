@@ -161,10 +161,11 @@
                 :hide-actions="standaloneCreate"
                 v-bind="entityListsProps"
                 :duplicate-song="duplicateSourceSong"
-                :prefill="importPrefill"
+                :prefill="effectiveCreatePrefill"
                 :imported-file="importedFile"
                 :imported-nextcloud-node="importedNextcloudNode"
                 @saved="handleSaved"
+                @updated="handleLibraryDataUpdate"
                 @cancel="isCreatingSong = false" />
     <div v-if="!standaloneCreate && !isLoading && !fileError && songs.length === 0" :class="$style.emptyNotice">
       {{ t('sheetmusic', 'No songs found in this library.') }}
@@ -425,6 +426,22 @@ const {
   handleImportFile,
 } = useSongImport({
   onSongReady: () => openNewSong(),
+});
+
+const effectiveCreatePrefill = computed(() => {
+  if (importPrefill.value) return importPrefill.value;
+  const rawWorkId = Array.isArray(route.query.workId) ? route.query.workId[0] : route.query.workId;
+  const workId = rawWorkId ? Number(rawWorkId) : 0;
+  if (!Number.isFinite(workId) || workId <= 0) return null;
+  const work = works.value.find((w) => w.id === workId);
+  if (!work) return null;
+  const workComposerNames = (work.composerIds ?? [])
+    .map((cid) => composers.value.find((c) => c.id === cid)?.name)
+    .filter((name): name is string => Boolean(name));
+  return {
+    works: [work.name],
+    ...(workComposerNames.length > 0 ? { composers: workComposerNames } : {}),
+  };
 });
 
 const {

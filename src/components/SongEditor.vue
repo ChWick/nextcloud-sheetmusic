@@ -8,14 +8,15 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { apiPost } from '../api/client'
 import { describeRequestFailure } from '../utils/api'
 import { getPdfFiles } from '../utils/file'
-import { buildResolvedBookNumbers, createEntityTag, createNamedTag, hydrateBookNumbers, matchSelected, prefillByName, resolveSongEntityIds } from './song-editor/entity-utils'
+import { buildResolvedBookNumbers, buildResolvedWorkNumbers, createEntityTag, createNamedTag, getWorkNumberKey, hydrateBookNumbers, hydrateWorkNumbers, matchSelected, prefillByName, resolveSongEntityIds } from './song-editor/entity-utils'
 import { useSongEditorFiles } from './song-editor/useSongEditorFiles'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import History from 'vue-material-design-icons/History.vue'
 import AttachNextcloudFileDialog from './song-editor/AttachNextcloudFileDialog.vue'
 import SongFileSection from './song-editor/SongFileSection.vue'
@@ -26,6 +27,10 @@ import DeleteSongDialog from './DeleteSongDialog.vue'
 import SongHistoryModal from './SongHistoryModal.vue'
 import SongPageOrderModal from './song-pdf/SongPageOrderModal.vue'
 import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
+import BookMetaDialog from './entities/BookMetaDialog.vue'
+import WorkMetaDialog from './entities/WorkMetaDialog.vue'
+import { useSongEditorEntityDialogs } from '../composables/useEntityMetaMutations'
+import { incrementWorkPartNumber } from '../utils/work-meta'
 
 const props = withDefaults(
 	defineProps<{
@@ -140,6 +145,7 @@ const opus = ref<string>(sourceSong.value?.opus ?? '')
 const catalogNumber = ref<string>(sourceSong.value?.catalogNumber ?? '')
 const songNumber = ref<string>(sourceSong.value?.songNumber ?? '')
 const bookNumbers = ref<Record<string, string>>(hydrateBookNumbers(sourceSong.value?.books))
+const workNumbers = ref<Record<string, string>>(hydrateWorkNumbers(sourceSong.value?.works))
 const stars = ref<number | null>(sourceSong.value?.stars || null)
 const difficulty = ref<number | null>(sourceSong.value?.difficulty || null)
 const duration = ref<number | null>(sourceSong.value?.duration || null)
@@ -182,6 +188,43 @@ const isMergePdfsModalOpen = ref(false)
 const isDeleteDialogOpen = ref(false)
 
 const {
+	editingWork,
+	isSavingWork,
+	editingBook,
+	isSavingBook,
+	openWorkEditor,
+	openBookEditor,
+	handleSaveWork,
+	handleSaveBook,
+} = useSongEditorEntityDialogs({
+	getLibraryId: () => props.libraryId,
+	getComposers: () => props.composers,
+	selectedComposers,
+	selectedWorks,
+	selectedBooks,
+	workNumbers,
+	bookNumbers,
+	opus,
+	catalogNumber,
+	publisher,
+	onLibraryUpdated: (data) => emit('updated', data),
+})
+
+// Apply async prefill (e.g. navigating to /new-song?workId=10 before library finishes loading)
+watch(
+	() => [props.prefill, props.works, props.composers] as const,
+	([nextPrefill]) => {
+		if (!isNewSong.value || props.duplicateSong || !nextPrefill) return
+		if (selectedWorks.value.length === 0 && nextPrefill.works?.length) {
+			selectedWorks.value = prefillByName(nextPrefill.works, props.works, (w) => w.name, createWorkTag)
+		}
+		if (selectedComposers.value.length === 0 && nextPrefill.composers?.length) {
+			selectedComposers.value = prefillByName(nextPrefill.composers, props.composers, (c) => c.name, createComposerTag)
+		}
+	},
+)
+
+const {
 	currentFiles,
 	pendingDeleteFiles,
 	pendingDetachFiles,
@@ -213,6 +256,16 @@ const {
 
 const currentPdfFiles = computed(() => getPdfFiles(currentFiles.value))
 const canMergePdfs = computed(() => !isNewSong.value && currentPdfFiles.value.length >= 2)
+const filesTabCount = computed(() => currentFiles.value.length + pendingAdditions.value.length)
+const notesTabCount = computed(() => notes.value.length + bookmarks.value.length)
+const midiTabCount = computed(() => midiCommands.value.length)
+
+function handleEditorKeydown(event: KeyboardEvent) {
+	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+		event.preventDefault()
+		void saveSong(isNewSong.value)
+	}
+}
 
 function openPageOrderModal(file: SongFile) {
 	selectedPageOrderFile.value = file
@@ -261,6 +314,7 @@ watch(
 		catalogNumber.value = newSong?.catalogNumber ?? ''
 		songNumber.value = newSong?.songNumber ?? ''
 		bookNumbers.value = hydrateBookNumbers(newSong?.books)
+		workNumbers.value = hydrateWorkNumbers(newSong?.works)
 		stars.value = newSong?.stars || null
 		difficulty.value = newSong?.difficulty || null
 		duration.value = newSong?.duration || null
@@ -298,7 +352,7 @@ function openUploadPicker() {
 	fileSection.value?.openUploadPicker()
 }
 
-async function saveSong(closeAfter: boolean) {
+async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 	if (isSaving.value) {
 		return
 	}
@@ -345,12 +399,18 @@ async function saveSong(closeAfter: boolean) {
 			entityIds.bookIds,
 			bookNumbers.value,
 		)
+		const resolvedWorkNumbers = buildResolvedWorkNumbers(
+			selectedWorks.value,
+			entityIds.workIds,
+			workNumbers.value,
+		)
 
 		const payload = {
 			libraryId: props.libraryId,
 			title: title.value.trim(),
 			...entityIds,
 			bookNumbers: resolvedBookNumbers,
+			...(entityIds.workIds.length > 0 ? { workNumbers: resolvedWorkNumbers } : {}),
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
@@ -381,6 +441,52 @@ async function saveSong(closeAfter: boolean) {
 		}
 
 		const songTitle = title.value?.trim()
+		if (addAnotherInWork && isNewSong.value) {
+			const savedWorkId = entityIds.workIds[0]
+			const savedWork = data.works?.find((w) => w.id === savedWorkId) ?? selectedWorks.value[0]
+			const savedWorkName = savedWork?.name ?? ''
+			const prevPart = savedWorkId ? (resolvedWorkNumbers[savedWorkId] ?? '') : ''
+			const nextPart = incrementWorkPartNumber(prevPart)
+
+			// Reset song-specific fields while keeping the Work, Composers, and incremented part number
+			title.value = ''
+			opus.value = ''
+			catalogNumber.value = ''
+			songNumber.value = ''
+			stars.value = null
+			difficulty.value = null
+			duration.value = null
+			keywords.value = ''
+			medleyContents.value = ''
+			custom.value = ''
+			custom2.value = ''
+			tempo.value = 0
+			notes.value = []
+			bookmarks.value = []
+			audioFiles.value = []
+			midiCommands.value = []
+			syncFilesOnSongChange(null, null)
+
+			if (savedWork) {
+				selectedWorks.value = [savedWork]
+				const wKey = getWorkNumberKey(savedWork)
+				workNumbers.value = nextPart ? { [wKey]: nextPart } : {}
+			}
+			if (entityIds.composerIds.length > 0 && data.composers) {
+				selectedComposers.value = data.composers.filter((c) => entityIds.composerIds.includes(c.id))
+			}
+
+			successMessage.value = savedWorkName
+				? t('sheetmusic', 'Saved "{title}". Ready for next piece in "{work}".', { title: songTitle, work: savedWorkName }, { escape: false })
+				: t('sheetmusic', 'Song "{title}" created successfully.', { title: songTitle }, { escape: false })
+			showSuccess(successMessage.value)
+			emit('updated', data)
+			await nextTick()
+			const titleEl = document.getElementById('song-title-input') as HTMLInputElement | null
+			titleEl?.focus()
+			return
+		}
+
 		if (detachedFileCount > 0) {
 			successMessage.value = songTitle
 				? t('sheetmusic', 'Song "{title}" updated successfully. {count} file(s) detached and kept in storage.', { title: songTitle, count: detachedFileCount }, { escape: false })
@@ -426,7 +532,7 @@ defineExpose({
 
 <template>
 	<div :class="$style.editor">
-		<form :class="$style.form" @submit.prevent="saveSong(true)">
+		<form :class="$style.form" @submit.prevent="saveSong(true)" @keydown="handleEditorKeydown">
 			<div :class="$style.header">
 				<PencilIcon v-if="!isNewSong" :size="20" :class="$style.editIndicator" />
 				<div :class="$style.titleInputWrapper">
@@ -467,7 +573,8 @@ defineExpose({
 					:class="[$style.editorTabBtn, activeTab === 'files' && $style.editorTabBtnActive]"
 					data-test="editor-tab-files"
 					@click="activeTab = 'files'">
-					{{ t('sheetmusic', 'Files & Voices') }}
+					<span>{{ t('sheetmusic', 'Files & Voices') }}</span>
+					<span v-if="filesTabCount > 0" :class="$style.tabCountBadge" data-test="editor-tab-files-count">{{ filesTabCount }}</span>
 				</button>
 				<button
 					type="button"
@@ -476,7 +583,8 @@ defineExpose({
 					:class="[$style.editorTabBtn, activeTab === 'notes' && $style.editorTabBtnActive]"
 					data-test="editor-tab-notes"
 					@click="activeTab = 'notes'">
-					{{ t('sheetmusic', 'Notes & Bookmarks') }}
+					<span>{{ t('sheetmusic', 'Notes & Bookmarks') }}</span>
+					<span v-if="notesTabCount > 0" :class="$style.tabCountBadge" data-test="editor-tab-notes-count">{{ notesTabCount }}</span>
 				</button>
 				<button
 					type="button"
@@ -485,7 +593,8 @@ defineExpose({
 					:class="[$style.editorTabBtn, activeTab === 'midi' && $style.editorTabBtnActive]"
 					data-test="editor-tab-midi"
 					@click="activeTab = 'midi'">
-					{{ t('sheetmusic', 'MIDI') }}
+					<span>{{ t('sheetmusic', 'MIDI') }}</span>
+					<span v-if="midiTabCount > 0" :class="$style.tabCountBadge" data-test="editor-tab-midi-count">{{ midiTabCount }}</span>
 				</button>
 			</nav>
 
@@ -507,6 +616,7 @@ defineExpose({
 					v-model:catalog-number="catalogNumber"
 					v-model:song-number="songNumber"
 					v-model:book-numbers="bookNumbers"
+					v-model:work-numbers="workNumbers"
 					v-model:stars="stars"
 					v-model:difficulty="difficulty"
 					v-model:duration="duration"
@@ -540,7 +650,10 @@ defineExpose({
 					:create-signature-tag="createSignatureTag"
 					:create-version-label-tag="createVersionLabelTag"
 					:create-voice-tag="createVoiceTag"
-					:create-arranger-tag="createArrangerTag" />
+					:create-arranger-tag="createArrangerTag"
+					:can-edit-entities="true"
+					@edit-work="openWorkEditor"
+					@edit-book="openBookEditor" />
 			</div>
 
 			<div v-if="!metadataOnly" v-show="activeTab === 'files'">
@@ -595,8 +708,22 @@ defineExpose({
 					:aria-label="t('sheetmusic', 'Cancel')"
 					@click="emit('cancel')">
 					<template #icon>
-						<CloseIcon :size="20" />
+						<CloseIcon :size="18" />
 					</template>
+					{{ t('sheetmusic', 'Cancel') }}
+				</NcButton>
+
+				<NcButton
+					v-if="isNewSong && selectedWorks.length > 0"
+					type="button"
+					variant="secondary"
+					:disabled="isSaving || !title.trim()"
+					data-test="save-and-add-next-in-work-btn"
+					@click="saveSong(false, true)">
+					<template #icon>
+						<PlusIcon :size="18" />
+					</template>
+					{{ t('sheetmusic', 'Save & add next in work') }}
 				</NcButton>
 
 				<NcButton
@@ -608,8 +735,9 @@ defineExpose({
 					:aria-label="t('sheetmusic', 'Save without closing')"
 					@click="saveSong(false)">
 					<template #icon>
-						<ContentSaveOutlineIcon :size="20" />
+						<ContentSaveOutlineIcon :size="18" />
 					</template>
+					{{ t('sheetmusic', 'Save') }}
 				</NcButton>
 
 				<NcButton
@@ -620,8 +748,23 @@ defineExpose({
 					:aria-label="saveActionLabel"
 					@click="saveSong(true)">
 					<template #icon>
-						<CheckIcon :size="20" />
+						<CheckIcon :size="18" />
 					</template>
+					{{ saveActionLabel }}
+				</NcButton>
+			</div>
+
+			<div v-else-if="isNewSong && selectedWorks.length > 0" :class="$style.actions">
+				<NcButton
+					type="button"
+					variant="secondary"
+					:disabled="isSaving || !title.trim()"
+					data-test="save-and-add-next-in-work-btn"
+					@click="saveSong(false, true)">
+					<template #icon>
+						<PlusIcon :size="18" />
+					</template>
+					{{ t('sheetmusic', 'Save & add next in work') }}
 				</NcButton>
 			</div>
 		</form>
@@ -666,6 +809,25 @@ defineExpose({
 			:library-id="libraryId"
 			:pdf-files="currentPdfFiles"
 			@merged="handlePdfsMerged" />
+
+		<WorkMetaDialog
+			:open="Boolean(editingWork)"
+			:work="editingWork"
+			:composers="composers"
+			:suggested-composers="selectedComposers"
+			:suggested-opus="opus"
+			:suggested-catalog-number="catalogNumber"
+			:is-saving="isSavingWork"
+			@close="editingWork = null"
+			@save="handleSaveWork" />
+
+		<BookMetaDialog
+			:open="Boolean(editingBook)"
+			:book="editingBook"
+			:suggested-publisher="publisher"
+			:is-saving="isSavingBook"
+			@close="editingBook = null"
+			@save="handleSaveBook" />
 	</div>
 </template>
 
@@ -711,12 +873,18 @@ defineExpose({
 }
 
 .actions {
+	position: sticky;
+	bottom: 0;
+	z-index: 20;
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
-	gap: 12px;
-	margin-top: 24px;
-	padding-top: 16px;
+	gap: 10px;
+	margin: 12px -16px -16px;
+	padding: 12px 16px;
+	background: var(--color-main-background);
 	border-top: 1px solid var(--color-border);
+	border-radius: 0 0 var(--border-radius-large, 8px) var(--border-radius-large, 8px);
 }
 
 .error {
@@ -745,6 +913,9 @@ defineExpose({
 }
 
 button[type='button'].editorTabBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	min-height: 32px;
 	margin: 0;
 	padding: 4px 14px;
@@ -762,5 +933,24 @@ button[type='button'].editorTabBtnActive {
 	border-color: var(--color-primary-element);
 	color: var(--color-primary-element-text);
 	font-weight: 600;
+}
+
+.tabCountBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: var(--border-radius-pill, 999px);
+	background-color: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+	font-size: 0.72rem;
+	font-weight: 600;
+}
+
+button[type='button'].editorTabBtnActive .tabCountBadge {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-text-dark, var(--color-main-text));
 }
 </style>

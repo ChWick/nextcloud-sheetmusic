@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import SongMetadataFields from '../../../src/components/song-editor/SongMetadataFields.vue'
 
 vi.mock('@nextcloud/l10n', () => ({
-	translate: (_app: string, text: string) => text,
+	translate: (_app: string, text: string, vars?: Record<string, string>) =>
+		vars ? text.replace(/\{(\w+)\}/g, (_m, k) => vars[k] ?? '') : text,
 	getLanguage: () => 'en',
 	isRTL: () => false,
 }))
@@ -50,29 +51,36 @@ describe('SongMetadataFields.vue', () => {
 		createVersionLabelTag: vi.fn((name: string) => ({ name })),
 	}
 
-	it('renders all entity and scalar metadata controls', () => {
+	it('renders grouped sections with all entity, scalar, and interactive rating/difficulty controls', async () => {
 		const wrapper = mount(SongMetadataFields, {
 			props,
 		})
 
+		expect(wrapper.find('[data-test="metadata-section-core"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="metadata-section-musical"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="metadata-section-catalog"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="metadata-section-additional"]').exists()).toBe(true)
+
+		// Advanced sections collapse by default when empty
+		expect(wrapper.find('[data-test="toggle-section-catalog"]').attributes('aria-expanded')).toBe('false')
+		expect(wrapper.find('[data-test="toggle-section-additional"]').attributes('aria-expanded')).toBe('false')
+
 		expect(wrapper.findAllComponents(NcSelect).map(select => select.props('inputLabel'))).toEqual([
-			'Composers',
-			'Add book',
 			'Work (Opera / Musical / Cycle)',
-			'Artists',
-			'Genres',
+			'Composers',
+			'Arrangers',
+			'Add book',
 			'Keys',
+			'Time Signatures',
+			'Genres',
 			'Tags',
 			'Years',
-			'Time Signatures',
+			'Artists',
 			'Version Labels',
-			'Arrangers',
 		])
 		for (const fieldId of [
 			'song-opus-input',
 			'song-catalog-number-input',
-			'song-rating-input',
-			'song-difficulty-input',
 			'song-duration-input',
 			'song-keywords-input',
 			'song-custom-input',
@@ -82,10 +90,21 @@ describe('SongMetadataFields.vue', () => {
 			expect(wrapper.find(`#${fieldId}`).exists()).toBe(true)
 		}
 		expect(wrapper.find('#song-song-number-input').exists()).toBe(false)
-
-		expect((wrapper.find('#song-rating-input').element as HTMLInputElement).value).toBe('')
-		expect((wrapper.find('#song-difficulty-input').element as HTMLInputElement).value).toBe('')
 		expect((wrapper.find('#song-duration-input').element as HTMLInputElement).value).toBe('00')
+
+		// Interactive 5-star rating & 5-level difficulty pickers
+		await wrapper.find('[data-test="rating-star-4"]').trigger('click')
+		expect(wrapper.emitted('update:stars')?.at(-1)).toEqual([4])
+		await wrapper.setProps({ stars: 4 })
+		await wrapper.find('[data-test="rating-star-4"]').trigger('click')
+		expect(wrapper.emitted('update:stars')?.at(-1)).toEqual([null])
+
+		await wrapper.find('[data-test="difficulty-level-3"]').trigger('click')
+		expect(wrapper.emitted('update:difficulty')?.at(-1)).toEqual([3])
+		await wrapper.setProps({ difficulty: 3 })
+		expect(wrapper.find('[data-test="difficulty-picker"]').text()).toContain('Medium')
+		await wrapper.find('[data-test="difficulty-clear"]').trigger('click')
+		expect(wrapper.emitted('update:difficulty')?.at(-1)).toEqual([null])
 	})
 
 	it('emits newly tagged entity selections back to the editor model', async () => {
@@ -139,5 +158,122 @@ describe('SongMetadataFields.vue', () => {
 		await wrapper.setProps({ duration: 3723 })
 		await wrapper.find('[data-test="duration-clear"]').trigger('click')
 		expect(wrapper.emitted('update:duration')?.at(-1)).toEqual([null])
+	})
+
+	it('auto-fills composers when selecting a work with default composers and tracks part number', async () => {
+		const mozart = { id: 2, name: 'W. A. Mozart' }
+		const rossini = { id: 3, name: 'Rossini' }
+		const opera = { id: 10, name: 'Die Zauberflöte', workType: 'opera' as const, catalogNumber: 'K. 620', composerIds: [2] }
+		const wrapper = mount(SongMetadataFields, {
+			props: {
+				...props,
+				composers: [mozart, rossini],
+				works: [opera],
+				selectedComposers: [],
+				selectedWorks: [],
+				workNumbers: {},
+			},
+		})
+
+		const workSelect = wrapper.findAllComponents(NcSelect).find(s => s.props('inputLabel') === 'Work (Opera / Musical / Cycle)')!
+		workSelect.vm.$emit('update:modelValue', opera)
+		await wrapper.vm.$nextTick()
+
+		expect(wrapper.emitted('update:selectedWorks')).toEqual([[[opera]]])
+		expect(wrapper.emitted('update:selectedComposers')).toEqual([[[mozart]]])
+
+		// Update props as parent would and verify inline work label, autofill hint & part number input
+		await wrapper.setProps({ selectedWorks: [opera], selectedComposers: [mozart] })
+		expect(wrapper.find('[data-test="work-selected-label"]').text()).toBe('Die Zauberflöte (W. A. Mozart, K. 620)')
+		expect(wrapper.find('[data-test="composer-autofill-hint"]').text()).toContain('Die Zauberflöte')
+
+		const partInput = wrapper.find('#song-work-part-number-input')
+		await partInput.setValue('Act II, No. 14')
+		expect(wrapper.emitted('update:workNumbers')?.at(-1)).toEqual([{ 10: 'Act II, No. 14' }])
+
+		// Selecting a work when a different custom composer is already chosen does NOT overwrite it
+		const wrapperCustom = mount(SongMetadataFields, {
+			props: {
+				...props,
+				composers: [mozart, rossini],
+				works: [opera],
+				selectedComposers: [rossini],
+				selectedWorks: [],
+			},
+		})
+		const workSelectCustom = wrapperCustom.findAllComponents(NcSelect).find(s => s.props('inputLabel') === 'Work (Opera / Musical / Cycle)')!
+		workSelectCustom.vm.$emit('update:modelValue', opera)
+		await wrapperCustom.vm.$nextTick()
+		expect(wrapperCustom.emitted('update:selectedComposers')).toBeUndefined()
+	})
+
+	it('shows inherited work opus/catalog placeholders and warns when song duplicates work catalog', async () => {
+		const schubert = { id: 2, name: 'Franz Schubert' }
+		const cycle = {
+			id: 11,
+			name: 'Winterreise',
+			workType: 'song_cycle' as const,
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+			composerIds: [2],
+		}
+		const wrapper = mount(SongMetadataFields, {
+			props: {
+				...props,
+				composers: [schubert],
+				works: [cycle],
+				selectedComposers: [schubert],
+				selectedWorks: [cycle],
+				opus: '',
+				catalogNumber: '',
+			},
+		})
+
+		expect(wrapper.find('[data-test="work-context-strip"]').text()).toContain('Song Cycle · Franz Schubert · Op. 89 · D. 911')
+		expect(wrapper.find('[data-test="catalog-inherited-pill"]').text()).toContain('Op. 89 · D. 911')
+		expect(wrapper.find('#song-opus-input').attributes('placeholder')).toContain('From work: Op. 89')
+		expect(wrapper.find('#song-catalog-number-input').attributes('placeholder')).toContain('From work: D. 911')
+		expect(wrapper.find('[data-test="scalar-duplicate-hint-opus"]').exists()).toBe(false)
+
+		await wrapper.setProps({ opus: 'op. 89', catalogNumber: 'D. 911' })
+		expect(wrapper.find('[data-test="toggle-section-catalog"]').attributes('aria-expanded')).toBe('true')
+		expect(wrapper.find('[data-test="scalar-duplicate-hint-opus"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="scalar-duplicate-hint-catalogNumber"]').exists()).toBe(true)
+
+		// One-click Clear duplicate button clears redundant song value
+		await wrapper.find('[data-test="clear-duplicate-opus"]').trigger('click')
+		expect(wrapper.emitted('update:opus')?.at(-1)).toEqual([''])
+	})
+
+	it('emits edit-work and edit-book events and shows inline book metadata + publisher inheritance', async () => {
+		const book = { id: 7, title: '24 Italian Songs', publisher: 'G. Schirmer', edition: 'Medium High' }
+		const opera = { id: 10, name: 'Carmen', workType: 'opera' as const, catalogNumber: 'WD 31' }
+		const wrapper = mount(SongMetadataFields, {
+			props: {
+				...props,
+				books: [book],
+				works: [opera],
+				selectedBooks: [book],
+				selectedWorks: [opera],
+				canEditEntities: true,
+				publisher: '',
+			},
+		})
+
+		expect(wrapper.find('[data-test="book-row-7"]').text()).toContain('24 Italian Songs (G. Schirmer, Medium High)')
+		expect(wrapper.find('#song-publisher-input').attributes('placeholder')).toContain('From book: G. Schirmer')
+
+		await wrapper.find('[data-test="edit-selected-work-btn"]').trigger('click')
+		expect(wrapper.emitted('edit-work')?.[0]).toEqual([opera])
+
+		await wrapper.find('[data-test="edit-book-7"]').trigger('click')
+		expect(wrapper.emitted('edit-book')?.[0]).toEqual([book])
+
+		await wrapper.setProps({ publisher: 'g. schirmer' })
+		expect(wrapper.find('[data-test="scalar-duplicate-hint-publisher"]').exists()).toBe(true)
+
+		// Brand-new / metadata-less work shows labeled "Add work details" button
+		await wrapper.setProps({ selectedWorks: [{ name: 'Brand New Opera' }] })
+		expect(wrapper.find('[data-test="edit-selected-work-btn"]').text()).toContain('Add work details')
 	})
 })

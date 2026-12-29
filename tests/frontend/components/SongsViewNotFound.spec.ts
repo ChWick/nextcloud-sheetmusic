@@ -199,7 +199,8 @@ describe('SongsView.vue not-found and loading states', () => {
 		// SmartCollectionsBar receives :collections properly and renders built-in smart collection chips
 		expect(wrapper.find('[data-test="smart-collection-chip-builtin-top-rated"]').exists()).toBe(true)
 
-		// Add first filter (Composer = Bach) via real NcSelect
+		// Expand structured filters in SongFilterBar, then add Composer = Bach and Voice = Organ
+		await wrapper.find('[data-test="toggle-more-filters"]').trigger('click')
 		const selects = wrapper.findAllComponents({ name: 'NcSelect' })
 		const composerSelect = selects.find(s => s.props('inputLabel') === 'Composers')!
 		const voiceSelect = selects.find(s => s.props('inputLabel') === 'Voices')!
