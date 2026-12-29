@@ -233,8 +233,8 @@ export function useSongEditorEntityDialogs(options: {
 			}
 			options.selectedWorks.value = [updatedWork]
 
-			// If song currently has no composers and work now defines composers, auto-fill them
-			if (options.selectedComposers.value.length === 0 && resolvedComposerIds.length > 0) {
+			// Auto-fill composers if empty, or sync if user explicitly asked to update work songs
+			if ((options.selectedComposers.value.length === 0 || payload.syncSongComposers) && resolvedComposerIds.length > 0) {
 				const allComposers = data?.composers ?? options.getComposers()
 				const matched = resolvedComposerIds
 					.map((cid) => allComposers.find((c) => c.id === cid))

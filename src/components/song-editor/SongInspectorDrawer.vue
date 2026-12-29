@@ -170,12 +170,17 @@ function hydrateFromSong(song: Song | null) {
 	errorMessage.value = ''
 }
 
-watch([() => props.open, () => props.song], ([open, song]) => {
-	if (open) {
+watch([() => props.open, () => props.song], ([open, song], prev) => {
+	if (!open) return
+	const prevOpen = prev?.[0] ?? false
+	const prevSong = prev?.[1] ?? null
+	const justOpened = !prevOpen
+	const switchedSong = song?.id !== prevSong?.id
+	if (justOpened) {
 		activeTab.value = props.initialTab ?? 'info'
-		if (song) {
-			hydrateFromSong(song)
-		}
+	}
+	if (song && (justOpened || switchedSong)) {
+		hydrateFromSong(song)
 	}
 }, { immediate: true })
 

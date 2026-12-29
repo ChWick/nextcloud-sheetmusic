@@ -15,7 +15,7 @@ export interface UseSongEditorFilesOptions {
 	importedFile?: File | null
 	importedNextcloudNode?: { path: string; name: string; action?: 'copy' | 'move' } | null
 	onError: (msg: string) => void
-	onSuccess: (msg: string) => void
+	onSuccess?: (msg: string) => void
 }
 
 function getServerFiles(song: Song | null): SongFile[] {
@@ -158,7 +158,7 @@ export function useSongEditorFiles(options: UseSongEditorFilesOptions) {
 			: (songTitle
 				? t('sheetmusic', 'The file will be added to "{title}" when you save.', { title: songTitle }, { escape: false })
 				: t('sheetmusic', 'The file is added to the song when you save.'))
-		options.onSuccess(infoMsg)
+		options.onSuccess?.(infoMsg)
 		showInfo(infoMsg)
 	}
 

@@ -1,7 +1,7 @@
 import type { Artist, Book, Work, Composer, Song } from '../../../src/types/song'
 
 import axios from '@nextcloud/axios'
-import { getFilePickerBuilder, showSuccess } from '@nextcloud/dialogs'
+import { getFilePickerBuilder, showInfo, showSuccess } from '@nextcloud/dialogs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SongEditor from '../../../src/components/SongEditor.vue'
@@ -461,8 +461,8 @@ describe('SongEditor.vue', () => {
 			'/ocs/v2.php/apps/sheetmusic/api/songs/5/file/50/detach',
 			{ libraryId: 1 },
 		)
-		expect(wrapper.text()).toContain('1 file(s) detached and kept in storage.')
 		expect(showSuccess).toHaveBeenCalledWith('Song "Symphony No. 5" updated successfully. 1 file(s) detached and kept in storage.')
+		expect(wrapper.find('[role="status"]').exists()).toBe(false)
 	})
 
 	it('stages uploaded computer file on file input change', async () => {
@@ -486,7 +486,7 @@ describe('SongEditor.vue', () => {
 
 		await fileInput.trigger('change')
 
-		expect(wrapper.text()).toContain('The file is added to the song when you save.')
+		expect(showInfo).toHaveBeenCalledWith('The file is added to the song when you save.')
 		expect(wrapper.text()).toContain('uploaded.pdf')
 	})
 
@@ -511,7 +511,7 @@ describe('SongEditor.vue', () => {
 
 		await fileInput.trigger('change')
 
-		expect(wrapper.text()).toContain('The file is added to the song when you save.')
+		expect(showInfo).toHaveBeenCalledWith('The file is added to the song when you save.')
 		expect(wrapper.text()).toContain('document.txt')
 	})
 
@@ -847,5 +847,81 @@ describe('SongEditor.vue', () => {
 		expect(wrapper.emitted('saved')).toBeUndefined()
 		expect((wrapper.find('input#song-title-input').element as HTMLInputElement).value).toBe('')
 		expect((wrapper.find('input#song-work-part-number-input').element as HTMLInputElement).value).toBe('No. 2')
+	})
+
+	it('preserves unsaved book additions when editing book metadata refreshes the song prop', async () => {
+		const secondBook: Book = { id: 20, title: 'Real Book 2' }
+		const updatedSecondBook: Book = { id: 20, title: 'Real Book 2', publisher: 'Hal Leonard' }
+		const refreshedSongFromDb: Song = {
+			...mockExistingSong,
+			books: [mockBooks[0]], // DB does not yet have Real Book 2 because the song hasn't been saved
+		}
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({
+				data: {
+					ocs: {
+						data: {
+							songs: [refreshedSongFromDb],
+							books: [mockBooks[0], updatedSecondBook],
+							composers: mockComposers,
+							works: mockCollections,
+							artists: mockArtists,
+						},
+					},
+				},
+			})
+			.mockResolvedValueOnce({
+				data: { ocs: { data: { songs: [refreshedSongFromDb] } } },
+			})
+
+		const wrapper = mount(SongEditor, {
+			props: {
+				song: mockExistingSong,
+				libraryId: 1,
+				composers: mockComposers,
+				books: [mockBooks[0], secondBook],
+				works: mockCollections,
+				artists: mockArtists,
+			},
+			...globalStubs,
+		})
+
+		// User adds Real Book 2 (unsaved on song) and edits its metadata
+		const metaFields = wrapper.findComponent({ name: 'SongMetadataFields' })
+		metaFields.vm.$emit('update:selectedBooks', [mockBooks[0], secondBook])
+		await wrapper.vm.$nextTick()
+
+		metaFields.vm.$emit('edit-book', secondBook)
+		await wrapper.vm.$nextTick()
+
+		const bookDialog = wrapper.findComponent({ name: 'BookMetaDialog' })
+		bookDialog.vm.$emit('save', {
+			publisher: 'Hal Leonard',
+			edition: '',
+			editor: '',
+			isbn: '',
+		})
+		await flushPromises()
+
+		// Simulate parent handling @updated by replacing libraryData (new song object reference with same id)
+		await wrapper.setProps({
+			song: refreshedSongFromDb,
+			books: [mockBooks[0], updatedSecondBook],
+		})
+		await wrapper.vm.$nextTick()
+
+		// Real Book 2 must still be present on the song with its updated publisher!
+		expect(wrapper.find('[data-test="book-row-20"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="book-row-20"]').text()).toContain('Hal Leonard')
+
+		// Saving the song submits BOTH books
+		await wrapper.find('form').trigger('submit.prevent')
+		await flushPromises()
+		expect(axios.post).toHaveBeenLastCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/songs/5',
+			expect.objectContaining({
+				bookIds: [10, 20],
+			}),
+		)
 	})
 })

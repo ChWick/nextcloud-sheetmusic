@@ -98,18 +98,18 @@ const saveActionLabel = computed(() => (isNewSong.value
 
 const sourceSong = computed(() => props.song ?? props.duplicateSong)
 
-const createComposerTag = createNamedTag(props.composers)
-const createBookTag = createEntityTag(props.books, (book) => book.title, (title) => ({ title }))
-const createWorkTag = createNamedTag(props.works)
-const createArtistTag = createNamedTag(props.artists)
-const createGenreTag = createNamedTag(props.genres)
-const createKeyTag = createNamedTag(props.keys)
-const createTagOption = createNamedTag(props.tags)
-const createYearTag = createNamedTag(props.years)
-const createSignatureTag = createNamedTag(props.signatures)
-const createVersionLabelTag = createNamedTag(props.versionLabels)
-const createVoiceTag = createNamedTag(props.voices)
-const createArrangerTag = createNamedTag(props.arrangers)
+const createComposerTag = (name: string) => createNamedTag(props.composers)(name)
+const createBookTag = (title: string) => createEntityTag(props.books, (book) => book.title, (t) => ({ title: t }))(title)
+const createWorkTag = (name: string) => createNamedTag(props.works)(name)
+const createArtistTag = (name: string) => createNamedTag(props.artists)(name)
+const createGenreTag = (name: string) => createNamedTag(props.genres)(name)
+const createKeyTag = (name: string) => createNamedTag(props.keys)(name)
+const createTagOption = (name: string) => createNamedTag(props.tags)(name)
+const createYearTag = (name: string) => createNamedTag(props.years)(name)
+const createSignatureTag = (name: string) => createNamedTag(props.signatures)(name)
+const createVersionLabelTag = (name: string) => createNamedTag(props.versionLabels)(name)
+const createVoiceTag = (name: string) => createNamedTag(props.voices)(name)
+const createArrangerTag = (name: string) => createNamedTag(props.arrangers)(name)
 
 const title = ref(sourceSong.value?.title ?? props.prefill?.title ?? '')
 const selectedComposers = ref<Array<Composer | { name: string, id?: number }>>(
@@ -178,8 +178,8 @@ const activeTab = ref<'info' | 'files' | 'notes' | 'midi'>('info')
 const catalogVoices = computed<Voice[]>(() => props.voices ?? [])
 
 const isSaving = ref(false)
+const allowNextSameSongHydration = ref(false)
 const errorMessage = ref('')
-const successMessage = ref('')
 const fileSection = ref<{ openUploadPicker: () => void }>()
 const isHistoryOpen = ref(false)
 const isPageOrderModalOpen = ref(false)
@@ -251,7 +251,6 @@ const {
 	importedFile: props.importedFile,
 	importedNextcloudNode: props.importedNextcloudNode,
 	onError: (msg) => { errorMessage.value = msg },
-	onSuccess: (msg) => { successMessage.value = msg },
 })
 
 const currentPdfFiles = computed(() => getPdfFiles(currentFiles.value))
@@ -282,7 +281,11 @@ function handlePdfsMerged(data: LibraryData) {
 }
 
 function handleReverted(data: LibraryData) {
+	allowNextSameSongHydration.value = true
 	emit('updated', data)
+	void nextTick(() => {
+		allowNextSameSongHydration.value = false
+	})
 }
 
 const selectedEntitiesByProp: Record<SongEntityProp, Ref<Array<{ id?: number, name?: string, title?: string }>>> = {
@@ -303,6 +306,15 @@ const selectedEntitiesByProp: Record<SongEntityProp, Ref<Array<{ id?: number, na
 watch(
 	sourceSong,
 	(newSong, previousSong) => {
+		const isSameSong = Boolean(newSong && previousSong && newSong.id === previousSong.id)
+		if (isSameSong && !allowNextSameSongHydration.value) {
+			// Preserve unsaved metadata edits (e.g. newly added books/works) when libraryData
+			// refreshes in the background after inline Work/Book metadata edits or PDF actions.
+			syncFilesOnSongChange(newSong, previousSong)
+			return
+		}
+		allowNextSameSongHydration.value = false
+
 		title.value = newSong?.title ?? ''
 		for (const col of ENTITY_COLUMNS) {
 			selectedEntitiesByProp[col.songProp].value = matchSelected(
@@ -476,10 +488,10 @@ async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 				selectedComposers.value = data.composers.filter((c) => entityIds.composerIds.includes(c.id))
 			}
 
-			successMessage.value = savedWorkName
+			const nextMsg = savedWorkName
 				? t('sheetmusic', 'Saved "{title}". Ready for next piece in "{work}".', { title: songTitle, work: savedWorkName }, { escape: false })
 				: t('sheetmusic', 'Song "{title}" created successfully.', { title: songTitle }, { escape: false })
-			showSuccess(successMessage.value)
+			showSuccess(nextMsg)
 			emit('updated', data)
 			await nextTick()
 			const titleEl = document.getElementById('song-title-input') as HTMLInputElement | null
@@ -488,24 +500,28 @@ async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 		}
 
 		if (detachedFileCount > 0) {
-			successMessage.value = songTitle
+			const detachMsg = songTitle
 				? t('sheetmusic', 'Song "{title}" updated successfully. {count} file(s) detached and kept in storage.', { title: songTitle, count: detachedFileCount }, { escape: false })
 				: t('sheetmusic', 'Song updated successfully. {count} file(s) detached and kept in storage.', { count: detachedFileCount }, { escape: false })
-			showSuccess(successMessage.value)
+			showSuccess(detachMsg)
 		} else {
-			successMessage.value = isNewSong.value
+			const savedMsg = isNewSong.value
 				? songTitle
 					? t('sheetmusic', 'Song "{title}" created successfully.', { title: songTitle }, { escape: false })
 					: t('sheetmusic', 'Song created successfully.')
 				: songTitle
 					? t('sheetmusic', 'Song "{title}" updated successfully.', { title: songTitle }, { escape: false })
 					: t('sheetmusic', 'Song updated successfully.')
-			showSuccess(successMessage.value)
+			showSuccess(savedMsg)
 		}
 		if (closeAfter) {
 			emit('saved', data, songId)
 		} else {
+			allowNextSameSongHydration.value = true
 			emit('updated', data)
+			void nextTick(() => {
+				allowNextSameSongHydration.value = false
+			})
 		}
 	} catch (error) {
 		const fallback = isNewSong.value
@@ -697,7 +713,6 @@ defineExpose({
 			</div>
 
 			<p v-if="errorMessage" :class="$style.error" role="alert">{{ errorMessage }}</p>
-			<p v-if="successMessage" :class="$style.success" role="status">{{ successMessage }}</p>
 
 			<div v-if="!hideActions" :class="$style.actions">
 				<NcButton
@@ -889,11 +904,6 @@ defineExpose({
 
 .error {
 	color: var(--color-error-text);
-	margin: 8px 0;
-}
-
-.success {
-	color: var(--color-text-success);
 	margin: 8px 0;
 }
 
