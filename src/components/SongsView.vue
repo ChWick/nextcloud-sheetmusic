@@ -122,7 +122,7 @@
 
     <div v-if="!standaloneCreate && filterBarVisible" :class="$style.filterBarWrapper">
       <SmartCollectionsBar
-        :works="allSmartCollections"
+        :collections="allSmartCollections"
         :active-id="activeSmartCollectionId"
         :songs="songs"
         :can-save-preset="canSaveCurrentPreset"

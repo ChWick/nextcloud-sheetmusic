@@ -13,7 +13,7 @@ import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutlineIcon from 'vue-material-design-icons/TrashCanOutline.vue'
 import type { Song } from '../../types/song'
 import {
-	filterBySmartCollection,
+	countMatchingSmartCollection,
 	type SmartCollection,
 	type SmartMatchMode,
 	type SmartRule,
@@ -106,13 +106,13 @@ const draftCollection = computed<SmartCollection>(() => ({
 }))
 
 const previewCount = computed(() =>
-	filterBySmartCollection(
+	countMatchingSmartCollection(
 		props.songs,
 		draftCollection.value,
 		(props.lastPracticedBySongId || props.lastOpenedBySongId)
 			? { lastPracticedBySongId: props.lastPracticedBySongId, lastOpenedBySongId: props.lastOpenedBySongId }
 			: undefined,
-	).length,
+	),
 )
 
 const canSave = computed(() =>

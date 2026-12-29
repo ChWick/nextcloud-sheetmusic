@@ -14,7 +14,7 @@ import PlayIcon from 'vue-material-design-icons/Play.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import type { Song } from '../../types/song'
 import {
-	filterBySmartCollection,
+	countMatchingSmartCollection,
 	type SmartCollection,
 } from '../../utils/smart-collections'
 
@@ -45,9 +45,9 @@ const countsById = computed<Record<string, number>>(() => {
 	const evalCtx = (props.lastPracticedBySongId || props.lastOpenedBySongId)
 		? { lastPracticedBySongId: props.lastPracticedBySongId, lastOpenedBySongId: props.lastOpenedBySongId }
 		: undefined
-	for (const col of props.collections) {
+	for (const col of props.collections ?? []) {
 		if (col.rules.length > 0) {
-			map[col.id] = filterBySmartCollection(props.songs, col, evalCtx).length
+			map[col.id] = countMatchingSmartCollection(props.songs, col, evalCtx)
 		}
 	}
 	return map

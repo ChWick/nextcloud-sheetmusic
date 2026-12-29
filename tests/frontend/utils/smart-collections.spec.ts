@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Song } from '../../../src/types/song'
 import {
 	BUILT_IN_SMART_COLLECTIONS,
+	countMatchingSmartCollection,
 	extractFilterQuerySnapshot,
 	filterBySmartCollection,
 	loadLastOpenedMap,
@@ -180,5 +181,10 @@ describe('smart-collections', () => {
 			lastOpenedBySongId: map,
 		})
 		expect(matched.map((s) => s.id)).toEqual([1])
+		expect(countMatchingSmartCollection(sampleSongs, recentlyOpened, {
+			nowMs: NOW,
+			lastOpenedBySongId: map,
+		})).toBe(1)
+		expect(countMatchingSmartCollection(sampleSongs, null)).toBe(sampleSongs.length)
 	})
 })

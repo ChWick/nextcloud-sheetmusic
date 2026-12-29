@@ -139,4 +139,82 @@ describe('SongsView.vue not-found and loading states', () => {
 		expect(wrapper.find('[data-test="song-not-found"]').exists()).toBe(true)
 		expect(wrapper.text()).toContain('Song not found')
 	})
+
+	it('renders real SmartCollectionsBar, SongFilterBar, and SongTableView and filters across two active filters', async () => {
+		vi.mocked(axios.get).mockImplementation(async (url: string) => {
+			if (url.includes('/sublibraries')) {
+				return { data: { ocs: { data: { sublibraries: [] } } } } as any
+			}
+			return {
+				data: {
+					ocs: {
+						data: {
+							songs: [
+								{
+									id: 1,
+									title: 'Toccata in D minor',
+									composers: [{ id: 10, name: 'Bach' }],
+									voices: [{ id: 20, name: 'Organ' }],
+									files: [],
+								},
+								{
+									id: 2,
+									title: 'Goldberg Variations',
+									composers: [{ id: 10, name: 'Bach' }],
+									voices: [{ id: 21, name: 'Piano' }],
+									files: [],
+								},
+								{
+									id: 3,
+									title: 'Requiem',
+									composers: [{ id: 11, name: 'Mozart' }],
+									voices: [{ id: 20, name: 'Organ' }],
+									files: [],
+								},
+							],
+							composers: [{ id: 10, name: 'Bach' }, { id: 11, name: 'Mozart' }],
+							books: [],
+							works: [],
+							artists: [],
+							genres: [],
+							keys: [],
+							tags: [],
+							years: [],
+							signatures: [],
+							versionLabels: [],
+							voices: [{ id: 20, name: 'Organ' }, { id: 21, name: 'Piano' }],
+							arrangers: [],
+						},
+					},
+				},
+			} as any
+		})
+
+		const wrapper = mount(SongsView, {
+			props: { selectedLibrary: 1, libraries: [{ id: 1, path: '/Noten' }] },
+			global: { stubs: { teleport: true } },
+		})
+		await flushPromises()
+
+		// SmartCollectionsBar receives :collections properly and renders built-in smart collection chips
+		expect(wrapper.find('[data-test="smart-collection-chip-builtin-top-rated"]').exists()).toBe(true)
+
+		// Add first filter (Composer = Bach) via real NcSelect
+		const selects = wrapper.findAllComponents({ name: 'NcSelect' })
+		const composerSelect = selects.find(s => s.props('inputLabel') === 'Composers')!
+		const voiceSelect = selects.find(s => s.props('inputLabel') === 'Voices')!
+
+		await composerSelect.vm.$emit('update:modelValue', [{ id: 10, name: 'Bach' }])
+		await flushPromises()
+		expect(wrapper.text()).toContain('Toccata in D minor')
+		expect(wrapper.text()).toContain('Goldberg Variations')
+		expect(wrapper.text()).not.toContain('Requiem')
+
+		// Add second filter (Voice = Organ) -> only Toccata in D minor remains
+		await voiceSelect.vm.$emit('update:modelValue', [{ id: 20, name: 'Organ' }])
+		await flushPromises()
+		expect(wrapper.text()).toContain('Toccata in D minor')
+		expect(wrapper.text()).not.toContain('Goldberg Variations')
+		expect(wrapper.text()).not.toContain('Requiem')
+	})
 })

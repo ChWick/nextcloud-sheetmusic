@@ -257,6 +257,31 @@ export function filterBySmartCollection(
 }
 
 /**
+ * Counts how many songs match a smart collection without allocating an intermediate array.
+ *
+ * @param songs Candidate songs
+ * @param collection Active smart collection (or null for no smart filtering)
+ * @param ctx Reference timestamp in ms or evaluation context
+ */
+export function countMatchingSmartCollection(
+	songs: Song[],
+	collection: SmartCollection | null,
+	ctx?: number | SmartEvalContext,
+): number {
+	if (!collection || collection.rules.length === 0) {
+		return songs.length
+	}
+	const resolvedCtx = resolveEvalContext(ctx)
+	let count = 0
+	for (let i = 0; i < songs.length; i++) {
+		if (matchesSmartCollection(songs[i], collection, resolvedCtx)) {
+			count++
+		}
+	}
+	return count
+}
+
+/**
  * Extracts only the filter-bar query parameters from a Vue Router query object
  * so they can be saved as a reusable filter preset.
  *
