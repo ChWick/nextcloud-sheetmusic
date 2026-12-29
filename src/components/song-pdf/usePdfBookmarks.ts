@@ -2,13 +2,13 @@ import { computed, ref, type ComputedRef, type Ref, type ShallowRef } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { apiPost } from '../../api/client'
+import { buildSongSavePayload } from '../../utils/song-payload'
 import { updateSongFile } from '../../api/songFiles'
 import { describeRequestFailure } from '../../utils/api'
 import { getFileName } from '../../utils/file'
 import type { Bookmark, BookmarkFilePage, LibraryData, Song, SongFile } from '../../types/song'
 import { resolveBookmarkForFile } from '../../utils/bookmarks'
 import { isScorePlayableFile } from '../../utils/file'
-import { ENTITY_COLUMNS } from '../songs/song-view-columns'
 import { embedBookmarksInPdfBytes } from './pdf-outline-engine'
 
 export type BookmarkSegment = {
@@ -225,23 +225,7 @@ export function usePdfBookmarks(options: {
 
 		const validBookmarks = bookmarks.value.filter((b) => b.name.trim() !== '')
 
-		const payload: Record<string, any> = {
-			libraryId: libraryId.value,
-			title: currentSong.title,
-			sortTitle: currentSong.sortTitle ?? '',
-			...Object.fromEntries(
-				ENTITY_COLUMNS.map((col) => [col.idField, col.getItems(currentSong).map((item) => item.id)]),
-			),
-			stars: Number(currentSong.stars) > 0 ? Number(currentSong.stars) : null,
-			difficulty: Number(currentSong.difficulty) > 0 ? Number(currentSong.difficulty) : null,
-			duration: Number(currentSong.duration) > 0 ? Number(currentSong.duration) : null,
-			keywords: currentSong.keywords ?? '',
-			custom: currentSong.custom ?? '',
-			custom2: currentSong.custom2 ?? '',
-			opus: currentSong.opus ?? '',
-			catalogNumber: currentSong.catalogNumber ?? '',
-			songNumber: currentSong.songNumber ?? '',
-			audioFiles: currentSong.audioFiles ?? [],
+		const payload = buildSongSavePayload(libraryId.value, currentSong, {
 			bookmarks: validBookmarks.map((b, idx) => {
 				const targetFileId = targetFile?.value?.id
 				let mergedFilePages = b.existingFilePages
@@ -261,7 +245,7 @@ export function usePdfBookmarks(options: {
 					...(mergedFilePages ? { filePages: mergedFilePages } : {}),
 				}
 			}),
-		}
+		})
 
 		try {
 			onProgress?.(50, t('sheetmusic', 'Updating song metadata…'))

@@ -15,6 +15,7 @@ import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import type { LibraryData, ReferenceAudioLink, Song } from '../../types/song'
 import { apiPost } from '../../api/client'
+import { buildSongSavePayload } from '../../utils/song-payload'
 import {
 	detectReferenceAudioProvider,
 	formatReferenceAudioProvider,
@@ -46,44 +47,14 @@ const canSubmit = computed(() =>
 	!isSaving.value && isValidReferenceAudioUrl(newUrl.value),
 )
 
-function buildSongSavePayload(nextLinks: ReferenceAudioLink[]) {
-	const s = props.song
-	return {
-		libraryId: props.libraryId,
-		title: s.title,
-		composerIds: (s.composers ?? []).map((c) => c.id),
-		bookIds: (s.books ?? []).map((b) => b.id),
-		workIds: (s.works ?? []).map((c) => c.id),
-		artistIds: (s.artists ?? []).map((a) => a.id),
-		genreIds: (s.genres ?? []).map((g) => g.id),
-		keyIds: (s.keys ?? []).map((k) => k.id),
-		tagIds: (s.tags ?? []).map((g) => g.id),
-		yearIds: (s.years ?? []).map((y) => y.id),
-		signatureIds: (s.signatures ?? []).map((sig) => sig.id),
-		versionLabelIds: (s.versionLabels ?? []).map((st) => st.id),
-		instrumentIds: (s.voices ?? []).map((v) => v.id),
-		arrangerIds: (s.arrangers ?? []).map((a) => a.id),
-		stars: s.stars ?? null,
-		difficulty: s.difficulty ?? null,
-		duration: s.duration ?? null,
-		keywords: s.keywords ?? '',
-		custom: s.custom ?? '',
-		custom2: s.custom2 ?? '',
-		sortTitle: s.sortTitle ?? '',
-		opus: s.opus ?? '',
-		catalogNumber: s.catalogNumber ?? '',
-		songNumber: s.songNumber ?? '',
-		bookmarks: s.bookmarks ?? [],
-		audioFiles: s.audioFiles ?? [],
-		referenceAudioLinks: nextLinks,
-	}
-}
-
 async function persistLinks(nextLinks: ReferenceAudioLink[]) {
 	isSaving.value = true
 	errorText.value = ''
 	try {
-		const res = await apiPost('/api/songs/{id}', buildSongSavePayload(nextLinks), {
+		const payload = buildSongSavePayload(props.libraryId, props.song, {
+			referenceAudioLinks: nextLinks,
+		})
+		const res = await apiPost('/api/songs/{id}', payload, {
 			pathParams: { id: props.song.id },
 		})
 		const data = res.data?.ocs?.data as LibraryData | undefined

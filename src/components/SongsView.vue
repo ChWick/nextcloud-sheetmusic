@@ -44,7 +44,6 @@
       @add-to-setlist="songViewerRef?.openAddToSetlist()"
       @export-pdf="songViewerRef?.openExportPdf()"
       @duplicate="openSong && duplicateSong(openSong)"
-      @edit="openSong && openSongEdit(openSong)"
       @delete-view="songViewerRef?.promptDelete()" />
   </ViewHeader>
   <!-- Import reuses the create editor: the picked PDF is read for its metadata and
@@ -71,7 +70,6 @@
     <SongEditor v-else-if="isEditInUrl"
                 ref="songEditorRef"
                 :song="openSong"
-                :all-songs="songs"
                 :library-id="selectedLibrary"
                 v-bind="entityListsProps"
                 @saved="handleSaved"
@@ -159,7 +157,6 @@
     <SongEditor v-if="isCreatingSong"
                 ref="createSongEditorRef"
                 :song="null"
-                :all-songs="songs"
                 :library-id="selectedLibrary"
                 :hide-actions="standaloneCreate"
                 v-bind="entityListsProps"
@@ -193,7 +190,6 @@
         @view-song="handleSongRowClick"
         @preview-song="openSongPreview"
         @play-song="openSongPlay"
-        @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
         @toggle-select-song="handleToggleSelect"
@@ -210,7 +206,6 @@
         @view-song="handleSongRowClick"
         @preview-song="openSongPreview"
         @play-song="openSongPlay"
-        @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
         @toggle-select-song="handleToggleSelect" />
@@ -226,7 +221,6 @@
         @view-song="handleSongRowClick"
         @preview-song="openSongPreview"
         @play-song="openSongPlay"
-        @edit-song="openSongEdit"
         @inline-update-song="handleInlineUpdateSong"
         @filter-entity="toggleFilter"
         @toggle-select-song="handleToggleSelect" />
@@ -322,8 +316,8 @@ import SongSelectionBanner from './songs/SongSelectionBanner.vue';
 import SongsViewHeaderControls from './songs/SongsViewHeaderControls.vue';
 import SongsViewModals from './songs/SongsViewModals.vue';
 
-const SongEditor = defineAsyncComponent(() => import('../components/SongEditor.vue'));
-const SongViewer = defineAsyncComponent(() => import('../components/SongViewer.vue'));
+import SongEditor from '../components/SongEditor.vue';
+import SongViewer from '../components/SongViewer.vue';
 const SongPdfModifier = defineAsyncComponent(() => import('../components/song-pdf/SongPdfModifier.vue'));
 const SongFilePreviewSidebar = defineAsyncComponent(() => import('./song-viewer/SongFilePreviewSidebar.vue'));
 const SongCardView = defineAsyncComponent(() => import('./songs/SongCardView.vue'));

@@ -3,6 +3,7 @@ import { showError, showSuccess } from '@nextcloud/dialogs'
 import { apiPost } from '../../api/client'
 import { describeRequestFailure } from '../../utils/api'
 import { getSongBookNumbers } from '../../utils/song-formatter'
+import { buildSongSavePayload } from '../../utils/song-payload'
 import { resolveSongEntityIds } from '../song-editor/entity-utils'
 import { ENTITY_COLUMNS } from './song-view-columns'
 import type { LibraryData, Song } from '../../types/song'
@@ -58,8 +59,7 @@ export async function executeInlineSongUpdate(
 			? updates.bookNumbers
 			: getSongBookNumbers(song)
 
-		const payload = {
-			libraryId,
+		const payload = buildSongSavePayload(libraryId, song, {
 			title: nextTitle,
 			...entityIds,
 			bookNumbers: resolvedBookNumbers,
@@ -78,11 +78,7 @@ export async function executeInlineSongUpdate(
 			keywords: (updates.keywords !== undefined ? updates.keywords : song.keywords ?? '').trim(),
 			custom: (updates.custom !== undefined ? updates.custom : song.custom ?? '').trim(),
 			custom2: (updates.custom2 !== undefined ? updates.custom2 : song.custom2 ?? '').trim(),
-			notes: (song.notes ?? []).map((n) => ({ id: n.id, note: n.note, title: n.title ?? '' })),
-			tempos: (song.tempos ?? []).map((tp) => tp.tempo).filter((val) => Number(val) > 0),
-			bookmarks: (song.bookmarks ?? []).map((b) => ({ id: b.id, name: b.name, pageNum: b.pageNum })),
-			audioFiles: (song.audioFiles ?? []).map((a) => ({ id: a.id, title: a.title, file: a.file })),
-		}
+		})
 
 		const response = await apiPost('/api/songs/{id}', payload, {
 			pathParams: { id: song.id },
