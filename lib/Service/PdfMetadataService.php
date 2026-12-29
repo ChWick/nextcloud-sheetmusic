@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Service;
 
 use OCA\SheetMusic\Db\Song;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPdfSecurity;
 
 /**
  * Writes the metadata MobileSheets reads on import into a PDF.

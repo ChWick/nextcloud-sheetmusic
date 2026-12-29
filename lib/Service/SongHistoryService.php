@@ -184,11 +184,6 @@ class SongHistoryService {
 		// 4. Revert custom song attributes if mapper is available
 		$this->snapshotHelper->revertSongAttributes($songId, $snap);
 
-		if ($wasDeleted) {
-			// Also un-delete misc data rows for this song
-			$this->trashService->undeleteSongMiscData($song->uuid);
-		}
-
 		$this->libraryMapper->touch($song->libraryId);
 
 		// Record a new snapshot representing the revert action

@@ -326,37 +326,6 @@ class InternalSongFileMapper {
 		});
 	}
 
-	/**
-	 * Find active song IDs in a library that have at least one active file assigned to any of the given voice IDs.
-	 *
-	 * @param list<int> $voiceIds
-	 * @return array<int, true>
-	 */
-	public function findSongIdsForVoices(int $libraryId, array $voiceIds): array {
-		if ($voiceIds === []) {
-			return [];
-		}
-
-		$qb = $this->db->getQueryBuilder();
-		$qb->selectDistinct('f.song_id')
-			->from(self::VOICE_JUNCTION_TABLE_NAME, 'fv')
-			->innerJoin('fv', self::TABLE_NAME, 'f', $qb->expr()->eq('fv.song_file_id', 'f.id'))
-			->innerJoin('f', InternalSongMapper::TABLE_NAME, 's', $qb->expr()->eq('f.song_id', 's.id'))
-			->where($qb->expr()->eq('s.library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->in('fv.voice_id', $qb->createNamedParameter($voiceIds, IQueryBuilder::PARAM_INT_ARRAY)))
-			->andWhere($qb->expr()->isNull('f.deleted_at'))
-			->andWhere($qb->expr()->isNull('s.deleted_at'));
-
-		$result = $qb->executeQuery();
-		$songIds = [];
-		while ($row = $result->fetchAssociative()) {
-			$songIds[(int)$row['song_id']] = true;
-		}
-		$result->closeCursor();
-
-		return $songIds;
-	}
-
 	public function updateCropBoxesByFileId(int $fileId, ?string $cropBoxesJson, ?int $cropBoxesHash): int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update(self::TABLE_NAME)
@@ -366,10 +335,6 @@ class InternalSongFileMapper {
 			->andWhere($qb->expr()->isNull('deleted_at'));
 
 		return $qb->executeStatement();
-	}
-
-	public function invalidateCropBoxesByFileId(int $fileId): int {
-		return $this->updateCropBoxesByFileId($fileId, null, null);
 	}
 
 	/**

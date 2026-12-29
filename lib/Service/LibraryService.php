@@ -62,10 +62,6 @@ class LibraryService {
 		return $lib !== null && $lib->userId === $userId;
 	}
 
-	public function getShareService(): ?LibraryShareService {
-		return $this->shareService;
-	}
-
 	public function getTargetLibraryId(int $libraryId): int {
 		if ($this->shareService !== null) {
 			return $this->shareService->getParentLibraryId($libraryId);

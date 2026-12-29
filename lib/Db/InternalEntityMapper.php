@@ -298,18 +298,6 @@ class InternalEntityMapper {
 	}
 
 	/**
-	 * Fetch all active entities assigned to a song in link assignment order (matching findLibraryData).
-	 *
-	 * @return list<InternalEntity>
-	 */
-	public function findEntitiesForSongOrderedByLink(int $songId): array {
-		return array_map(
-			static fn (array $item): InternalEntity => $item['entity'],
-			$this->findEntityLinksForSongOrderedByLink($songId),
-		);
-	}
-
-	/**
 	 * @return list<int>
 	 */
 	public function findEntityIdsForSong(int $songId, ?string $type = null): array {

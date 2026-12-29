@@ -56,27 +56,6 @@ class InternalSongHistoryMapper {
 		return $entries;
 	}
 
-	/**
-	 * @return list<InternalSongHistory>
-	 */
-	public function findForSongUuid(string $songUuid, int $limit = 50): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('*')
-			->from(self::TABLE_NAME)
-			->where($qb->expr()->eq('song_uuid', $qb->createNamedParameter($songUuid, IQueryBuilder::PARAM_STR)))
-			->orderBy('created_at', 'DESC')
-			->addOrderBy('id', 'DESC')
-			->setMaxResults($limit);
-
-		$result = $qb->executeQuery();
-		$entries = [];
-		while ($row = $result->fetchAssociative()) {
-			$entries[] = InternalSongHistory::fromRow($row);
-		}
-
-		return $entries;
-	}
-
 	public function findLatestForSong(int $songId): ?InternalSongHistory {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
@@ -146,13 +125,6 @@ class InternalSongHistoryMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete(self::TABLE_NAME)
 			->where($qb->expr()->eq('song_id', $qb->createNamedParameter($songId, IQueryBuilder::PARAM_INT)))
-			->executeStatement();
-	}
-
-	public function deleteForLibrary(int $libraryId): void {
-		$qb = $this->db->getQueryBuilder();
-		$qb->delete(self::TABLE_NAME)
-			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
 			->executeStatement();
 	}
 }

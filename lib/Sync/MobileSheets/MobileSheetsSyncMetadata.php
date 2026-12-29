@@ -97,13 +97,6 @@ final class MobileSheetsSyncMetadata {
 	}
 
 	/**
-	 * @return array{uuid: string, client_id: ?int, updated_at: int, extra: array<string, mixed>}|null
-	 */
-	public function getMovementMeta(int $clientId): ?array {
-		return $this->byTypeAndId['song_movement'][$clientId] ?? null;
-	}
-
-	/**
 	 * Find file metadata by client ID.
 	 *
 	 * @return array{uuid: string, client_id: ?int, updated_at: int, extra: array<string, mixed>}|null

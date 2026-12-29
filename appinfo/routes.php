@@ -172,11 +172,6 @@ return [
 			'verb' => 'POST',
 		],
 		[
-			'name' => 'Entity#createCollection',
-			'url' => '/api/collections',
-			'verb' => 'POST',
-		],
-		[
 			'name' => 'Entity#createArtist',
 			'url' => '/api/artists',
 			'verb' => 'POST',
@@ -189,11 +184,6 @@ return [
 		[
 			'name' => 'Entity#createKey',
 			'url' => '/api/keys',
-			'verb' => 'POST',
-		],
-		[
-			'name' => 'Entity#createCustomGroup',
-			'url' => '/api/customgroups',
 			'verb' => 'POST',
 		],
 		[
@@ -227,11 +217,6 @@ return [
 			'verb' => 'DELETE',
 		],
 		[
-			'name' => 'Entity#deleteCollection',
-			'url' => '/api/collections/{id}',
-			'verb' => 'DELETE',
-		],
-		[
 			'name' => 'Entity#deleteArtist',
 			'url' => '/api/artists/{id}',
 			'verb' => 'DELETE',
@@ -244,11 +229,6 @@ return [
 		[
 			'name' => 'Entity#deleteKey',
 			'url' => '/api/keys/{id}',
-			'verb' => 'DELETE',
-		],
-		[
-			'name' => 'Entity#deleteCustomGroup',
-			'url' => '/api/customgroups/{id}',
 			'verb' => 'DELETE',
 		],
 		[
@@ -309,16 +289,6 @@ return [
 		[
 			'name' => 'Entity#deleteSignature',
 			'url' => '/api/signatures/{id}',
-			'verb' => 'DELETE',
-		],
-		[
-			'name' => 'Entity#createSourceType',
-			'url' => '/api/sourcetypes',
-			'verb' => 'POST',
-		],
-		[
-			'name' => 'Entity#deleteSourceType',
-			'url' => '/api/sourcetypes/{id}',
 			'verb' => 'DELETE',
 		],
 		[

@@ -30,10 +30,6 @@ class SublibraryService {
 		return $this->sublibraryMapper->findById($id);
 	}
 
-	public function getSublibraryBySlug(int $libraryId, string $slug): ?InternalSublibrary {
-		return $this->sublibraryMapper->findBySlug($libraryId, $slug);
-	}
-
 	/**
 	 * @return list<InternalSublibrary>
 	 */

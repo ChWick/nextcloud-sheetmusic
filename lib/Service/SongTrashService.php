@@ -147,9 +147,6 @@ class SongTrashService {
 			$this->restorePhysicalFileFromTrashIfNeeded($fileRecord->fileId, $userId);
 		}
 
-		// 3. Un-delete misc data
-		$this->undeleteSongMiscData($song->uuid);
-
 		$this->libraryMapper->touch($song->libraryId);
 
 		// 4. Record restored history snapshot if available
@@ -219,12 +216,5 @@ class SongTrashService {
 		}
 
 		return false;
-	}
-
-	/**
-	 * Retained as a no-op after v0.3.0 dropped the legacy sheetmusic_misc_data table.
-	 */
-	public function undeleteSongMiscData(string $songUuid): void {
-		// No-op: sheetmusic_misc_data was removed in Version1024Date20261222160000.
 	}
 }

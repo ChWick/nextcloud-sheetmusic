@@ -1004,11 +1004,4 @@ class MobileSheetsSqliteImporter {
 			}
 		}
 	}
-
-	/**
-	 * @param array<string, mixed> $row
-	 */
-	private static function extractRecordId(array $row): string {
-		return isset($row['Id']) ? (string)$row['Id'] : md5(json_encode($row, JSON_THROW_ON_ERROR));
-	}
 }
