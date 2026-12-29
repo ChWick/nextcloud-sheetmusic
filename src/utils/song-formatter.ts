@@ -35,22 +35,69 @@ export function getSongBookNumbers(song: Song): Record<number, string> {
 }
 
 /**
+ * Builds a clusterId -> Song[] lookup map in O(N) so `getEffectiveBooks` and
+ * `getSongNumberForBook` can resolve cluster peers in O(clusterSize) instead of O(N).
+ *
+ * @param songs List of songs
+ */
+export function buildClusterSongMap(songs: Iterable<Song>): Map<string, Song[]> {
+	const map = new Map<string, Song[]>()
+	for (const song of songs) {
+		for (const cid of song.clusterIds ?? []) {
+			if (!cid) continue
+			const bucket = map.get(cid)
+			if (bucket) {
+				bucket.push(song)
+			} else {
+				map.set(cid, [song])
+			}
+		}
+	}
+	return map
+}
+
+/**
  * Returns the song's own books plus any books from songs in the same relation cluster(s)
  * (without duplicating books already assigned directly to the song).
  *
  * @param song Target song
- * @param songsById Lookup map of library songs by ID
+ * @param songsById Lookup map of library songs by ID (fallback when `songsByCluster` is omitted)
+ * @param songsByCluster Pre-indexed clusterId -> Song[] map for O(1) cluster peer lookup
  */
-export function getEffectiveBooks(song: Song, songsById?: Map<number, Song>): Book[] {
+export function getEffectiveBooks(
+	song: Song,
+	songsById?: Map<number, Song>,
+	songsByCluster?: Map<string, Song[]>,
+): Book[] {
 	const own = song.books ?? []
 	const clusters = song.clusterIds ?? []
-	if (clusters.length === 0 || !songsById) {
+	if (clusters.length === 0 || (!songsByCluster && !songsById)) {
 		return own
 	}
-	const clusterSet = new Set(clusters)
 	const seenBooks = new Set(own.map(b => b.id))
 	const merged = [...own]
-	for (const candidate of songsById.values()) {
+
+	if (songsByCluster) {
+		const visitedPeers = new Set<number>([song.id])
+		for (const cid of clusters) {
+			const peers = songsByCluster.get(cid)
+			if (!peers) continue
+			for (const candidate of peers) {
+				if (visitedPeers.has(candidate.id)) continue
+				visitedPeers.add(candidate.id)
+				for (const cb of candidate.books ?? []) {
+					if (!seenBooks.has(cb.id)) {
+						merged.push(cb)
+						seenBooks.add(cb.id)
+					}
+				}
+			}
+		}
+		return merged
+	}
+
+	const clusterSet = new Set(clusters)
+	for (const candidate of songsById!.values()) {
 		if (candidate.id === song.id) continue
 		if (!(candidate.clusterIds ?? []).some(cid => clusterSet.has(cid))) continue
 		for (const cb of candidate.books ?? []) {
@@ -65,18 +112,20 @@ export function getEffectiveBooks(song: Song, songsById?: Map<number, Song>): Bo
 
 /**
  * Returns the song's number for a specific book (or its primary book number if bookId is omitted),
- * falling back to book numbers from songs in the same relation cluster(s) if songsById is provided.
+ * falling back to book numbers from songs in the same relation cluster(s) if songsById or songsByCluster is provided.
  *
  * @param song Target song
  * @param bookId Optional book ID to look up
  * @param songsById Optional lookup map of library songs by ID
+ * @param songsByCluster Optional pre-indexed clusterId -> Song[] map
  */
 export function getSongNumberForBook(
 	song: Song,
 	bookId?: number | null,
 	songsById?: Map<number, Song>,
+	songsByCluster?: Map<string, Song[]>,
 ): string {
-	const books = getEffectiveBooks(song, songsById)
+	const books = getEffectiveBooks(song, songsById, songsByCluster)
 	if (bookId) {
 		const matched = books.find(b => b.id === bookId)
 		return matched?.songNumber?.trim() ?? ''
@@ -288,10 +337,10 @@ export function sortSongs(
 	}
 
 	if (sortKey === 'songNumber') {
-		const songsById = new Map(songs.map(s => [s.id, s]))
+		const songsByCluster = buildClusterSongMap(songs)
 		const decorated = songs.map((song) => ({
 			song,
-			key: getSongNumberForBook(song, activeBookId, songsById),
+			key: getSongNumberForBook(song, activeBookId, undefined, songsByCluster),
 		}))
 		decorated.sort((a, b) => {
 			if (a.key === '' && b.key !== '') return 1

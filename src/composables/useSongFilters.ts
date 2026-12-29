@@ -1,9 +1,9 @@
 import type { Arranger, Artist, Book, Composer, EntityType, FilterEntity, Genre, Key, Signature, Song, Tag, VersionLabel, Voice, Work, Year } from '../types/song'
 import type { Sublibrary } from '../types/library'
 import { translate as t } from '@nextcloud/l10n'
-import { computed, ref } from 'vue'
+import { computed, ref, type ComputedRef } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
-import { getEffectiveBooks } from '../utils/song-formatter'
+import { buildClusterSongMap, getEffectiveBooks } from '../utils/song-formatter'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
 import { normalizeSearchString } from '../utils/string'
 import { firstQueryValue } from '../utils/route'
@@ -116,10 +116,10 @@ function getSongSearchIndex(songs: Song[]): Map<number, IndexedSongSearch> {
 	const cached = songSearchIndexCache.get(songs)
 	if (cached) return cached
 
-	const songsById = new Map(songs.map(s => [s.id, s]))
+	const songsByCluster = buildClusterSongMap(songs)
 	const index = new Map<number, IndexedSongSearch>()
 	for (const song of songs) {
-		const effectiveBooks = getEffectiveBooks(song, songsById)
+		const effectiveBooks = getEffectiveBooks(song, undefined, songsByCluster)
 		const bookSearchNorms: string[] = []
 		for (const b of effectiveBooks) {
 			const num = b.songNumber?.trim() ?? ''
@@ -202,19 +202,45 @@ export function useSongFilters(options: () => FilterOptions) {
 		return [...new Set(ids)]
 	}
 
-	/** Pre-parsed Set of active filter IDs per entity type for O(1) chip/row lookups. */
-	const activeIdsByEntity = computed<Map<EntityType, Set<number>>>(() => {
-		const map = new Map<EntityType, Set<number>>()
-		for (const entityType of FILTER_TYPES) {
+	/**
+	 * Per-entity memoized Set of active filter IDs. Keeping each entity type in its
+	 * own reference-stable computed ensures `isFiltered(entityType, id)` only
+	 * subscribes chip components to their own entity column, preventing cross-column
+	 * re-renders when a second filter is added.
+	 */
+	const activeIdSetByType = {} as Record<EntityType, ComputedRef<ReadonlySet<number> | undefined>>
+	for (const entityType of FILTER_TYPES) {
+		let lastKey = ''
+		let lastSet: ReadonlySet<number> | undefined
+		activeIdSetByType[entityType] = computed<ReadonlySet<number> | undefined>(() => {
 			const ids = idsOf(entityType)
-			if (ids.length > 0) {
-				map.set(entityType, new Set(ids))
+			const key = ids.join(',')
+			if (key === lastKey) {
+				return lastSet
+			}
+			lastKey = key
+			lastSet = ids.length > 0 ? new Set(ids) : undefined
+			return lastSet
+		})
+	}
+
+	/** Pre-parsed Set of active filter IDs per entity type for O(1) filter lookups. */
+	const activeIdsByEntity = computed<Map<EntityType, ReadonlySet<number>>>(() => {
+		const map = new Map<EntityType, ReadonlySet<number>>()
+		for (const entityType of FILTER_TYPES) {
+			const set = activeIdSetByType[entityType].value
+			if (set && set.size > 0) {
+				map.set(entityType, set)
 			}
 		}
 		return map
 	})
 
 	function isFiltered(entityType: EntityType, id: number): boolean {
+		const setRef = activeIdSetByType[entityType]
+		if (setRef) {
+			return setRef.value?.has(id) ?? false
+		}
 		return activeIdsByEntity.value.get(entityType)?.has(id) ?? false
 	}
 
@@ -237,7 +263,8 @@ export function useSongFilters(options: () => FilterOptions) {
 			if (id === UNASSIGNED_ID) {
 				return noneEntry
 			}
-			return entries.find(entry => entry.id === id) ?? ({ id } as FilterEntity)
+			return entries.find(entry => entry.id === id)
+				?? ({ id, ...(col?.nameKey === 'title' ? { title: '' } : { name: '' }) } as FilterEntity)
 		})
 	}
 
@@ -280,13 +307,14 @@ export function useSongFilters(options: () => FilterOptions) {
 			cachedSubResult = next
 			return next
 		},
-		set: (value: Sublibrary[]) => {
+		set: (value: Sublibrary[] | null | undefined) => {
+			const list = Array.isArray(value) ? value.filter(Boolean) : []
 			const query: LocationQueryRaw = { ...route.query }
 			delete query.sublibrary
-			if (value.length === 0) {
+			if (list.length === 0) {
 				delete query.sublibraries
 			} else {
-				query.sublibraries = value.map(sub => sub.slug || String(sub.id)).join(',')
+				query.sublibraries = list.map(sub => sub.slug || String(sub.id)).join(',')
 			}
 			router.push({ query })
 		},
@@ -304,7 +332,7 @@ export function useSongFilters(options: () => FilterOptions) {
 		|| activeIdsByEntity.value.size > 0
 	)
 
-	function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, selectedIds: Set<number>): boolean {
+	function matchesCategory<T extends { id: number }>(songItems: T[] | undefined, selectedIds: ReadonlySet<number>): boolean {
 		if (selectedIds.size === 0) return true
 		const hasUnassignedSelected = selectedIds.has(UNASSIGNED_ID)
 		const isUnassigned = !songItems || songItems.length === 0
@@ -329,7 +357,7 @@ export function useSongFilters(options: () => FilterOptions) {
 				getItems: col.getItems,
 				ids: activeMap.get(col.entityType),
 			}))
-			.filter((f): f is { entityType: EntityType; getItems: (song: Song) => any[]; ids: Set<number> } => Boolean(f.ids && f.ids.size > 0))
+			.filter((f): f is { entityType: EntityType; getItems: (song: Song) => any[]; ids: ReadonlySet<number> } => Boolean(f.ids && f.ids.size > 0))
 
 		const needsSearchIndex = Boolean(titleQuery) || activeFilters.some(f => f.entityType === 'books')
 		const searchIndex = needsSearchIndex ? getSongSearchIndex(songs) : null
@@ -430,7 +458,12 @@ export function useSongFilters(options: () => FilterOptions) {
 				lastResult = next
 				return next
 			},
-			set: (value: T[]) => selectIds(entityType, value.map(entry => entry.id)),
+			set: (value: T[] | null | undefined) => {
+				const ids = Array.isArray(value)
+					? value.filter((entry): entry is T => Boolean(entry && typeof entry.id === 'number')).map(entry => entry.id)
+					: []
+				selectIds(entityType, ids)
+			},
 		})
 	}
 

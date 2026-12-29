@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, reactive, watchEffect } from 'vue'
 import { isMobileViewport, noneEntryOf, resetFilterBarState, UNASSIGNED_ID, useSongFilters } from '../../../src/composables/useSongFilters'
 import type { Song } from '../../../src/types/song'
 
-const mockRoute = { query: {} as Record<string, any> }
+const mockRoute = reactive({ query: {} as Record<string, any> })
 const mockRouter = { push: vi.fn() }
 
 vi.mock('vue-router', () => ({
@@ -388,6 +389,83 @@ describe('useSongFilters composable with unassigned matching', () => {
 
 			mockRoute.query = { title: 'op. 27' }
 			expect(filterSongs(librarySongs).map(s => s.id)).toEqual([2])
+		})
+
+		it('resolves clustered effective books when combining composer and book/title filters', () => {
+			const clusteredSongs = [
+				{
+					id: 1,
+					title: 'Chorale Setting A',
+					composers: [{ id: 1, name: 'Bach' }],
+					books: [{ id: 10, title: 'Hymnal', songNumber: '42' }],
+					clusterIds: ['cluster-1'],
+				},
+				{
+					id: 2,
+					title: 'Chorale Setting B',
+					composers: [{ id: 1, name: 'Bach' }],
+					books: [],
+					clusterIds: ['cluster-1'],
+				},
+				{
+					id: 3,
+					title: 'Unrelated Piece',
+					composers: [{ id: 2, name: 'Mozart' }],
+					books: [],
+					clusterIds: ['cluster-2'],
+				},
+			] as any[]
+			const { filterSongs } = useSongFilters(options)
+
+			mockRoute.query = { composers: '1', books: '10' }
+			expect(filterSongs(clusteredSongs).map(s => s.id)).toEqual([1, 2])
+
+			mockRoute.query = { composers: '1', title: 'hymnal 42' }
+			expect(filterSongs(clusteredSongs).map(s => s.id)).toEqual([1, 2])
+		})
+
+		it('handles nullish setter payloads without throwing', () => {
+			mockRoute.query = { composers: '1', sublibraries: 'organ' }
+			const { selectedComposers, selectedSublibraries } = useSongFilters(options)
+
+			expect(() => {
+				selectedComposers.value = null as any
+			}).not.toThrow()
+			expect(mockRouter.push).toHaveBeenLastCalledWith({ query: { sublibraries: 'organ' } })
+
+			expect(() => {
+				selectedSublibraries.value = undefined as any
+			}).not.toThrow()
+			expect(mockRouter.push).toHaveBeenLastCalledWith({ query: { composers: '1' } })
+		})
+
+		it('isolates isFiltered reactive tracking per entity type when adding a second filter', async () => {
+			mockRoute.query = { composers: '1' }
+			const { isFiltered } = useSongFilters(options)
+
+			let composerEffectRuns = 0
+			let composerActive = false
+			const stop = watchEffect(() => {
+				composerEffectRuns += 1
+				composerActive = isFiltered('composers', 1)
+			})
+
+			expect(composerEffectRuns).toBe(1)
+			expect(composerActive).toBe(true)
+
+			// Adding an unrelated second filter (voices) must NOT re-trigger the composer chip effect
+			mockRoute.query = { composers: '1', voices: '5' }
+			await nextTick()
+			expect(composerEffectRuns).toBe(1)
+			expect(composerActive).toBe(true)
+
+			// Changing composers itself DOES re-trigger the composer chip effect
+			mockRoute.query = { composers: '2', voices: '5' }
+			await nextTick()
+			expect(composerEffectRuns).toBe(2)
+			expect(composerActive).toBe(false)
+
+			stop()
 		})
 	})
 })

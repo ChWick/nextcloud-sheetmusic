@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../../../src/types/song'
-import { formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatWorks, formatComposers, formatTags, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatVersionLabels, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, getSongTypeBadge, sortSongs } from '../../../src/utils/song-formatter'
+import { buildClusterSongMap, formatArrangers, formatArtists, formatBookmarkLabel, formatBooks, formatBookWithNumber, formatWorks, formatComposers, formatTags, formatDateTimestamp, formatGenres, formatInstruments, formatKeys, formatLocaleDateTime, formatSignatures, formatVersionLabels, formatYears, getEffectiveBooks, getSongFamily, getSongNumberForBook, getSongTypeBadge, sortSongs } from '../../../src/utils/song-formatter'
 
 describe('song-formatter utilities', () => {
 	const sampleSong: Song = {
@@ -252,5 +252,18 @@ describe('song-formatter utilities', () => {
 		})).toBe('Sacred')
 
 		expect(getSongTypeBadge({ id: 4, title: 'D' })).toBe('')
+	})
+
+	it('resolves effective books via buildClusterSongMap in O(N) without duplicates and sorts by songNumber', () => {
+		const a: Song = { id: 1, title: 'A', clusterIds: ['c1'], books: [{ id: 10, title: 'Hymnal', songNumber: '20' }] }
+		const b: Song = { id: 2, title: 'B', clusterIds: ['c1', 'c2'], books: [{ id: 10, title: 'Hymnal', songNumber: '20' }] }
+		const c: Song = { id: 3, title: 'C', clusterIds: ['c2'], books: [{ id: 11, title: 'Chorale', songNumber: '5' }] }
+		const clusterMap = buildClusterSongMap([a, b, c])
+
+		const bBooks = getEffectiveBooks(b, undefined, clusterMap)
+		expect(bBooks.map(bk => bk.id)).toEqual([10, 11])
+
+		const sorted = sortSongs([a, c], 'songNumber', 'asc')
+		expect(sorted.map(s => s.id)).toEqual([3, 1])
 	})
 })
