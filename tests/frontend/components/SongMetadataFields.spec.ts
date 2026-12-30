@@ -44,7 +44,6 @@ describe('SongMetadataFields.vue', () => {
 		createWorkTag: vi.fn((name: string) => ({ name })),
 		createArtistTag: vi.fn((name: string) => ({ name })),
 		createGenreTag: vi.fn((name: string) => ({ name })),
-		createKeyTag: vi.fn((name: string) => ({ name })),
 		createTagOption: vi.fn((name: string) => ({ name })),
 		createYearTag: vi.fn((name: string) => ({ name })),
 		createSignatureTag: vi.fn((name: string) => ({ name })),

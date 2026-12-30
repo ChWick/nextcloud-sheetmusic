@@ -98,7 +98,6 @@ const {
 	selectedYears,
 	selectedSignatures,
 	selectedVersionLabels,
-	selectedVoices,
 	selectedArrangers,
 	opus,
 	catalogNumber,
@@ -122,12 +121,10 @@ const {
 	createWorkTag,
 	createArtistTag,
 	createGenreTag,
-	createKeyTag,
 	createTagOption,
 	createYearTag,
 	createSignatureTag,
 	createVersionLabelTag,
-	createVoiceTag,
 	createArrangerTag,
 	hydrateFromSong,
 	resolveEntityIds,
@@ -311,7 +308,6 @@ async function saveInspector() {
 							v-model:selected-years="selectedYears"
 							v-model:selected-signatures="selectedSignatures"
 							v-model:selected-version-labels="selectedVersionLabels"
-							v-model:selected-voices="selectedVoices"
 							v-model:selected-arrangers="selectedArrangers"
 							v-model:opus="opus"
 							v-model:catalog-number="catalogNumber"
@@ -337,19 +333,16 @@ async function saveInspector() {
 							:years="years"
 							:signatures="signatures"
 							:version-labels="versionLabels"
-							:voices="voices"
 							:arrangers="arrangers"
 							:create-composer-tag="createComposerTag"
 							:create-book-tag="createBookTag"
 							:create-work-tag="createWorkTag"
 							:create-artist-tag="createArtistTag"
 							:create-genre-tag="createGenreTag"
-							:create-key-tag="createKeyTag"
 							:create-tag-option="createTagOption"
 							:create-year-tag="createYearTag"
 							:create-signature-tag="createSignatureTag"
 							:create-version-label-tag="createVersionLabelTag"
-							:create-voice-tag="createVoiceTag"
 							:create-arranger-tag="createArrangerTag"
 							:can-edit-entities="canWrite"
 							:active-work-key="activeWorkKey"

@@ -89,12 +89,10 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 	const createWorkTag = (name: string) => createNamedTag(options.getCatalogs().works)(name)
 	const createArtistTag = (name: string) => createNamedTag(options.getCatalogs().artists)(name)
 	const createGenreTag = (name: string) => createNamedTag(options.getCatalogs().genres)(name)
-	const createKeyTag = (name: string) => createNamedTag(options.getCatalogs().keys)(name)
 	const createTagOption = (name: string) => createNamedTag(options.getCatalogs().tags)(name)
 	const createYearTag = (name: string) => createNamedTag(options.getCatalogs().years)(name)
 	const createSignatureTag = (name: string) => createNamedTag(options.getCatalogs().signatures)(name)
 	const createVersionLabelTag = (name: string) => createNamedTag(options.getCatalogs().versionLabels)(name)
-	const createVoiceTag = (name: string) => createNamedTag(options.getCatalogs().voices)(name)
 	const createArrangerTag = (name: string) => createNamedTag(options.getCatalogs().arrangers)(name)
 
 	const title = ref(initial?.title ?? prefill?.title ?? '')
@@ -425,12 +423,10 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 		createWorkTag,
 		createArtistTag,
 		createGenreTag,
-		createKeyTag,
 		createTagOption,
 		createYearTag,
 		createSignatureTag,
 		createVersionLabelTag,
-		createVoiceTag,
 		createArrangerTag,
 		hydrateFromSong,
 		applyAsyncWorkPrefill,

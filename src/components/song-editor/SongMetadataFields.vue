@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Composer, Genre, Key, Signature, Tag, VersionLabel, Voice, Work, Year } from '../../types/song'
+import type { Arranger, Artist, Book, Composer, Genre, Key, Signature, Tag, VersionLabel, Work, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
-import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import AccountMusicOutlineIcon from 'vue-material-design-icons/AccountMusicOutline.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
@@ -9,7 +8,7 @@ import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import MusicNoteIcon from 'vue-material-design-icons/MusicNote.vue'
 import TagIcon from 'vue-material-design-icons/Tag.vue'
 import TuneIcon from 'vue-material-design-icons/Tune.vue'
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { resolveBookById } from '../../utils/book-meta'
 import { indexComposersById, resolveWorkById } from '../../utils/work-meta'
 import {
@@ -22,6 +21,7 @@ import {
 import DurationInput from './DurationInput.vue'
 import MusicalKeyPicker from './MusicalKeyPicker.vue'
 import SongBooksField from './SongBooksField.vue'
+import SongEntitySelect, { type EntitySelectFieldConfig } from './SongEntitySelect.vue'
 import SongRatingDifficultyPickers from './SongRatingDifficultyPickers.vue'
 import SongScalarField from './SongScalarField.vue'
 import SongWorkField from './SongWorkField.vue'
@@ -40,19 +40,16 @@ const props = withDefaults(defineProps<{
 	years: Year[]
 	signatures: Signature[]
 	versionLabels?: VersionLabel[]
-	voices?: Voice[]
 	arrangers?: Arranger[]
 	createComposerTag: (name: string) => Composer | NamedTag
 	createBookTag: (title: string) => Book | BookTag
 	createWorkTag?: (name: string) => Work | NamedTag
 	createArtistTag: (name: string) => Artist | NamedTag
 	createGenreTag: (name: string) => Genre | NamedTag
-	createKeyTag: (name: string) => Key | NamedTag
 	createTagOption?: (name: string) => Tag | NamedTag
 	createYearTag: (name: string) => Year | NamedTag
 	createSignatureTag: (name: string) => Signature | NamedTag
 	createVersionLabelTag?: (name: string) => VersionLabel | NamedTag
-	createVoiceTag?: (name: string) => Voice | NamedTag
 	createArrangerTag?: (name: string) => Arranger | NamedTag
 	/** Show clickable Work & Book entries that open their details side pane. */
 	canEditEntities?: boolean
@@ -71,12 +68,10 @@ const props = withDefaults(defineProps<{
 	years: () => [],
 	signatures: () => [],
 	versionLabels: () => [],
-	voices: () => [],
 	arrangers: () => [],
 	createWorkTag: undefined,
 	createTagOption: undefined,
 	createVersionLabelTag: undefined,
-	createVoiceTag: undefined,
 	createArrangerTag: undefined,
 	canEditEntities: false,
 	activeWorkKey: '',
@@ -98,7 +93,6 @@ const selectedTags = defineModel<Array<Tag | NamedTag>>('selectedTags', { defaul
 const selectedYears = defineModel<Array<Year | NamedTag>>('selectedYears', { required: true })
 const selectedSignatures = defineModel<Array<Signature | NamedTag>>('selectedSignatures', { required: true })
 const selectedVersionLabels = defineModel<Array<VersionLabel | NamedTag>>('selectedVersionLabels', { default: () => [] })
-const selectedVoices = defineModel<Array<Voice | NamedTag>>('selectedVoices', { default: () => [] })
 const selectedArrangers = defineModel<Array<Arranger | NamedTag>>('selectedArrangers', { default: () => [] })
 
 const opus = defineModel<string>('opus', { default: '' })
@@ -181,52 +175,36 @@ const firstBookPublisher = computed(() => {
 	return ''
 })
 
-interface EntityFieldConfig {
-	key: SongEntityProp
-	model: Ref<any[]>
-	options: any[]
-	createOption?: (val: string) => any
-	inputLabel: string
-	label: string
-	placeholder: string
-}
-
-const entityModels: Record<SongEntityProp, Ref<any[]>> = {
-	composers: selectedComposers,
-	books: selectedBooks,
-	works: selectedWorks,
-	artists: selectedArtists,
-	genres: selectedGenres,
-	keys: selectedKeys,
-	tags: selectedTags,
-	years: selectedYears,
-	signatures: selectedSignatures,
-	versionLabels: selectedVersionLabels,
-	voices: selectedVoices,
-	arrangers: selectedArrangers,
-}
-
-const entityFieldsByKey = computed<Record<SongEntityProp, EntityFieldConfig>>(() => {
-	const createTagHandlers: Record<SongEntityProp, ((val: string) => any) | undefined> = {
+const entityFieldsByKey = computed<Record<SongEntityProp, EntitySelectFieldConfig>>(() => {
+	const createTagHandlers: Partial<Record<SongEntityProp, (val: string) => any>> = {
 		composers: props.createComposerTag,
 		books: props.createBookTag,
 		works: props.createWorkTag,
 		artists: props.createArtistTag,
 		genres: props.createGenreTag,
-		keys: props.createKeyTag,
 		tags: props.createTagOption,
 		years: props.createYearTag,
 		signatures: props.createSignatureTag,
 		versionLabels: props.createVersionLabelTag,
-		voices: props.createVoiceTag,
 		arrangers: props.createArrangerTag,
 	}
-	const map = {} as Record<SongEntityProp, EntityFieldConfig>
+	const optionsByProp: Partial<Record<SongEntityProp, any[]>> = {
+		composers: props.composers,
+		books: props.books,
+		works: props.works,
+		artists: props.artists,
+		genres: props.genres,
+		keys: props.keys,
+		tags: props.tags,
+		years: props.years,
+		signatures: props.signatures,
+		versionLabels: props.versionLabels,
+		arrangers: props.arrangers,
+	}
+	const map = {} as Record<SongEntityProp, EntitySelectFieldConfig>
 	for (const col of ENTITY_COLUMNS) {
 		map[col.songProp] = {
-			key: col.songProp,
-			model: entityModels[col.songProp],
-			options: props[col.songProp] ?? [],
+			options: optionsByProp[col.songProp] ?? [],
 			createOption: createTagHandlers[col.songProp],
 			inputLabel: col.editorInputLabel(),
 			label: col.nameKey,
@@ -351,7 +329,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 <template>
 	<div :class="$style.metadataSections">
-		<!-- Section 1: Title & Credits (or Credits when title is rendered above tabs) -->
+		<!-- Title & Credits -->
 		<section :class="$style.sectionCard" data-test="metadata-section-core">
 			<header :class="$style.sectionHeaderStatic">
 				<AccountMusicOutlineIcon :size="18" :class="$style.sectionIcon" />
@@ -369,18 +347,10 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 				<div :class="$style.twoColGrid">
 					<div :class="$style.formGroup">
 						<div :class="$style.composerFieldGroup">
-							<NcSelect
+							<SongEntitySelect
 								:model-value="selectedComposers"
-								:options="entityFieldsByKey.composers.options"
-								:multiple="true"
-								:taggable="true"
-								:create-option="entityFieldsByKey.composers.createOption"
-								:close-on-select="false"
-								:input-label="entityFieldsByKey.composers.inputLabel"
-								:label="entityFieldsByKey.composers.label"
-								:track-by="entityFieldsByKey.composers.label"
-								:placeholder="entityFieldsByKey.composers.placeholder"
-								@update:model-value="onComposersModelUpdate($event ?? [])" />
+								:field="entityFieldsByKey.composers"
+								@update:model-value="onComposersModelUpdate($event)" />
 							<span
 								v-if="composerAutoFilledFromWork"
 								:class="$style.fieldCaption"
@@ -390,23 +360,13 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 						</div>
 					</div>
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedArrangers"
-							:options="entityFieldsByKey.arrangers.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.arrangers.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.arrangers.inputLabel"
-							:label="entityFieldsByKey.arrangers.label"
-							:track-by="entityFieldsByKey.arrangers.label"
-							:placeholder="entityFieldsByKey.arrangers.placeholder" />
+						<SongEntitySelect v-model="selectedArrangers" :field="entityFieldsByKey.arrangers" />
 					</div>
 				</div>
 			</div>
 		</section>
 
-		<!-- Section 2: Work -->
+		<!-- Work -->
 		<SongWorkField
 			v-model:selected-works="selectedWorks"
 			v-model:work-numbers="workNumbers"
@@ -420,7 +380,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			@select-work="onSelectWork"
 			@edit-work="emit('edit-work', $event)" />
 
-		<!-- Section 3: Books / Albums -->
+		<!-- Books / Albums -->
 		<SongBooksField
 			v-model:selected-books="selectedBooks"
 			v-model:book-numbers="bookNumbers"
@@ -432,7 +392,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			:active-book-key="activeBookKey"
 			@edit-book="emit('edit-book', $event)" />
 
-		<!-- Section 3: Musical Details -->
+		<!-- Musical Details -->
 		<section :class="$style.sectionCard" data-test="metadata-section-musical">
 			<header :class="$style.sectionHeaderStatic">
 				<MusicNoteIcon :size="18" :class="$style.sectionIcon" />
@@ -448,17 +408,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 							:label="entityFieldsByKey.keys.inputLabel" />
 					</div>
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedSignatures"
-							:options="entityFieldsByKey.signatures.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.signatures.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.signatures.inputLabel"
-							:label="entityFieldsByKey.signatures.label"
-							:track-by="entityFieldsByKey.signatures.label"
-							:placeholder="entityFieldsByKey.signatures.placeholder" />
+						<SongEntitySelect v-model="selectedSignatures" :field="entityFieldsByKey.signatures" />
 					</div>
 				</div>
 
@@ -482,30 +432,10 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 				<div :class="$style.twoColGrid">
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedGenres"
-							:options="entityFieldsByKey.genres.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.genres.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.genres.inputLabel"
-							:label="entityFieldsByKey.genres.label"
-							:track-by="entityFieldsByKey.genres.label"
-							:placeholder="entityFieldsByKey.genres.placeholder" />
+						<SongEntitySelect v-model="selectedGenres" :field="entityFieldsByKey.genres" />
 					</div>
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedTags"
-							:options="entityFieldsByKey.tags.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.tags.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.tags.inputLabel"
-							:label="entityFieldsByKey.tags.label"
-							:track-by="entityFieldsByKey.tags.label"
-							:placeholder="entityFieldsByKey.tags.placeholder" />
+						<SongEntitySelect v-model="selectedTags" :field="entityFieldsByKey.tags" />
 					</div>
 				</div>
 
@@ -515,7 +445,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			</div>
 		</section>
 
-		<!-- Section 3: Catalog, Publishing & Performers (Collapsible) -->
+		<!-- Catalog, Publishing & Performers (Collapsible) -->
 		<section :class="$style.sectionCard" data-test="metadata-section-catalog">
 			<button
 				type="button"
@@ -563,52 +493,22 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 						:duplicate-hint="publisherDuplicateHint"
 						@clear-duplicate="publisher = ''" />
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedYears"
-							:options="entityFieldsByKey.years.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.years.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.years.inputLabel"
-							:label="entityFieldsByKey.years.label"
-							:track-by="entityFieldsByKey.years.label"
-							:placeholder="entityFieldsByKey.years.placeholder" />
+						<SongEntitySelect v-model="selectedYears" :field="entityFieldsByKey.years" />
 					</div>
 				</div>
 
 				<div :class="$style.twoColGrid">
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedArtists"
-							:options="entityFieldsByKey.artists.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.artists.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.artists.inputLabel"
-							:label="entityFieldsByKey.artists.label"
-							:track-by="entityFieldsByKey.artists.label"
-							:placeholder="entityFieldsByKey.artists.placeholder" />
+						<SongEntitySelect v-model="selectedArtists" :field="entityFieldsByKey.artists" />
 					</div>
 					<div :class="$style.formGroup">
-						<NcSelect
-							v-model="selectedVersionLabels"
-							:options="entityFieldsByKey.versionLabels.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.versionLabels.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.versionLabels.inputLabel"
-							:label="entityFieldsByKey.versionLabels.label"
-							:track-by="entityFieldsByKey.versionLabels.label"
-							:placeholder="entityFieldsByKey.versionLabels.placeholder" />
+						<SongEntitySelect v-model="selectedVersionLabels" :field="entityFieldsByKey.versionLabels" />
 					</div>
 				</div>
 			</div>
 		</section>
 
-		<!-- Section 4: Additional & Custom Fields (Collapsible) -->
+		<!-- Additional & Custom Fields (Collapsible) -->
 		<section :class="$style.sectionCard" data-test="metadata-section-additional">
 			<button
 				type="button"
