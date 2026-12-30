@@ -38,11 +38,15 @@ export default defineConfig({
 		},
 	],
 
-	/* Run your local dev server before starting the tests */
-	webServer: {
-		command: 'npx vite --config vite.config.dev.ts --port 5173',
-		url: 'http://localhost:5173',
-		reuseExistingServer: !process.env.CI,
-		timeout: 120 * 1000,
-	},
+	/* Run your local dev server before starting the tests (skipped when targeting a live Nextcloud via NC_BASE_URL) */
+	...(process.env.NC_BASE_URL
+		? {}
+		: {
+			webServer: {
+				command: 'npx vite --config vite.config.dev.ts --port 5173',
+				url: 'http://localhost:5173',
+				reuseExistingServer: !process.env.CI,
+				timeout: 120 * 1000,
+			},
+		}),
 })

@@ -1,16 +1,14 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import SongViewerMetadata from '../../../src/components/song-viewer/SongViewerMetadata.vue'
 import type { Song } from '../../../src/types/song'
-
-vi.mock('@nextcloud/l10n', () => ({
-	translate: (_app: string, text: string, vars?: Record<string, string>) =>
-		vars ? text.replace(/\{(\w+)\}/g, (_m, k) => vars[k] ?? '') : text,
-	getLanguage: () => 'en',
-	isRTL: () => false,
-}))
+import { setKeyNotation } from '../../../src/utils/musical-key'
 
 describe('SongViewerMetadata.vue', () => {
+	beforeEach(() => {
+		setKeyNotation('english')
+	})
+
 	const song: Song = {
 		id: 42,
 		title: 'Gute Nacht',
@@ -51,7 +49,6 @@ describe('SongViewerMetadata.vue', () => {
 		expect(bookChip.text()).toContain('Schubert Lieder Band 1 (12)')
 		expect(wrapper.find('[data-test="meta-badge-books-20"]').text()).toBe('Edition Peters · High Voice')
 
-		// Clicking chips emits filter-entity with entityType and entityId
 		await workChip.trigger('click')
 		await wrapper.find('[data-test="meta-chip-composers-1"]').trigger('click')
 		await wrapper.find('[data-test="meta-chip-tags-30"]').trigger('click')
@@ -62,13 +59,12 @@ describe('SongViewerMetadata.vue', () => {
 			['tags', 30],
 		])
 
-		// Inherited scalar values (Opus, Catalog No., Publisher) are shown
 		expect(wrapper.text()).toContain('Op. 89')
 		expect(wrapper.text()).toContain('D. 911')
 		expect(wrapper.text()).toContain('Edition Peters')
 	})
 
-	it('renders formatted main & secondary keys with accidental badges and a play-tonic button', () => {
+	it('renders formatted main & secondary keys with accidental badges, updates with notation, and shows play-tonic button', async () => {
 		const keyedSong: Song = {
 			...song,
 			keys: [
@@ -85,5 +81,11 @@ describe('SongViewerMetadata.vue', () => {
 		expect(wrapper.find('[data-test="meta-chip-keys-41"]').text()).toContain('D')
 		expect(wrapper.find('[data-test="meta-badge-keys-41"]').text()).toBe('2♯ · secondary')
 		expect(wrapper.find('[data-test="play-key-tonic-btn"]').exists()).toBe(true)
+
+		// Switching global key notation updates rendered key labels reactively
+		setKeyNotation('german')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="meta-chip-keys-40"]').text()).toContain('d-Moll')
+		expect(wrapper.find('[data-test="meta-chip-keys-41"]').text()).toContain('D-Dur')
 	})
 })

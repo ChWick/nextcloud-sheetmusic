@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Service;
 
+use OC\AppFramework\Http\Request;
 use OCA\SheetMusic\Controller\SongController;
 use OCA\SheetMusic\Db\InternalSongHistoryMapper;
 use OCA\SheetMusic\Db\LibraryData;
@@ -15,7 +16,8 @@ use OCA\SheetMusic\Service\SongHistoryService;
 use OCA\SheetMusic\Service\SongKeyStore;
 use OCA\SheetMusic\Service\SongService;
 use OCP\AppFramework\Http;
-use OCP\IRequest;
+use OCP\IConfig;
+use OCP\IRequestId;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use TestSupport\FakeUserSession;
@@ -34,8 +36,15 @@ final class SongKeyStoreTest extends TestCase {
 		parent::tearDown();
 	}
 
+	private function createRealRequest(array $postParams): Request {
+		return new Request(
+			['post' => $postParams, 'method' => 'POST'],
+			\OC::$server->get(IRequestId::class),
+			\OC::$server->get(IConfig::class),
+		);
+	}
+
 	public function testMusicalKeyNormalizerParsesAllModesGermanNotationAndAccidentals(): void {
-		// Major & Minor
 		$eb = MusicalKeyNormalizer::parse('Eb');
 		self::assertSame(-3, $eb['accidentals']);
 		self::assertSame('major', $eb['mode']);
@@ -46,7 +55,6 @@ final class SongKeyStoreTest extends TestCase {
 		self::assertSame('minor', $fSharpMinor['mode']);
 		self::assertSame('F#m', $fSharpMinor['canonicalName']);
 
-		// Church modes
 		$gDorian = MusicalKeyNormalizer::parse('G Dorian');
 		self::assertSame(-1, $gDorian['accidentals']);
 		self::assertSame('dorian', $gDorian['mode']);
@@ -92,7 +100,7 @@ final class SongKeyStoreTest extends TestCase {
 		self::assertSame('Atonal', $atonal['canonicalName']);
 	}
 
-	public function testSongControllerPersistsStructuredMainAndSecondaryKeysAndSortsLibraryKeysMusically(): void {
+	public function testSongControllerPersistsStructuredMainAndSecondaryKeysWithRealRequestAndDb(): void {
 		$lib = $this->createTestLibrary('Structured Keys Controller Lib');
 		$libraryId = (int)$lib->id;
 		$user = $this->userManager->get($lib->userId);
@@ -127,17 +135,14 @@ final class SongKeyStoreTest extends TestCase {
 		$userSession = new FakeUserSession($user);
 
 		// Create song with Main Key = G Dorian (1b dorian) and Secondary Key = D major (2# major)
-		$createParams = [
+		$createReq = $this->createRealRequest([
 			'libraryId' => $libraryId,
 			'title' => 'Choralvorspiel',
 			'musicalKeys' => [
 				['accidentals' => -1, 'mode' => 'dorian'],
 				['accidentals' => 2, 'mode' => 'major'],
 			],
-		];
-		$createReq = $this->createMock(IRequest::class);
-		$createReq->method('getParams')->willReturn($createParams);
-		$createReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $createParams[$k] ?? $d);
+		]);
 		$createCtrl = new SongController('sheetmusic', $createReq, $songService, $userSession, $historyService);
 
 		$createRes = $createCtrl->createSong($libraryId, 'Choralvorspiel');
@@ -162,14 +167,11 @@ final class SongKeyStoreTest extends TestCase {
 		self::assertSame(['D', 'G Dorian'], array_map(static fn ($k): string => $k->name, $data->keys));
 
 		// Update song to a single custom key -> replaces previous keys cleanly
-		$updateParams = [
+		$updateReq = $this->createRealRequest([
 			'libraryId' => $libraryId,
 			'title' => 'Choralvorspiel',
 			'musicalKeys' => [['customLabel' => 'Atonal']],
-		];
-		$updateReq = $this->createMock(IRequest::class);
-		$updateReq->method('getParams')->willReturn($updateParams);
-		$updateReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $updateParams[$k] ?? $d);
+		]);
 		$updateCtrl = new SongController('sheetmusic', $updateReq, $songService, $userSession, $historyService);
 
 		$updateRes = $updateCtrl->updateSong($songId, $libraryId, 'Choralvorspiel');
@@ -183,5 +185,19 @@ final class SongKeyStoreTest extends TestCase {
 
 		$store = new SongKeyStore($this->dbConn);
 		self::assertCount(1, $store->getKeysForSong($songId));
+
+		// Clearing musicalKeys removes structured rows cleanly
+		$clearReq = $this->createRealRequest([
+			'libraryId' => $libraryId,
+			'title' => 'Choralvorspiel',
+			'musicalKeys' => [],
+		]);
+		$clearCtrl = new SongController('sheetmusic', $clearReq, $songService, $userSession, $historyService);
+		$clearRes = $clearCtrl->updateSong($songId, $libraryId, 'Choralvorspiel');
+		self::assertSame(Http::STATUS_OK, $clearRes->getStatus());
+		$clearedData = $clearRes->getData();
+		self::assertInstanceOf(LibraryData::class, $clearedData);
+		self::assertCount(0, $clearedData->songs[0]->keys);
+		self::assertCount(0, $store->getKeysForSong($songId));
 	}
 }
