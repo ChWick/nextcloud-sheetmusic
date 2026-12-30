@@ -50,10 +50,11 @@ import { translate as t } from '@nextcloud/l10n'
 import StopIcon from 'vue-material-design-icons/Stop.vue'
 import VolumeHighIcon from 'vue-material-design-icons/VolumeHigh.vue'
 import { usePitchPipe } from '../../composables/usePitchPipe'
-import type { AudioFile, Book, EntityType, Key, Song, SongEntityLists, Work } from '../../types/song'
+import type { AudioFile, Book, EntityType, Key, Signature, Song, SongEntityLists, Work } from '../../types/song'
 import { formatBookBadge } from '../../utils/book-meta'
 import { formatKeyAccidentals, formatMusicalKey, getKeyTonicPitchClass, parseMusicalKey, useKeyNotation } from '../../utils/musical-key'
 import { formatBookWithNumber, getEffectiveBooks } from '../../utils/song-formatter'
+import { formatTimeSignature, formatTimeSignatureBadge } from '../../utils/time-signature'
 import { formatWorkBadge, formatWorkWithPart } from '../../utils/work-meta'
 import { ENTITY_COLUMNS, SONG_SCALAR_FIELDS } from '../songs/song-view-columns'
 
@@ -130,6 +131,26 @@ const entityItems = computed(() =>
             text,
             ...(badge ? { badge } : {}),
             ...(tonicPitchClass !== undefined ? { tonicPitchClass } : {}),
+          }
+        })
+        .filter((e): e is MetaChipEntry => e !== null)
+      return entries.length > 0 ? [{ key: col.songProp, entityType: col.entityType, label: col.cardLabel(), entries }] : []
+    }
+    if (col.songProp === 'signatures') {
+      const items = (props.signatures ?? props.song.signatures ?? []) as Signature[]
+      if (items.length === 0) return []
+      const entries: MetaChipEntry[] = items
+        .map((s, idx) => {
+          const text = formatTimeSignature(s) || s.name.trim()
+          if (!text) return null
+          const meterBadge = formatTimeSignatureBadge(s)
+          const badge = idx > 0
+            ? [meterBadge, t('sheetmusic', 'secondary')].filter(Boolean).join(' · ')
+            : meterBadge
+          return {
+            id: s.id,
+            text,
+            ...(badge ? { badge } : {}),
           }
         })
         .filter((e): e is MetaChipEntry => e !== null)

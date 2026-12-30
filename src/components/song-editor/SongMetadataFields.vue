@@ -25,6 +25,7 @@ import SongEntitySelect, { type EntitySelectFieldConfig } from './SongEntitySele
 import SongRatingDifficultyPickers from './SongRatingDifficultyPickers.vue'
 import SongScalarField from './SongScalarField.vue'
 import SongWorkField from './SongWorkField.vue'
+import TimeSignaturePicker from './TimeSignaturePicker.vue'
 
 type NamedTag = { name: string, id?: number }
 type BookTag = { title: string, id?: number }
@@ -48,7 +49,6 @@ const props = withDefaults(defineProps<{
 	createGenreTag: (name: string) => Genre | NamedTag
 	createTagOption?: (name: string) => Tag | NamedTag
 	createYearTag: (name: string) => Year | NamedTag
-	createSignatureTag: (name: string) => Signature | NamedTag
 	createVersionLabelTag?: (name: string) => VersionLabel | NamedTag
 	createArrangerTag?: (name: string) => Arranger | NamedTag
 	/** Show clickable Work & Book entries that open their details side pane. */
@@ -184,7 +184,6 @@ const entityFieldsByKey = computed<Record<SongEntityProp, EntitySelectFieldConfi
 		genres: props.createGenreTag,
 		tags: props.createTagOption,
 		years: props.createYearTag,
-		signatures: props.createSignatureTag,
 		versionLabels: props.createVersionLabelTag,
 		arrangers: props.createArrangerTag,
 	}
@@ -407,7 +406,9 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 							:existing-keys="keys" />
 					</div>
 					<div :class="$style.formGroup">
-						<SongEntitySelect v-model="selectedSignatures" :field="entityFieldsByKey.signatures" />
+						<TimeSignaturePicker
+							v-model="selectedSignatures"
+							:existing-signatures="signatures" />
 					</div>
 				</div>
 

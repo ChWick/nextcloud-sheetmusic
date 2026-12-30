@@ -1,5 +1,6 @@
 import type { Song } from '../types/song'
 import { getKeyTonicPitchClass } from './musical-key'
+import { parseTimeSignatureStructured } from './time-signature'
 
 export const MIN_BPM = 20
 export const MAX_BPM = 300
@@ -116,6 +117,14 @@ export function extractSongTimeSignature(song: Song | null | undefined): TimeSig
 	const signatures = song?.signatures
 	if (!Array.isArray(signatures) || signatures.length === 0) return null
 	for (const sig of signatures) {
+		const structured = parseTimeSignatureStructured(sig)
+		if (structured && structured.numerator !== null && structured.denominator !== null && structured.numerator <= 16 && [1, 2, 4, 8, 16].includes(structured.denominator)) {
+			return {
+				beats: structured.numerator,
+				unit: structured.denominator,
+				label: `${structured.numerator}/${structured.denominator}`,
+			}
+		}
 		const parsed = parseTimeSignature(sig?.name)
 		if (parsed) return parsed
 	}

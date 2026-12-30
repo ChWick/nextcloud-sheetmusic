@@ -140,7 +140,6 @@ const {
 	createGenreTag,
 	createTagOption,
 	createYearTag,
-	createSignatureTag,
 	createVersionLabelTag,
 	createArrangerTag,
 	hydrateFromSong,
@@ -561,7 +560,6 @@ defineExpose({
 					:create-genre-tag="createGenreTag"
 					:create-tag-option="createTagOption"
 					:create-year-tag="createYearTag"
-					:create-signature-tag="createSignatureTag"
 					:create-version-label-tag="createVersionLabelTag"
 					:create-arranger-tag="createArrangerTag"
 					:can-edit-entities="true"

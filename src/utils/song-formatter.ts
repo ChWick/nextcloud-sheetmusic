@@ -1,5 +1,6 @@
 import type { Book, Bookmark, Song } from '../types/song'
 import { compareMusicalKeys, formatMusicalKey } from './musical-key'
+import { compareTimeSignatures, formatTimeSignature } from './time-signature'
 import { naturalCompare } from './string'
 import { formatWorkWithPart, getEffectiveSongCatalogNumber, getEffectiveSongOpus } from './work-meta'
 
@@ -221,7 +222,7 @@ export function formatYears(song: Song, fallback = '—'): string {
 }
 
 export function formatSignatures(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.signatures, s => s.name, fallback)
+	return formatNamedEntities(song.signatures, s => formatTimeSignature(s) || s.name, fallback)
 }
 
 export function formatVersionLabels(song: Song, fallback = '—'): string {
@@ -387,6 +388,21 @@ export function sortSongs(
 			if (a.primaryKey && !b.primaryKey) return -1
 			const keyCmp = compareMusicalKeys(a.primaryKey, b.primaryKey)
 			if (keyCmp !== 0) return keyCmp * dir
+			return naturalCompare(a.song.title, b.song.title) * dir
+		})
+		return decorated.map((d) => d.song)
+	}
+
+	if (sortKey === 'signature') {
+		const decorated = songs.map((song) => ({
+			song,
+			primarySig: song.signatures?.[0] ?? null,
+		}))
+		decorated.sort((a, b) => {
+			if (!a.primarySig && b.primarySig) return 1
+			if (a.primarySig && !b.primarySig) return -1
+			const sigCmp = compareTimeSignatures(a.primarySig, b.primarySig)
+			if (sigCmp !== 0) return sigCmp * dir
 			return naturalCompare(a.song.title, b.song.title) * dir
 		})
 		return decorated.map((d) => d.song)

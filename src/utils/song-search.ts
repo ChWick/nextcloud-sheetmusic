@@ -6,6 +6,7 @@
 import type { Book, Composer, Song, Work } from '../types/song'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
 import { getKeySearchTokens } from './musical-key'
+import { getTimeSignatureSearchTokens } from './time-signature'
 import { buildClusterSongMap, getEffectiveBooks } from './song-formatter'
 import { normalizeSearchString } from './string'
 
@@ -452,6 +453,12 @@ function buildSongSearchFields(
 			if (col.entityType === 'keys') {
 				for (const tok of getKeySearchTokens(item as any)) {
 					add('keys', tok)
+				}
+				continue
+			}
+			if (col.entityType === 'signatures') {
+				for (const tok of getTimeSignatureSearchTokens(item as any)) {
+					add('signatures', tok)
 				}
 				continue
 			}

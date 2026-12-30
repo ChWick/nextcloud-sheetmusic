@@ -54,6 +54,12 @@
               {{ getKeyMetaBadge(entity) }}
             </span>
             <span
+              v-if="isSignatureEntity && getSignatureMetaBadge(entity)"
+              :class="$style.variantBadge"
+              data-test="entity-signature-meta-badge">
+              {{ getSignatureMetaBadge(entity) }}
+            </span>
+            <span
               v-if="isVoiceEntity && getVoiceVariantBadge(entity)"
               :class="$style.variantBadge"
               data-test="entity-voice-variant-badge">
@@ -300,9 +306,10 @@ import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
 import { formatBookBadge, matchesBookOptionSearch } from '../utils/book-meta'
 import { formatKeyAccidentals, formatMusicalKey, getKeySearchTokens, parseMusicalKey, useKeyNotation } from '../utils/musical-key'
+import { formatTimeSignature, formatTimeSignatureBadge, getTimeSignatureSearchTokens } from '../utils/time-signature'
 import { formatWorkBadge, indexComposersById } from '../utils/work-meta'
 import { saveBookDetails, saveWorkDetails, type BookMetaSavePayload, type WorkMetaSavePayload } from '../composables/useEntityMetaMutations'
-import type { Book, Composer, Key, Voice, Work } from '../types/song'
+import type { Book, Composer, Key, Signature, Voice, Work } from '../types/song'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { useLibraryData } from '../composables/useLibraryData'
 import { apiDelete, apiPost } from '../api/client'
@@ -329,6 +336,7 @@ const isVoiceEntity = computed(() => props.entityType === 'voices' || props.enti
 const isWorkEntity = computed(() => props.entityType === 'works')
 const isBookEntity = computed(() => props.entityType === 'books')
 const isKeyEntity = computed(() => props.entityType === 'keys')
+const isSignatureEntity = computed(() => props.entityType === 'signatures')
 
 const duplicatingBook = ref<FilterEntity | null>(null)
 const isDuplicatingBook = ref(false)
@@ -358,6 +366,10 @@ function getBookMetaBadge(entity: FilterEntity): string {
 function getKeyMetaBadge(entity: FilterEntity): string {
   const parsed = parseMusicalKey(entity as Key)
   return parsed && parsed.accidentals !== null ? formatKeyAccidentals(parsed.accidentals) : ''
+}
+
+function getSignatureMetaBadge(entity: FilterEntity): string {
+  return formatTimeSignatureBadge(entity as Signature)
 }
 
 function openWorkMetaDialog(entity: FilterEntity) {
@@ -559,10 +571,13 @@ function entityLabel(entity: FilterEntity): string {
   return 'title' in entity ? entity.title : entity.name
 }
 
-/** Formatted display label (applies active musical key notation for Keys view). */
+/** Formatted display label (applies active musical key notation for Keys view and structured time signature formatting). */
 function entityDisplayLabel(entity: FilterEntity): string {
   if (isKeyEntity.value) {
     return formatMusicalKey(entity as Key, keyNotation.value) || entityLabel(entity)
+  }
+  if (isSignatureEntity.value) {
+    return formatTimeSignature(entity as Signature) || entityLabel(entity)
   }
   return entityLabel(entity)
 }
@@ -648,6 +663,10 @@ const visibleEntities = computed(() => {
     if (isKeyEntity.value) {
       if (normalizeSearchString(entityDisplayLabel(entity)).includes(query)) return true
       if (getKeySearchTokens(entity as Key).some((tok) => normalizeSearchString(tok).includes(query))) return true
+    }
+    if (isSignatureEntity.value) {
+      if (normalizeSearchString(entityDisplayLabel(entity)).includes(query)) return true
+      if (getTimeSignatureSearchTokens(entity as Signature).some((tok) => normalizeSearchString(tok).includes(query))) return true
     }
     if (isWorkEntity.value) {
       const work = entity as Work

@@ -33,7 +33,16 @@ export type Key = {
 }
 export type Tag = { id: number; name: string }
 export type Year = { id: number; year: number; name: string }
-export type Signature = { id: number; name: string }
+export type TimeSignatureSymbol = '' | 'common' | 'cut' | 'free'
+export type Signature = {
+	id: number
+	name: string
+	numerator?: number | null
+	denominator?: number | null
+	symbol?: TimeSignatureSymbol
+	customLabel?: string
+	isPrimary?: boolean
+}
 export type VersionLabel = { id: number; type: string; name: string }
 export type Voice = {
 	id: number

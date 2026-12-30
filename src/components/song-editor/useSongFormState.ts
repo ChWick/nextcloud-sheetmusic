@@ -18,6 +18,7 @@ import type {
 	Year,
 } from '../../types/song'
 import { parseMusicalKey } from '../../utils/musical-key'
+import { parseTimeSignatureStructured } from '../../utils/time-signature'
 import { incrementWorkPartNumber } from '../../utils/work-meta'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
 import {
@@ -91,7 +92,6 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 	const createGenreTag = (name: string) => createNamedTag(options.getCatalogs().genres)(name)
 	const createTagOption = (name: string) => createNamedTag(options.getCatalogs().tags)(name)
 	const createYearTag = (name: string) => createNamedTag(options.getCatalogs().years)(name)
-	const createSignatureTag = (name: string) => createNamedTag(options.getCatalogs().signatures)(name)
 	const createVersionLabelTag = (name: string) => createNamedTag(options.getCatalogs().versionLabels)(name)
 	const createArrangerTag = (name: string) => createNamedTag(options.getCatalogs().arrangers)(name)
 
@@ -316,6 +316,17 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 				name: parsed.canonicalName,
 			}))
 
+		const serializedTimeSignatures = selectedSignatures.value
+			.map((s) => parseTimeSignatureStructured(s))
+			.filter((parsed): parsed is NonNullable<typeof parsed> => parsed !== null && parsed.canonicalName !== '')
+			.map((parsed) => ({
+				numerator: parsed.numerator,
+				denominator: parsed.denominator,
+				symbol: parsed.symbol,
+				customLabel: parsed.customLabel,
+				name: parsed.canonicalName,
+			}))
+
 		const payload = {
 			libraryId,
 			title: title.value.trim(),
@@ -323,6 +334,7 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 			bookNumbers: resolvedBookNumbers,
 			...(entityIds.workIds.length > 0 ? { workNumbers: resolvedWorkNumbers } : {}),
 			...(serializedMusicalKeys.length > 0 ? { musicalKeys: serializedMusicalKeys } : {}),
+			...(serializedTimeSignatures.length > 0 ? { timeSignatures: serializedTimeSignatures } : {}),
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
@@ -425,7 +437,6 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 		createGenreTag,
 		createTagOption,
 		createYearTag,
-		createSignatureTag,
 		createVersionLabelTag,
 		createArrangerTag,
 		hydrateFromSong,

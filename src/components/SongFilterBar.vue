@@ -15,6 +15,7 @@ import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { noneEntryOf, UNASSIGNED_ID } from '../composables/useSongFilters'
 import { useCtrlKey } from '../composables/useCtrlKey'
 import { formatKeyWithAccidentals, getKeySearchTokens, useKeyNotation } from '../utils/musical-key'
+import { formatTimeSignatureWithBadge, getTimeSignatureSearchTokens } from '../utils/time-signature'
 import {
 	filterAndCapSelectOptions,
 	LARGE_FILTER_OPTION_THRESHOLD,
@@ -34,19 +35,34 @@ function formatFilterOptionLabel(songProp: SongEntityProp, nameKey: string, opti
 	if (songProp === 'keys' && option && Number(option.id) !== UNASSIGNED_ID) {
 		return formatKeyWithAccidentals(option as Key, keyNotation.value) || String(option[nameKey] ?? '')
 	}
+	if (songProp === 'signatures' && option && Number(option.id) !== UNASSIGNED_ID) {
+		return formatTimeSignatureWithBadge(option as Signature) || String(option[nameKey] ?? '')
+	}
 	return String(option?.[nameKey] ?? '')
 }
 
 function getColumnFilterBy(songProp: SongEntityProp) {
-	if (songProp !== 'keys') return undefined
-	return (option: Record<string, any>, label: string, search: string): boolean => {
-		const q = search.trim().toLocaleLowerCase()
-		if (!q) return true
-		if (Number(option?.id) === UNASSIGNED_ID) {
-			return label.toLocaleLowerCase().includes(q)
+	if (songProp === 'keys') {
+		return (option: Record<string, any>, label: string, search: string): boolean => {
+			const q = search.trim().toLocaleLowerCase()
+			if (!q) return true
+			if (Number(option?.id) === UNASSIGNED_ID) {
+				return label.toLocaleLowerCase().includes(q)
+			}
+			return getKeySearchTokens(option as Key).some((tok) => tok.toLocaleLowerCase().includes(q))
 		}
-		return getKeySearchTokens(option as Key).some((tok) => tok.toLocaleLowerCase().includes(q))
 	}
+	if (songProp === 'signatures') {
+		return (option: Record<string, any>, label: string, search: string): boolean => {
+			const q = search.trim().toLocaleLowerCase()
+			if (!q) return true
+			if (Number(option?.id) === UNASSIGNED_ID) {
+				return label.toLocaleLowerCase().includes(q)
+			}
+			return getTimeSignatureSearchTokens(option as Signature).some((tok) => tok.toLocaleLowerCase().includes(q))
+		}
+	}
+	return undefined
 }
 
 const props = withDefaults(
