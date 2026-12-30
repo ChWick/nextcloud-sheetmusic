@@ -1,20 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
 	compareMusicalKeys,
 	formatKeyAccidentals,
 	formatMusicalKey,
 	getKeySearchTokens,
 	getKeyStaffPositions,
-	getKeyTonicNoteForPitchPipe,
+	getKeyTonicPitchClass,
 	getKeysForSignature,
 	parseMusicalKey,
 	setKeyNotation,
 	transposeMusicalKey,
 } from '../../../src/utils/musical-key'
-
-vi.mock('@nextcloud/l10n', () => ({
-	translate: (_app: string, text: string) => text,
-}))
 
 describe('musical-key engine', () => {
 	beforeEach(() => {
@@ -76,9 +72,9 @@ describe('musical-key engine', () => {
 		expect(transposeMusicalKey('D Dorian', -2)?.canonicalName).toBe('C Dorian')
 		expect(transposeMusicalKey('F#m', 1)?.canonicalName).toBe('Gm')
 
-		expect(getKeyTonicNoteForPitchPipe('Eb')).toBe('D#')
-		expect(getKeyTonicNoteForPitchPipe('D Dorian')).toBe('D')
-		expect(getKeyTonicNoteForPitchPipe('Atonal')).toBeNull()
+		expect(getKeyTonicPitchClass('Eb')).toBe(3)
+		expect(getKeyTonicPitchClass('D Dorian')).toBe(2)
+		expect(getKeyTonicPitchClass('Atonal')).toBeNull()
 
 		expect(getKeyStaffPositions(3)).toHaveLength(3)
 		expect(getKeyStaffPositions(-2)).toHaveLength(2)

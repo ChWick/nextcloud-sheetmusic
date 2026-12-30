@@ -45,10 +45,6 @@ export const CHURCH_MODES: ReadonlyArray<Exclude<MusicalKeyMode, ''>> = [
 	'locrian',
 ]
 
-export const SIGNATURE_STEPS: readonly number[] = [
-	-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7,
-]
-
 const MODE_FIFTHS_OFFSET: Record<Exclude<MusicalKeyMode, ''>, number> = {
 	lydian: -1,
 	major: 0,
@@ -65,32 +61,31 @@ interface FifthsNote {
 	germanUpper: string
 	germanLower: string
 	pitchClass: number
-	pitchPipeName: string
 }
 
 /** Line of fifths from Fb (-8) through C (0) to B# (+12). */
 const FIFTHS_NOTES: Record<number, FifthsNote> = {
-	[-8]: { canonical: 'Fb', pretty: 'F♭', germanUpper: 'Fes', germanLower: 'fes', pitchClass: 4, pitchPipeName: 'E' },
-	[-7]: { canonical: 'Cb', pretty: 'C♭', germanUpper: 'Ces', germanLower: 'ces', pitchClass: 11, pitchPipeName: 'B' },
-	[-6]: { canonical: 'Gb', pretty: 'G♭', germanUpper: 'Ges', germanLower: 'ges', pitchClass: 6, pitchPipeName: 'F#' },
-	[-5]: { canonical: 'Db', pretty: 'D♭', germanUpper: 'Des', germanLower: 'des', pitchClass: 1, pitchPipeName: 'C#' },
-	[-4]: { canonical: 'Ab', pretty: 'A♭', germanUpper: 'As', germanLower: 'as', pitchClass: 8, pitchPipeName: 'G#' },
-	[-3]: { canonical: 'Eb', pretty: 'E♭', germanUpper: 'Es', germanLower: 'es', pitchClass: 3, pitchPipeName: 'D#' },
-	[-2]: { canonical: 'Bb', pretty: 'B♭', germanUpper: 'B', germanLower: 'b', pitchClass: 10, pitchPipeName: 'A#' },
-	[-1]: { canonical: 'F', pretty: 'F', germanUpper: 'F', germanLower: 'f', pitchClass: 5, pitchPipeName: 'F' },
-	0: { canonical: 'C', pretty: 'C', germanUpper: 'C', germanLower: 'c', pitchClass: 0, pitchPipeName: 'C' },
-	1: { canonical: 'G', pretty: 'G', germanUpper: 'G', germanLower: 'g', pitchClass: 7, pitchPipeName: 'G' },
-	2: { canonical: 'D', pretty: 'D', germanUpper: 'D', germanLower: 'd', pitchClass: 2, pitchPipeName: 'D' },
-	3: { canonical: 'A', pretty: 'A', germanUpper: 'A', germanLower: 'a', pitchClass: 9, pitchPipeName: 'A' },
-	4: { canonical: 'E', pretty: 'E', germanUpper: 'E', germanLower: 'e', pitchClass: 4, pitchPipeName: 'E' },
-	5: { canonical: 'B', pretty: 'B', germanUpper: 'H', germanLower: 'h', pitchClass: 11, pitchPipeName: 'B' },
-	6: { canonical: 'F#', pretty: 'F♯', germanUpper: 'Fis', germanLower: 'fis', pitchClass: 6, pitchPipeName: 'F#' },
-	7: { canonical: 'C#', pretty: 'C♯', germanUpper: 'Cis', germanLower: 'cis', pitchClass: 1, pitchPipeName: 'C#' },
-	8: { canonical: 'G#', pretty: 'G♯', germanUpper: 'Gis', germanLower: 'gis', pitchClass: 8, pitchPipeName: 'G#' },
-	9: { canonical: 'D#', pretty: 'D♯', germanUpper: 'Dis', germanLower: 'dis', pitchClass: 3, pitchPipeName: 'D#' },
-	10: { canonical: 'A#', pretty: 'A♯', germanUpper: 'Ais', germanLower: 'ais', pitchClass: 10, pitchPipeName: 'A#' },
-	11: { canonical: 'E#', pretty: 'E♯', germanUpper: 'Eis', germanLower: 'eis', pitchClass: 5, pitchPipeName: 'F' },
-	12: { canonical: 'B#', pretty: 'B♯', germanUpper: 'His', germanLower: 'his', pitchClass: 0, pitchPipeName: 'C' },
+	[-8]: { canonical: 'Fb', pretty: 'F♭', germanUpper: 'Fes', germanLower: 'fes', pitchClass: 4 },
+	[-7]: { canonical: 'Cb', pretty: 'C♭', germanUpper: 'Ces', germanLower: 'ces', pitchClass: 11 },
+	[-6]: { canonical: 'Gb', pretty: 'G♭', germanUpper: 'Ges', germanLower: 'ges', pitchClass: 6 },
+	[-5]: { canonical: 'Db', pretty: 'D♭', germanUpper: 'Des', germanLower: 'des', pitchClass: 1 },
+	[-4]: { canonical: 'Ab', pretty: 'A♭', germanUpper: 'As', germanLower: 'as', pitchClass: 8 },
+	[-3]: { canonical: 'Eb', pretty: 'E♭', germanUpper: 'Es', germanLower: 'es', pitchClass: 3 },
+	[-2]: { canonical: 'Bb', pretty: 'B♭', germanUpper: 'B', germanLower: 'b', pitchClass: 10 },
+	[-1]: { canonical: 'F', pretty: 'F', germanUpper: 'F', germanLower: 'f', pitchClass: 5 },
+	0: { canonical: 'C', pretty: 'C', germanUpper: 'C', germanLower: 'c', pitchClass: 0 },
+	1: { canonical: 'G', pretty: 'G', germanUpper: 'G', germanLower: 'g', pitchClass: 7 },
+	2: { canonical: 'D', pretty: 'D', germanUpper: 'D', germanLower: 'd', pitchClass: 2 },
+	3: { canonical: 'A', pretty: 'A', germanUpper: 'A', germanLower: 'a', pitchClass: 9 },
+	4: { canonical: 'E', pretty: 'E', germanUpper: 'E', germanLower: 'e', pitchClass: 4 },
+	5: { canonical: 'B', pretty: 'B', germanUpper: 'H', germanLower: 'h', pitchClass: 11 },
+	6: { canonical: 'F#', pretty: 'F♯', germanUpper: 'Fis', germanLower: 'fis', pitchClass: 6 },
+	7: { canonical: 'C#', pretty: 'C♯', germanUpper: 'Cis', germanLower: 'cis', pitchClass: 1 },
+	8: { canonical: 'G#', pretty: 'G♯', germanUpper: 'Gis', germanLower: 'gis', pitchClass: 8 },
+	9: { canonical: 'D#', pretty: 'D♯', germanUpper: 'Dis', germanLower: 'dis', pitchClass: 3 },
+	10: { canonical: 'A#', pretty: 'A♯', germanUpper: 'Ais', germanLower: 'ais', pitchClass: 10 },
+	11: { canonical: 'E#', pretty: 'E♯', germanUpper: 'Eis', germanLower: 'eis', pitchClass: 5 },
+	12: { canonical: 'B#', pretty: 'B♯', germanUpper: 'His', germanLower: 'his', pitchClass: 0 },
 }
 
 const TONIC_TO_FIFTHS: Record<string, number> = Object.fromEntries(
@@ -156,10 +151,6 @@ const keyNotationStore = new SettingsStore<{ notation: MusicalKeyNotation }>({
 })
 
 const keyNotationRef = ref<MusicalKeyNotation>(keyNotationStore.get().notation)
-
-export function getKeyNotation(): MusicalKeyNotation {
-	return keyNotationRef.value
-}
 
 export function setKeyNotation(notation: MusicalKeyNotation): void {
 	keyNotationRef.value = notation
@@ -421,12 +412,6 @@ export function getKeyTonicPitchClass(input?: string | Partial<Key> | Structured
 	const parsed = parseMusicalKey(input)
 	if (!parsed || parsed.accidentals === null || !parsed.mode) return null
 	return getFifthsNote(parsed.accidentals, parsed.mode).pitchClass
-}
-
-export function getKeyTonicNoteForPitchPipe(input?: string | Partial<Key> | StructuredMusicalKey | null): string | null {
-	const parsed = parseMusicalKey(input)
-	if (!parsed || parsed.accidentals === null || !parsed.mode) return null
-	return getFifthsNote(parsed.accidentals, parsed.mode).pitchPipeName
 }
 
 /**
