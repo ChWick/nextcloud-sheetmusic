@@ -2,9 +2,11 @@ import type { Artist, Book, Work, Composer, Song } from '../../../src/types/song
 
 import axios from '@nextcloud/axios'
 import { getFilePickerBuilder, showInfo, showSuccess } from '@nextcloud/dialogs'
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SongEditor from '../../../src/components/SongEditor.vue'
+
+enableAutoUnmount(afterEach)
 
 vi.mock('@nextcloud/axios', () => ({
 	default: {
@@ -962,5 +964,52 @@ describe('SongEditor.vue', () => {
 		await wrapper.get('button[aria-label="Cancel"]').trigger('click')
 		await wrapper.find('[data-test="confirm-discard-btn"]').trigger('click')
 		expect(wrapper.emitted('cancel')).toHaveLength(2)
+
+		wrapper.unmount()
+	})
+
+	it('saves on Ctrl+S keyboard shortcut and guards beforeunload only while dirty', async () => {
+		vi.mocked(axios.post).mockResolvedValueOnce({
+			data: { ocs: { data: { songs: [mockExistingSong] } } },
+		})
+
+		const wrapper = mount(SongEditor, {
+			props: {
+				song: mockExistingSong,
+				libraryId: 1,
+				composers: mockComposers,
+				books: mockBooks,
+				works: mockCollections,
+				artists: mockArtists,
+			},
+			...globalStubs,
+		})
+
+		// Clean state -> beforeunload does NOT prevent default
+		const cleanEvent = new Event('beforeunload', { cancelable: true })
+		window.dispatchEvent(cleanEvent)
+		expect(cleanEvent.defaultPrevented).toBe(false)
+
+		// Dirty state -> beforeunload prevents default
+		await wrapper.find('input#song-title-input').setValue('Symphony No. 5 (Updated)')
+		const dirtyEvent = new Event('beforeunload', { cancelable: true })
+		window.dispatchEvent(dirtyEvent)
+		expect(dirtyEvent.defaultPrevented).toBe(true)
+
+		// Pressing Ctrl+S saves without closing and clears dirty state
+		await wrapper.find('form').trigger('keydown', { key: 's', ctrlKey: true })
+		await flushPromises()
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/songs/5',
+			expect.objectContaining({ title: 'Symphony No. 5 (Updated)' }),
+		)
+		expect(wrapper.emitted('updated')).toHaveLength(1)
+		expect(wrapper.find('[data-test="unsaved-changes-badge"]').exists()).toBe(false)
+
+		const afterSaveEvent = new Event('beforeunload', { cancelable: true })
+		window.dispatchEvent(afterSaveEvent)
+		expect(afterSaveEvent.defaultPrevented).toBe(false)
+
+		wrapper.unmount()
 	})
 })

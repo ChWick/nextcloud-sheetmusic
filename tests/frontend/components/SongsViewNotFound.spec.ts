@@ -218,4 +218,86 @@ describe('SongsView.vue not-found and loading states', () => {
 		expect(wrapper.text()).not.toContain('Goldberg Variations')
 		expect(wrapper.text()).not.toContain('Requiem')
 	})
+
+	it('prefills SongEditor with work and its composers from workId query param in standaloneCreate mode', async () => {
+		vi.mocked(axios.get).mockImplementation(async (url: string) => {
+			if (url.includes('/sublibraries')) {
+				return { data: { ocs: { data: { sublibraries: [] } } } } as any
+			}
+			return {
+				data: {
+					ocs: {
+						data: {
+							songs: [],
+							composers: [{ id: 10, name: 'W. A. Mozart' }],
+							works: [{ id: 30, name: 'Die Zauberflöte', composerIds: [10] }],
+							books: [],
+							artists: [],
+							genres: [],
+							keys: [],
+							tags: [],
+							years: [],
+							signatures: [],
+							versionLabels: [],
+							voices: [],
+							arrangers: [],
+						},
+					},
+				},
+			} as any
+		})
+		mockRoute.query = { workId: '30' }
+
+		const wrapper = mount(SongsView, {
+			props: { selectedLibrary: 1, libraries: [{ id: 1, path: '/Noten' }], standaloneCreate: true },
+			global: {
+				stubs: {
+					...stubs,
+					SongEditor: {
+						name: 'SongEditor',
+						props: ['prefill'],
+						template: '<div data-test="song-editor-stub" />',
+					},
+				},
+			},
+		})
+		await flushPromises()
+
+		const editor = wrapper.findComponent({ name: 'SongEditor' })
+		expect(editor.exists()).toBe(true)
+		expect(editor.props('prefill')).toEqual({
+			works: ['Die Zauberflöte'],
+			composers: ['W. A. Mozart'],
+		})
+	})
+
+	it('navigates to filtered songs view when SongViewer emits filter-entity', async () => {
+		mockRoute.query = { song: '1' }
+
+		const wrapper = mount(SongsView, {
+			props: { selectedLibrary: 1, libraries: [{ id: 1, path: '/Noten' }] },
+			global: {
+				stubs: {
+					...stubs,
+					SongViewer: {
+						name: 'SongViewer',
+						emits: ['filter-entity'],
+						template: '<div data-test="song-viewer-stub" />',
+					},
+				},
+			},
+		})
+		await flushPromises()
+
+		const viewer = wrapper.findComponent({ name: 'SongViewer' })
+		expect(viewer.exists()).toBe(true)
+		viewer.vm.$emit('filter-entity', 'works', 30)
+		await flushPromises()
+
+		expect(mockPush).toHaveBeenCalledWith({
+			name: 'LibraryView',
+			params: { library: 1, view: 'songs' },
+			query: { works: '30' },
+		})
+	})
 })

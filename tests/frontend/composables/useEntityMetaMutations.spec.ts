@@ -1,0 +1,270 @@
+import { ref } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import axios from '@nextcloud/axios'
+import { showError, showSuccess } from '@nextcloud/dialogs'
+import {
+	saveBookDetails,
+	saveWorkDetails,
+	useSongEditorEntityDialogs,
+} from '../../../src/composables/useEntityMetaMutations'
+import type { Book, Composer, LibraryData, Work } from '../../../src/types/song'
+
+vi.mock('@nextcloud/axios', () => ({
+	default: {
+		post: vi.fn(),
+	},
+}))
+
+vi.mock('@nextcloud/router', () => ({
+	generateOcsUrl: vi.fn((path: string, params?: Record<string, any>) => {
+		let res = path
+		if (params) {
+			for (const [k, v] of Object.entries(params)) {
+				res = res.replace(`{${k}}`, String(v))
+			}
+		}
+		return `/ocs/v2.php${res}`
+	}),
+}))
+
+vi.mock('@nextcloud/l10n', () => ({
+	translate: (_app: string, text: string) => text,
+}))
+
+vi.mock('@nextcloud/dialogs', () => ({
+	showSuccess: vi.fn(),
+	showError: vi.fn(),
+}))
+
+describe('useEntityMetaMutations', () => {
+	const mozart: Composer = { id: 1, name: 'W. A. Mozart' }
+	const schubert: Composer = { id: 2, name: 'Franz Schubert' }
+
+	beforeEach(() => {
+		vi.resetAllMocks()
+	})
+
+	it('saveWorkDetails creates a brand-new work, deduplicates existing composers, creates new composers, and saves metadata', async () => {
+		const refreshedData = {
+			songs: [],
+			composers: [mozart, { id: 9, name: 'Emanuel Schikaneder' }],
+			works: [{ id: 50, name: 'Die Zauberflöte', workType: 'opera', catalogNumber: 'K. 620', composerIds: [1, 9] }],
+		} as unknown as LibraryData
+
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: { id: 50 } } } }) // POST /api/works
+			.mockResolvedValueOnce({ data: { ocs: { data: { id: 9 } } } }) // POST /api/composers
+			.mockResolvedValueOnce({ data: { ocs: { data: refreshedData } } }) // POST /api/works/50/meta
+
+		const res = await saveWorkDetails(
+			1,
+			{ id: 0, name: 'Die Zauberflöte' },
+			[mozart],
+			{
+				name: 'Die Zauberflöte',
+				workType: 'opera',
+				opus: '',
+				catalogNumber: 'K. 620',
+				altTitles: 'The Magic Flute',
+				composerIds: [],
+				newComposerNames: ['w. a. mozart', 'Emanuel Schikaneder'],
+				syncSongComposers: true,
+			},
+		)
+
+		expect(axios.post).toHaveBeenNthCalledWith(1, '/ocs/v2.php/apps/sheetmusic/api/works', {
+			libraryId: 1,
+			name: 'Die Zauberflöte',
+		})
+		// Only Emanuel Schikaneder is created; "w. a. mozart" reuses existing ID 1
+		expect(axios.post).toHaveBeenNthCalledWith(2, '/ocs/v2.php/apps/sheetmusic/api/composers', {
+			libraryId: 1,
+			name: 'Emanuel Schikaneder',
+		})
+		expect(axios.post).toHaveBeenNthCalledWith(3, '/ocs/v2.php/apps/sheetmusic/api/works/50/meta', {
+			libraryId: 1,
+			workType: 'opera',
+			opus: '',
+			catalogNumber: 'K. 620',
+			altTitles: 'The Magic Flute',
+			composerIds: [1, 9],
+			syncSongComposers: true,
+		})
+		expect(res.workId).toBe(50)
+		expect(res.resolvedComposerIds).toEqual([1, 9])
+		expect(res.data).toBe(refreshedData)
+	})
+
+	it('saveWorkDetails renames an existing work before saving metadata', async () => {
+		const refreshedData = { songs: [], works: [{ id: 10, name: 'The Magic Flute' }] } as unknown as LibraryData
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: refreshedData } } })
+			.mockResolvedValueOnce({ data: { ocs: { data: refreshedData } } })
+
+		await saveWorkDetails(
+			1,
+			{ id: 10, name: 'Die Zauberflöte' },
+			[mozart],
+			{
+				name: 'The Magic Flute',
+				workType: 'opera',
+				opus: '',
+				catalogNumber: 'K. 620',
+				altTitles: '',
+				composerIds: [1],
+				syncSongComposers: false,
+			},
+		)
+
+		expect(axios.post).toHaveBeenNthCalledWith(1, '/ocs/v2.php/apps/sheetmusic/api/entities/10', {
+			libraryId: 1,
+			entityType: 'works',
+			name: 'The Magic Flute',
+		})
+		expect(axios.post).toHaveBeenNthCalledWith(2, '/ocs/v2.php/apps/sheetmusic/api/works/10/meta', expect.objectContaining({
+			catalogNumber: 'K. 620',
+			composerIds: [1],
+		}))
+	})
+
+	it('saveBookDetails creates a new book or renames an existing book and persists metadata', async () => {
+		const createdData = { songs: [], books: [{ id: 77, title: 'Real Book', publisher: 'Hal Leonard' }] } as unknown as LibraryData
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: { id: 77 } } } })
+			.mockResolvedValueOnce({ data: { ocs: { data: createdData } } })
+
+		const res = await saveBookDetails(1, { id: 0, title: 'Real Book' }, {
+			title: 'Real Book',
+			publisher: 'Hal Leonard',
+			edition: '6th Ed.',
+			editor: '',
+			isbn: '978-0634060380',
+		})
+
+		expect(axios.post).toHaveBeenNthCalledWith(1, '/ocs/v2.php/apps/sheetmusic/api/books', {
+			libraryId: 1,
+			title: 'Real Book',
+		})
+		expect(axios.post).toHaveBeenNthCalledWith(2, '/ocs/v2.php/apps/sheetmusic/api/books/77/meta', {
+			libraryId: 1,
+			publisher: 'Hal Leonard',
+			edition: '6th Ed.',
+			editor: '',
+			isbn: '978-0634060380',
+		})
+		expect(res.bookId).toBe(77)
+
+		vi.resetAllMocks()
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: createdData } } })
+			.mockResolvedValueOnce({ data: { ocs: { data: createdData } } })
+
+		await saveBookDetails(1, { id: 77, title: 'Real Book' }, {
+			title: 'The Real Book Vol. 1',
+			publisher: 'Hal Leonard',
+			edition: '6th Ed.',
+			editor: '',
+			isbn: '',
+		})
+		expect(axios.post).toHaveBeenNthCalledWith(1, '/ocs/v2.php/apps/sheetmusic/api/entities/77', {
+			libraryId: 1,
+			entityType: 'books',
+			title: 'The Real Book Vol. 1',
+		})
+	})
+
+	it('useSongEditorEntityDialogs migrates unsaved part/book numbers, clears moved song scalars, syncs composers, and handles errors', async () => {
+		const selectedComposers = ref<Array<Composer | { name: string; id?: number }>>([mozart])
+		const selectedWorks = ref<Array<Work | { name: string; id?: number }>>([{ name: 'Winterreise' }])
+		const selectedBooks = ref<Array<Book | { title: string; id?: number }>>([{ title: 'Schubert Lieder' }])
+		const workNumbers = ref<Record<string, string>>({ 'name:Winterreise': 'No. 1' })
+		const bookNumbers = ref<Record<string, string>>({ 'title:Schubert Lieder': '12' })
+		const opus = ref('Op. 89')
+		const catalogNumber = ref('D. 911')
+		const publisher = ref('Edition Peters')
+		const onLibraryUpdated = vi.fn()
+
+		const dialogs = useSongEditorEntityDialogs({
+			getLibraryId: () => 1,
+			getComposers: () => [mozart, schubert],
+			selectedComposers,
+			selectedWorks,
+			selectedBooks,
+			workNumbers,
+			bookNumbers,
+			opus,
+			catalogNumber,
+			publisher,
+			onLibraryUpdated,
+		})
+
+		// 1. Save newly typed work with syncSongComposers + clearSongOpus + clearSongCatalogNumber
+		const workData = {
+			songs: [],
+			composers: [mozart, schubert],
+			works: [{ id: 88, name: 'Winterreise', workType: 'song_cycle', opus: 'Op. 89', catalogNumber: 'D. 911', composerIds: [2] }],
+		} as unknown as LibraryData
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: { id: 88 } } } })
+			.mockResolvedValueOnce({ data: { ocs: { data: workData } } })
+
+		dialogs.openWorkEditor({ name: 'Winterreise' })
+		await dialogs.handleSaveWork({
+			name: 'Winterreise',
+			workType: 'song_cycle',
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+			altTitles: '',
+			composerIds: [2],
+			syncSongComposers: true,
+			clearSongOpus: true,
+			clearSongCatalogNumber: true,
+		})
+
+		expect(selectedWorks.value[0]).toMatchObject({ id: 88, name: 'Winterreise' })
+		expect(workNumbers.value).toEqual({ '88': 'No. 1' })
+		expect(selectedComposers.value).toEqual([schubert])
+		expect(opus.value).toBe('')
+		expect(catalogNumber.value).toBe('')
+		expect(dialogs.editingWork.value).toBeNull()
+		expect(onLibraryUpdated).toHaveBeenCalledWith(workData)
+		expect(showSuccess).toHaveBeenCalledWith('Work details updated.')
+
+		// 2. Save newly typed book with clearSongPublisher -> migrates bookNumbers key & clears song publisher
+		const bookData = {
+			songs: [],
+			books: [{ id: 99, title: 'Schubert Lieder', publisher: 'Edition Peters' }],
+		} as unknown as LibraryData
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: { id: 99 } } } })
+			.mockResolvedValueOnce({ data: { ocs: { data: bookData } } })
+
+		dialogs.openBookEditor({ title: 'Schubert Lieder' })
+		await dialogs.handleSaveBook({
+			title: 'Schubert Lieder',
+			publisher: 'Edition Peters',
+			edition: '',
+			editor: '',
+			isbn: '',
+			clearSongPublisher: true,
+		})
+
+		expect(selectedBooks.value[0]).toMatchObject({ id: 99, title: 'Schubert Lieder', publisher: 'Edition Peters' })
+		expect(bookNumbers.value).toEqual({ '99': '12' })
+		expect(publisher.value).toBe('')
+		expect(dialogs.editingBook.value).toBeNull()
+		expect(showSuccess).toHaveBeenCalledWith('Book details updated.')
+
+		// 3. Error path keeps dialog open and reports error via showError
+		vi.mocked(axios.post).mockRejectedValueOnce(new Error('Network error'))
+		dialogs.openBookEditor({ id: 99, title: 'Schubert Lieder' })
+		await dialogs.handleSaveBook({
+			publisher: 'Henle',
+			edition: '',
+			editor: '',
+			isbn: '',
+		})
+		expect(showError).toHaveBeenCalled()
+		expect(dialogs.editingBook.value).not.toBeNull()
+	})
+})

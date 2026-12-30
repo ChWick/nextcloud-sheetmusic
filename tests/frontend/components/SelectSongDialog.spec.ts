@@ -209,4 +209,57 @@ describe('SelectSongDialog.vue', () => {
 		expect(wrapper.text()).not.toContain('Messiah')
 		expect(wrapper.text()).not.toContain('Toccata')
 	})
+
+	it('matches songs via OR across song and linked Work/Book metadata in both search and composer filter', async () => {
+		const mozart = { id: 10, name: 'Wolfgang Amadeus Mozart' }
+		const salieri = { id: 11, name: 'Antonio Salieri' }
+		const figaro = { id: 50, name: 'Le nozze di Figaro', catalogNumber: 'K. 492', composerIds: [10] }
+		const book = { id: 60, title: 'Mozart Arias', publisher: 'Bärenreiter' }
+		const workLibraryData = {
+			...mockLibraryData,
+			composers: [mozart, salieri],
+			works: [figaro],
+			books: [book],
+			songs: [
+				{ id: 1, title: 'Insertion Aria', composers: [salieri], works: [figaro], books: [book], files: [] },
+				{ id: 2, title: 'Unrelated Piece', composers: [], works: [], books: [], files: [] },
+			],
+		}
+
+		const wrapper = mount(SelectSongDialog, {
+			props: {
+				open: true,
+				filename: 'aria.pdf',
+				libraryData: workLibraryData as any,
+			},
+			global: {
+				stubs: {
+					NcDialog: {
+						template: '<div class="nc-dialog-stub"><slot /><slot name="actions" /></div>',
+						props: ['name'],
+					},
+					teleport: true,
+				},
+			},
+		})
+
+		// Smart search by Work's composer (Mozart) + Work's catalog (K. 492) + Book's publisher (Bärenreiter) finds Salieri's insertion aria
+		const searchInput = wrapper.findComponent({ name: 'NcTextField' })
+		await searchInput.vm.$emit('update:modelValue', 'mozart k. 492 barenreiter')
+		await new Promise((r) => setTimeout(r, 200))
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).toContain('Insertion Aria')
+		expect(wrapper.text()).not.toContain('Unrelated Piece')
+
+		// Clear search, expand filters, and filter by Composer=Mozart -> STILL finds Salieri's insertion aria via Work OR!
+		await searchInput.vm.$emit('update:modelValue', '')
+		await new Promise((r) => setTimeout(r, 200))
+		await wrapper.find('[data-test="toggle-more-filters"]').trigger('click')
+		await wrapper.vm.$nextTick()
+		const composerSelect = wrapper.findAllComponents({ name: 'NcSelect' }).find((s) => s.props('inputLabel') === 'Composers')!
+		await composerSelect.vm.$emit('update:modelValue', [mozart])
+		await wrapper.vm.$nextTick()
+		expect(wrapper.text()).toContain('Insertion Aria')
+		expect(wrapper.text()).not.toContain('Unrelated Piece')
+	})
 })
