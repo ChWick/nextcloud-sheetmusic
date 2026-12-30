@@ -88,14 +88,51 @@ class WorkMetadataStore {
 	 * @return array{workType: string, opus: string, catalogNumber: string, altTitles: string, composerIds: list<int>}
 	 */
 	public function getWorkMeta(int $libraryId, int $workId): array {
-		$map = $this->getWorksMetaMap($libraryId);
-		return $map[$workId] ?? [
+		$empty = [
 			'workType' => '',
 			'opus' => '',
 			'catalogNumber' => '',
 			'altTitles' => '',
 			'composerIds' => [],
 		];
+		if ($workId <= 0) {
+			return $empty;
+		}
+
+		$metaQb = $this->db->getQueryBuilder();
+		$metaRow = $metaQb->select('work_type', 'opus', 'catalog_number', 'alt_titles')
+			->from(self::META_TABLE_NAME)
+			->where($metaQb->expr()->eq('library_id', $metaQb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($metaQb->expr()->eq('work_id', $metaQb->createNamedParameter($workId, IQueryBuilder::PARAM_INT)))
+			->setMaxResults(1)
+			->executeQuery()
+			->fetchAssociative();
+
+		$result = $metaRow !== false ? [
+			'workType' => $this->sanitizeWorkType((string)($metaRow['work_type'] ?? '')),
+			'opus' => trim((string)($metaRow['opus'] ?? '')),
+			'catalogNumber' => trim((string)($metaRow['catalog_number'] ?? '')),
+			'altTitles' => trim((string)($metaRow['alt_titles'] ?? '')),
+			'composerIds' => [],
+		] : $empty;
+
+		$compQb = $this->db->getQueryBuilder();
+		$compRows = $compQb->select('composer_id')
+			->from(self::COMPOSERS_TABLE_NAME)
+			->where($compQb->expr()->eq('library_id', $compQb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($compQb->expr()->eq('work_id', $compQb->createNamedParameter($workId, IQueryBuilder::PARAM_INT)))
+			->orderBy('id', 'ASC')
+			->executeQuery()
+			->fetchAllAssociative();
+
+		foreach ($compRows as $row) {
+			$cid = (int)$row['composer_id'];
+			if ($cid > 0 && !in_array($cid, $result['composerIds'], true)) {
+				$result['composerIds'][] = $cid;
+			}
+		}
+
+		return $result;
 	}
 
 	/**

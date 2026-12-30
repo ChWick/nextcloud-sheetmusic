@@ -62,12 +62,34 @@ class BookMetadataStore {
 	 * @return array{publisher: string, edition: string, editor: string, isbn: string}
 	 */
 	public function getBookMeta(int $libraryId, int $bookId): array {
-		$map = $this->getBooksMetaMap($libraryId);
-		return $map[$bookId] ?? [
+		$empty = [
 			'publisher' => '',
 			'edition' => '',
 			'editor' => '',
 			'isbn' => '',
+		];
+		if ($bookId <= 0) {
+			return $empty;
+		}
+
+		$qb = $this->db->getQueryBuilder();
+		$row = $qb->select('publisher', 'edition', 'editor', 'isbn')
+			->from(self::TABLE_NAME)
+			->where($qb->expr()->eq('library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('book_id', $qb->createNamedParameter($bookId, IQueryBuilder::PARAM_INT)))
+			->setMaxResults(1)
+			->executeQuery()
+			->fetchAssociative();
+
+		if ($row === false) {
+			return $empty;
+		}
+
+		return [
+			'publisher' => trim((string)($row['publisher'] ?? '')),
+			'edition' => trim((string)($row['edition'] ?? '')),
+			'editor' => trim((string)($row['editor'] ?? '')),
+			'isbn' => trim((string)($row['isbn'] ?? '')),
 		];
 	}
 
