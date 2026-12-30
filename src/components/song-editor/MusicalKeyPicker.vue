@@ -145,8 +145,6 @@ function removeSecondaryKey(indexInSecondary: number) {
 
 <template>
 	<div :class="$style.keyPicker" data-test="musical-key-picker">
-		<span v-if="label" :class="$style.fieldLabel">{{ label }}</span>
-
 		<ViewportPopover
 			v-model:open="isOpen"
 			:class="$style.popoverHost"
@@ -163,6 +161,7 @@ function removeSecondaryKey(indexInSecondary: number) {
 								type="button"
 								:class="$style.mainTrigger"
 								:disabled="disabled"
+								:aria-label="label || t('sheetmusic', 'Key')"
 								:aria-expanded="isOpen && pickerTarget === 'main'"
 								data-test="key-picker-trigger"
 								@click.stop="isOpen && pickerTarget === 'main' ? (isOpen = false) : openPicker('main')">
@@ -264,12 +263,6 @@ function removeSecondaryKey(indexInSecondary: number) {
 	flex-direction: column;
 	gap: 6px;
 	min-width: 0;
-}
-
-.fieldLabel {
-	font-size: 0.82rem;
-	font-weight: 600;
-	color: var(--color-main-text);
 }
 
 .popoverHost {

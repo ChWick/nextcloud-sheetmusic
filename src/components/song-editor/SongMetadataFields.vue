@@ -404,8 +404,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 					<div :class="$style.formGroup">
 						<MusicalKeyPicker
 							v-model="selectedKeys"
-							:existing-keys="keys"
-							:label="entityFieldsByKey.keys.inputLabel" />
+							:existing-keys="keys" />
 					</div>
 					<div :class="$style.formGroup">
 						<SongEntitySelect v-model="selectedSignatures" :field="entityFieldsByKey.signatures" />
