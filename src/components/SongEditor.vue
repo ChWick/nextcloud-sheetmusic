@@ -28,8 +28,8 @@ import SongHistoryModal from './SongHistoryModal.vue'
 import SongPageOrderModal from './song-pdf/SongPageOrderModal.vue'
 import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import BookDetailsSidebar from './entities/BookDetailsSidebar.vue'
-import WorkMetaDialog from './entities/WorkMetaDialog.vue'
-import { getBookNumberKey } from './song-editor/entity-utils'
+import WorkDetailsSidebar from './entities/WorkDetailsSidebar.vue'
+import { getBookNumberKey, getWorkNumberKey } from './song-editor/entity-utils'
 import { useSongEditorEntityDialogs } from '../composables/useEntityMetaMutations'
 
 const props = withDefaults(
@@ -61,9 +61,9 @@ const props = withDefaults(
 		hideActions?: boolean
 		/** Show only the title and metadata fields (for inline editing inside SongViewer's Metadata card). */
 		metadataOnly?: boolean
-		/** Optional DOM target inside a host view (e.g. SongViewer's flex row) to dock the BookDetailsSidebar inline. */
-		bookSidebarTarget?: HTMLElement | null
-		/** All songs in the library (used to list linked songs inside BookDetailsSidebar). */
+		/** Optional DOM target inside a host view (e.g. SongViewer's flex row) to dock entity detail sidebars inline. */
+		entitySidebarTarget?: HTMLElement | null
+		/** All songs in the library (used to list linked songs inside Work/Book detail sidebars). */
 		allSongs?: Song[]
 	}>(),
 	{
@@ -81,7 +81,7 @@ const props = withDefaults(
 		importedFile: null,
 		importedNextcloudNode: null,
 		hideActions: false,
-		bookSidebarTarget: null,
+		entitySidebarTarget: null,
 		allSongs: () => [],
 	},
 )
@@ -94,7 +94,7 @@ const emit = defineEmits<{
 	/** The song was deleted. */
 	deleted: [data: LibraryData | undefined, songId: number]
 	cancel: []
-	'book-sidebar-change': [open: boolean]
+	'entity-sidebar-change': [open: boolean]
 }>()
 
 const isNewSong = computed(() => !props.song)
@@ -212,12 +212,13 @@ const {
 	onLibraryUpdated: (data) => emit('updated', data),
 })
 
+const activeWorkKey = computed(() => (editingWork.value ? getWorkNumberKey(editingWork.value) : ''))
 const activeBookKey = computed(() => (editingBook.value ? getBookNumberKey(editingBook.value) : ''))
 
 watch(
-	() => Boolean(editingBook.value),
+	() => Boolean(editingWork.value || editingBook.value),
 	(isOpen) => {
-		emit('book-sidebar-change', isOpen)
+		emit('entity-sidebar-change', isOpen)
 	},
 )
 
@@ -466,7 +467,10 @@ defineExpose({
 	hasUnsavedChanges,
 	promptDelete: () => { isDeleteDialogOpen.value = true },
 	openUploadPicker,
-	closeBookSidebar: () => { editingBook.value = null },
+	closeEntitySidebar: () => {
+		editingWork.value = null
+		editingBook.value = null
+	},
 	openNextcloudPicker,
 })
 </script>
@@ -592,6 +596,7 @@ defineExpose({
 					:create-voice-tag="createVoiceTag"
 					:create-arranger-tag="createArrangerTag"
 					:can-edit-entities="true"
+					:active-work-key="activeWorkKey"
 					:active-book-key="activeBookKey"
 					@edit-work="openWorkEditor"
 					@edit-book="openBookEditor" />
@@ -756,27 +761,29 @@ defineExpose({
 			:pdf-files="currentPdfFiles"
 			@merged="handlePdfsMerged" />
 
-		<WorkMetaDialog
-			:open="Boolean(editingWork)"
-			:work="editingWork"
-			:composers="composers"
-			:suggested-composers="selectedComposers"
-			:suggested-opus="opus"
-			:suggested-catalog-number="catalogNumber"
-			:is-saving="isSavingWork"
-			@close="editingWork = null"
-			@save="handleSaveWork" />
-
 		<Teleport
-			:to="bookSidebarTarget || 'body'"
-			:disabled="!bookSidebarTarget">
+			:to="entitySidebarTarget || 'body'"
+			:disabled="!entitySidebarTarget">
+			<WorkDetailsSidebar
+				:open="Boolean(editingWork)"
+				:work="editingWork"
+				:composers="composers"
+				:suggested-composers="selectedComposers"
+				:suggested-opus="opus"
+				:suggested-catalog-number="catalogNumber"
+				:all-songs="allSongs"
+				:current-song-id="song?.id ?? null"
+				:docked="Boolean(entitySidebarTarget)"
+				:is-saving="isSavingWork"
+				@close="editingWork = null"
+				@save="handleSaveWork" />
 			<BookDetailsSidebar
 				:open="Boolean(editingBook)"
 				:book="editingBook"
 				:suggested-publisher="publisher"
 				:all-songs="allSongs"
 				:current-song-id="song?.id ?? null"
-				:docked="Boolean(bookSidebarTarget)"
+				:docked="Boolean(entitySidebarTarget)"
 				:is-saving="isSavingBook"
 				@close="editingBook = null"
 				@save="handleSaveBook" />

@@ -178,6 +178,7 @@ export function useSongEditorEntityDialogs(options: {
 	const isSavingBook = ref(false)
 
 	function openWorkEditor(work: Work | { name: string; id?: number }) {
+		editingBook.value = null
 		editingWork.value = {
 			id: typeof work.id === 'number' ? work.id : 0,
 			name: work.name,
@@ -190,6 +191,7 @@ export function useSongEditorEntityDialogs(options: {
 	}
 
 	function openBookEditor(book: Book | { title: string; id?: number }) {
+		editingWork.value = null
 		editingBook.value = {
 			id: typeof book.id === 'number' ? book.id : 0,
 			title: book.title,

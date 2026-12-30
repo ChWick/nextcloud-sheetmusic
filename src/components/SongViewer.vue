@@ -155,22 +155,22 @@ const clusterLibraryData = computed<Partial<LibraryData>>(() => ({
 }))
 
 const inlineEditorRef = ref<InstanceType<typeof SongEditor> | null>(null)
-const bookSidebarHost = ref<HTMLElement | null>(null)
+const entitySidebarHost = ref<HTMLElement | null>(null)
 
-function handleBookSidebarChange(open: boolean) {
+function handleEntitySidebarChange(open: boolean) {
 	if (open) {
 		closeSidebarPreview()
 	}
 }
 
 function openRelatedSongPreview(related: Song) {
-	inlineEditorRef.value?.closeBookSidebar()
+	inlineEditorRef.value?.closeEntitySidebar()
 	previewDialogFile.value = null
 	relatedPreview.openPreview(related)
 }
 
 function openCurrentFilePreview(file: SongFile) {
-	inlineEditorRef.value?.closeBookSidebar()
+	inlineEditorRef.value?.closeEntitySidebar()
 	relatedPreview.closePreview()
 	previewDialogFile.value = file
 }
@@ -471,7 +471,7 @@ function handleSelectFile(fileId: string) {
 	selectFile(fileId)
 	const found = songFiles.value.find((f) => String(f.id) === String(fileId)) ?? null
 	if (found) {
-		inlineEditorRef.value?.closeBookSidebar()
+		inlineEditorRef.value?.closeEntitySidebar()
 		relatedPreview.closePreview()
 		previewDialogFile.value = found
 		if (isPlaybackFile(found)) {
@@ -587,11 +587,11 @@ defineExpose({
 						:library-id="libraryId"
 						:metadata-only="true"
 						:all-songs="allSongs"
-						:book-sidebar-target="bookSidebarHost"
+						:entity-sidebar-target="entitySidebarHost"
 						v-bind="entityListsProps"
 						@saved="handleSaved"
 						@updated="handleUpdated"
-						@book-sidebar-change="handleBookSidebarChange"
+						@entity-sidebar-change="handleEntitySidebarChange"
 						@cancel="isEditing = false" />
 					<div v-else :class="$style.heroMetaBlock">
 						<SongViewerMetadata
@@ -698,7 +698,7 @@ defineExpose({
 					@updated="handleUpdated" />
 			</div>
 
-			<div ref="bookSidebarHost" :class="$style.bookSidebarHost" />
+			<div ref="entitySidebarHost" :class="$style.entitySidebarHost" />
 
 			<SongFilePreviewSidebar
 				ref="previewSidebarRef"
@@ -879,7 +879,7 @@ defineExpose({
 	padding-bottom: 24px;
 }
 
-.bookSidebarHost {
+.entitySidebarHost {
 	display: contents;
 }
 

@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import type { Arranger, Artist, Book, Composer, Genre, Key, Signature, Tag, VersionLabel, Voice, Work, Year } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
-import NcButton from '@nextcloud/vue/components/NcButton'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import BookmarkMultipleIcon from 'vue-material-design-icons/BookmarkMultiple.vue'
+import AccountMusicOutlineIcon from 'vue-material-design-icons/AccountMusicOutline.vue'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import MusicNoteIcon from 'vue-material-design-icons/MusicNote.vue'
-import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import TagIcon from 'vue-material-design-icons/Tag.vue'
 import TuneIcon from 'vue-material-design-icons/Tune.vue'
 import { computed, ref, watch, type Ref } from 'vue'
 import { resolveBookById } from '../../utils/book-meta'
-import { formatWorkOptionLabel, hasWorkMetadata, indexComposersById, matchesWorkOptionSearch, resolveWorkById } from '../../utils/work-meta'
+import { indexComposersById, resolveWorkById } from '../../utils/work-meta'
 import {
 	ENTITY_COLUMNS,
 	SONG_SCALAR_FIELDS,
@@ -25,7 +23,7 @@ import DurationInput from './DurationInput.vue'
 import SongBooksField from './SongBooksField.vue'
 import SongRatingDifficultyPickers from './SongRatingDifficultyPickers.vue'
 import SongScalarField from './SongScalarField.vue'
-import { getWorkNumberKey } from './entity-utils'
+import SongWorkField from './SongWorkField.vue'
 
 type NamedTag = { name: string, id?: number }
 type BookTag = { title: string, id?: number }
@@ -55,9 +53,11 @@ const props = withDefaults(defineProps<{
 	createVersionLabelTag?: (name: string) => VersionLabel | NamedTag
 	createVoiceTag?: (name: string) => Voice | NamedTag
 	createArrangerTag?: (name: string) => Arranger | NamedTag
-	/** Show inline edit buttons next to the selected Work and clickable Book entries. */
+	/** Show clickable Work & Book entries that open their details side pane. */
 	canEditEntities?: boolean
-	/** Key of the book currently open in the BookDetailsSidebar (for active row styling). */
+	/** Key of the work currently open in WorkDetailsSidebar (for active row styling). */
+	activeWorkKey?: string
+	/** Key of the book currently open in BookDetailsSidebar (for active row styling). */
 	activeBookKey?: string
 }>(), {
 	composers: () => [],
@@ -78,6 +78,7 @@ const props = withDefaults(defineProps<{
 	createVoiceTag: undefined,
 	createArrangerTag: undefined,
 	canEditEntities: false,
+	activeWorkKey: '',
 	activeBookKey: '',
 })
 
@@ -124,47 +125,11 @@ const selectedWorkFull = computed<Work | null>(() => {
 	return resolveWorkById(current, props.works) as Work
 })
 
-const selectedWorkNeedsDetails = computed(() => {
-	if (!selectedWork.value) return false
-	if (typeof selectedWork.value.id !== 'number' || selectedWork.value.id <= 0) return true
-	return !hasWorkMetadata(selectedWorkFull.value)
-})
-
-const selectedWorkAltTitles = computed(() => selectedWorkFull.value?.altTitles?.trim() ?? '')
-
 const composerAutoFilledFromWork = ref('')
 
 function onComposersModelUpdate(next: Array<Composer | NamedTag>) {
 	selectedComposers.value = next
 	composerAutoFilledFromWork.value = ''
-}
-
-function getWorkOptionLabel(option: Work | NamedTag): string {
-	if (!option) return ''
-	const full = resolveWorkById(option, props.works)
-	if ('composerIds' in full || 'opus' in full || 'catalogNumber' in full) {
-		return formatWorkOptionLabel(full as Work, composersById.value)
-	}
-	return full.name ?? ''
-}
-
-function filterWorkOption(option: Work | NamedTag, _label: string, search: string): boolean {
-	if (!option) return false
-	return matchesWorkOptionSearch(resolveWorkById(option, props.works) as Work, search, composersById.value)
-}
-
-function getSelectedWorkPartNumber(): string {
-	if (!selectedWork.value) return ''
-	return workNumbers.value[getWorkNumberKey(selectedWork.value)] ?? ''
-}
-
-function setSelectedWorkPartNumber(value: string | number) {
-	if (!selectedWork.value) return
-	const key = getWorkNumberKey(selectedWork.value)
-	workNumbers.value = {
-		...workNumbers.value,
-		[key]: String(value ?? ''),
-	}
 }
 
 function onSelectWork(val: Work | NamedTag | null) {
@@ -385,77 +350,14 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 <template>
 	<div :class="$style.metadataSections">
-		<!-- Section 1: Work & Credits -->
+		<!-- Section 1: Credits -->
 		<section :class="$style.sectionCard" data-test="metadata-section-core">
 			<header :class="$style.sectionHeaderStatic">
-				<BookmarkMultipleIcon :size="18" :class="$style.sectionIcon" />
-				<h3 :class="$style.sectionTitle">{{ t('sheetmusic', 'Work & Credits') }}</h3>
+				<AccountMusicOutlineIcon :size="18" :class="$style.sectionIcon" />
+				<h3 :class="$style.sectionTitle">{{ t('sheetmusic', 'Credits') }}</h3>
 			</header>
 
 			<div :class="$style.sectionBody">
-				<!-- Work + Part / No. in work -->
-				<div :class="$style.formGroup">
-					<div
-						:class="[$style.workRow, selectedWork && $style.workRowWithPart]"
-						data-test="work-field-group">
-						<div :class="$style.workSelectRow">
-							<div :class="$style.workSelectWrap">
-								<NcSelect
-									:model-value="selectedWorks[0] ?? null"
-									:options="entityFieldsByKey.works.options"
-									:multiple="false"
-									:taggable="true"
-									:clearable="true"
-									:create-option="entityFieldsByKey.works.createOption"
-									:filter-by="filterWorkOption"
-									:input-label="entityFieldsByKey.works.inputLabel"
-									:label="entityFieldsByKey.works.label"
-									:track-by="entityFieldsByKey.works.label"
-									:placeholder="entityFieldsByKey.works.placeholder"
-									@update:model-value="onSelectWork">
-									<template #option="option">
-										<span :class="$style.workOptionLabel" :title="getWorkOptionLabel(option)">
-											{{ getWorkOptionLabel(option) }}
-										</span>
-									</template>
-									<template #selected-option="option">
-										<span :class="$style.workOptionLabel" data-test="work-selected-label" :title="getWorkOptionLabel(option)">
-											{{ getWorkOptionLabel(option) }}
-										</span>
-									</template>
-								</NcSelect>
-							</div>
-							<NcButton
-								v-if="selectedWork && canEditEntities"
-								variant="tertiary"
-								:class="$style.iconActionBtn"
-								:title="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
-								:aria-label="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
-								data-test="edit-selected-work-btn"
-								@click="emit('edit-work', resolveWorkById(selectedWork, props.works))">
-								<template #icon>
-									<PencilIcon :size="20" />
-								</template>
-							</NcButton>
-						</div>
-						<div v-if="selectedWork" :class="$style.workPartNumberField" data-test="work-details-row">
-							<NcTextField
-								id="song-work-part-number-input"
-								:model-value="getSelectedWorkPartNumber()"
-								:label="t('sheetmusic', 'Part / No. in work')"
-								:placeholder="t('sheetmusic', 'e.g. No. 1, Act II No. 14')"
-								data-test="work-part-number-input"
-								@update:model-value="setSelectedWorkPartNumber($event)" />
-						</div>
-					</div>
-					<span
-						v-if="selectedWorkAltTitles"
-						:class="$style.fieldCaption"
-						data-test="work-alt-titles-hint">
-						{{ t('sheetmusic', 'Also known as: {titles}', { titles: selectedWorkAltTitles }, { escape: false }) }}
-					</span>
-				</div>
-
 				<!-- Composers & Arrangers -->
 				<div :class="$style.twoColGrid">
 					<div :class="$style.formGroup">
@@ -497,7 +399,21 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			</div>
 		</section>
 
-		<!-- Section 2: Books / Albums -->
+		<!-- Section 2: Work -->
+		<SongWorkField
+			v-model:selected-works="selectedWorks"
+			v-model:work-numbers="workNumbers"
+			:works="works"
+			:composers-by-id="composersById"
+			:create-work-tag="createWorkTag"
+			:input-label="entityFieldsByKey.works.inputLabel"
+			:placeholder="entityFieldsByKey.works.placeholder"
+			:can-edit-entities="canEditEntities"
+			:active-work-key="activeWorkKey"
+			@select-work="onSelectWork"
+			@edit-work="emit('edit-work', $event)" />
+
+		<!-- Section 3: Books / Albums -->
 		<SongBooksField
 			v-model:selected-books="selectedBooks"
 			v-model:book-numbers="bookNumbers"
@@ -892,47 +808,6 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 	max-width: 100%;
 	width: 100%;
 	margin: 0;
-}
-
-.workRow {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	align-items: center;
-	gap: 10px 12px;
-	min-width: 0;
-}
-
-@container (min-width: 520px) {
-	.workRowWithPart {
-		grid-template-columns: minmax(0, 1fr) minmax(170px, 220px);
-	}
-}
-
-.workSelectRow {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	min-width: 0;
-}
-
-.workSelectWrap {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.workOptionLabel {
-	display: block;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.workPartNumberField {
-	min-width: 0;
-}
-
-.iconActionBtn {
-	flex-shrink: 0;
 }
 
 .fieldCaption {

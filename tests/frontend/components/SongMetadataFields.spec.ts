@@ -57,12 +57,15 @@ describe('SongMetadataFields.vue', () => {
 		})
 
 		expect(wrapper.find('[data-test="metadata-section-core"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="metadata-section-work"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-books"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-musical"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-catalog"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-additional"]').exists()).toBe(true)
 
-		// Books section initially shows empty state and no inline book picker
+		// Work and Books sections initially show empty states and "+" buttons (no inline pickers)
+		expect(wrapper.find('[data-test="work-empty-state"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="add-work-btn"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="books-empty-state"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="add-book-btn"]').exists()).toBe(true)
 
@@ -71,7 +74,6 @@ describe('SongMetadataFields.vue', () => {
 		expect(wrapper.find('[data-test="toggle-section-additional"]').attributes('aria-expanded')).toBe('false')
 
 		expect(wrapper.findAllComponents(NcSelect).map(select => select.props('inputLabel'))).toEqual([
-			'Work (Opera / Musical / Cycle)',
 			'Composers',
 			'Arrangers',
 			'Keys',
@@ -164,10 +166,17 @@ describe('SongMetadataFields.vue', () => {
 		expect(wrapper.emitted('update:duration')?.at(-1)).toEqual([null])
 	})
 
-	it('auto-fills composers when selecting a work with default composers and tracks part number', async () => {
+	it('adds a work via the Add work dialog, auto-fills default composers, and tracks part number', async () => {
 		const mozart = { id: 2, name: 'W. A. Mozart' }
 		const rossini = { id: 3, name: 'Rossini' }
 		const opera = { id: 10, name: 'Die Zauberflöte', workType: 'opera' as const, catalogNumber: 'K. 620', composerIds: [2] }
+		const dialogStubs = {
+			NcDialog: {
+				template: '<div class="nc-dialog-stub"><slot /><slot name="actions" /></div>',
+				props: ['name'],
+			},
+			teleport: true,
+		}
 		const wrapper = mount(SongMetadataFields, {
 			props: {
 				...props,
@@ -177,18 +186,24 @@ describe('SongMetadataFields.vue', () => {
 				selectedWorks: [],
 				workNumbers: {},
 			},
+			global: { stubs: dialogStubs },
 		})
 
-		const workSelect = wrapper.findAllComponents(NcSelect).find(s => s.props('inputLabel') === 'Work (Opera / Musical / Cycle)')!
+		await wrapper.find('[data-test="add-work-btn"]').trigger('click')
+		expect(wrapper.find('[data-test="add-work-dialog"]').exists()).toBe(true)
+		const workSelect = wrapper.find('[data-test="add-work-dialog"]').findComponent(NcSelect)
 		workSelect.vm.$emit('update:modelValue', opera)
+		await wrapper.vm.$nextTick()
+		await wrapper.find('[data-test="add-work-confirm-btn"]').trigger('click')
 		await wrapper.vm.$nextTick()
 
 		expect(wrapper.emitted('update:selectedWorks')).toEqual([[[opera]]])
 		expect(wrapper.emitted('update:selectedComposers')).toEqual([[[mozart]]])
 
-		// Update props as parent would and verify inline work label, autofill hint & part number input
+		// Update props as parent would and verify work row title/subtitle, autofill hint & part number input
 		await wrapper.setProps({ selectedWorks: [opera], selectedComposers: [mozart] })
-		expect(wrapper.find('[data-test="work-selected-label"]').text()).toBe('Die Zauberflöte (W. A. Mozart, K. 620)')
+		expect(wrapper.find('[data-test="work-selected-label"]').text()).toBe('Die Zauberflöte')
+		expect(wrapper.find('[data-test="work-selected-subtitle"]').text()).toContain('Opera · W. A. Mozart · K. 620')
 		expect(wrapper.find('[data-test="composer-autofill-hint"]').text()).toContain('Die Zauberflöte')
 
 		const partInput = wrapper.find('#song-work-part-number-input')
@@ -204,9 +219,13 @@ describe('SongMetadataFields.vue', () => {
 				selectedComposers: [rossini],
 				selectedWorks: [],
 			},
+			global: { stubs: dialogStubs },
 		})
-		const workSelectCustom = wrapperCustom.findAllComponents(NcSelect).find(s => s.props('inputLabel') === 'Work (Opera / Musical / Cycle)')!
+		await wrapperCustom.find('[data-test="add-work-btn"]').trigger('click')
+		const workSelectCustom = wrapperCustom.find('[data-test="add-work-dialog"]').findComponent(NcSelect)
 		workSelectCustom.vm.$emit('update:modelValue', opera)
+		await wrapperCustom.vm.$nextTick()
+		await wrapperCustom.find('[data-test="add-work-confirm-btn"]').trigger('click')
 		await wrapperCustom.vm.$nextTick()
 		expect(wrapperCustom.emitted('update:selectedComposers')).toBeUndefined()
 	})
@@ -234,9 +253,9 @@ describe('SongMetadataFields.vue', () => {
 			},
 		})
 
-		// No redundant grey summary bar; only altTitles caption is shown when set
+		// Work row subtitle includes badge + altTitles (no redundant summary strip)
 		expect(wrapper.find('[data-test="work-context-strip"]').exists()).toBe(false)
-		expect(wrapper.find('[data-test="work-alt-titles-hint"]').text()).toContain('Winter Journey')
+		expect(wrapper.find('[data-test="work-selected-subtitle"]').text()).toContain('Winter Journey')
 		expect(wrapper.find('[data-test="catalog-inherited-pill"]').text()).toContain('Op. 89 · D. 911')
 		expect(wrapper.find('#song-opus-input').attributes('placeholder')).toContain('From work: Op. 89')
 		expect(wrapper.find('#song-catalog-number-input').attributes('placeholder')).toContain('From work: D. 911')
@@ -271,7 +290,11 @@ describe('SongMetadataFields.vue', () => {
 		expect(wrapper.find('[data-test="book-row-7"]').text()).toContain('G. Schirmer · Medium High')
 		expect(wrapper.find('#song-publisher-input').attributes('placeholder')).toContain('From book: G. Schirmer')
 
-		await wrapper.find('[data-test="edit-selected-work-btn"]').trigger('click')
+		// Clicking the work title itself opens the work side pane
+		const workEntryBtn = wrapper.find('[data-test="edit-selected-work-btn"]')
+		expect(workEntryBtn.text()).toContain('Carmen')
+		expect(workEntryBtn.attributes('aria-label')).toContain('Open work details for Carmen')
+		await workEntryBtn.trigger('click')
 		expect(wrapper.emitted('edit-work')?.[0]).toEqual([opera])
 
 		// Clicking the book title itself opens the book side pane (no separate pencil button in row actions)
@@ -284,11 +307,11 @@ describe('SongMetadataFields.vue', () => {
 		await wrapper.setProps({ publisher: 'g. schirmer' })
 		expect(wrapper.find('[data-test="scalar-duplicate-hint-publisher"]').exists()).toBe(true)
 
-		// Brand-new / metadata-less work uses an icon-only button with "Add work details" accessible label
+		// Brand-new / metadata-less work is also clickable with accessible "Open work details" label
 		await wrapper.setProps({ selectedWorks: [{ name: 'Brand New Opera' }] })
-		const editWorkBtn = wrapper.find('[data-test="edit-selected-work-btn"]')
-		expect(editWorkBtn.attributes('aria-label')).toBe('Add work details')
-		expect(editWorkBtn.text().trim()).toBe('')
+		const newWorkBtn = wrapper.find('[data-test="edit-selected-work-btn"]')
+		expect(newWorkBtn.attributes('aria-label')).toBe('Open work details for Brand New Opera')
+		expect(newWorkBtn.text()).toContain('Brand New Opera')
 	})
 
 	it('adds a book with optional number through the Add book dialog and lists only added books', async () => {
