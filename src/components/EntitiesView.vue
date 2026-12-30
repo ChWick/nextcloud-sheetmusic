@@ -46,7 +46,13 @@
                   :class="$style.entityButton"
                   :title="t('sheetmusic', 'Show the songs with this {entity}', { entity: config.singular }, { escape: false })"
                   @click="showSongsOf(entity)">
-            <span>{{ entityLabel(entity) }}</span>
+            <span>{{ entityDisplayLabel(entity) }}</span>
+            <span
+              v-if="isKeyEntity && getKeyMetaBadge(entity)"
+              :class="$style.variantBadge"
+              data-test="entity-key-meta-badge">
+              {{ getKeyMetaBadge(entity) }}
+            </span>
             <span
               v-if="isVoiceEntity && getVoiceVariantBadge(entity)"
               :class="$style.variantBadge"
@@ -293,9 +299,10 @@ import VoiceVariantDialog from './entities/VoiceVariantDialog.vue'
 import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
 import { formatBookBadge, matchesBookOptionSearch } from '../utils/book-meta'
+import { formatKeyAccidentals, formatMusicalKey, getKeySearchTokens, parseMusicalKey, useKeyNotation } from '../utils/musical-key'
 import { formatWorkBadge, indexComposersById } from '../utils/work-meta'
 import { saveBookDetails, saveWorkDetails, type BookMetaSavePayload, type WorkMetaSavePayload } from '../composables/useEntityMetaMutations'
-import type { Book, Composer, Voice, Work } from '../types/song'
+import type { Book, Composer, Key, Voice, Work } from '../types/song'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { useLibraryData } from '../composables/useLibraryData'
 import { apiDelete, apiPost } from '../api/client'
@@ -317,9 +324,11 @@ const props = withDefaults(
 
 const isPublicShare = Boolean(loadState('sheetmusic', 'isPublicShare', false))
 const effectiveCanWrite = computed(() => !isPublicShare && props.canWrite !== false)
+const { notation: keyNotation } = useKeyNotation()
 const isVoiceEntity = computed(() => props.entityType === 'voices' || props.entityType === 'instruments')
 const isWorkEntity = computed(() => props.entityType === 'works')
 const isBookEntity = computed(() => props.entityType === 'books')
+const isKeyEntity = computed(() => props.entityType === 'keys')
 
 const duplicatingBook = ref<FilterEntity | null>(null)
 const isDuplicatingBook = ref(false)
@@ -344,6 +353,11 @@ function getWorkAltTitles(entity: FilterEntity): string {
 
 function getBookMetaBadge(entity: FilterEntity): string {
   return formatBookBadge(entity as Book)
+}
+
+function getKeyMetaBadge(entity: FilterEntity): string {
+  const parsed = parseMusicalKey(entity as Key)
+  return parsed && parsed.accidentals !== null ? formatKeyAccidentals(parsed.accidentals) : ''
 }
 
 function openWorkMetaDialog(entity: FilterEntity) {
@@ -545,6 +559,14 @@ function entityLabel(entity: FilterEntity): string {
   return 'title' in entity ? entity.title : entity.name
 }
 
+/** Formatted display label (applies active musical key notation for Keys view). */
+function entityDisplayLabel(entity: FilterEntity): string {
+  if (isKeyEntity.value) {
+    return formatMusicalKey(entity as Key, keyNotation.value) || entityLabel(entity)
+  }
+  return entityLabel(entity)
+}
+
 const namePlaceholder = computed(() => {
   if (config.value.nameKey === 'title') {
     return t('sheetmusic', 'Enter a title')
@@ -623,6 +645,10 @@ const visibleEntities = computed(() => {
   if (!query) return entities.value
   return entities.value.filter(entity => {
     if (normalizeSearchString(entityLabel(entity)).includes(query)) return true
+    if (isKeyEntity.value) {
+      if (normalizeSearchString(entityDisplayLabel(entity)).includes(query)) return true
+      if (getKeySearchTokens(entity as Key).some((tok) => normalizeSearchString(tok).includes(query))) return true
+    }
     if (isWorkEntity.value) {
       const work = entity as Work
       if (work.altTitles && normalizeSearchString(work.altTitles).includes(query)) return true

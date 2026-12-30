@@ -1,4 +1,5 @@
 import type { Song } from '../types/song'
+import { getKeyTonicPitchClass } from './musical-key'
 
 export const MIN_BPM = 20
 export const MAX_BPM = 300
@@ -147,7 +148,7 @@ export function extractSongKeyPitchClass(song: Song | null | undefined): number 
 	const keys = song?.keys
 	if (!Array.isArray(keys) || keys.length === 0) return null
 	for (const key of keys) {
-		const pc = parseKeyNameToPitchClass(key?.name)
+		const pc = getKeyTonicPitchClass(key) ?? parseKeyNameToPitchClass(key?.name)
 		if (pc !== null) return pc
 	}
 	return null

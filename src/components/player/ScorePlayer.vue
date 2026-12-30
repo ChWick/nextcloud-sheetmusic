@@ -39,6 +39,7 @@ import {
 	extractSongTempo,
 	extractSongTimeSignature,
 } from '../../utils/music-tools'
+import { formatMusicalKey, useKeyNotation } from '../../utils/musical-key'
 import type { SheetAnnotation } from '../../types/annotation'
 import type { LibraryData, SetlistFile, SetlistItem, Song, Voice } from '../../types/song'
 
@@ -259,10 +260,14 @@ const {
 	jumpTargetPage,
 })
 
+const { notation: keyNotation } = useKeyNotation()
 const currentSongTempo = computed(() => extractSongTempo(currentSong.value))
 const currentSongTimeSignature = computed(() => extractSongTimeSignature(currentSong.value))
 const currentSongKeyPitchClass = computed(() => extractSongKeyPitchClass(currentSong.value))
-const currentSongKeyLabel = computed(() => currentSong.value?.keys?.[0]?.name ?? null)
+const currentSongKeyLabel = computed(() => {
+	const firstKey = currentSong.value?.keys?.[0]
+	return firstKey ? (formatMusicalKey(firstKey, keyNotation.value) || firstKey.name) : null
+})
 const metronomeBeatIndices = computed(() =>
 	Array.from({ length: metronome.timeSignature.value.beats }, (_, i) => i),
 )

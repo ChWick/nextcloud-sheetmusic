@@ -6,6 +6,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import SongFilterBar from '../SongFilterBar.vue'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
+import { formatKeys } from '../../utils/song-formatter'
 import { getSongSearchIndex, matchesSmartSongSearch, songMatchesComposerFilter, tokenizeSmartSearch } from '../../utils/song-search'
 import MusicIcon from 'vue-material-design-icons/Music.vue'
 import PaperclipIcon from 'vue-material-design-icons/Paperclip.vue'
@@ -165,7 +166,7 @@ function getSongSubtext(song: Song): string {
 		parts.push(song.composers.map((c) => c.name).join(', '))
 	}
 	if (song.keys?.length) {
-		parts.push(t('sheetmusic', 'Key: {key}', { key: song.keys.map((k) => k.name).join(', ') }, { escape: false }))
+		parts.push(t('sheetmusic', 'Key: {key}', { key: formatKeys(song, '') }, { escape: false }))
 	}
 	if (song.books?.length) {
 		parts.push(song.books.map((b) => b.title).join(', '))

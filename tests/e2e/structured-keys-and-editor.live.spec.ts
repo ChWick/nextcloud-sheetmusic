@@ -295,6 +295,14 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await searchInput.fill('dorian')
 			await expect(page.getByText(target.title).first()).toBeVisible({ timeout: 10000 })
 
+			// Verify dedicated Keys sidebar view displays formatted keys with accidental badges and supports smart search
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/keys`)
+			const keysSearch = page.getByPlaceholder(/Search keys/i)
+			await expect(keysSearch).toBeVisible({ timeout: 15000 })
+			await keysSearch.fill('1b')
+			await expect(page.getByRole('button', { name: /G Dorian/i }).first()).toBeVisible({ timeout: 10000 })
+			await expect(page.locator('[data-test="entity-key-meta-badge"]').first()).toHaveText('1♭')
+
 			expect(pageErrors).toEqual([])
 		} finally {
 			await deleteRealTestSong(page, target)
