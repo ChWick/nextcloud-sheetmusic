@@ -223,4 +223,68 @@ describe('BatchSongEditorDialog.vue', () => {
 
 		wrapper.unmount()
 	})
+
+	it('renders inline Work & Book metadata labels and optionally auto-fills Work default composers on apply', async () => {
+		const schubert = { id: 2, name: 'Franz Schubert' }
+		const winterreise = { id: 50, name: 'Winterreise', opus: 'Op. 89', catalogNumber: 'D. 911', composerIds: [2] }
+		const richBook = { id: 60, title: 'Real Book Vol. 1', publisher: 'Hal Leonard', edition: '6th Ed.' }
+
+		const wrapper = mount(BatchSongEditorDialog, {
+			props: {
+				open: true,
+				selectedCount: 4,
+				composers: [schubert],
+				works: [winterreise],
+				books: [richBook],
+				artists: [],
+			},
+			attachTo: document.body,
+		})
+
+		const checkboxes = wrapper.findAllComponents({ name: 'NcCheckboxRadioSwitch' })
+		const booksIdx = ENTITY_COLUMNS.findIndex((c) => c.songProp === 'books')
+		const worksIdx = ENTITY_COLUMNS.findIndex((c) => c.songProp === 'works')
+		await checkboxes[booksIdx].setValue(true)
+		await checkboxes[worksIdx].setValue(true)
+		await wrapper.vm.$nextTick()
+
+		const selects = wrapper.findAllComponents({ name: 'NcSelect' })
+		const bookSelect = selects.find((s) => s.props('inputLabel') === 'Books')!
+		const workSelect = selects.find((s) => s.props('inputLabel') === 'Works')!
+
+		// Select rich book & work
+		await bookSelect.vm.$emit('update:modelValue', [richBook])
+		await workSelect.vm.$emit('update:modelValue', [winterreise])
+		await wrapper.vm.$nextTick()
+
+		// Inline labels include publisher/edition and composer/opus/catalog
+		expect(document.body.textContent).toContain('Real Book Vol. 1 (Hal Leonard, 6th Ed.)')
+		expect(document.body.textContent).toContain('Winterreise (Franz Schubert, Op. 89, D. 911)')
+
+		// Auto-fill work composer checkbox appears and defaults to checked
+		const autoFillInput = document.body.querySelector('[data-test="batch-autofill-work-composers"]') as HTMLInputElement
+		expect(autoFillInput).toBeTruthy()
+		expect(document.body.textContent).toContain("Also add the work's composer(s) (Franz Schubert)")
+
+		const applyButton = wrapper.findAllComponents({ name: 'NcButton' }).find((b) => b.text().includes('Apply to 4 songs'))
+		await applyButton?.trigger('click')
+		expect(wrapper.emitted('apply')?.[0]).toEqual([{
+			books: { action: 'add', ids: [60] },
+			works: { action: 'add', ids: [50] },
+			composers: { action: 'add', ids: [2] },
+		}])
+
+		// Unchecking auto-fill omits composers from the batch payload
+		autoFillInput.checked = false
+		autoFillInput.dispatchEvent(new Event('change', { bubbles: true }))
+		await wrapper.vm.$nextTick()
+
+		await applyButton?.trigger('click')
+		expect(wrapper.emitted('apply')?.[1]).toEqual([{
+			books: { action: 'add', ids: [60] },
+			works: { action: 'add', ids: [50] },
+		}])
+
+		wrapper.unmount()
+	})
 })

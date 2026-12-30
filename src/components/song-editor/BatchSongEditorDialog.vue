@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SongEntityLists } from '../../types/song'
+import type { Book, Composer, SongEntityLists, Work } from '../../types/song'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -8,7 +8,9 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { formatBookOptionLabel, matchesBookOptionSearch } from '../../utils/book-meta'
+import { formatWorkOptionLabel, matchesWorkOptionSearch } from '../../utils/work-meta'
 import { createEntityTag } from './entity-utils'
 import {
 	ENTITY_COLUMNS,
@@ -79,6 +81,78 @@ const scalarState = reactive<Record<SongScalarProp, ScalarFieldState>>(
 	) as Record<SongScalarProp, ScalarFieldState>,
 )
 
+const autoFillWorkComposers = ref(true)
+
+const composersById = computed(() => {
+	const map = new Map<number, Composer>()
+	for (const c of props.composers ?? []) {
+		map.set(c.id, c)
+	}
+	return map
+})
+
+const selectedWorkDefaultComposerIds = computed<number[]>(() => {
+	if (!state.works.enabled || state.works.action === 'remove') return []
+	const ids = new Set<number>()
+	for (const item of state.works.selected) {
+		if (typeof item.id !== 'number') continue
+		const full = (props.works ?? []).find((w) => w.id === item.id) ?? (item as Work)
+		for (const cid of full.composerIds ?? []) {
+			if (cid > 0) ids.add(cid)
+		}
+	}
+	return [...ids]
+})
+
+const selectedWorkDefaultComposerNames = computed<string>(() =>
+	selectedWorkDefaultComposerIds.value
+		.map((cid) => composersById.value.get(cid)?.name?.trim() ?? '')
+		.filter(Boolean)
+		.join(', '),
+)
+
+function formatBatchOptionLabel(key: CategoryKey, option: SelectableEntity): string {
+	if (key === 'works') {
+		const full = typeof option.id === 'number'
+			? ((props.works ?? []).find((w) => w.id === option.id) ?? option)
+			: option
+		if ('name' in full && full.name) {
+			return formatWorkOptionLabel(full as Work, composersById.value)
+		}
+		return ''
+	}
+	if (key === 'books') {
+		const full = typeof option.id === 'number'
+			? ((props.books ?? []).find((b) => b.id === option.id) ?? option)
+			: option
+		if ('title' in full && full.title) {
+			return formatBookOptionLabel(full as Book)
+		}
+		return ''
+	}
+	return String(option.title ?? option.name ?? '')
+}
+
+function getBatchFilterBy(key: CategoryKey): ((option: any, label: string, search: string) => boolean) | undefined {
+	if (key === 'works') {
+		return (option: Work, _label: string, search: string) => {
+			const full = typeof option.id === 'number'
+				? ((props.works ?? []).find((w) => w.id === option.id) ?? option)
+				: option
+			return matchesWorkOptionSearch(full, search, composersById.value)
+		}
+	}
+	if (key === 'books') {
+		return (option: Book, _label: string, search: string) => {
+			const full = typeof option.id === 'number'
+				? ((props.books ?? []).find((b) => b.id === option.id) ?? option)
+				: option
+			return matchesBookOptionSearch(full, search)
+		}
+	}
+	return undefined
+}
+
 function resetForm() {
 	for (const key of CATEGORY_KEYS) {
 		state[key].enabled = false
@@ -89,6 +163,7 @@ function resetForm() {
 		scalarState[field.key].enabled = false
 		scalarState[field.key].value = field.type === 'number' ? null : ''
 	}
+	autoFillWorkComposers.value = true
 }
 
 watch(() => props.open, (isOpen) => {
@@ -155,6 +230,17 @@ function handleApply() {
 			payload[key] = newLabels.length > 0
 				? { action: state[key].action, ids, newLabels }
 				: { action: state[key].action, ids }
+		}
+	}
+
+	if (
+		!payload.composers
+		&& autoFillWorkComposers.value
+		&& selectedWorkDefaultComposerIds.value.length > 0
+	) {
+		payload.composers = {
+			action: 'add',
+			ids: selectedWorkDefaultComposerIds.value,
 		}
 	}
 
@@ -227,11 +313,27 @@ const actionOptions: { value: BatchAction; label: string }[] = [
 						:multiple="true"
 						:taggable="state[cat.key].action !== 'remove'"
 						:create-option="cat.createOption"
+						:filter-by="getBatchFilterBy(cat.key)"
 						:close-on-select="false"
 						:input-label="cat.label"
 						:placeholder="cat.placeholder"
 						:label="cat.optionLabel"
-						:track-by="cat.optionLabel" />
+						:track-by="cat.optionLabel">
+						<template v-if="cat.key === 'works' || cat.key === 'books'" #option="option">
+							<span>{{ formatBatchOptionLabel(cat.key, option) }}</span>
+						</template>
+						<template v-if="cat.key === 'works' || cat.key === 'books'" #selected-option="option">
+							<span>{{ formatBatchOptionLabel(cat.key, option) }}</span>
+						</template>
+					</NcSelect>
+					<NcCheckboxRadioSwitch
+						v-if="cat.key === 'works' && !state.composers.enabled && selectedWorkDefaultComposerIds.length > 0"
+						v-model="autoFillWorkComposers"
+						:disabled="isApplying"
+						type="checkbox"
+						data-test="batch-autofill-work-composers">
+						{{ t('sheetmusic', 'Also add the work\'s composer(s) ({composers}) to selected songs', { composers: selectedWorkDefaultComposerNames }, { escape: false }) }}
+					</NcCheckboxRadioSwitch>
 				</div>
 			</div>
 
