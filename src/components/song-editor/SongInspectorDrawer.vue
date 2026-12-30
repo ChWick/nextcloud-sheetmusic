@@ -300,11 +300,6 @@ async function saveInspector() {
 					<p v-if="errorMessage" :class="$style.error" role="alert">{{ errorMessage }}</p>
 
 					<div v-if="activeTab === 'info'" :class="$style.infoTab">
-						<NcTextField
-							v-model="title"
-							:label="t('sheetmusic', 'Song Title')"
-							:disabled="!canWrite"
-							required />
 						<SongMetadataFields
 							v-model:selected-composers="selectedComposers"
 							v-model:selected-books="selectedBooks"
@@ -360,7 +355,15 @@ async function saveInspector() {
 							:active-work-key="activeWorkKey"
 							:active-book-key="activeBookKey"
 							@edit-work="openWorkEditor"
-							@edit-book="openBookEditor" />
+							@edit-book="openBookEditor">
+							<template #title>
+								<NcTextField
+									v-model="title"
+									:label="t('sheetmusic', 'Song Title')"
+									:disabled="!canWrite"
+									required />
+							</template>
+						</SongMetadataFields>
 					</div>
 
 					<SongVoiceFilesMatrix

@@ -1019,4 +1019,23 @@ describe('SongEditor.vue', () => {
 
 		wrapper.unmount()
 	})
+
+	it('renders Song Title inside Title & Credits card in metadataOnly mode without pencil or history button', () => {
+		const wrapper = mount(SongEditor, {
+			props: {
+				song: mockExistingSong,
+				libraryId: 1,
+				composers: mockComposers,
+				books: mockBooks,
+				works: mockCollections,
+				artists: mockArtists,
+				metadataOnly: true,
+			},
+			...globalStubs,
+		})
+
+		expect(wrapper.find('[data-test="metadata-section-core"]').text()).toContain('Title & Credits')
+		expect(wrapper.find('[data-test="metadata-title-slot"] input#song-title-input').exists()).toBe(true)
+		expect(wrapper.find('button[aria-label="Song history & revisions"]').exists()).toBe(false)
+	})
 })

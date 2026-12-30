@@ -350,14 +350,20 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 <template>
 	<div :class="$style.metadataSections">
-		<!-- Section 1: Credits -->
+		<!-- Section 1: Title & Credits (or Credits when title is rendered above tabs) -->
 		<section :class="$style.sectionCard" data-test="metadata-section-core">
 			<header :class="$style.sectionHeaderStatic">
 				<AccountMusicOutlineIcon :size="18" :class="$style.sectionIcon" />
-				<h3 :class="$style.sectionTitle">{{ t('sheetmusic', 'Credits') }}</h3>
+				<h3 :class="$style.sectionTitle">
+					{{ $slots.title ? t('sheetmusic', 'Title & Credits') : t('sheetmusic', 'Credits') }}
+				</h3>
 			</header>
 
 			<div :class="$style.sectionBody">
+				<div v-if="$slots.title" :class="[$style.formGroup, $style.titleSlotWrap]" data-test="metadata-title-slot">
+					<slot name="title" />
+				</div>
+
 				<!-- Composers & Arrangers -->
 				<div :class="$style.twoColGrid">
 					<div :class="$style.formGroup">
@@ -808,6 +814,11 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 	max-width: 100%;
 	width: 100%;
 	margin: 0;
+}
+
+.titleSlotWrap :deep(input) {
+	font-size: 1.05rem;
+	font-weight: 600;
 }
 
 .fieldCaption {

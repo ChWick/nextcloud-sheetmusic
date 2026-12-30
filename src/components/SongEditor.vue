@@ -15,16 +15,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
-import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
-import History from 'vue-material-design-icons/History.vue'
 import AttachNextcloudFileDialog from './song-editor/AttachNextcloudFileDialog.vue'
 import SongFileSection from './song-editor/SongFileSection.vue'
 import SongMetadataFields from './song-editor/SongMetadataFields.vue'
 import SongMidiCommandsEditor from './song-editor/SongMidiCommandsEditor.vue'
 import SongNotesBookmarksEditor from './song-editor/SongNotesBookmarksEditor.vue'
 import DeleteSongDialog from './DeleteSongDialog.vue'
-import SongHistoryModal from './SongHistoryModal.vue'
 import SongPageOrderModal from './song-pdf/SongPageOrderModal.vue'
 import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import BookDetailsSidebar from './entities/BookDetailsSidebar.vue'
@@ -182,7 +179,6 @@ const isSaving = ref(false)
 const allowNextSameSongHydration = ref(false)
 const errorMessage = ref('')
 const fileSection = ref<{ openUploadPicker: () => void }>()
-const isHistoryOpen = ref(false)
 const isPageOrderModalOpen = ref(false)
 const selectedPageOrderFile = ref<SongFile | null>(null)
 const isMergePdfsModalOpen = ref(false)
@@ -329,14 +325,6 @@ function handlePdfsMerged(data: LibraryData) {
 	emit('updated', data)
 }
 
-function handleReverted(data: LibraryData) {
-	allowNextSameSongHydration.value = true
-	emit('updated', data)
-	void nextTick(() => {
-		allowNextSameSongHydration.value = false
-	})
-}
-
 watch(
 	sourceSong,
 	(newSong, previousSong) => {
@@ -478,8 +466,7 @@ defineExpose({
 <template>
 	<div :class="[$style.editor, metadataOnly && $style.editorFlat]">
 		<form :class="$style.form" @submit.prevent="saveSong(true)" @keydown="handleEditorKeydown">
-			<div :class="[$style.header, metadataOnly && $style.headerFlat]">
-				<PencilIcon v-if="!isNewSong" :size="20" :class="$style.editIndicator" />
+			<div v-if="!metadataOnly" :class="$style.header">
 				<div :class="$style.titleInputWrapper">
 					<NcTextField
 						id="song-title-input"
@@ -488,17 +475,6 @@ defineExpose({
 						:label="t('sheetmusic', 'Song Title')"
 						required />
 				</div>
-				<NcButton
-					v-if="!isNewSong && song"
-					type="button"
-					variant="tertiary"
-					:title="t('sheetmusic', 'Song history & revisions')"
-					:aria-label="t('sheetmusic', 'Song history & revisions')"
-					@click="isHistoryOpen = true">
-					<template #icon>
-						<History :size="20" />
-					</template>
-				</NcButton>
 			</div>
 
 			<nav v-if="!metadataOnly" :class="$style.editorTabs" role="tablist">
@@ -599,7 +575,16 @@ defineExpose({
 					:active-work-key="activeWorkKey"
 					:active-book-key="activeBookKey"
 					@edit-work="openWorkEditor"
-					@edit-book="openBookEditor" />
+					@edit-book="openBookEditor">
+					<template v-if="metadataOnly" #title>
+						<NcTextField
+							id="song-title-input"
+							v-model="title"
+							:placeholder="isNewSong ? t('sheetmusic', 'New Song') : t('sheetmusic', 'Enter song title')"
+							:label="t('sheetmusic', 'Song Title')"
+							required />
+					</template>
+				</SongMetadataFields>
 			</div>
 
 			<div v-if="!metadataOnly" v-show="activeTab === 'files'">
@@ -735,14 +720,6 @@ defineExpose({
 			:file-count="currentFiles.length"
 			@deleted="handleSongDeleted" />
 
-		<!-- Song History Modal -->
-		<SongHistoryModal
-			v-if="song && isHistoryOpen"
-			v-model:open="isHistoryOpen"
-			:song-id="song.id"
-			:song-title="song.title"
-			@reverted="handleReverted" />
-
 		<!-- Page Order Modal -->
 		<SongPageOrderModal
 			v-if="song && isPageOrderModalOpen"
@@ -841,16 +818,7 @@ defineExpose({
 .header {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	margin-bottom: 20px;
-	padding-bottom: 10px;
-	border-bottom: 1px solid var(--color-border);
-}
-
-.headerFlat {
-	margin-bottom: 0;
-	padding-bottom: 0;
-	border-bottom: 0;
+	min-width: 0;
 }
 
 .titleInputWrapper {
@@ -858,11 +826,15 @@ defineExpose({
 	min-width: 0;
 }
 
-.editIndicator {
-	color: var(--color-text-maxcontrast);
-	display: inline-flex;
-	align-items: center;
-	flex-shrink: 0;
+.titleInputWrapper :deep(.input-field),
+.titleInputWrapper :deep(.input-field__main-wrapper) {
+	width: 100%;
+	margin: 0;
+}
+
+.titleInputWrapper :deep(input) {
+	font-size: 1.08rem;
+	font-weight: 600;
 }
 
 .form {
