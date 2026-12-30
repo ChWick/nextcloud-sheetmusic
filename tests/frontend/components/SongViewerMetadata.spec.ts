@@ -88,4 +88,22 @@ describe('SongViewerMetadata.vue', () => {
 		expect(wrapper.find('[data-test="meta-chip-keys-40"]').text()).toContain('d-Moll')
 		expect(wrapper.find('[data-test="meta-chip-keys-41"]').text()).toContain('D-Dur')
 	})
+
+	it('renders formatted main & secondary time signatures with meter badges', () => {
+		const timedSong: Song = {
+			...song,
+			signatures: [
+				{ id: 50, name: '6/8', numerator: 6, denominator: 8, isPrimary: true },
+				{ id: 51, name: '¢', numerator: 2, denominator: 2, symbol: 'cut', isPrimary: false },
+			],
+		}
+		const wrapper = mount(SongViewerMetadata, {
+			props: { song: timedSong },
+		})
+
+		expect(wrapper.find('[data-test="meta-chip-signatures-50"]').text()).toContain('6/8')
+		expect(wrapper.find('[data-test="meta-badge-signatures-50"]').text()).toBe('Compound')
+		expect(wrapper.find('[data-test="meta-chip-signatures-51"]').text()).toContain('¢')
+		expect(wrapper.find('[data-test="meta-badge-signatures-51"]').text()).toBe('Alla breve (2/2) · secondary')
+	})
 })

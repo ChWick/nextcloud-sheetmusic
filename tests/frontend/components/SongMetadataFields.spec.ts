@@ -46,7 +46,6 @@ describe('SongMetadataFields.vue', () => {
 		createGenreTag: vi.fn((name: string) => ({ name })),
 		createTagOption: vi.fn((name: string) => ({ name })),
 		createYearTag: vi.fn((name: string) => ({ name })),
-		createSignatureTag: vi.fn((name: string) => ({ name })),
 		createVersionLabelTag: vi.fn((name: string) => ({ name })),
 	}
 
@@ -73,11 +72,11 @@ describe('SongMetadataFields.vue', () => {
 		expect(wrapper.find('[data-test="toggle-section-additional"]').attributes('aria-expanded')).toBe('false')
 
 		expect(wrapper.find('[data-test="musical-key-picker"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="time-signature-picker"]').exists()).toBe(true)
 
 		expect(wrapper.findAllComponents(NcSelect).map(select => select.props('inputLabel'))).toEqual([
 			'Composers',
 			'Arrangers',
-			'Time Signatures',
 			'Genres',
 			'Tags',
 			'Years',

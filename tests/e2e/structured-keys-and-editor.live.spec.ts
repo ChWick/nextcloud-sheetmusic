@@ -360,4 +360,129 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await deleteRealTestSong(page, target)
 		}
 	})
+
+	test('verifies structured time signature SVG geometry, side-by-side alignment, secondary editing/promotion, DB reload, and Time Signatures view', async ({ page }) => {
+		const pageErrors: Error[] = []
+		page.on('pageerror', (err) => pageErrors.push(err))
+
+		await loginToNextcloud(page)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/`)
+		const libraryId = await discoverWritableLibraryId(page)
+		const target = await createRealTestSong(page, libraryId, 'TimeSig')
+
+		try {
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/songs?song=${target.songId}`)
+			const editBtn = page.locator('[data-test="song-hub-edit-button"]')
+			await expect(editBtn).toBeVisible({ timeout: 20000 })
+			await editBtn.click()
+
+			// Verify Key and Time Signature pickers align flush side-by-side (same top Y)
+			const keyTrigger = page.locator('[data-test="key-picker-trigger"]')
+			const sigTrigger = page.locator('[data-test="time-sig-picker-trigger"]')
+			await expect(keyTrigger).toBeVisible({ timeout: 10000 })
+			await expect(sigTrigger).toBeVisible()
+			const keyBox = await keyTrigger.boundingBox()
+			const sigBox = await sigTrigger.boundingBox()
+			expect(keyBox).not.toBeNull()
+			expect(sigBox).not.toBeNull()
+			expect(Math.abs(keyBox!.y - sigBox!.y)).toBeLessThanOrEqual(2)
+
+			// Open TimeSignaturePicker popover & verify engraved SVG staff + clef + digits geometry
+			await sigTrigger.click()
+			const popover = page.locator('[data-test="time-sig-picker-popover"]')
+			await expect(popover).toBeVisible()
+
+			const staff = popover.locator('[data-test="time-signature-staff"]')
+			await expect(staff.locator('line')).toHaveCount(5)
+			await expect(staff.locator('text')).toHaveCount(0)
+			await expect(staff.locator('[data-test="time-signature-glyph"]')).toHaveCount(2) // default 4/4
+
+			const metrics = await staff.evaluate((svgEl) => {
+				const svgRect = svgEl.getBoundingClientRect()
+				const clefRect = svgEl.querySelector('[data-test="time-signature-clef"]')!.getBoundingClientRect()
+				const glyphRects = Array.from(svgEl.querySelectorAll('[data-test="time-signature-glyph"]'))
+					.map((el) => el.getBoundingClientRect())
+				return { svg: svgRect, clef: clefRect, glyphs: glyphRects }
+			})
+			expect(metrics.clef.width).toBeGreaterThan(10)
+			expect(metrics.clef.height).toBeGreaterThan(32)
+			for (const g of metrics.glyphs) {
+				expect(g.width).toBeGreaterThan(4)
+				expect(g.height).toBeGreaterThan(8)
+				expect(g.left).toBeGreaterThan(metrics.clef.right)
+				expect(g.top).toBeGreaterThanOrEqual(metrics.svg.top - 1)
+				expect(g.bottom).toBeLessThanOrEqual(metrics.svg.bottom + 1)
+			}
+
+			// Select Main Time Signature: 6/8 (Compound)
+			await popover.locator('[data-test="time-sig-preset-6/8"]').click()
+			await expect(popover).toBeHidden()
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('6/8')
+			await expect(page.locator('[data-test="main-time-sig-badge"]')).toHaveText('Compound')
+
+			// Add Secondary Time Signature: Cut time (¢)
+			await page.locator('[data-test="add-secondary-time-sig-btn"]').click()
+			await expect(popover).toBeVisible()
+			await popover.locator('[data-test="time-sig-preset-¢"]').click()
+			await expect(page.locator('[data-test="secondary-time-sig-chip-0"]')).toContainText('¢')
+
+			// Clicking secondary chip MUST open "Edit secondary time signature" (NOT swap with Main)
+			await page.locator('[data-test="edit-secondary-time-sig-0"]').click()
+			await expect(popover).toBeVisible()
+			await expect(popover).toContainText('Edit secondary time signature')
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('6/8')
+
+			// Edit secondary chip in place to 3/4
+			await popover.locator('[data-test="time-sig-preset-3/4"]').click()
+			await expect(popover).toBeHidden()
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('6/8')
+			await expect(page.locator('[data-test="secondary-time-sig-chip-0"]')).toContainText('3/4')
+
+			// Save and reload -> verify real oc_sheetmusic_song_signatures DB persistence
+			await page.getByRole('button', { name: 'Save and Close' }).click()
+			await expect(editBtn).toBeVisible({ timeout: 15000 })
+			await page.reload({ waitUntil: 'networkidle' })
+			await expect(editBtn).toBeVisible({ timeout: 20000 })
+
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').first()).toContainText('6/8')
+			await expect(page.locator('[data-test^="meta-badge-signatures-"]').first()).toHaveText('Compound')
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').nth(1)).toContainText('3/4')
+			await expect(page.locator('[data-test^="meta-badge-signatures-"]').nth(1)).toContainText('secondary')
+
+			// Re-open Edit -> verify [6/8, 3/4] order preserved -> promote 3/4 to Main -> save & reload
+			await editBtn.click()
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('6/8', { timeout: 10000 })
+			await expect(page.locator('[data-test="secondary-time-sig-chip-0"]')).toContainText('3/4')
+			await page.locator('[data-test="edit-secondary-time-sig-0"]').click()
+			await expect(popover).toBeVisible()
+			await popover.locator('[data-test="time-sig-promote-main"]').click()
+			await expect(popover).toBeHidden()
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('3/4')
+			await expect(page.locator('[data-test="secondary-time-sig-chip-0"]')).toContainText('6/8')
+
+			await page.getByRole('button', { name: 'Save and Close' }).click()
+			await expect(editBtn).toBeVisible({ timeout: 15000 })
+			await page.reload({ waitUntil: 'networkidle' })
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').first()).toContainText('3/4', { timeout: 15000 })
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').nth(1)).toContainText('6/8')
+
+			// Verify smart search ("waltz" / "compound") in Songs view and Time Signatures sidebar view
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/songs`)
+			const searchInput = page.getByPlaceholder('Search title, composer, book, key, catalog…')
+			await expect(searchInput).toBeVisible({ timeout: 15000 })
+			await searchInput.fill('waltz')
+			await expect(page.getByText(target.title).first()).toBeVisible({ timeout: 10000 })
+
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/signatures`)
+			const sigSearch = page.getByPlaceholder(/Search time signatures/i)
+			await expect(sigSearch).toBeVisible({ timeout: 15000 })
+			await sigSearch.fill('compound')
+			await expect(page.getByRole('button', { name: /6\/8/i }).first()).toBeVisible({ timeout: 10000 })
+			await expect(page.locator('[data-test="entity-signature-meta-badge"]').first()).toHaveText('Compound')
+
+			expect(pageErrors).toEqual([])
+		} finally {
+			await deleteRealTestSong(page, target)
+		}
+	})
 })

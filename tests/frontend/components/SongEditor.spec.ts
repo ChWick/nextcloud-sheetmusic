@@ -290,6 +290,9 @@ describe('SongEditor.vue', () => {
 		await wrapper.vm.$nextTick()
 		;(document.body.querySelector('[data-test="key-mode-major"]') as HTMLButtonElement).click()
 		await wrapper.vm.$nextTick()
+		await wrapper.find('[data-test="time-sig-picker-trigger"]').trigger('click')
+		;(document.body.querySelector('[data-test="time-sig-preset-4/4"]') as HTMLButtonElement).click()
+		await wrapper.vm.$nextTick()
 		await wrapper.find('[data-test="add-work-btn"]').trigger('click')
 		await wrapper.find('[data-test="add-work-dialog"] .create-matching-tag').trigger('click')
 		await wrapper.find('[data-test="add-work-confirm-btn"]').trigger('click')
@@ -310,6 +313,7 @@ describe('SongEditor.vue', () => {
 			tagIds: [4],
 			yearIds: [5],
 			signatureIds: [6],
+			timeSignatures: [{ numerator: 4, denominator: 4, symbol: '', customLabel: '', name: '4/4' }],
 			versionLabelIds: [7],
 			arrangerIds: [9],
 		}))
