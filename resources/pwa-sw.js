@@ -548,10 +548,13 @@ async function handleOfflineAwareGet(request, url) {
 		}
 	}
 
-	// Content-hashed chunks & fonts (and freshly precached non-navigation assets right after
+	// Content-hashed chunks & fonts (and freshly precached non-navigation static assets right after
 	// activating an update) can be served immediately from APP_SHELL_CACHE without re-downloading.
+	// Never serve mutable OCS API JSON endpoints cache-first while online (they are cached only for offline fallback).
+	const isOcsApiRequest = url.pathname.includes('/ocs/v2.php/')
 	if (
 		request.mode !== 'navigate'
+		&& !isOcsApiRequest
 		&& isCacheableAppShellRequest(request, url)
 		&& (isImmutableHashedAsset(url) || (activatedAt > 0 && Date.now() - activatedAt < FRESH_ACTIVATE_CACHE_WINDOW_MS))
 	) {

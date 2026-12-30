@@ -34,8 +34,16 @@ export interface SongEntitySelection {
 }
 
 export function matchSelected<T extends { id: number }>(options: T[], selected?: { id: number }[]): T[] {
-	const ids = new Set((selected ?? []).map((item) => item.id))
-	return options.filter((option) => ids.has(option.id))
+	const byId = new Map(options.map((option) => [option.id, option]))
+	const seen = new Set<number>()
+	const result: T[] = []
+	for (const item of selected ?? []) {
+		if (seen.has(item.id)) continue
+		seen.add(item.id)
+		const matched = byId.get(item.id)
+		if (matched) result.push(matched)
+	}
+	return result
 }
 
 export function findExistingEntity<T extends { id: number }>(
