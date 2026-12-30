@@ -29,7 +29,8 @@ import SongMetadataFields from './SongMetadataFields.vue'
 import SongMidiCommandsEditor from './SongMidiCommandsEditor.vue'
 import SongNotesBookmarksEditor from './SongNotesBookmarksEditor.vue'
 import { useSongFormState } from './useSongFormState'
-import BookMetaDialog from '../entities/BookMetaDialog.vue'
+import { getBookNumberKey } from './entity-utils'
+import BookDetailsSidebar from '../entities/BookDetailsSidebar.vue'
 import WorkMetaDialog from '../entities/WorkMetaDialog.vue'
 import { useSongEditorEntityDialogs } from '../../composables/useEntityMetaMutations'
 
@@ -186,6 +187,8 @@ const {
 	publisher,
 	onLibraryUpdated: (data) => emit('updated', data),
 })
+
+const activeBookKey = computed(() => (editingBook.value ? getBookNumberKey(editingBook.value) : ''))
 
 async function saveInspector() {
 	if (!props.song || isSaving.value || !props.canWrite) return
@@ -353,6 +356,7 @@ async function saveInspector() {
 							:create-voice-tag="createVoiceTag"
 							:create-arranger-tag="createArrangerTag"
 							:can-edit-entities="canWrite"
+							:active-book-key="activeBookKey"
 							@edit-work="openWorkEditor"
 							@edit-book="openBookEditor" />
 					</div>
@@ -396,10 +400,12 @@ async function saveInspector() {
 			@close="editingWork = null"
 			@save="handleSaveWork" />
 
-		<BookMetaDialog
+		<BookDetailsSidebar
 			:open="Boolean(editingBook)"
 			:book="editingBook"
 			:suggested-publisher="publisher"
+			:all-songs="allSongs"
+			:current-song-id="song?.id ?? null"
 			:is-saving="isSavingBook"
 			@close="editingBook = null"
 			@save="handleSaveBook" />

@@ -899,8 +899,9 @@ describe('SongEditor.vue', () => {
 		metaFields.vm.$emit('edit-book', secondBook)
 		await wrapper.vm.$nextTick()
 
-		const bookDialog = wrapper.findComponent({ name: 'BookMetaDialog' })
-		bookDialog.vm.$emit('save', {
+		const bookSidebar = wrapper.findComponent({ name: 'BookDetailsSidebar' })
+		expect(bookSidebar.props('open')).toBe(true)
+		bookSidebar.vm.$emit('save', {
 			publisher: 'Hal Leonard',
 			edition: '',
 			editor: '',

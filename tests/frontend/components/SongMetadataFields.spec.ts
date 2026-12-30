@@ -274,7 +274,11 @@ describe('SongMetadataFields.vue', () => {
 		await wrapper.find('[data-test="edit-selected-work-btn"]').trigger('click')
 		expect(wrapper.emitted('edit-work')?.[0]).toEqual([opera])
 
-		await wrapper.find('[data-test="edit-book-7"]').trigger('click')
+		// Clicking the book title itself opens the book side pane (no separate pencil button in row actions)
+		const bookEntryBtn = wrapper.find('[data-test="edit-book-7"]')
+		expect(bookEntryBtn.text()).toContain('24 Italian Songs')
+		expect(bookEntryBtn.attributes('aria-label')).toContain('Open book details for 24 Italian Songs')
+		await bookEntryBtn.trigger('click')
 		expect(wrapper.emitted('edit-book')?.[0]).toEqual([book])
 
 		await wrapper.setProps({ publisher: 'g. schirmer' })

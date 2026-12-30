@@ -27,8 +27,9 @@ import DeleteSongDialog from './DeleteSongDialog.vue'
 import SongHistoryModal from './SongHistoryModal.vue'
 import SongPageOrderModal from './song-pdf/SongPageOrderModal.vue'
 import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
-import BookMetaDialog from './entities/BookMetaDialog.vue'
+import BookDetailsSidebar from './entities/BookDetailsSidebar.vue'
 import WorkMetaDialog from './entities/WorkMetaDialog.vue'
+import { getBookNumberKey } from './song-editor/entity-utils'
 import { useSongEditorEntityDialogs } from '../composables/useEntityMetaMutations'
 
 const props = withDefaults(
@@ -60,6 +61,10 @@ const props = withDefaults(
 		hideActions?: boolean
 		/** Show only the title and metadata fields (for inline editing inside SongViewer's Metadata card). */
 		metadataOnly?: boolean
+		/** Optional DOM target inside a host view (e.g. SongViewer's flex row) to dock the BookDetailsSidebar inline. */
+		bookSidebarTarget?: HTMLElement | null
+		/** All songs in the library (used to list linked songs inside BookDetailsSidebar). */
+		allSongs?: Song[]
 	}>(),
 	{
 		song: null,
@@ -76,6 +81,8 @@ const props = withDefaults(
 		importedFile: null,
 		importedNextcloudNode: null,
 		hideActions: false,
+		bookSidebarTarget: null,
+		allSongs: () => [],
 	},
 )
 
@@ -87,6 +94,7 @@ const emit = defineEmits<{
 	/** The song was deleted. */
 	deleted: [data: LibraryData | undefined, songId: number]
 	cancel: []
+	'book-sidebar-change': [open: boolean]
 }>()
 
 const isNewSong = computed(() => !props.song)
@@ -203,6 +211,15 @@ const {
 	publisher,
 	onLibraryUpdated: (data) => emit('updated', data),
 })
+
+const activeBookKey = computed(() => (editingBook.value ? getBookNumberKey(editingBook.value) : ''))
+
+watch(
+	() => Boolean(editingBook.value),
+	(isOpen) => {
+		emit('book-sidebar-change', isOpen)
+	},
+)
 
 // Apply async prefill (e.g. navigating to /new-song?workId=10 before library finishes loading)
 watch(
@@ -449,6 +466,7 @@ defineExpose({
 	hasUnsavedChanges,
 	promptDelete: () => { isDeleteDialogOpen.value = true },
 	openUploadPicker,
+	closeBookSidebar: () => { editingBook.value = null },
 	openNextcloudPicker,
 })
 </script>
@@ -574,6 +592,7 @@ defineExpose({
 					:create-voice-tag="createVoiceTag"
 					:create-arranger-tag="createArrangerTag"
 					:can-edit-entities="true"
+					:active-book-key="activeBookKey"
 					@edit-work="openWorkEditor"
 					@edit-book="openBookEditor" />
 			</div>
@@ -748,13 +767,20 @@ defineExpose({
 			@close="editingWork = null"
 			@save="handleSaveWork" />
 
-		<BookMetaDialog
-			:open="Boolean(editingBook)"
-			:book="editingBook"
-			:suggested-publisher="publisher"
-			:is-saving="isSavingBook"
-			@close="editingBook = null"
-			@save="handleSaveBook" />
+		<Teleport
+			:to="bookSidebarTarget || 'body'"
+			:disabled="!bookSidebarTarget">
+			<BookDetailsSidebar
+				:open="Boolean(editingBook)"
+				:book="editingBook"
+				:suggested-publisher="publisher"
+				:all-songs="allSongs"
+				:current-song-id="song?.id ?? null"
+				:docked="Boolean(bookSidebarTarget)"
+				:is-saving="isSavingBook"
+				@close="editingBook = null"
+				@save="handleSaveBook" />
+		</Teleport>
 
 		<NcDialog
 			v-if="isDiscardDialogOpen"

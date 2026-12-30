@@ -55,8 +55,10 @@ const props = withDefaults(defineProps<{
 	createVersionLabelTag?: (name: string) => VersionLabel | NamedTag
 	createVoiceTag?: (name: string) => Voice | NamedTag
 	createArrangerTag?: (name: string) => Arranger | NamedTag
-	/** Show inline edit buttons next to the selected Work and Books. */
+	/** Show inline edit buttons next to the selected Work and clickable Book entries. */
 	canEditEntities?: boolean
+	/** Key of the book currently open in the BookDetailsSidebar (for active row styling). */
+	activeBookKey?: string
 }>(), {
 	composers: () => [],
 	books: () => [],
@@ -76,6 +78,7 @@ const props = withDefaults(defineProps<{
 	createVoiceTag: undefined,
 	createArrangerTag: undefined,
 	canEditEntities: false,
+	activeBookKey: '',
 })
 
 const emit = defineEmits<{
@@ -503,6 +506,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			:input-label="entityFieldsByKey.books.inputLabel"
 			:placeholder="entityFieldsByKey.books.placeholder"
 			:can-edit-entities="canEditEntities"
+			:active-book-key="activeBookKey"
 			@edit-book="emit('edit-book', $event)" />
 
 		<!-- Section 3: Musical Details -->

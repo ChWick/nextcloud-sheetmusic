@@ -6,11 +6,11 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
+import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
-import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { computed, ref } from 'vue'
-import { formatBookBadge, formatBookOptionLabel, hasBookMetadata, matchesBookOptionSearch, resolveBookById } from '../../utils/book-meta'
+import { formatBookBadge, formatBookOptionLabel, matchesBookOptionSearch, resolveBookById } from '../../utils/book-meta'
 import { getBookNumberKey } from './entity-utils'
 
 type BookTag = { title: string, id?: number }
@@ -21,9 +21,11 @@ const props = withDefaults(defineProps<{
 	inputLabel: string
 	placeholder: string
 	canEditEntities?: boolean
+	activeBookKey?: string
 }>(), {
 	books: () => [],
 	canEditEntities: false,
+	activeBookKey: '',
 })
 
 const emit = defineEmits<{
@@ -39,11 +41,6 @@ const pendingBookNumber = ref('')
 
 function resolveBook(option: Book | BookTag): Book | BookTag {
 	return resolveBookById(option, props.books)
-}
-
-function bookNeedsDetails(book: Book | BookTag): boolean {
-	if (typeof book.id !== 'number' || book.id <= 0) return true
-	return !hasBookMetadata(resolveBook(book) as Book)
 }
 
 function getBookMetadataSubtitle(book: Book | BookTag): string {
@@ -164,10 +161,29 @@ function removeBook(book: Book | BookTag) {
 				<li
 					v-for="book in selectedBooks"
 					:key="getBookNumberKey(book)"
-					:class="$style.bookRow"
+					:class="[$style.bookRow, activeBookKey === getBookNumberKey(book) && $style.bookRowActive]"
 					:data-test="`book-row-${book.id ?? book.title}`">
 					<div :class="$style.bookRowInfo">
-						<div :class="$style.bookRowText">
+						<button
+							v-if="canEditEntities"
+							type="button"
+							:class="$style.bookEntryBtn"
+							:title="t('sheetmusic', 'Open book details for {book}', { book: book.title }, { escape: false })"
+							:aria-label="t('sheetmusic', 'Open book details for {book}', { book: book.title }, { escape: false })"
+							:data-test="`edit-book-${book.id ?? book.title}`"
+							@click="emit('edit-book', resolveBook(book))">
+							<span :class="$style.bookRowText">
+								<span :class="$style.bookRowName">{{ book.title }}</span>
+								<span
+									v-if="getBookMetadataSubtitle(book)"
+									:class="$style.bookRowMeta"
+									:title="getBookMetadataSubtitle(book)">
+									{{ getBookMetadataSubtitle(book) }}
+								</span>
+							</span>
+							<ChevronRightIcon :size="18" :class="$style.bookEntryChevron" />
+						</button>
+						<div v-else :class="$style.bookRowText">
 							<span :class="$style.bookRowName" :title="book.title">{{ book.title }}</span>
 							<span
 								v-if="getBookMetadataSubtitle(book)"
@@ -187,22 +203,6 @@ function removeBook(book: Book | BookTag) {
 							@update:model-value="setBookNumberValue(book, $event)" />
 					</div>
 					<div :class="$style.bookRowActions">
-						<NcButton
-							v-if="canEditEntities"
-							variant="tertiary"
-							:class="$style.iconActionBtn"
-							:title="bookNeedsDetails(book)
-								? t('sheetmusic', 'Add details for {book}', { book: book.title }, { escape: false })
-								: t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
-							:aria-label="bookNeedsDetails(book)
-								? t('sheetmusic', 'Add details for {book}', { book: book.title }, { escape: false })
-								: t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
-							:data-test="`edit-book-${book.id ?? book.title}`"
-							@click="emit('edit-book', resolveBook(book))">
-							<template #icon>
-								<PencilIcon :size="20" />
-							</template>
-						</NcButton>
 						<NcButton
 							variant="tertiary"
 							:class="$style.iconActionBtn"
@@ -406,11 +406,60 @@ function removeBook(book: Book | BookTag) {
 	}
 }
 
+.bookRowActive {
+	background-color: var(--color-primary-element-light);
+	border-radius: var(--border-radius, 6px);
+	padding-inline: 6px;
+}
+
 .bookRowInfo {
 	grid-area: info;
 	display: flex;
 	align-items: center;
 	min-width: 0;
+}
+
+.bookEntryBtn {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 6px 8px;
+	border: 1px solid transparent;
+	border-radius: var(--border-radius, 6px);
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.bookEntryBtn:hover,
+.bookEntryBtn:focus-visible {
+	background-color: var(--color-background-hover);
+	border-color: var(--color-primary-element);
+}
+
+.bookEntryBtn:hover .bookRowName,
+.bookEntryBtn:focus-visible .bookRowName {
+	color: var(--color-primary-element);
+}
+
+.bookEntryChevron {
+	color: var(--color-text-maxcontrast);
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.bookEntryBtn:hover .bookEntryChevron,
+.bookEntryBtn:focus-visible .bookEntryChevron {
+	color: var(--color-primary-element);
+	transform: translateX(2px);
 }
 
 .bookRowText {

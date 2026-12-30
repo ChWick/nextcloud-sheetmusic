@@ -154,12 +154,23 @@ const clusterLibraryData = computed<Partial<LibraryData>>(() => ({
 	songs: props.allSongs,
 }))
 
+const inlineEditorRef = ref<InstanceType<typeof SongEditor> | null>(null)
+const bookSidebarHost = ref<HTMLElement | null>(null)
+
+function handleBookSidebarChange(open: boolean) {
+	if (open) {
+		closeSidebarPreview()
+	}
+}
+
 function openRelatedSongPreview(related: Song) {
+	inlineEditorRef.value?.closeBookSidebar()
 	previewDialogFile.value = null
 	relatedPreview.openPreview(related)
 }
 
 function openCurrentFilePreview(file: SongFile) {
+	inlineEditorRef.value?.closeBookSidebar()
 	relatedPreview.closePreview()
 	previewDialogFile.value = file
 }
@@ -460,6 +471,7 @@ function handleSelectFile(fileId: string) {
 	selectFile(fileId)
 	const found = songFiles.value.find((f) => String(f.id) === String(fileId)) ?? null
 	if (found) {
+		inlineEditorRef.value?.closeBookSidebar()
 		relatedPreview.closePreview()
 		previewDialogFile.value = found
 		if (isPlaybackFile(found)) {
@@ -570,12 +582,16 @@ defineExpose({
 					</div>
 					<SongEditor
 						v-if="isEditing"
+						ref="inlineEditorRef"
 						:song="song"
 						:library-id="libraryId"
 						:metadata-only="true"
+						:all-songs="allSongs"
+						:book-sidebar-target="bookSidebarHost"
 						v-bind="entityListsProps"
 						@saved="handleSaved"
 						@updated="handleUpdated"
+						@book-sidebar-change="handleBookSidebarChange"
 						@cancel="isEditing = false" />
 					<div v-else :class="$style.heroMetaBlock">
 						<SongViewerMetadata
@@ -681,6 +697,8 @@ defineExpose({
 					:can-write="canWrite"
 					@updated="handleUpdated" />
 			</div>
+
+			<div ref="bookSidebarHost" :class="$style.bookSidebarHost" />
 
 			<SongFilePreviewSidebar
 				ref="previewSidebarRef"
@@ -859,6 +877,10 @@ defineExpose({
 	flex-direction: column;
 	gap: 16px;
 	padding-bottom: 24px;
+}
+
+.bookSidebarHost {
+	display: contents;
 }
 
 .heroMetaBlock {
