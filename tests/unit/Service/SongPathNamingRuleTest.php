@@ -16,6 +16,7 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsArtist;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCollection;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsComposer;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsYear;
@@ -464,5 +465,28 @@ final class SongPathNamingRuleTest extends TestCase {
 			'Songs/0-9/10,000 Reasons',
 			SongPathNamingRule::createSongFolderPath($numbered, true, SongPathNamingRule::PRESET_ALPHABETICAL),
 		);
+	}
+
+	public function testClassicalPresetAndIndicatorsInheritWorkOpusAndCatalogNumber(): void {
+		$schubert = new MobileSheetsComposer(1, 'Franz Schubert');
+		$winterreise = new MobileSheetsCustomGroup(
+			id: 10,
+			name: 'Winterreise',
+			partNumber: 'No. 1',
+			workType: 'song_cycle',
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+		);
+		$song = new Song(
+			id: 501,
+			title: 'Gute Nacht',
+			composers: [$schubert],
+			works: [$winterreise],
+		);
+
+		self::assertTrue(SongPathNamingRule::hasClassicalIndicators($song));
+		$path = SongPathNamingRule::createTargetPath($song, '.pdf', null, 1, SongPathNamingRule::PRESET_AUTO);
+		self::assertStringContainsString('D. 911', $path);
+		self::assertStringContainsString('Op. 89', $path);
 	}
 }

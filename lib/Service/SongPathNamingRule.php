@@ -182,8 +182,36 @@ class SongPathNamingRule {
 		return $result;
 	}
 
+	private static function effectiveOpus(Song $song): string {
+		$own = trim((string)($song->opus ?? ''));
+		if ($own !== '') {
+			return $own;
+		}
+		foreach ($song->works as $work) {
+			$workOpus = trim((string)($work->opus ?? ''));
+			if ($workOpus !== '') {
+				return $workOpus;
+			}
+		}
+		return '';
+	}
+
+	private static function effectiveCatalogNumber(Song $song): string {
+		$own = trim((string)($song->catalogNumber ?? ''));
+		if ($own !== '') {
+			return $own;
+		}
+		foreach ($song->works as $work) {
+			$workCat = trim((string)($work->catalogNumber ?? ''));
+			if ($workCat !== '') {
+				return $workCat;
+			}
+		}
+		return '';
+	}
+
 	public static function hasClassicalIndicators(Song $song): bool {
-		if (trim((string)($song->opus ?? '')) !== '' || trim((string)($song->catalogNumber ?? '')) !== '') {
+		if (self::effectiveOpus($song) !== '' || self::effectiveCatalogNumber($song) !== '') {
 			return true;
 		}
 
@@ -559,14 +587,14 @@ class SongPathNamingRule {
 
 		$result = $songTitle . $keyPart;
 
-		// 2. Catalog number & Opus: e.g. "KV 545", "Op. 27 No. 2"
+		// 2. Catalog number & Opus: e.g. "KV 545", "Op. 27 No. 2" (falling back to linked Work metadata)
 		$catOpusParts = [];
-		$catalog = trim((string)($song->catalogNumber ?? ''));
+		$catalog = self::effectiveCatalogNumber($song);
 		if ($catalog !== '' && !self::titleContainsComponent($result, $catalog)) {
 			$catOpusParts[] = self::normalizeGeneratedPathSegment($catalog);
 		}
 
-		$opus = trim((string)($song->opus ?? ''));
+		$opus = self::effectiveOpus($song);
 		if ($opus !== '' && !self::titleContainsComponent($result, $opus)) {
 			$catOpusParts[] = self::normalizeGeneratedPathSegment($opus);
 		}

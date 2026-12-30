@@ -4,14 +4,19 @@
  */
 
 import type { SetlistItem, Song } from '../types/song'
+import { getEffectiveSongPublisher } from './book-meta'
 import { sanitizeFileStem, triggerBlobDownload } from './browser-download'
 import { formatStageDuration } from './setlist-timing'
+import { formatWorkWithPart, getEffectiveSongCatalogNumber, getEffectiveSongOpus } from './work-meta'
 
 export interface ProgramExportRow {
 	'#': number
 	Title: string
+	Work: string
 	Composer: string
 	Arranger: string
+	Opus: string
+	'Catalog No.': string
 	Publisher: string
 	'PRO / GEMA ID': string
 	Key: string
@@ -49,6 +54,10 @@ function getBookSlotNumber(song: Song | undefined, bookId?: number | null): stri
 	return match?.songNumber?.trim() ?? ''
 }
 
+function joinWorks(song: Song | undefined): string {
+	return (song?.works ?? []).map((w) => formatWorkWithPart(w)).filter(Boolean).join(', ')
+}
+
 /**
  * Build GEMA / concert-program rows for a setlist.
  *
@@ -69,9 +78,12 @@ export function buildSetlistProgramRows(
 		const row: ProgramExportRow = {
 			'#': idx + 1,
 			Title: title,
+			Work: joinWorks(song),
 			Composer: joinNames(song?.composers),
 			Arranger: joinNames(song?.arrangers),
-			Publisher: song?.publisher ?? '',
+			Opus: getEffectiveSongOpus(song),
+			'Catalog No.': getEffectiveSongCatalogNumber(song),
+			Publisher: getEffectiveSongPublisher(song),
 			'PRO / GEMA ID': song?.proId ?? '',
 			Key: joinNames(song?.keys),
 			Duration: dur > 0 ? formatStageDuration(dur) : '',
@@ -95,9 +107,12 @@ export function buildLibraryCatalogRows(songs: Song[]): ProgramExportRow[] {
 		return {
 			'#': idx + 1,
 			Title: song.title,
+			Work: joinWorks(song),
 			Composer: joinNames(song.composers),
 			Arranger: joinNames(song.arrangers),
-			Publisher: song.publisher ?? '',
+			Opus: getEffectiveSongOpus(song),
+			'Catalog No.': getEffectiveSongCatalogNumber(song),
+			Publisher: getEffectiveSongPublisher(song),
 			'PRO / GEMA ID': song.proId ?? '',
 			Key: joinNames(song.keys),
 			Duration: dur > 0 ? formatStageDuration(dur) : '',

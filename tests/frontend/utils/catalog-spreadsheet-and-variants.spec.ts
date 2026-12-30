@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	autoDetectCatalogMapping,
+	buildLibraryCatalogRows,
 	buildSetlistProgramRows,
 	buildSpreadsheetBytes,
 	parseCatalogSpreadsheet,
@@ -49,6 +50,57 @@ describe('catalog spreadsheet import/export and voice variant formatting', () =>
 		expect(mapping.composer).toBe('Composer')
 		expect(mapping.publisher).toBe('Publisher')
 		expect(mapping.proId).toBe('PRO / GEMA ID')
+	})
+
+	it('inherits Publisher from Book and Opus/Catalog/Work+Part from Work in setlist and library catalog exports', async () => {
+		const winterreiseSong: Song = {
+			id: 20,
+			title: 'Gute Nacht',
+			composers: [{ id: 1, name: 'Franz Schubert' }],
+			works: [{ id: 10, name: 'Winterreise', opus: 'Op. 89', catalogNumber: 'D. 911', partNumber: 'No. 1' }],
+			books: [{ id: 5, title: 'Schubert Lieder Band 1', publisher: 'Edition Peters', songNumber: '12' }],
+			opus: '',
+			catalogNumber: '',
+			publisher: '',
+		}
+		const overriddenSong: Song = {
+			id: 21,
+			title: 'Der Lindenbaum',
+			composers: [{ id: 1, name: 'Franz Schubert' }],
+			works: [{ id: 10, name: 'Winterreise', opus: 'Op. 89', catalogNumber: 'D. 911', partNumber: 'No. 5' }],
+			books: [{ id: 5, title: 'Schubert Lieder Band 1', publisher: 'Edition Peters' }],
+			publisher: 'Bärenreiter',
+		}
+
+		const catalogRows = buildLibraryCatalogRows([winterreiseSong, overriddenSong])
+		expect(catalogRows[0]).toMatchObject({
+			Title: 'Gute Nacht',
+			Work: 'Winterreise (No. 1)',
+			Opus: 'Op. 89',
+			'Catalog No.': 'D. 911',
+			Publisher: 'Edition Peters',
+		})
+		expect(catalogRows[1].Publisher).toBe('Bärenreiter')
+
+		const setlistRows = buildSetlistProgramRows(
+			[{ id: 1, songId: 20, title: 'Gute Nacht', position: 0 }],
+			new Map([[20, winterreiseSong]]),
+			5,
+		)
+		expect(setlistRows[0]).toMatchObject({
+			Work: 'Winterreise (No. 1)',
+			Opus: 'Op. 89',
+			'Catalog No.': 'D. 911',
+			Publisher: 'Edition Peters',
+			'Binder Slot': '12',
+		})
+
+		const bytes = await buildSpreadsheetBytes(catalogRows, 'Catalog', 'xlsx')
+		const parsed = await parseCatalogSpreadsheet(bytes)
+		const mapping = autoDetectCatalogMapping(parsed.headers)
+		expect(mapping.opus).toBe('Opus')
+		expect(mapping.catalogNumber).toBe('Catalog No.')
+		expect(parsed.rows[0].Publisher).toBe('Edition Peters')
 	})
 
 	it('parses MM:SS, H:MM:SS, and raw seconds durations', () => {
