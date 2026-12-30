@@ -21,7 +21,7 @@ import {
 	type StructuredMusicalKey,
 } from '../../utils/musical-key'
 import ViewportPopover from '../ViewportPopover.vue'
-import MusicalKeyPopover from './MusicalKeyPopover.vue'
+import MusicalKeyPopover, { type KeyPickerTarget } from './MusicalKeyPopover.vue'
 
 export type KeySelectionItem = Partial<Key> & { name: string }
 
@@ -43,15 +43,20 @@ const emit = defineEmits<{
 const { notation } = useKeyNotation()
 
 const isOpen = ref(false)
-const pickerTarget = ref<'main' | 'secondary'>('main')
+const pickerTarget = ref<KeyPickerTarget>('main')
+const editingSecondaryIndex = ref<number | null>(null)
 const activeAccidentals = ref(0)
 
 const mainKey = computed<KeySelectionItem | null>(() => props.modelValue[0] ?? null)
 const secondaryKeys = computed<KeySelectionItem[]>(() => props.modelValue.slice(1))
 const mainKeyParsed = computed(() => parseMusicalKey(mainKey.value))
-const currentEditingParsed = computed(() =>
-	pickerTarget.value === 'main' ? mainKeyParsed.value : null,
-)
+const currentEditingParsed = computed(() => {
+	if (pickerTarget.value === 'main') return mainKeyParsed.value
+	if (pickerTarget.value === 'edit-secondary' && editingSecondaryIndex.value !== null) {
+		return parseMusicalKey(secondaryKeys.value[editingSecondaryIndex.value] ?? null)
+	}
+	return null
+})
 
 function buildKeySelectionItem(structured: StructuredMusicalKey): KeySelectionItem {
 	const normLower = structured.canonicalName.toLocaleLowerCase()
@@ -72,11 +77,17 @@ function buildKeySelectionItem(structured: StructuredMusicalKey): KeySelectionIt
 	}
 }
 
-function openPicker(target: 'main' | 'secondary') {
+function openPicker(target: KeyPickerTarget, secondaryIdx: number | null = null) {
 	if (props.disabled) return
 	pickerTarget.value = target
-	activeAccidentals.value = target === 'main' && mainKeyParsed.value?.accidentals !== null && mainKeyParsed.value?.accidentals !== undefined
-		? mainKeyParsed.value.accidentals
+	editingSecondaryIndex.value = target === 'edit-secondary' ? secondaryIdx : null
+	const parsed = target === 'main'
+		? mainKeyParsed.value
+		: (target === 'edit-secondary' && secondaryIdx !== null
+			? parseMusicalKey(secondaryKeys.value[secondaryIdx] ?? null)
+			: null)
+	activeAccidentals.value = parsed?.accidentals !== null && parsed?.accidentals !== undefined
+		? parsed.accidentals
 		: 0
 	isOpen.value = true
 }
@@ -90,6 +101,17 @@ function applyStructuredKey(structured: StructuredMusicalKey) {
 			(k) => keyIdentityString(k) !== nextIdentity,
 		)
 		emit('update:modelValue', [nextItem, ...remainingSecondary])
+	} else if (pickerTarget.value === 'edit-secondary' && editingSecondaryIndex.value !== null) {
+		const targetPos = editingSecondaryIndex.value + 1
+		const replaced = props.modelValue.map((k, idx) => (idx === targetPos ? nextItem : k))
+		const seen = new Set<string>()
+		const deduped = replaced.filter((k) => {
+			const id = keyIdentityString(k)
+			if (seen.has(id)) return false
+			seen.add(id)
+			return true
+		})
+		emit('update:modelValue', deduped)
 	} else {
 		const existing = props.modelValue.filter(
 			(k) => keyIdentityString(k) !== nextIdentity,
@@ -97,6 +119,7 @@ function applyStructuredKey(structured: StructuredMusicalKey) {
 		emit('update:modelValue', [...existing, nextItem])
 	}
 	isOpen.value = false
+	editingSecondaryIndex.value = null
 }
 
 function clearMainKey() {
@@ -104,12 +127,14 @@ function clearMainKey() {
 	emit('update:modelValue', secondaryKeys.value.length > 0 ? [...secondaryKeys.value] : [])
 }
 
-function promoteSecondaryToMain(indexInSecondary: number) {
-	if (props.disabled) return
-	const target = secondaryKeys.value[indexInSecondary]
+function promoteEditingSecondaryToMain() {
+	if (props.disabled || editingSecondaryIndex.value === null) return
+	const target = secondaryKeys.value[editingSecondaryIndex.value]
 	if (!target) return
-	const others = props.modelValue.filter((_, idx) => idx !== indexInSecondary + 1)
+	const others = props.modelValue.filter((_, idx) => idx !== editingSecondaryIndex.value! + 1)
 	emit('update:modelValue', [target, ...others])
+	isOpen.value = false
+	editingSecondaryIndex.value = null
 }
 
 function removeSecondaryKey(indexInSecondary: number) {
@@ -131,58 +156,95 @@ function removeSecondaryKey(indexInSecondary: number) {
 			:gap="6"
 			teleport>
 			<template #trigger>
-				<div :class="$style.mainRow">
-					<div :class="[$style.controlBox, isOpen && $style.controlBoxOpen, disabled && $style.controlBoxDisabled]">
-						<button
-							type="button"
-							:class="$style.mainTrigger"
-							:disabled="disabled"
-							:aria-expanded="isOpen && pickerTarget === 'main'"
-							data-test="key-picker-trigger"
-							@click="isOpen && pickerTarget === 'main' ? (isOpen = false) : openPicker('main')">
-							<MusicNoteIcon :size="18" :class="$style.controlIcon" />
-							<template v-if="mainKey">
-								<span :class="$style.mainKeyText" data-test="main-key-display">
-									{{ formatMusicalKey(mainKey, notation) }}
+				<div :class="$style.triggerStack">
+					<div :class="$style.mainRow">
+						<div :class="[$style.controlBox, isOpen && $style.controlBoxOpen, disabled && $style.controlBoxDisabled]">
+							<button
+								type="button"
+								:class="$style.mainTrigger"
+								:disabled="disabled"
+								:aria-expanded="isOpen && pickerTarget === 'main'"
+								data-test="key-picker-trigger"
+								@click.stop="isOpen && pickerTarget === 'main' ? (isOpen = false) : openPicker('main')">
+								<MusicNoteIcon :size="18" :class="$style.controlIcon" />
+								<template v-if="mainKey">
+									<span :class="$style.mainKeyText" data-test="main-key-display">
+										{{ formatMusicalKey(mainKey, notation) }}
+									</span>
+									<span
+										v-if="mainKeyParsed && mainKeyParsed.accidentals !== null"
+										:class="$style.accidentalPill"
+										data-test="main-key-accidentals">
+										{{ formatKeyAccidentals(mainKeyParsed.accidentals) }}
+									</span>
+								</template>
+								<span v-else :class="$style.placeholder">
+									{{ t('sheetmusic', 'Select key…') }}
 								</span>
-								<span
-									v-if="mainKeyParsed && mainKeyParsed.accidentals !== null"
-									:class="$style.accidentalPill"
-									data-test="main-key-accidentals">
-									{{ formatKeyAccidentals(mainKeyParsed.accidentals) }}
-								</span>
-							</template>
-							<span v-else :class="$style.placeholder">
-								{{ t('sheetmusic', 'Select key…') }}
-							</span>
-							<ChevronDownIcon :size="18" :class="$style.chevronIcon" />
-						</button>
+								<ChevronDownIcon :size="18" :class="$style.chevronIcon" />
+							</button>
 
-						<button
+							<button
+								v-if="mainKey && !disabled"
+								type="button"
+								:class="$style.clearBtn"
+								:title="t('sheetmusic', 'Clear key')"
+								:aria-label="t('sheetmusic', 'Clear key')"
+								data-test="key-picker-clear"
+								@click.stop="clearMainKey">
+								<CloseIcon :size="16" />
+							</button>
+						</div>
+
+						<NcButton
 							v-if="mainKey && !disabled"
 							type="button"
-							:class="$style.clearBtn"
-							:title="t('sheetmusic', 'Clear key')"
-							:aria-label="t('sheetmusic', 'Clear key')"
-							data-test="key-picker-clear"
-							@click.stop="clearMainKey">
-							<CloseIcon :size="16" />
-						</button>
+							variant="tertiary"
+							:class="$style.addSecondaryBtn"
+							:title="t('sheetmusic', 'Add secondary key (modulation / medley)')"
+							:aria-label="t('sheetmusic', 'Add secondary key')"
+							data-test="add-secondary-key-btn"
+							@click.stop="openPicker('add-secondary')">
+							<template #icon>
+								<PlusIcon :size="20" />
+							</template>
+						</NcButton>
 					</div>
 
-					<NcButton
-						v-if="mainKey && !disabled"
-						type="button"
-						variant="tertiary"
-						:class="$style.addSecondaryBtn"
-						:title="t('sheetmusic', 'Add secondary key (modulation / medley)')"
-						:aria-label="t('sheetmusic', 'Add secondary key')"
-						data-test="add-secondary-key-btn"
-						@click="openPicker('secondary')">
-						<template #icon>
-							<PlusIcon :size="20" />
-						</template>
-					</NcButton>
+					<div
+						v-if="secondaryKeys.length > 0"
+						:class="$style.secondaryRow"
+						data-test="secondary-keys-list">
+						<span :class="$style.secondaryLabel">{{ t('sheetmusic', 'Secondary:') }}</span>
+						<span
+							v-for="(secKey, idx) in secondaryKeys"
+							:key="`${keyIdentityString(secKey)}-${idx}`"
+							:class="$style.secondaryChip"
+							:data-test="`secondary-key-chip-${idx}`">
+							<button
+								type="button"
+								:class="$style.secondaryEditBtn"
+								:disabled="disabled"
+								:title="t('sheetmusic', 'Edit secondary key')"
+								:data-test="`edit-secondary-key-${idx}`"
+								@click.stop="openPicker('edit-secondary', idx)">
+								<span>{{ formatMusicalKey(secKey, notation) }}</span>
+								<span v-if="parseMusicalKey(secKey)?.accidentals !== null" :class="$style.secondaryAcc">
+									{{ formatKeyAccidentals(parseMusicalKey(secKey)?.accidentals) }}
+								</span>
+							</button>
+							<button
+								v-if="!disabled"
+								type="button"
+								:class="$style.secondaryRemoveBtn"
+								:title="t('sheetmusic', 'Remove secondary key')"
+								:aria-label="t('sheetmusic', 'Remove secondary key')"
+								:data-test="`remove-secondary-key-${idx}`"
+								@click.stop="removeSecondaryKey(idx)">
+								<CloseIcon :size="14" />
+							</button>
+						</span>
+					</div>
 				</div>
 			</template>
 
@@ -190,42 +252,9 @@ function removeSecondaryKey(indexInSecondary: number) {
 				v-model:accidentals="activeAccidentals"
 				:target="pickerTarget"
 				:selected-key="currentEditingParsed"
-				@select="applyStructuredKey" />
+				@select="applyStructuredKey"
+				@promote-main="promoteEditingSecondaryToMain" />
 		</ViewportPopover>
-
-		<div
-			v-if="secondaryKeys.length > 0"
-			:class="$style.secondaryRow"
-			data-test="secondary-keys-list">
-			<span :class="$style.secondaryLabel">{{ t('sheetmusic', 'Secondary:') }}</span>
-			<span
-				v-for="(secKey, idx) in secondaryKeys"
-				:key="`${keyIdentityString(secKey)}-${idx}`"
-				:class="$style.secondaryChip"
-				:data-test="`secondary-key-chip-${idx}`">
-				<button
-					type="button"
-					:class="$style.secondaryPromoteBtn"
-					:disabled="disabled"
-					:title="t('sheetmusic', 'Make main key')"
-					@click="promoteSecondaryToMain(idx)">
-					<span>{{ formatMusicalKey(secKey, notation) }}</span>
-					<span v-if="parseMusicalKey(secKey)?.accidentals !== null" :class="$style.secondaryAcc">
-						{{ formatKeyAccidentals(parseMusicalKey(secKey)?.accidentals) }}
-					</span>
-				</button>
-				<button
-					v-if="!disabled"
-					type="button"
-					:class="$style.secondaryRemoveBtn"
-					:title="t('sheetmusic', 'Remove secondary key')"
-					:aria-label="t('sheetmusic', 'Remove secondary key')"
-					:data-test="`remove-secondary-key-${idx}`"
-					@click="removeSecondaryKey(idx)">
-					<CloseIcon :size="14" />
-				</button>
-			</span>
-		</div>
 	</div>
 </template>
 
@@ -252,6 +281,14 @@ function removeSecondaryKey(indexInSecondary: number) {
 .popoverPane {
 	width: min(370px, calc(100vw - 16px));
 	padding: 12px;
+}
+
+.triggerStack {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	min-width: 0;
 }
 
 .mainRow {
@@ -283,7 +320,7 @@ function removeSecondaryKey(indexInSecondary: number) {
 	opacity: 0.6;
 }
 
-.mainTrigger {
+button[type='button'].mainTrigger {
 	flex: 1 1 auto;
 	min-width: 0;
 	min-height: 42px;
@@ -293,6 +330,7 @@ function removeSecondaryKey(indexInSecondary: number) {
 	margin: 0;
 	padding: 0 10px 0 12px;
 	border: 0;
+	border-radius: var(--border-radius-large, 10px);
 	background: transparent;
 	color: var(--color-main-text);
 	text-align: left;
@@ -341,10 +379,12 @@ function removeSecondaryKey(indexInSecondary: number) {
 	align-items: center;
 }
 
-.clearBtn {
+button[type='button'].clearBtn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	min-width: 0;
+	min-height: 0;
 	width: 30px;
 	height: 30px;
 	margin: 0 6px 0 0;
@@ -357,7 +397,7 @@ function removeSecondaryKey(indexInSecondary: number) {
 	flex-shrink: 0;
 }
 
-.clearBtn:hover {
+button[type='button'].clearBtn:hover {
 	background-color: var(--color-background-hover);
 	color: var(--color-main-text);
 }
@@ -388,10 +428,12 @@ function removeSecondaryKey(indexInSecondary: number) {
 	font-size: 0.8rem;
 }
 
-.secondaryPromoteBtn {
+button[type='button'].secondaryEditBtn {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
+	min-width: 0;
+	min-height: 26px;
 	margin: 0;
 	padding: 3px 6px 3px 9px;
 	border: 0;
@@ -402,7 +444,7 @@ function removeSecondaryKey(indexInSecondary: number) {
 	cursor: pointer;
 }
 
-.secondaryPromoteBtn:hover {
+button[type='button'].secondaryEditBtn:hover {
 	color: var(--color-primary-element);
 }
 
@@ -411,10 +453,12 @@ function removeSecondaryKey(indexInSecondary: number) {
 	color: var(--color-text-maxcontrast);
 }
 
-.secondaryRemoveBtn {
+button[type='button'].secondaryRemoveBtn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	min-width: 0;
+	min-height: 0;
 	width: 22px;
 	height: 22px;
 	margin: 0 3px 0 0;
@@ -426,7 +470,7 @@ function removeSecondaryKey(indexInSecondary: number) {
 	cursor: pointer;
 }
 
-.secondaryRemoveBtn:hover {
+button[type='button'].secondaryRemoveBtn:hover {
 	background-color: var(--color-background-hover);
 	color: var(--color-main-text);
 }

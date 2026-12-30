@@ -126,11 +126,20 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('G Dorian')
 			await expect(page.locator('[data-test="main-key-accidentals"]')).toHaveText('1♭')
 
-			// Add optional Secondary Key: 2 sharps -> D major
+			// Add optional Secondary Key: 3 sharps -> A major
 			await page.locator('[data-test="add-secondary-key-btn"]').click()
 			await expect(popover).toBeVisible()
+			await popover.locator('[data-test="key-sig-3"]').click()
+			await popover.locator('[data-test="key-mode-major"]').click()
+			await expect(page.locator('[data-test="secondary-key-chip-0"]')).toContainText('A')
+
+			// Clicking the secondary key opens the edit popover (does NOT swap with Main Key) and edits it to 2 sharps -> D major
+			await page.locator('[data-test="edit-secondary-key-0"]').click()
+			await expect(popover).toBeVisible()
+			await expect(popover.locator('[data-test="key-signature-desc"]')).toContainText('3 sharps')
 			await popover.locator('[data-test="key-sig-2"]').click()
 			await popover.locator('[data-test="key-mode-major"]').click()
+			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('G Dorian')
 			await expect(page.locator('[data-test="secondary-key-chip-0"]')).toContainText('D')
 
 			// Save and Close -> persists to real oc_sheetmusic_song_keys table

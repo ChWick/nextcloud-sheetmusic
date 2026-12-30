@@ -24,11 +24,12 @@ describe('MusicalKeyPicker.vue', () => {
 		const popover = document.body.querySelector('[data-test="key-picker-popover"]') as HTMLElement | null
 		expect(popover).not.toBeNull()
 
-		// Click 1 flat -> staff shows 1 flat glyph, Major is F, Minor is Dm, Dorian is G Dorian
+		// Click 1 flat -> staff shows vector clef + 1 flat glyph, Major is F, Minor is Dm, Dorian is G Dorian
 		popover!.querySelector<HTMLButtonElement>('[data-test="key-sig--1"]')!.click()
 		await wrapper.vm.$nextTick()
 		expect(popover!.querySelector('[data-test="key-signature-desc"]')?.textContent?.trim()).toBe('1 flat')
-		expect(popover!.querySelectorAll('[data-test="key-signature-staff"] text')).toHaveLength(2) // clef + 1 flat
+		expect(popover!.querySelector('[data-test="key-signature-clef"]')).not.toBeNull()
+		expect(popover!.querySelectorAll('[data-test="key-signature-accidental"]')).toHaveLength(1)
 		expect(popover!.querySelector('[data-test="key-mode-major"]')?.textContent).toContain('F')
 		expect(popover!.querySelector('[data-test="key-mode-minor"]')?.textContent).toContain('Dm')
 		expect(popover!.querySelector('[data-test="key-mode-dorian"]')?.textContent?.trim()).toBe('G Dorian')
@@ -82,12 +83,31 @@ describe('MusicalKeyPicker.vue', () => {
 		expect(updated[0].name).toBe('Dm')
 		expect(updated[1]).toMatchObject({ name: 'D', accidentals: 2, mode: 'major' })
 
-		// Reflect both keys and promote secondary key to main
+		// Reflect both keys; clicking secondary key opens the edit popover pre-populated on 2 sharps (does NOT swap with main)
 		await wrapper.setProps({ modelValue: updated })
 		expect(wrapper.find('[data-test="secondary-keys-list"]').text()).toContain('D')
-		await wrapper.find('[data-test="secondary-key-chip-0"] button').trigger('click')
+		await wrapper.find('[data-test="edit-secondary-key-0"]').trigger('click')
+		const editPopover = document.body.querySelector('[data-test="key-picker-popover"]') as HTMLElement
+		expect(editPopover).not.toBeNull()
+		expect(editPopover.querySelector('[data-test="key-signature-desc"]')?.textContent?.trim()).toBe('2 sharps')
+
+		// Edit secondary key in place to 3 sharps -> A major (main key stays Dm)
+		editPopover.querySelector<HTMLButtonElement>('[data-test="key-sig-3"]')!.click()
+		await wrapper.vm.$nextTick()
+		editPopover.querySelector<HTMLButtonElement>('[data-test="key-mode-major"]')!.click()
+		await wrapper.vm.$nextTick()
+		const edited = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[]
+		expect(edited[0].name).toBe('Dm')
+		expect(edited[1]).toMatchObject({ name: 'A', accidentals: 3, mode: 'major' })
+
+		// Re-open secondary key edit popover and promote to main explicitly via "Make main key"
+		await wrapper.setProps({ modelValue: edited })
+		await wrapper.find('[data-test="edit-secondary-key-0"]').trigger('click')
+		const promotePopover = document.body.querySelector('[data-test="key-picker-popover"]') as HTMLElement
+		promotePopover.querySelector<HTMLButtonElement>('[data-test="key-picker-promote-main"]')!.click()
+		await wrapper.vm.$nextTick()
 		const promoted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[]
-		expect(promoted[0].name).toBe('D')
+		expect(promoted[0].name).toBe('A')
 		expect(promoted[1].name).toBe('Dm')
 
 		// Clearing main key promotes the remaining secondary key

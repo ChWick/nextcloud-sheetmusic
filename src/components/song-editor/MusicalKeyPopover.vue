@@ -21,8 +21,10 @@ import {
 } from '../../utils/musical-key'
 import MusicalKeyStaffSvg from './MusicalKeyStaffSvg.vue'
 
+export type KeyPickerTarget = 'main' | 'add-secondary' | 'edit-secondary'
+
 const props = withDefaults(defineProps<{
-	target: 'main' | 'secondary'
+	target: KeyPickerTarget
 	accidentals: number
 	selectedKey?: StructuredMusicalKey | null
 }>(), {
@@ -32,7 +34,14 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
 	'update:accidentals': [value: number]
 	'select': [key: StructuredMusicalKey]
+	'promote-main': []
 }>()
+
+const popoverTitle = computed(() => {
+	if (props.target === 'add-secondary') return t('sheetmusic', 'Add secondary key')
+	if (props.target === 'edit-secondary') return t('sheetmusic', 'Edit secondary key')
+	return t('sheetmusic', 'Select key')
+})
 
 const { notation, setNotation } = useKeyNotation()
 
@@ -85,10 +94,10 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 </script>
 
 <template>
-	<div :class="$style.panel" role="dialog" :aria-label="target === 'secondary' ? t('sheetmusic', 'Add secondary key') : t('sheetmusic', 'Select key')">
+	<div :class="$style.panel" role="dialog" :aria-label="popoverTitle">
 		<div :class="$style.header">
 			<span :class="$style.title">
-				{{ target === 'secondary' ? t('sheetmusic', 'Add secondary key') : t('sheetmusic', 'Select key') }}
+				{{ popoverTitle }}
 			</span>
 			<div :class="$style.notationToggle" role="group" :aria-label="t('sheetmusic', 'Key notation')">
 				<button
@@ -180,6 +189,16 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 				</button>
 			</div>
 		</div>
+
+		<div v-if="target === 'edit-secondary'" :class="$style.popoverFooter">
+			<button
+				type="button"
+				:class="$style.promoteMainBtn"
+				data-test="key-picker-promote-main"
+				@click="emit('promote-main')">
+				{{ t('sheetmusic', 'Make main key') }}
+			</button>
+		</div>
 	</div>
 </template>
 
@@ -201,6 +220,7 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	font-size: 0.85rem;
 	font-weight: 700;
 	color: var(--color-main-text);
+	white-space: nowrap;
 }
 
 .notationToggle {
@@ -208,25 +228,37 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius, 6px);
 	overflow: hidden;
+	flex-shrink: 0;
 }
 
-.notationBtn {
+button[type='button'].notationBtn {
+	min-width: 0;
+	min-height: 26px;
 	margin: 0;
-	padding: 3px 7px;
+	padding: 2px 7px;
 	border: 0;
 	border-right: 1px solid var(--color-border);
+	border-radius: 0;
 	background: var(--color-main-background);
 	color: var(--color-text-maxcontrast);
 	font-size: 0.72rem;
 	font-weight: 600;
+	white-space: nowrap;
 	cursor: pointer;
 }
 
-.notationBtn:last-child {
+button[type='button'].notationBtn:last-child {
 	border-right: 0;
 }
 
-.notationBtnActive {
+button[type='button'].notationBtn:hover {
+	background-color: var(--color-background-hover);
+	color: var(--color-main-text);
+}
+
+button[type='button'].notationBtnActive,
+button[type='button'].notationBtnActive:hover,
+button[type='button'].notationBtnActive:focus-visible {
 	background-color: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
@@ -243,12 +275,13 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	margin: 0;
 }
 
-.quickApplyBtn {
+button[type='button'].quickApplyBtn {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 	width: 100%;
+	min-height: 34px;
 	margin: 0;
 	padding: 6px 10px;
 	border: 1px solid var(--color-primary-element);
@@ -276,29 +309,34 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 
 .signatureRow {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
 	gap: 4px;
 }
 
-.sigBtn {
+button[type='button'].sigBtn {
+	min-width: 0;
+	min-height: 30px;
 	margin: 0;
-	padding: 5px 2px;
+	padding: 4px 2px;
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius, 6px);
 	background-color: var(--color-main-background);
 	color: var(--color-main-text);
 	font-size: 0.78rem;
 	font-weight: 600;
+	white-space: nowrap;
 	cursor: pointer;
 	transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.sigBtn:hover {
+button[type='button'].sigBtn:hover {
 	border-color: var(--color-primary-element);
 	background-color: var(--color-background-hover);
 }
 
-.sigBtnActive {
+button[type='button'].sigBtnActive,
+button[type='button'].sigBtnActive:hover,
+button[type='button'].sigBtnActive:focus-visible {
 	background-color: var(--color-primary-element);
 	border-color: var(--color-primary-element);
 	color: var(--color-primary-element-text);
@@ -316,12 +354,14 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	gap: 8px;
 }
 
-.primaryModeBtn {
+button[type='button'].primaryModeBtn {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	gap: 2px;
+	min-width: 0;
+	min-height: 48px;
 	margin: 0;
 	padding: 8px 10px;
 	border: 1px solid var(--color-border);
@@ -332,7 +372,7 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.primaryModeBtn:hover {
+button[type='button'].primaryModeBtn:hover {
 	border-color: var(--color-primary-element);
 	background-color: var(--color-background-hover);
 }
@@ -361,9 +401,11 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	gap: 6px;
 }
 
-.churchModeBtn {
+button[type='button'].churchModeBtn {
+	min-width: 0;
+	min-height: 30px;
 	margin: 0;
-	padding: 5px 10px;
+	padding: 4px 10px;
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-pill, 999px);
 	background-color: var(--color-main-background);
@@ -374,14 +416,42 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 	transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.churchModeBtn:hover {
+button[type='button'].churchModeBtn:hover {
 	border-color: var(--color-primary-element);
 	background-color: var(--color-background-hover);
 }
 
-.modeBtnActive {
+button[type='button'].modeBtnActive,
+button[type='button'].modeBtnActive:hover,
+button[type='button'].modeBtnActive:focus-visible {
 	border-color: var(--color-primary-element);
 	background-color: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
+}
+
+.popoverFooter {
+	display: flex;
+	justify-content: flex-end;
+	padding-top: 8px;
+	border-top: 1px solid var(--color-border);
+}
+
+button[type='button'].promoteMainBtn {
+	min-width: 0;
+	min-height: 30px;
+	margin: 0;
+	padding: 4px 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius, 6px);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	font-size: 0.8rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+button[type='button'].promoteMainBtn:hover {
+	border-color: var(--color-primary-element);
+	background-color: var(--color-background-hover);
 }
 </style>
