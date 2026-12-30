@@ -22,7 +22,15 @@ export type Work = {
 }
 export type Artist = components['schemas']['Artist']
 export type Genre = { id: number; name: string }
-export type Key = { id: number; name: string }
+export type MusicalKeyMode = '' | 'major' | 'minor' | 'dorian' | 'phrygian' | 'lydian' | 'mixolydian' | 'locrian'
+export type Key = {
+	id: number
+	name: string
+	accidentals?: number | null
+	mode?: MusicalKeyMode
+	customLabel?: string
+	isPrimary?: boolean
+}
 export type Tag = { id: number; name: string }
 export type Year = { id: number; year: number; name: string }
 export type Signature = { id: number; name: string }
