@@ -9,8 +9,8 @@ import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { computed, reactive, ref, watch } from 'vue'
-import { formatBookOptionLabel, matchesBookOptionSearch } from '../../utils/book-meta'
-import { formatWorkOptionLabel, matchesWorkOptionSearch } from '../../utils/work-meta'
+import { formatBookOptionLabel, matchesBookOptionSearch, resolveBookById } from '../../utils/book-meta'
+import { formatWorkOptionLabel, indexComposersById, matchesWorkOptionSearch, resolveWorkById } from '../../utils/work-meta'
 import { createEntityTag } from './entity-utils'
 import {
 	ENTITY_COLUMNS,
@@ -83,20 +83,14 @@ const scalarState = reactive<Record<SongScalarProp, ScalarFieldState>>(
 
 const autoFillWorkComposers = ref(true)
 
-const composersById = computed(() => {
-	const map = new Map<number, Composer>()
-	for (const c of props.composers ?? []) {
-		map.set(c.id, c)
-	}
-	return map
-})
+const composersById = computed(() => indexComposersById(props.composers))
 
 const selectedWorkDefaultComposerIds = computed<number[]>(() => {
 	if (!state.works.enabled || state.works.action === 'remove') return []
 	const ids = new Set<number>()
 	for (const item of state.works.selected) {
 		if (typeof item.id !== 'number') continue
-		const full = (props.works ?? []).find((w) => w.id === item.id) ?? (item as Work)
+		const full = resolveWorkById(item, props.works) as Work
 		for (const cid of full.composerIds ?? []) {
 			if (cid > 0) ids.add(cid)
 		}
@@ -113,18 +107,14 @@ const selectedWorkDefaultComposerNames = computed<string>(() =>
 
 function formatBatchOptionLabel(key: CategoryKey, option: SelectableEntity): string {
 	if (key === 'works') {
-		const full = typeof option.id === 'number'
-			? ((props.works ?? []).find((w) => w.id === option.id) ?? option)
-			: option
+		const full = resolveWorkById(option, props.works)
 		if ('name' in full && full.name) {
 			return formatWorkOptionLabel(full as Work, composersById.value)
 		}
 		return ''
 	}
 	if (key === 'books') {
-		const full = typeof option.id === 'number'
-			? ((props.books ?? []).find((b) => b.id === option.id) ?? option)
-			: option
+		const full = resolveBookById(option, props.books)
 		if ('title' in full && full.title) {
 			return formatBookOptionLabel(full as Book)
 		}
@@ -135,20 +125,12 @@ function formatBatchOptionLabel(key: CategoryKey, option: SelectableEntity): str
 
 function getBatchFilterBy(key: CategoryKey): ((option: any, label: string, search: string) => boolean) | undefined {
 	if (key === 'works') {
-		return (option: Work, _label: string, search: string) => {
-			const full = typeof option.id === 'number'
-				? ((props.works ?? []).find((w) => w.id === option.id) ?? option)
-				: option
-			return matchesWorkOptionSearch(full, search, composersById.value)
-		}
+		return (option: Work, _label: string, search: string) =>
+			matchesWorkOptionSearch(resolveWorkById(option, props.works) as Work, search, composersById.value)
 	}
 	if (key === 'books') {
-		return (option: Book, _label: string, search: string) => {
-			const full = typeof option.id === 'number'
-				? ((props.books ?? []).find((b) => b.id === option.id) ?? option)
-				: option
-			return matchesBookOptionSearch(full, search)
-		}
+		return (option: Book, _label: string, search: string) =>
+			matchesBookOptionSearch(resolveBookById(option, props.books) as Book, search)
 	}
 	return undefined
 }

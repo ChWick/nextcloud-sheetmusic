@@ -293,7 +293,7 @@ import VoiceVariantDialog from './entities/VoiceVariantDialog.vue'
 import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
 import { formatBookBadge, matchesBookOptionSearch } from '../utils/book-meta'
-import { formatWorkBadge } from '../utils/work-meta'
+import { formatWorkBadge, indexComposersById } from '../utils/work-meta'
 import { saveBookDetails, saveWorkDetails, type BookMetaSavePayload, type WorkMetaSavePayload } from '../composables/useEntityMetaMutations'
 import type { Book, Composer, Voice, Work } from '../types/song'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
@@ -613,13 +613,7 @@ function handleRowTouchCancel() {
   rowTouchStart = null
 }
 
-const composersById = computed(() => {
-  const map = new Map<number, Composer>()
-  for (const c of composers.value) {
-    map.set(c.id, c)
-  }
-  return map
-})
+const composersById = computed(() => indexComposersById(composers.value))
 
 /**
  * The entries this view lists, filtered by the text search query.

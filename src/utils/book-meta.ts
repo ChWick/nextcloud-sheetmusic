@@ -5,6 +5,16 @@
 
 import type { Book, Song } from '../types/song'
 
+export function resolveBookById<T extends { id?: number }>(
+	option: T,
+	books?: readonly Book[] | null,
+): Book | T {
+	if (typeof option.id === 'number') {
+		return (books ?? []).find((b) => b.id === option.id) ?? option
+	}
+	return option
+}
+
 /**
  * Formats a compact metadata badge for a Book row in EntitiesView
  * (e.g. "G. Schirmer · Medium High · ED 1234").

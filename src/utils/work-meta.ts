@@ -27,6 +27,24 @@ export function formatWorkTypeLabel(workType?: string | null): string {
 	return found && found.id !== '' ? found.label() : ''
 }
 
+export function indexComposersById(composers?: readonly Composer[] | null): Map<number, Composer> {
+	const map = new Map<number, Composer>()
+	for (const composer of composers ?? []) {
+		map.set(composer.id, composer)
+	}
+	return map
+}
+
+export function resolveWorkById<T extends { id?: number }>(
+	option: T,
+	works?: readonly Work[] | null,
+): Work | T {
+	if (typeof option.id === 'number') {
+		return (works ?? []).find((w) => w.id === option.id) ?? option
+	}
+	return option
+}
+
 export function resolveWorkComposerNames(
 	work: Pick<Work, 'composerIds'>,
 	composersById?: Map<number, Composer>,
