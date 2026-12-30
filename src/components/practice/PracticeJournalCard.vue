@@ -28,7 +28,6 @@ const emit = defineEmits<{
 			<div :class="$style.exportActions">
 				<NcButton
 					variant="tertiary"
-					size="small"
 					:disabled="sessions.length === 0"
 					data-test="practice-export-csv"
 					@click="emit('export', 'csv')">
@@ -37,7 +36,6 @@ const emit = defineEmits<{
 				</NcButton>
 				<NcButton
 					variant="tertiary"
-					size="small"
 					:disabled="sessions.length === 0"
 					data-test="practice-export-json"
 					@click="emit('export', 'json')">

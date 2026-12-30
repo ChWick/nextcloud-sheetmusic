@@ -389,7 +389,6 @@ onMounted(() => {
 						</template>
 						<template v-if="share.shareType === 3 && share.publicUrl">
 							<NcButton
-								size="small"
 								variant="secondary"
 								:title="t('sheetmusic', 'Copy Public Browser Link')"
 								@click="copyToClipboard(share.publicUrl, 'pub_' + share.id)">
@@ -402,7 +401,6 @@ onMounted(() => {
 						</template>
 						<template v-if="share.webdavUrl">
 							<NcButton
-								size="small"
 								variant="secondary"
 								:title="t('sheetmusic', 'Copy MobileSheets WebDAV URL')"
 								@click="copyToClipboard(share.webdavUrl, 'dav_' + share.id)">
@@ -414,7 +412,6 @@ onMounted(() => {
 							</NcButton>
 						</template>
 						<NcButton
-							size="small"
 							variant="error"
 							:title="t('sheetmusic', 'Revoke share')"
 							@click="deleteShare(share)">

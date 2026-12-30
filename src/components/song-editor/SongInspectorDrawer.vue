@@ -315,12 +315,11 @@ async function saveInspector() {
 					<div :class="$style.headerActions">
 						<NcButton
 							v-if="canWrite"
-							size="small"
 							variant="primary"
 							:disabled="isSaving"
 							data-test="inspector-save-btn"
 							@click="saveInspector">
-							<template #icon><ContentSaveOutlineIcon :size="16" /></template>
+							<template #icon><ContentSaveOutlineIcon :size="20" /></template>
 							{{ t('sheetmusic', 'Save') }}
 						</NcButton>
 						<button

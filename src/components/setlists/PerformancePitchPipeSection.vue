@@ -36,7 +36,6 @@ const OCTAVES: readonly PitchOctave[] = [3, 4, 5]
 				<span :class="$style.activeFreq">{{ activeFrequency.toFixed(1) }} Hz</span>
 				<NcButton
 					variant="error"
-					size="small"
 					:aria-label="t('sheetmusic', 'Stop pitch pipe')"
 					data-test="pitch-pipe-stop-button"
 					@click.stop="emit('stop')">

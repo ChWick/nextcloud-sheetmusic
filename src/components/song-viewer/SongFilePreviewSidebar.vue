@@ -163,7 +163,6 @@ defineExpose({
 					</NcActions>
 					<NcButton
 						v-if="showOpenSong && song"
-						size="small"
 						variant="tertiary"
 						:class="$style.openSongBtn"
 						:title="t('sheetmusic', 'Open full song view')"
@@ -200,7 +199,6 @@ defineExpose({
 						data-test="song-file-preview-bar">
 						<div v-if="(previewerRef?.totalPages ?? 1) > 1" :class="$style.previewPageNav">
 							<NcButton
-								size="small"
 								variant="tertiary"
 								:disabled="(previewerRef?.currentPage ?? 1) <= 1"
 								:aria-label="t('sheetmusic', 'Previous page')"
@@ -211,7 +209,6 @@ defineExpose({
 								{{ previewerRef?.currentPage ?? 1 }} / {{ previewerRef?.totalPages ?? 1 }}
 							</span>
 							<NcButton
-								size="small"
 								variant="tertiary"
 								:disabled="(previewerRef?.currentPage ?? 1) >= (previewerRef?.totalPages ?? 1)"
 								:aria-label="t('sheetmusic', 'Next page')"

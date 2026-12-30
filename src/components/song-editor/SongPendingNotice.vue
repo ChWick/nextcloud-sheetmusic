@@ -32,7 +32,6 @@ const emit = defineEmits<{
 					<NcButton
 						type="button"
 						variant="tertiary"
-						size="small"
 						@click="emit('restoreDelete', file)">
 						{{ t('sheetmusic', 'Restore') }}
 					</NcButton>
@@ -52,7 +51,6 @@ const emit = defineEmits<{
 					<NcButton
 						type="button"
 						variant="tertiary"
-						size="small"
 						@click="emit('restoreDetach', file)">
 						{{ t('sheetmusic', 'Restore') }}
 					</NcButton>
@@ -75,7 +73,6 @@ const emit = defineEmits<{
 					<NcButton
 						type="button"
 						variant="tertiary"
-						size="small"
 						@click="emit('removeAddition', addition)">
 						{{ t('sheetmusic', 'Remove') }}
 					</NcButton>

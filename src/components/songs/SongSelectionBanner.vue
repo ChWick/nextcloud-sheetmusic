@@ -37,7 +37,6 @@ const emit = defineEmits<{
 		</span>
 		<NcButton
 			v-if="totalInView > 0 && !allInViewSelected"
-			size="small"
 			variant="tertiary"
 			:title="t('sheetmusic', 'Select all {count} songs in view', { count: totalInView }, { escape: false })"
 			:aria-label="t('sheetmusic', 'Select all {count} songs in view', { count: totalInView }, { escape: false })"
@@ -50,7 +49,6 @@ const emit = defineEmits<{
 		</NcButton>
 		<NcButton
 			v-if="canWrite"
-			size="small"
 			variant="secondary"
 			:title="t('sheetmusic', 'Add selected songs to setlist')"
 			:aria-label="t('sheetmusic', 'Add selected songs to setlist')"
@@ -63,7 +61,6 @@ const emit = defineEmits<{
 		</NcButton>
 		<NcButton
 			v-if="canWrite"
-			size="small"
 			variant="secondary"
 			:disabled="selectedCount < 2"
 			:title="selectedCount >= 2
@@ -79,7 +76,6 @@ const emit = defineEmits<{
 		</NcButton>
 		<NcButton
 			v-if="canWrite"
-			size="small"
 			variant="secondary"
 			:disabled="selectedCount !== 2"
 			:title="selectedCount === 2
@@ -95,7 +91,6 @@ const emit = defineEmits<{
 		</NcButton>
 		<NcButton
 			v-if="canWrite"
-			size="small"
 			variant="primary"
 			:title="t('sheetmusic', 'Edit selected ({count})', { count: selectedCount }, { escape: false })"
 			:aria-label="t('sheetmusic', 'Edit selected ({count})', { count: selectedCount }, { escape: false })"
@@ -106,7 +101,6 @@ const emit = defineEmits<{
 		</NcButton>
 		<NcButton
 			v-if="canWrite"
-			size="small"
 			variant="error"
 			:title="t('sheetmusic', 'Delete selected ({count})', { count: selectedCount }, { escape: false })"
 			:aria-label="t('sheetmusic', 'Delete selected ({count})', { count: selectedCount }, { escape: false })"
@@ -116,7 +110,6 @@ const emit = defineEmits<{
 			</template>
 		</NcButton>
 		<NcButton
-			size="small"
 			:title="t('sheetmusic', 'Clear selection')"
 			:aria-label="t('sheetmusic', 'Clear selection')"
 			@click="emit('clearSelection')">

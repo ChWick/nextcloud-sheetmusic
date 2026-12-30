@@ -35,7 +35,7 @@ const breakAfterIndex = computed(() => {
 	<aside v-if="open" :class="$style.drawer" :aria-label="t('sheetmusic', 'Setlist items')">
 		<div :class="$style.drawerHeader">
 			<strong>{{ setlistName }}</strong>
-			<NcButton variant="tertiary" size="small" @click="emit('close')">
+			<NcButton variant="tertiary" @click="emit('close')">
 				{{ t('sheetmusic', 'Close') }}
 			</NcButton>
 		</div>

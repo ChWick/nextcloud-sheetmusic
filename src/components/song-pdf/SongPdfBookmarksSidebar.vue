@@ -185,7 +185,6 @@ const isMobileCollapsed = ref(false)
 
 					<NcButton
 						v-if="selectedRangeText"
-						size="small"
 						variant="secondary"
 						:title="t('sheetmusic', 'Assign selected pages ({range}) to this bookmark', { range: selectedRangeText }, { escape: false })"
 						:aria-label="t('sheetmusic', 'Pages {range}', { range: selectedRangeText }, { escape: false })"

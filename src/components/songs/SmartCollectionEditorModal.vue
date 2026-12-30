@@ -176,7 +176,6 @@ function submit() {
 					<NcButton
 						type="button"
 						variant="tertiary"
-						size="small"
 						data-test="smart-collection-add-rule"
 						@click="addRule">
 						<template #icon>

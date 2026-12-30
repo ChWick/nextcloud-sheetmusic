@@ -34,7 +34,6 @@ const emit = defineEmits<{
 			<span :class="$style.sidebarTitle">{{ t('sheetmusic', 'Bookmarks') }}</span>
 			<NcButton
 				v-if="canWrite"
-				size="small"
 				variant="secondary"
 				data-test="bm-dialog-add"
 				@click="emit('add-bookmark')">

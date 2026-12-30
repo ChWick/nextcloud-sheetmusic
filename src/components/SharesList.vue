@@ -55,7 +55,6 @@ const emit = defineEmits<{
 				<NcButton
 					v-if="share.publicUrl || share.webdavUrl"
 					variant="secondary"
-					size="small"
 					:title="t('sheetmusic', 'Copy sync URL')"
 					:aria-label="t('sheetmusic', 'Copy sync URL')"
 					@click="emit('copy', share.webdavUrl || share.publicUrl || '', String(share.id))">
@@ -68,7 +67,6 @@ const emit = defineEmits<{
 
 				<NcButton
 					variant="error"
-					size="small"
 					:disabled="deletingShareId === share.id"
 					:title="t('sheetmusic', 'Delete share')"
 					:aria-label="t('sheetmusic', 'Delete share')"

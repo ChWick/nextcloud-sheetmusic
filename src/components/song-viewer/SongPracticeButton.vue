@@ -287,7 +287,6 @@ onUnmounted(() => {
 			<div :class="$style.actions">
 				<NcButton
 					:variant="isRunning ? 'secondary' : 'primary'"
-					size="small"
 					:data-test="isRunning ? 'song-practice-stop' : 'song-practice-start'"
 					@click="isRunning ? flushSession() : startTimer()">
 					<template #icon>
@@ -298,7 +297,6 @@ onUnmounted(() => {
 				</NcButton>
 				<NcButton
 					variant="tertiary"
-					size="small"
 					data-test="song-practice-manual-toggle"
 					@click="isManualLogOpen = !isManualLogOpen">
 					<template #icon><PlusIcon :size="16" /></template>
@@ -320,7 +318,7 @@ onUnmounted(() => {
 					:class="$style.bpmInput"
 					data-test="song-practice-manual-minutes">
 				<span :class="$style.statMeta">{{ t('sheetmusic', 'min') }}</span>
-				<NcButton type="submit" variant="primary" size="small" data-test="song-practice-manual-submit">
+				<NcButton type="submit" variant="primary" data-test="song-practice-manual-submit">
 					{{ t('sheetmusic', 'Add') }}
 				</NcButton>
 			</form>

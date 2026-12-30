@@ -256,7 +256,6 @@ function getSongSubtext(song: Song): string {
 
 						<NcButton
 							variant="primary"
-							size="small"
 							:disabled="isAttaching"
 							@click="emit('selectSong', song.id)">
 							{{ isAttaching ? t('sheetmusic', 'Linking…') : t('sheetmusic', 'Select & Attach') }}
@@ -265,7 +264,6 @@ function getSongSubtext(song: Song): string {
 					<li v-if="remainingSongCount > 0" :class="$style.showMoreItem">
 						<NcButton
 							variant="secondary"
-							size="small"
 							data-test="select-song-show-more"
 							@click="showMoreSongs">
 							{{ t('sheetmusic', 'Show more ({count} remaining)', { count: remainingSongCount }, { escape: false }) }}

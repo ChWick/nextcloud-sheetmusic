@@ -48,7 +48,6 @@ function onOpen() {
 		<div :class="$style.cardFooter">
 			<NcButton
 				variant="primary"
-				size="small"
 				:aria-label="t('sheetmusic', 'Open {name}', { name: tool.name }, { escape: false })"
 				@click.stop="onOpen">
 				<template #icon>

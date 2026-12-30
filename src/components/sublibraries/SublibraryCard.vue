@@ -129,7 +129,6 @@ const matchingCount = computed(() => {
 			<NcButton
 				type="button"
 				variant="secondary"
-				size="small"
 				:title="t('sheetmusic', 'View songs in this sub-library')"
 				:aria-label="t('sheetmusic', 'View songs in this sub-library')"
 				@click="emit('viewSongs', sub)">

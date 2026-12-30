@@ -110,7 +110,6 @@ async function saveCommands() {
 			<div :class="$style.actions">
 				<NcButton
 					type="button"
-					size="small"
 					variant="secondary"
 					:disabled="isSaving"
 					data-test="song-hub-midi-cancel-button"
@@ -120,7 +119,6 @@ async function saveCommands() {
 				</NcButton>
 				<NcButton
 					type="button"
-					size="small"
 					variant="primary"
 					:disabled="isSaving"
 					data-test="song-hub-midi-save-button"
@@ -137,7 +135,7 @@ async function saveCommands() {
 					<strong>{{ cmd.label || cmd.type.toUpperCase() }}</strong>
 					<span :class="$style.midiMeta"> · Ch{{ cmd.channel }} ({{ formatMidiCommandTriggerLabel(cmd) }})</span>
 				</div>
-				<NcButton size="small" variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
+				<NcButton variant="tertiary" @click="webMidi.connect().then(() => webMidi.sendCommand(cmd))">
 					{{ t('sheetmusic', 'Send') }}
 				</NcButton>
 			</div>

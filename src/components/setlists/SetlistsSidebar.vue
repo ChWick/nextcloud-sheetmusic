@@ -39,7 +39,6 @@
           <span :class="$style.itemCountBadge">{{ setlist.itemCount ?? 0 }}</span>
           <div v-if="canWrite !== false" :class="$style.rowActions">
             <NcButton
-              size="small"
               :title="t('sheetmusic', 'Rename setlist')"
               :aria-label="t('sheetmusic', 'Rename setlist')"
               @click="emit('rename', setlist)">
@@ -49,7 +48,6 @@
             </NcButton>
             <NcButton
               variant="error"
-              size="small"
               :title="t('sheetmusic', 'Delete setlist')"
               :aria-label="t('sheetmusic', 'Delete setlist')"
               @click="emit('delete', setlist)">

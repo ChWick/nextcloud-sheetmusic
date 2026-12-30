@@ -29,7 +29,6 @@ const emit = defineEmits<{
 		<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Presets:') }}</span>
 		<div :class="$style.presetButtons">
 			<NcButton
-				size="small"
 				variant="tertiary"
 				:disabled="disabled"
 				@click="emit('select', 'all')">
@@ -39,7 +38,6 @@ const emit = defineEmits<{
 				{{ t('sheetmusic', 'All Pages (1-{count})', { count: totalPages }, { escape: false }) }}
 			</NcButton>
 			<NcButton
-				size="small"
 				variant="tertiary"
 				:disabled="disabled"
 				@click="emit('select', 'repeat')">
@@ -47,7 +45,6 @@ const emit = defineEmits<{
 			</NcButton>
 			<NcButton
 				v-if="totalPages > 1"
-				size="small"
 				variant="tertiary"
 				:disabled="disabled"
 				@click="emit('select', 'reverse')">

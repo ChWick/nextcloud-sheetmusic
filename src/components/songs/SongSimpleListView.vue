@@ -171,7 +171,6 @@ const {
 			</div>
 			<div :class="$style.actions" @click.stop>
 				<NcButton
-					size="small"
 					variant="tertiary"
 					:title="t('sheetmusic', 'Play song')"
 					:aria-label="t('sheetmusic', 'Play song')"
@@ -182,7 +181,6 @@ const {
 					</template>
 				</NcButton>
 				<NcButton
-					size="small"
 					variant="tertiary"
 					:title="t('sheetmusic', 'Preview song')"
 					:aria-label="t('sheetmusic', 'Preview song')"
@@ -193,7 +191,6 @@ const {
 					</template>
 				</NcButton>
 				<NcButton
-					size="small"
 					variant="tertiary"
 					:title="t('sheetmusic', 'Open song')"
 					:aria-label="t('sheetmusic', 'Open song')"

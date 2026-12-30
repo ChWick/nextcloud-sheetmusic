@@ -70,7 +70,6 @@ async function handleToggle() {
 
 		<NcButton
 			:variant="tuner.isListening.value ? 'error' : 'primary'"
-			size="small"
 			:wide="true"
 			:disabled="tuner.isStarting.value"
 			data-test="tuner-toggle-button"

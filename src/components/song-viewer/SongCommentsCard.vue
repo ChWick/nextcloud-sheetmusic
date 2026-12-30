@@ -106,7 +106,6 @@ function formatTimestamp(iso: string): string {
 				data-test="song-comment-input" />
 			<div :class="$style.composerActions">
 				<NcButton
-					size="small"
 					variant="primary"
 					:disabled="isSaving || !draft.trim()"
 					data-test="song-comment-submit-btn"
@@ -134,7 +133,6 @@ function formatTimestamp(iso: string): string {
 					<span :class="$style.timestamp">{{ formatTimestamp(comment.createdAt) }}</span>
 					<NcButton
 						v-if="comment.canDelete"
-						size="small"
 						variant="tertiary"
 						:disabled="isSaving"
 						:aria-label="t('sheetmusic', 'Delete comment')"

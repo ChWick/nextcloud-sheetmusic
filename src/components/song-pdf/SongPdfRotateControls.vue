@@ -114,17 +114,15 @@ function onCheckboxChange(e: Event) {
 				<NcButton
 					v-for="step in FINE_NEG_STEPS"
 					:key="step.testId"
-					size="small"
 					variant="secondary"
 					:data-test="step.testId"
 					@click="emit('adjustAngle', step.delta)">
 					{{ step.label }}
 				</NcButton>
-				<NcButton size="small" variant="tertiary" :disabled="angle === 0" data-test="reset-angle-btn" @click="emit('resetAngle')">0°</NcButton>
+				<NcButton variant="tertiary" :disabled="angle === 0" data-test="reset-angle-btn" @click="emit('resetAngle')">0°</NcButton>
 				<NcButton
 					v-for="step in FINE_POS_STEPS"
 					:key="step.testId"
-					size="small"
 					variant="secondary"
 					:data-test="step.testId"
 					@click="emit('adjustAngle', step.delta)">
@@ -137,7 +135,6 @@ function onCheckboxChange(e: Event) {
 				<NcButton
 					v-for="turn in TURN_PRESETS"
 					:key="turn.testId"
-					size="small"
 					variant="secondary"
 					:data-test="turn.testId"
 					@click="emit('adjustAngle', turn.delta)">

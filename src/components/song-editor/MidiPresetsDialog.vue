@@ -162,7 +162,6 @@ async function handleSave() {
 				</span>
 				<NcButton
 					type="button"
-					size="small"
 					variant="secondary"
 					data-test="midi-presets-add-btn"
 					@click="addPreset">

@@ -97,7 +97,6 @@ async function handleSave() {
 		<div v-if="recorder.state.value === 'idle'" :class="$style.controlsRow">
 			<NcButton
 				variant="secondary"
-				size="small"
 				:disabled="!recorder.isSupported.value"
 				data-test="audio-recorder-start"
 				@click="recorder.startRecording()">
@@ -122,7 +121,6 @@ async function handleSave() {
 				<NcButton
 					v-if="recorder.state.value === 'recording'"
 					variant="secondary"
-					size="small"
 					data-test="audio-recorder-pause"
 					@click="recorder.pauseRecording()">
 					<template #icon><PauseIcon :size="16" /></template>
@@ -131,7 +129,6 @@ async function handleSave() {
 				<NcButton
 					v-else
 					variant="secondary"
-					size="small"
 					data-test="audio-recorder-resume"
 					@click="recorder.resumeRecording()">
 					<template #icon><PlayIcon :size="16" /></template>
@@ -139,7 +136,6 @@ async function handleSave() {
 				</NcButton>
 				<NcButton
 					variant="primary"
-					size="small"
 					data-test="audio-recorder-stop"
 					@click="recorder.stopRecording()">
 					<template #icon><StopIcon :size="16" /></template>
@@ -166,7 +162,6 @@ async function handleSave() {
 			<div :class="$style.controlsRow">
 				<NcButton
 					variant="primary"
-					size="small"
 					:disabled="recorder.isSaving.value"
 					data-test="audio-recorder-save"
 					@click="handleSave">
@@ -175,7 +170,6 @@ async function handleSave() {
 				</NcButton>
 				<NcButton
 					variant="tertiary"
-					size="small"
 					:disabled="recorder.isSaving.value"
 					data-test="audio-recorder-discard"
 					@click="recorder.discardRecording()">

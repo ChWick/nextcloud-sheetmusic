@@ -146,7 +146,6 @@ function onBadgeClick(toggle: () => void) {
 					<div :class="$style.countdownActions">
 						<NcButton
 							:variant="clock.isCountdownRunning.value ? 'secondary' : 'primary'"
-							size="small"
 							data-test="stage-clock-countdown-toggle"
 							@click.stop="clock.toggleCountdown()">
 							<template #icon>
@@ -157,7 +156,6 @@ function onBadgeClick(toggle: () => void) {
 						</NcButton>
 						<NcButton
 							variant="tertiary"
-							size="small"
 							:aria-label="t('sheetmusic', 'Reset countdown')"
 							data-test="stage-clock-countdown-reset"
 							@click.stop="clock.resetCountdown()">

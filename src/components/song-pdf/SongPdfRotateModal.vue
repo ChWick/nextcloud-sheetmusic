@@ -213,7 +213,6 @@ onMounted(() => {
 			<div :class="$style.toolBar">
 				<div :class="$style.pageNav">
 					<NcButton
-						size="small"
 						variant="secondary"
 						:disabled="pageNum <= 1"
 						:title="t('sheetmusic', 'Previous page')"
@@ -226,7 +225,6 @@ onMounted(() => {
 						{{ t('sheetmusic', 'Page {page} of {total}', { page: pageNum, total: totalPages }, { escape: false }) }}
 					</span>
 					<NcButton
-						size="small"
 						variant="secondary"
 						:disabled="pageNum >= totalPages"
 						:title="t('sheetmusic', 'Next page')"
@@ -239,7 +237,6 @@ onMounted(() => {
 
 				<div :class="$style.toolActions">
 					<NcButton
-						size="small"
 						:variant="showGrid ? 'primary' : 'tertiary'"
 						:title="t('sheetmusic', 'Toggle alignment grid for staff deskewing')"
 						@click="showGrid = !showGrid">
@@ -249,7 +246,6 @@ onMounted(() => {
 						{{ t('sheetmusic', 'Alignment Grid') }}
 					</NcButton>
 					<NcButton
-						size="small"
 						variant="tertiary"
 						:disabled="!hasPanOffset"
 						:title="t('sheetmusic', 'Re-center page preview')"
@@ -261,7 +257,6 @@ onMounted(() => {
 						{{ t('sheetmusic', 'Center Page') }}
 					</NcButton>
 					<NcButton
-						size="small"
 						variant="tertiary"
 						:disabled="currentAngle === 0"
 						:title="t('sheetmusic', 'Reset angle to 0°')"

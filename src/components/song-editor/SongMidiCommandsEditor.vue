@@ -185,7 +185,6 @@ async function testSendCommand(cmd: MidiCommand) {
 				<NcButton
 					v-if="presetOptions.length > 0"
 					type="button"
-					size="small"
 					variant="tertiary"
 					:class="$style.addCmdBtn"
 					:title="t('sheetmusic', 'View & edit saved MIDI presets')"
@@ -196,7 +195,6 @@ async function testSendCommand(cmd: MidiCommand) {
 				</NcButton>
 				<NcButton
 					type="button"
-					size="small"
 					variant="secondary"
 					:class="$style.addCmdBtn"
 					data-test="add-midi-command-btn"

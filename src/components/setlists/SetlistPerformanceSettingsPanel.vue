@@ -61,7 +61,7 @@ const emit = defineEmits<{
 		:aria-label="t('sheetmusic', 'Viewer settings')">
 		<div :class="$style.panelHeader">
 			<strong>{{ t('sheetmusic', 'Viewer Settings') }}</strong>
-			<NcButton variant="tertiary" size="small" @click="emit('close')">
+			<NcButton variant="tertiary" @click="emit('close')">
 				{{ t('sheetmusic', 'Close') }}
 			</NcButton>
 		</div>
@@ -165,7 +165,6 @@ const emit = defineEmits<{
 				<NcButton
 					v-if="isSetlistOverride"
 					variant="secondary"
-					size="small"
 					@click="emit('saveAsLibraryDefault')">
 					{{ t('sheetmusic', 'Save current settings as library default') }}
 				</NcButton>

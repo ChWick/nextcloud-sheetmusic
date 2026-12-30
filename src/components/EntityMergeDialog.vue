@@ -26,7 +26,6 @@
 
       <div :class="$style.swapContainer">
         <NcButton
-          size="small"
           variant="secondary"
           :disabled="!canSwap"
           :title="t('sheetmusic', 'Swap kept and duplicate')"

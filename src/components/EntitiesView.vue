@@ -77,118 +77,108 @@
             <template v-if="editingEntityId === entity.id">
               <NcButton
                 variant="primary"
-                size="small"
                 :class="$style.actionButton"
                 :disabled="isUpdatingEntity || !editingEntityName.trim()"
                 :aria-label="t('sheetmusic', 'Save {entity}', { entity: config.singular }, { escape: false })"
                 :title="t('sheetmusic', 'Save {entity}', { entity: config.singular }, { escape: false })"
                 @click="saveEditEntity(entity)">
                 <template #icon>
-                  <CheckIcon :size="18" />
+                  <CheckIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
-                size="small"
                 :class="$style.actionButton"
                 :disabled="isUpdatingEntity"
                 :aria-label="t('sheetmusic', 'Cancel')"
                 :title="t('sheetmusic', 'Cancel')"
                 @click="cancelEditEntity">
                 <template #icon>
-                  <CloseIcon :size="18" />
+                  <CloseIcon :size="20" />
                 </template>
               </NcButton>
             </template>
             <template v-else>
               <NcButton
                 v-if="entityType === 'books'"
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Edit book details')"
                 :title="t('sheetmusic', 'Edit book details')"
                 data-test="edit-book-meta-btn"
                 @click="openBookMetaDialog(entity)">
                 <template #icon>
-                  <PencilIcon :size="18" />
+                  <PencilIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
                 v-if="entityType === 'books'"
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Duplicate as new version')"
                 :title="t('sheetmusic', 'Duplicate as new version')"
                 data-test="duplicate-book-version-btn"
                 @click="openDuplicateBookDialog(entity)">
                 <template #icon>
-                  <ContentCopyIcon :size="18" />
+                  <ContentCopyIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
                 v-if="isVoiceEntity"
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Edit part variant')"
                 :title="t('sheetmusic', 'Edit part variant')"
                 data-test="edit-voice-variant-btn"
                 @click="openVoiceVariantDialog(entity)">
                 <template #icon>
-                  <PencilIcon :size="18" />
+                  <PencilIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
                 v-if="isWorkEntity"
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Add song to this work')"
                 :title="t('sheetmusic', 'Add song to this work')"
                 data-test="add-song-to-work-btn"
                 @click="addSongToWork(entity)">
                 <template #icon>
-                  <PlusIcon :size="18" />
+                  <PlusIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
                 v-if="isWorkEntity"
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Edit work details')"
                 :title="t('sheetmusic', 'Edit work details')"
                 data-test="edit-work-meta-btn"
                 @click="openWorkMetaDialog(entity)">
                 <template #icon>
-                  <PencilIcon :size="18" />
+                  <PencilIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
                 :title="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
                 data-test="rename-entity-btn"
                 @click="startEditEntity(entity)">
                 <template #icon>
-                  <FormTextboxIcon :size="18" />
+                  <FormTextboxIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
-                size="small"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Merge {entity}', { entity: config.singular }, { escape: false })"
                 :title="t('sheetmusic', 'Merge {entity}', { entity: config.singular }, { escape: false })"
                 @click="openMergeDialog(entity)">
                 <template #icon>
-                  <MergeIcon :size="18" />
+                  <MergeIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton variant="error"
-                        size="small"
                         :class="$style.deleteButton"
                         :aria-label="t('sheetmusic', 'Delete {entity}', { entity: config.singular }, { escape: false })"
                         :title="t('sheetmusic', 'Delete {entity}', { entity: config.singular }, { escape: false })"
                         @click="openDeleteDialog(entity)">
                 <template #icon>
-                  <DeleteIcon :size="18" />
+                  <DeleteIcon :size="20" />
                 </template>
               </NcButton>
             </template>

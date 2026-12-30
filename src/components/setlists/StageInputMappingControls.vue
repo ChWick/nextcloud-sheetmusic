@@ -173,7 +173,6 @@ function resetDefaults() {
 				<span :class="$style.subLabel">{{ t('sheetmusic', 'Pedal & keyboard mapping') }}</span>
 				<NcButton
 					variant="tertiary"
-					size="small"
 					data-test="stage-input-reset-button"
 					@click="resetDefaults">
 					{{ t('sheetmusic', 'Reset') }}
@@ -203,7 +202,6 @@ function resetDefaults() {
 				<NcButton
 					v-if="!webMidi.isConnected.value"
 					variant="tertiary"
-					size="small"
 					data-test="midi-connect-button"
 					@click="webMidi.connect()">
 					{{ t('sheetmusic', 'Connect MIDI') }}
@@ -220,14 +218,12 @@ function resetDefaults() {
 				<span :class="$style.midiLabel">{{ slot.label() }}</span>
 				<span :class="$style.midiToken">{{ formatMidiTriggerLabel(mapping[slot.key]) }}</span>
 				<NcButton
-					size="small"
 					:variant="webMidi.learningSlot.value === slot.key ? 'primary' : 'secondary'"
 					@click="learnMidiSlot(slot.key)">
 					{{ webMidi.learningSlot.value === slot.key ? t('sheetmusic', 'Press a key…') : t('sheetmusic', 'Learn') }}
 				</NcButton>
 				<NcButton
 					v-if="mapping[slot.key]"
-					size="small"
 					variant="tertiary"
 					@click="clearMidiSlot(slot.key)">
 					{{ t('sheetmusic', 'Clear') }}

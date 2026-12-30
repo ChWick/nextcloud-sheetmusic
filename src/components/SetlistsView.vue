@@ -38,7 +38,6 @@
       @back="handleBackToSetlists">
       <NcButton
         v-if="activeVoiceId"
-        size="small"
         :variant="onlyMyVoice ? 'primary' : 'tertiary'"
         :aria-pressed="onlyMyVoice"
         :title="t('sheetmusic', 'Show only songs where my voice plays')"

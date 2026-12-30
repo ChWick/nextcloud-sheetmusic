@@ -76,7 +76,7 @@ watch(
 				<ChevronDown v-else :size="18" />
 			</button>
 			<h4 :class="$style.desktopTitle">{{ t('sheetmusic', 'Split Segments') }}</h4>
-			<NcButton size="small" variant="secondary" @click="emit('add-segment')">
+			<NcButton variant="secondary" @click="emit('add-segment')">
 				<template #icon>
 					<PlusIcon :size="16" />
 				</template>
@@ -112,7 +112,6 @@ watch(
 						:placeholder="t('sheetmusic', 'Song title…')" />
 					<NcButton
 						v-if="segments.length > 1"
-						size="small"
 						variant="tertiary"
 						:title="t('sheetmusic', 'Remove part')"
 						@click="emit('remove-segment', idx)">
@@ -142,7 +141,6 @@ watch(
 
 					<NcButton
 						v-if="selectedPages.length > 0"
-						size="small"
 						variant="secondary"
 						:class="$style.assignBtn"
 						@click="emit('assign-selected', seg)">

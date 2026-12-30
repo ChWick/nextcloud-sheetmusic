@@ -66,7 +66,6 @@ const rotateActions = computed(() => [
 			<ResponsiveNcButton
 				v-for="act in rotateActions"
 				:key="act.id"
-				size="small"
 				variant="tertiary"
 				icon-only
 				:disabled="isDeleted"
@@ -81,7 +80,6 @@ const rotateActions = computed(() => [
 		<template v-else-if="activeMode === 'crop'">
 			<ResponsiveNcButton
 				v-if="!isDeleted"
-				size="small"
 				collapse-at="480"
 				:variant="isCropped ? 'primary' : 'tertiary'"
 				:label="t('sheetmusic', 'Crop')"
@@ -93,7 +91,6 @@ const rotateActions = computed(() => [
 			</ResponsiveNcButton>
 			<ResponsiveNcButton
 				v-if="pageNum < totalPages && !isDeleted"
-				size="small"
 				variant="tertiary"
 				icon-only
 				:label="t('sheetmusic', 'Join with page {p}', { p: pageNum + 1 }, { escape: false })"
@@ -106,7 +103,6 @@ const rotateActions = computed(() => [
 
 		<ResponsiveNcButton
 			v-else-if="!isDeleted"
-			size="small"
 			collapse-at="480"
 			:variant="isEnhanced ? 'primary' : 'tertiary'"
 			:label="t('sheetmusic', 'Enhance')"
@@ -118,7 +114,6 @@ const rotateActions = computed(() => [
 		</ResponsiveNcButton>
 
 		<ResponsiveNcButton
-			size="small"
 			icon-only
 			:variant="isDeleted ? 'primary' : 'tertiary'"
 			:label="isDeleted ? t('sheetmusic', 'Restore page {page}', { page: pageNum }, { escape: false }) : t('sheetmusic', 'Delete page {page}', { page: pageNum }, { escape: false })"

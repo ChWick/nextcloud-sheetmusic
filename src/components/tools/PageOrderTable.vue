@@ -203,7 +203,6 @@ function nextPage() {
 						<div :class="$style.actionButtons" @click.stop>
 							<NcButton
 								variant="secondary"
-								size="small"
 								:title="t('sheetmusic', 'Edit page order')"
 								:aria-label="t('sheetmusic', 'Edit page order')"
 								:data-test="`edit-row-btn-${item.id}`"
@@ -215,7 +214,6 @@ function nextPage() {
 							</NcButton>
 							<NcButton
 								variant="secondary"
-								size="small"
 								:disabled="disabled || resettingId === item.id || (!item.isStuckOneToOne && !item.isCustom)"
 								:data-test="`reset-row-btn-${item.id}`"
 								@click="emit('reset-item', item)">
@@ -253,7 +251,6 @@ function nextPage() {
 				<div v-if="totalPages > 1" :class="$style.pageNav">
 					<NcButton
 						variant="secondary"
-						size="small"
 						:disabled="currentPage <= 1"
 						data-test="prev-page-btn"
 						:aria-label="t('sheetmusic', 'Previous page')"
@@ -269,7 +266,6 @@ function nextPage() {
 
 					<NcButton
 						variant="secondary"
-						size="small"
 						:disabled="currentPage >= totalPages"
 						data-test="next-page-btn"
 						:aria-label="t('sheetmusic', 'Next page')"

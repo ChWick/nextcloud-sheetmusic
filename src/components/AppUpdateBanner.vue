@@ -34,7 +34,6 @@ const {
 				<NcButton
 					type="button"
 					variant="tertiary"
-					size="small"
 					data-test="update-later-btn"
 					@click="dismissUpdate">
 					{{ t('sheetmusic', 'Later') }}
@@ -42,7 +41,6 @@ const {
 				<NcButton
 					type="button"
 					variant="primary"
-					size="small"
 					data-test="update-reload-btn"
 					@click="applyUpdate">
 					{{ t('sheetmusic', 'Reload') }}

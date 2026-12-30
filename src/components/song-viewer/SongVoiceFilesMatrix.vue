@@ -213,7 +213,6 @@ async function createAndAddVoiceToSong() {
 						pane-test-id="add-voice-popover">
 						<template #trigger="{ toggle }">
 							<NcButton
-								size="small"
 								variant="secondary"
 								:disabled="isSaving"
 								data-test="hub-add-voice-button"

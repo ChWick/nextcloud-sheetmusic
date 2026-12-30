@@ -44,7 +44,6 @@
           <NcButton
             v-for="ver in selectedSongFamily"
             :key="ver.id"
-            size="small"
             :variant="selectedSong?.id === ver.id ? 'primary' : 'secondary'"
             :data-test="`add-setlist-version-${ver.id}`"
             @click="selectSong(ver)">

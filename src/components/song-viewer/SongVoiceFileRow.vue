@@ -152,7 +152,6 @@ const resolvedBookmarks = computed(() =>
 			</button>
 			<NcButton
 				v-else-if="isPlaybackFile(file)"
-				size="small"
 				variant="secondary"
 				:data-test="`play-audio-file-${file.id}`"
 				@click="emit('play-audio')">
@@ -164,7 +163,6 @@ const resolvedBookmarks = computed(() =>
 			</NcButton>
 			<NcButton
 				v-else
-				size="small"
 				variant="tertiary"
 				@click="emit('preview-file')">
 				<template #icon><EyeOutlineIcon :size="16" /></template>

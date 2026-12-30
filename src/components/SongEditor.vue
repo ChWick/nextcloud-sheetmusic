@@ -723,7 +723,7 @@ defineExpose({
 					:aria-label="t('sheetmusic', 'Cancel')"
 					@click="emit('cancel')">
 					<template #icon>
-						<CloseIcon :size="18" />
+						<CloseIcon :size="20" />
 					</template>
 					{{ t('sheetmusic', 'Cancel') }}
 				</NcButton>
@@ -736,7 +736,7 @@ defineExpose({
 					data-test="save-and-add-next-in-work-btn"
 					@click="saveSong(false, true)">
 					<template #icon>
-						<PlusIcon :size="18" />
+						<PlusIcon :size="20" />
 					</template>
 					{{ t('sheetmusic', 'Save & add next in work') }}
 				</NcButton>
@@ -750,7 +750,7 @@ defineExpose({
 					:aria-label="t('sheetmusic', 'Save without closing')"
 					@click="saveSong(false)">
 					<template #icon>
-						<ContentSaveOutlineIcon :size="18" />
+						<ContentSaveOutlineIcon :size="20" />
 					</template>
 					{{ t('sheetmusic', 'Save') }}
 				</NcButton>
@@ -763,7 +763,7 @@ defineExpose({
 					:aria-label="saveActionLabel"
 					@click="saveSong(true)">
 					<template #icon>
-						<CheckIcon :size="18" />
+						<CheckIcon :size="20" />
 					</template>
 					{{ saveActionLabel }}
 				</NcButton>
@@ -777,7 +777,7 @@ defineExpose({
 					data-test="save-and-add-next-in-work-btn"
 					@click="saveSong(false, true)">
 					<template #icon>
-						<PlusIcon :size="18" />
+						<PlusIcon :size="20" />
 					</template>
 					{{ t('sheetmusic', 'Save & add next in work') }}
 				</NcButton>

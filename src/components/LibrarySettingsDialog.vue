@@ -187,7 +187,6 @@ function handleDelete() {
 						<NcButton
 							type="button"
 							variant="tertiary"
-							size="small"
 							:class="$style.helpToggleBtn"
 							@click="isNamingHelpOpen = !isNamingHelpOpen">
 							<template #icon>

@@ -33,7 +33,6 @@ const emit = defineEmits<{
 			<div :class="$style.groupTitleArea" @click="emit('toggle', group.type)">
 				<NcButton
 					variant="tertiary"
-					size="small"
 					:aria-label="collapsed ? t('sheetmusic', 'Expand group') : t('sheetmusic', 'Collapse group')">
 					<template #icon>
 						<ChevronRightIcon v-if="collapsed" :size="20" />
@@ -46,7 +45,6 @@ const emit = defineEmits<{
 			<NcButton
 				v-if="group.fixableCount > 0"
 				variant="secondary"
-				size="small"
 				:disabled="isBatchFixing"
 				@click.stop="emit('fixGroup', group.type)">
 				<template #icon>

@@ -334,7 +334,6 @@ onUnmounted(() => {
 				<NcButton
 					v-if="showExternalButton"
 					variant="secondary"
-					size="small"
 					data-test="audio-midi-external-btn"
 					@click="emit('openExternal')">
 					<template #icon>

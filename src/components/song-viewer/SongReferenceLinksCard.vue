@@ -138,7 +138,6 @@ async function handleRemoveLink(id: string) {
 				data-test="reference-audio-comment-input" />
 			<div :class="$style.formActions">
 				<NcButton
-					size="small"
 					variant="primary"
 					:disabled="!canSubmit"
 					data-test="reference-audio-save-btn"
@@ -146,7 +145,6 @@ async function handleRemoveLink(id: string) {
 					{{ t('sheetmusic', 'Save Link') }}
 				</NcButton>
 				<NcButton
-					size="small"
 					variant="tertiary"
 					:disabled="isSaving"
 					@click="isAdding = false; errorText = ''">
@@ -179,7 +177,6 @@ async function handleRemoveLink(id: string) {
 				</a>
 				<NcButton
 					v-if="canWrite"
-					size="small"
 					variant="tertiary"
 					:disabled="isSaving"
 					:aria-label="t('sheetmusic', 'Remove resource link')"

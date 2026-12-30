@@ -89,7 +89,6 @@ function onMinutesChange(event: Event) {
 				<NcButton
 					v-if="canWrite !== false"
 					variant="tertiary"
-					size="small"
 					:title="t('sheetmusic', 'Remove break')"
 					:aria-label="t('sheetmusic', 'Remove break')"
 					:data-test="`setlist-break-remove-${breakItem.afterIndex}`"

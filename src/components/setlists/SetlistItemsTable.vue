@@ -64,7 +64,6 @@
             <td v-if="canWrite !== false" :class="$style.colOrder">
               <div :class="$style.reorderButtons">
                 <NcButton
-                  size="small"
                   :disabled="index === 0"
                   :title="t('sheetmusic', 'Move up')"
                   :aria-label="t('sheetmusic', 'Move up')"
@@ -74,7 +73,6 @@
                   </template>
                 </NcButton>
                 <NcButton
-                  size="small"
                   :disabled="index === items.length - 1"
                   :title="t('sheetmusic', 'Move down')"
                   :aria-label="t('sheetmusic', 'Move down')"
@@ -207,7 +205,6 @@
                 <NcButton
                   v-if="canWrite !== false && index < items.length - 1 && !breakAfterMap.has(index)"
                   variant="tertiary"
-                  size="small"
                   :title="t('sheetmusic', 'Insert intermission / break after this song')"
                   :aria-label="t('sheetmusic', 'Insert intermission / break after this song')"
                   :data-test="`add-break-after-${index}`"
@@ -218,7 +215,6 @@
                 </NcButton>
                 <NcButton
                   variant="tertiary"
-                  size="small"
                   :title="t('sheetmusic', 'Play from this song')"
                   :aria-label="t('sheetmusic', 'Play from this song')"
                   data-test="setlist-item-play-btn"
@@ -230,7 +226,6 @@
                 <NcButton
                   v-if="canWrite !== false"
                   variant="error"
-                  size="small"
                   :title="t('sheetmusic', 'Remove from setlist')"
                   :aria-label="t('sheetmusic', 'Remove from setlist')"
                   @click="emit('remove', item)">

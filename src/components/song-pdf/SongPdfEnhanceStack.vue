@@ -85,19 +85,19 @@ const emit = defineEmits<{
 		<!-- Add Operation Buttons -->
 		<div :class="$style.addOpBar">
 			<span :class="$style.subLabel">{{ t('sheetmusic', 'Add Step:') }}</span>
-			<NcButton size="small" variant="secondary" data-test="add-gaussian" @click="emit('addOperation', 'gaussian')">
+			<NcButton variant="secondary" data-test="add-gaussian" @click="emit('addOperation', 'gaussian')">
 				<template #icon><Plus :size="16" /></template>
 				{{ t('sheetmusic', 'Gaussian Filter') }}
 			</NcButton>
-			<NcButton size="small" variant="secondary" data-test="add-curves" @click="emit('addOperation', 'grayLevelMapping')">
+			<NcButton variant="secondary" data-test="add-curves" @click="emit('addOperation', 'grayLevelMapping')">
 				<template #icon><Plus :size="16" /></template>
 				{{ t('sheetmusic', 'Curves / Levels') }}
 			</NcButton>
-			<NcButton size="small" variant="secondary" data-test="add-threshold" @click="emit('addOperation', 'adaptiveThreshold')">
+			<NcButton variant="secondary" data-test="add-threshold" @click="emit('addOperation', 'adaptiveThreshold')">
 				<template #icon><Plus :size="16" /></template>
 				{{ t('sheetmusic', 'Adaptive Threshold') }}
 			</NcButton>
-			<NcButton size="small" variant="secondary" data-test="add-compression" @click="emit('addOperation', 'compression')">
+			<NcButton variant="secondary" data-test="add-compression" @click="emit('addOperation', 'compression')">
 				<template #icon><Plus :size="16" /></template>
 				{{ t('sheetmusic', 'Image Compression') }}
 			</NcButton>

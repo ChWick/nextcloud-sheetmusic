@@ -85,7 +85,6 @@ function toggleColumn(key: SongColumn) {
 					<NcButton
 						v-for="opt in viewOptions"
 						:key="opt.value"
-						size="small"
 						:variant="viewMode === opt.value ? 'primary' : 'secondary'"
 						@click="emit('update:viewMode', opt.value)">
 						<template #icon>
@@ -109,7 +108,6 @@ function toggleColumn(key: SongColumn) {
 						data-test="song-list-sort-select"
 						@update:model-value="handleSortOptionChange" />
 					<NcButton
-						size="small"
 						variant="secondary"
 						:title="sortOrder === 'asc' ? t('sheetmusic', 'Ascending') : t('sheetmusic', 'Descending')"
 						:aria-label="sortOrder === 'asc' ? t('sheetmusic', 'Ascending') : t('sheetmusic', 'Descending')"
@@ -125,14 +123,12 @@ function toggleColumn(key: SongColumn) {
 				<div :class="$style.sectionLabel">{{ t('sheetmusic', 'Clicking a song opens') }}</div>
 				<div :class="$style.viewRow">
 					<NcButton
-						size="small"
 						:variant="songClickMode === 'hub' ? 'primary' : 'secondary'"
 						data-test="song-click-mode-hub"
 						@click="emit('update:songClickMode', 'hub')">
 						{{ t('sheetmusic', 'Song Hub') }}
 					</NcButton>
 					<NcButton
-						size="small"
 						:variant="songClickMode === 'player' ? 'primary' : 'secondary'"
 						data-test="song-click-mode-player"
 						@click="emit('update:songClickMode', 'player')">

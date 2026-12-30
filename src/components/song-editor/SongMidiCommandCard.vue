@@ -136,7 +136,6 @@ const hasAdvancedOptions = computed(
 				<NcButton
 					v-if="isMidiSupported"
 					type="button"
-					size="small"
 					variant="tertiary"
 					:class="[$style.testBtn, isTested && $style.testBtnSent]"
 					:title="t('sheetmusic', 'Send test MIDI message now')"
@@ -174,7 +173,6 @@ const hasAdvancedOptions = computed(
 				<NcButton
 					v-if="isMidiSupported"
 					type="button"
-					size="small"
 					:variant="isLearning ? 'primary' : 'secondary'"
 					:data-test="`midi-command-learn-${index}`"
 					@click="emit('toggleLearn')">
@@ -184,7 +182,6 @@ const hasAdvancedOptions = computed(
 				<NcButton
 					v-if="!presetMode"
 					type="button"
-					size="small"
 					:variant="isPresetSaved ? 'primary' : 'tertiary'"
 					:data-test="`midi-command-save-preset-${index}`"
 					@click="emit('savePreset')">

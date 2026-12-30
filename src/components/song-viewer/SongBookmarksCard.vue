@@ -100,7 +100,6 @@ function getBookmarkVoiceTargets(bm: Bookmark) {
 					</NcActions>
 					<NcButton
 						v-if="canWrite && libraryId && libraryId > 0"
-						size="small"
 						variant="tertiary"
 						:title="t('sheetmusic', 'Add bookmark to setlist')"
 						:aria-label="t('sheetmusic', 'Add bookmark to setlist')"

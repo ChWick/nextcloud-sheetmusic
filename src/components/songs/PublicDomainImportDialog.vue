@@ -102,7 +102,6 @@ const {
 							{ id: 'imslp', label: t('sheetmusic', 'IMSLP') },
 						] as const)"
 						:key="opt.id"
-						size="small"
 						:variant="source === opt.id ? 'primary' : 'tertiary'"
 						:data-test="`pd-source-${opt.id}`"
 						@click="source = opt.id">
@@ -145,12 +144,11 @@ const {
 							</template>
 						</span>
 						<div :class="$style.selectionBtns">
-							<NcButton size="small" variant="tertiary" data-test="pd-select-all" @click="selectAllResults">
+							<NcButton variant="tertiary" data-test="pd-select-all" @click="selectAllResults">
 								{{ t('sheetmusic', 'Select all') }}
 							</NcButton>
 							<NcButton
 								v-if="checkedKeys.size > 0"
-								size="small"
 								variant="tertiary"
 								data-test="pd-clear-selection"
 								@click="clearSelection">
@@ -209,7 +207,6 @@ const {
 						<NcButton
 							v-if="hasMore"
 							variant="secondary"
-							size="small"
 							:disabled="isLoadingMore"
 							:class="$style.loadMoreBtn"
 							data-test="pd-load-more"
@@ -242,14 +239,12 @@ const {
 							<div :class="$style.paperRow">
 								<span :class="$style.sectionLabel">{{ t('sheetmusic', 'Preferred paper size:') }}</span>
 								<NcButton
-									size="small"
 									:variant="paperPreference === 'a4' ? 'primary' : 'tertiary'"
 									data-test="pd-paper-a4"
 									@click="paperPreference = 'a4'">
 									A4
 								</NcButton>
 								<NcButton
-									size="small"
 									:variant="paperPreference === 'letter' ? 'primary' : 'tertiary'"
 									data-test="pd-paper-letter"
 									@click="paperPreference = 'letter'">

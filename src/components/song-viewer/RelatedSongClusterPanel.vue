@@ -150,7 +150,6 @@ async function unlinkFromCluster(clusterId?: string) {
 			</span>
 			<div :class="$style.summaryActions">
 				<NcButton
-					size="small"
 					variant="secondary"
 					data-test="cluster-panel-open-song-btn"
 					@click="emit('open-song')">
@@ -161,7 +160,6 @@ async function unlinkFromCluster(clusterId?: string) {
 				</NcButton>
 				<NcButton
 					v-if="canWrite && sharesClusterWithCurrent"
-					size="small"
 					variant="error"
 					:disabled="isBusy"
 					data-test="cluster-panel-unlink-btn"
@@ -189,7 +187,6 @@ async function unlinkFromCluster(clusterId?: string) {
 				track-by="name" />
 			<NcButton
 				v-if="isVersionLabelDirty"
-				size="small"
 				variant="primary"
 				:disabled="isSavingVersionLabel || isBusy"
 				data-test="cluster-panel-save-source-type-btn"
@@ -215,7 +212,6 @@ async function unlinkFromCluster(clusterId?: string) {
 					</span>
 					<NcButton
 						v-if="canWrite && clusters.length > 1"
-						size="small"
 						variant="tertiary"
 						:disabled="isBusy"
 						:title="t('sheetmusic', 'Remove song from these versions')"

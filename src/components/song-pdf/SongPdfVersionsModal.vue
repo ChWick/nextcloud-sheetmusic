@@ -54,7 +54,6 @@ const emit = defineEmits<{
 				{{ t('sheetmusic', 'You have unsaved changes in this editing session (e.g. page rotations or crops). Version history reflects saved file revisions.') }}
 			</span>
 			<NcButton
-				size="small"
 				variant="tertiary"
 				@click="emit('discard-unsaved')">
 				{{ t('sheetmusic', 'Discard unsaved changes') }}
@@ -80,7 +79,6 @@ const emit = defineEmits<{
 					<span :class="$style.versionMeta">{{ formatFileSize(ver.size) }}</span>
 				</div>
 				<NcButton
-					size="small"
 					variant="secondary"
 					:disabled="isReverting"
 					@click="emit('revert', ver.revision)">

@@ -242,7 +242,6 @@ watch(
 						</div>
 						<NcButton
 							variant="secondary"
-							size="small"
 							@click="openMainLibraryShare">
 							<template #icon>
 								<ShareVariantOutline :size="18" />
@@ -278,7 +277,6 @@ watch(
 						<p>{{ t('sheetmusic', 'No sub-libraries configured yet. Create a sub-library to share filtered score subsets.') }}</p>
 						<NcButton
 							variant="secondary"
-							size="small"
 							@click="emit('open-sublibraries')">
 							<template #icon>
 								<Plus :size="16" />
@@ -306,7 +304,6 @@ watch(
 								</div>
 								<NcButton
 									variant="secondary"
-									size="small"
 									@click="openSublibraryShare(sub)">
 									<template #icon>
 										<ShareVariantOutline :size="18" />

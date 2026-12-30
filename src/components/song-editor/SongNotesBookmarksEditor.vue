@@ -53,7 +53,7 @@ function removeNote(index: number) {
 		<section :class="$style.section">
 			<div :class="$style.sectionHeader">
 				<strong>{{ t('sheetmusic', 'Notes') }}</strong>
-				<NcButton type="button" size="small" variant="secondary" @click="addNote">
+				<NcButton type="button" variant="secondary" @click="addNote">
 					<template #icon><PlusIcon :size="16" /></template>
 					{{ t('sheetmusic', 'Add Note') }}
 				</NcButton>

@@ -53,7 +53,6 @@ const idleStatusMessage = computed(() => {
 				v-if="isUpdateReady"
 				type="button"
 				variant="primary"
-				size="small"
 				data-test="apply-update-btn"
 				@click="applyUpdate">
 				<template #icon>
@@ -65,7 +64,6 @@ const idleStatusMessage = computed(() => {
 				v-else
 				type="button"
 				variant="secondary"
-				size="small"
 				:disabled="isChecking || updateProgress.active"
 				data-test="check-updates-btn"
 				@click="checkForUpdate">

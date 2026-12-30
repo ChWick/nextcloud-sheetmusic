@@ -117,7 +117,6 @@ async function openNextcloudPicker() {
 
 		<template v-else>
 			<NcButton
-				size="small"
 				variant="tertiary"
 				:disabled="disabled"
 				data-test="song-file-add-upload"
@@ -126,7 +125,6 @@ async function openNextcloudPicker() {
 				{{ uploadLabel || t('sheetmusic', 'Upload') }}
 			</NcButton>
 			<NcButton
-				size="small"
 				variant="tertiary"
 				:disabled="disabled"
 				data-test="song-file-add-nextcloud"

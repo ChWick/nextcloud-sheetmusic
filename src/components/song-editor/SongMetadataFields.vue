@@ -576,7 +576,6 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 						</div>
 						<NcButton
 							v-if="selectedWork && canEditEntities"
-							size="small"
 							:variant="selectedWorkNeedsDetails ? 'secondary' : 'tertiary'"
 							:class="$style.editEntityBtn"
 							:title="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
@@ -584,7 +583,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 							data-test="edit-selected-work-btn"
 							@click="emit('edit-work', resolveWorkForDisplay(selectedWork))">
 							<template #icon>
-								<PencilIcon :size="16" />
+								<PencilIcon :size="20" />
 							</template>
 							<template v-if="selectedWorkNeedsDetails">
 								{{ t('sheetmusic', 'Add work details') }}
@@ -686,28 +685,26 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 								</div>
 								<NcButton
 									v-if="canEditEntities"
-									size="small"
 									:variant="bookNeedsDetails(book) ? 'secondary' : 'tertiary'"
 									:title="t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
 									:aria-label="t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
 									:data-test="`edit-book-${book.id ?? book.title}`"
 									@click="emit('edit-book', resolveBookForDisplay(book))">
 									<template #icon>
-										<PencilIcon :size="16" />
+										<PencilIcon :size="20" />
 									</template>
 									<template v-if="bookNeedsDetails(book)">
 										{{ t('sheetmusic', 'Add details') }}
 									</template>
 								</NcButton>
 								<NcButton
-									size="small"
 									variant="tertiary"
 									:title="t('sheetmusic', 'Remove {book}', { book: book.title }, { escape: false })"
 									:aria-label="t('sheetmusic', 'Remove {book}', { book: book.title }, { escape: false })"
 									:data-test="`remove-book-${book.id ?? book.title}`"
 									@click="removeBook(book)">
 									<template #icon>
-										<CloseIcon :size="16" />
+										<CloseIcon :size="20" />
 									</template>
 								</NcButton>
 							</div>
@@ -1315,7 +1312,6 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 .editEntityBtn {
 	flex-shrink: 0;
-	margin-bottom: 4px;
 }
 
 .workContextStrip {
@@ -1493,8 +1489,8 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 32px;
-	height: 32px;
+	width: var(--default-clickable-area, 40px);
+	height: var(--default-clickable-area, 40px);
 	padding: 0;
 	margin: 0;
 	border: 1px solid transparent;
@@ -1524,14 +1520,14 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	height: 32px;
+	min-height: var(--default-clickable-area, 40px);
 	padding: 0;
 	margin: 0;
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius, 6px);
 	background-color: var(--color-main-background);
 	color: var(--color-main-text);
-	font-size: 0.85rem;
+	font-size: 0.9rem;
 	font-weight: 600;
 	cursor: pointer;
 	transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;

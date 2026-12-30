@@ -117,7 +117,6 @@ function unmapFile(bmIndex: number, fileId: number | string) {
 			</div>
 			<NcButton
 				type="button"
-				size="small"
 				variant="secondary"
 				data-test="add-bookmark-button"
 				@click="addBookmark">
@@ -130,7 +129,7 @@ function unmapFile(bmIndex: number, fileId: number | string) {
 			<p :class="$style.emptyText">
 				{{ t('sheetmusic', 'No bookmarks yet. Add a section bookmark (e.g. "I. Allegro" or "Coda") and map its pages for each voice PDF.') }}
 			</p>
-			<NcButton type="button" size="small" variant="primary" @click="addBookmark">
+			<NcButton type="button" variant="primary" @click="addBookmark">
 				<template #icon><PlusIcon :size="16" /></template>
 				{{ t('sheetmusic', 'Add Bookmark') }}
 			</NcButton>

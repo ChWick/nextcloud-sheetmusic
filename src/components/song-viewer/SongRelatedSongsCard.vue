@@ -146,7 +146,6 @@ async function confirmAddRelation() {
 			</span>
 			<NcButton
 				v-if="canWrite && allSongs.length > 1"
-				size="small"
 				variant="tertiary"
 				:disabled="isBusy"
 				:aria-label="t('sheetmusic', 'Add related song')"
@@ -213,7 +212,6 @@ async function confirmAddRelation() {
 					</button>
 					<div :class="$style.suggestionActions">
 						<NcButton
-							size="small"
 							variant="primary"
 							:disabled="isBusy"
 							:title="t('sheetmusic', 'Accept suggestion')"
@@ -226,7 +224,6 @@ async function confirmAddRelation() {
 							{{ t('sheetmusic', 'Accept') }}
 						</NcButton>
 						<NcButton
-							size="small"
 							variant="tertiary"
 							:disabled="isBusy"
 							:title="t('sheetmusic', 'Dismiss suggestion')"

@@ -60,7 +60,6 @@ const pageStyle = computed(() => {
 			<div :class="$style.sheetFooter" @click.stop>
 				<NcButton
 					variant="tertiary"
-					size="small"
 					data-test="tacet-show-fallback-btn"
 					@click.stop="emit('showFallback')">
 					{{ t('sheetmusic', 'View another part') }}

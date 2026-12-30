@@ -74,7 +74,6 @@ function handleCreate(file: SongFile) {
 					data-test="assign-voice-new-input"
 					@keydown.enter.prevent="handleCreate(file)">
 				<NcButton
-					size="small"
 					variant="secondary"
 					:disabled="!newVoiceName.trim() || isSaving"
 					data-test="assign-voice-new-add"
