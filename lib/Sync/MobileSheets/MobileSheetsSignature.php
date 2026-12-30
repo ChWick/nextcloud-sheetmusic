@@ -13,6 +13,11 @@ class MobileSheetsSignature {
 	public function __construct(
 		public readonly int $id,
 		public readonly string $name,
+		public readonly ?int $numerator = null,
+		public readonly ?int $denominator = null,
+		public readonly string $symbol = '',
+		public readonly string $customLabel = '',
+		public readonly bool $isPrimary = true,
 	) {
 	}
 }

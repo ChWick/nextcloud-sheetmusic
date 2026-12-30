@@ -494,6 +494,7 @@ class SongController extends OCSController {
 			'externalIds' => $this->extractOptionalJsonArrayParam('externalIds', 'external_ids'),
 			'workNumbers' => $this->extractOptionalJsonArrayParam('workNumbers', 'work_numbers'),
 			'musicalKeys' => $this->extractOptionalJsonArrayParam('musicalKeys', 'musical_keys'),
+			'timeSignatures' => $this->extractOptionalJsonArrayParam('timeSignatures', 'time_signatures'),
 		];
 	}
 

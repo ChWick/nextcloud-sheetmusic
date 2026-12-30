@@ -177,6 +177,7 @@ class SongService {
 		?array $externalIds = null,
 		?array $workNumbers = null,
 		?array $musicalKeys = null,
+		?array $timeSignatures = null,
 	): ?LibraryData {
 		$title = trim($title);
 		if ($title === '') {
@@ -211,6 +212,7 @@ class SongService {
 			$songId = (int)$createdSong->id;
 
 			$resolvedKeyIds = $this->syncStructuredKeys($targetLibraryId, $songId, $musicalKeys, $keyIds);
+			$resolvedSignatureIds = $this->syncStructuredTimeSignatures($targetLibraryId, $songId, $timeSignatures, $signatureIds);
 
 			$this->setSongEntities($songId, $this->buildEntityMap(
 				$composerIds,
@@ -221,7 +223,7 @@ class SongService {
 				$resolvedKeyIds,
 				$tagIds,
 				$yearIds,
-				$signatureIds,
+				$resolvedSignatureIds,
 				$versionLabelIds,
 				$instrumentIds,
 				$arrangerIds,
@@ -299,6 +301,7 @@ class SongService {
 		?array $externalIds = null,
 		?array $workNumbers = null,
 		?array $musicalKeys = null,
+		?array $timeSignatures = null,
 	): ?LibraryData {
 		if ($title === '') {
 			return null;
@@ -323,6 +326,7 @@ class SongService {
 				$this->internalSongMapper->update($song);
 
 				$resolvedKeyIds = $this->syncStructuredKeys($targetLibraryId, $songId, $musicalKeys, $keyIds);
+				$resolvedSignatureIds = $this->syncStructuredTimeSignatures($targetLibraryId, $songId, $timeSignatures, $signatureIds);
 
 				$this->setSongEntities($songId, $this->buildEntityMap(
 					$composerIds,
@@ -333,7 +337,7 @@ class SongService {
 					$resolvedKeyIds,
 					$tagIds,
 					$yearIds,
-					$signatureIds,
+					$resolvedSignatureIds,
 					$versionLabelIds,
 					$instrumentIds,
 					$arrangerIds,
@@ -811,6 +815,67 @@ class SongService {
 		}
 		try {
 			$store->setKeysForSong($libraryId, $songId, $names);
+		} catch (\Throwable) {
+			// Ignore if table not migrated in isolated unit test
+		}
+		return $cleanLegacyIds;
+	}
+
+	/**
+	 * @param array<mixed>|null $timeSignatures
+	 * @param array<int|string> $legacySignatureIds
+	 * @return list<int>
+	 */
+	private function syncStructuredTimeSignatures(int $libraryId, int $songId, ?array $timeSignatures, array $legacySignatureIds): array {
+		$cleanLegacyIds = array_values(array_unique(array_filter(array_map('intval', $legacySignatureIds), static fn (int $id): bool => $id > 0)));
+		try {
+			$store = new SongTimeSignatureStore($this->internalSongMapper->getDb());
+		} catch (\Throwable) {
+			return $cleanLegacyIds;
+		}
+
+		if ($timeSignatures !== null) {
+			try {
+				$saved = $store->setSignaturesForSong($libraryId, $songId, array_values($timeSignatures));
+			} catch (\Throwable) {
+				return $cleanLegacyIds;
+			}
+			$syncedEntityIds = [];
+			foreach ($saved as $entry) {
+				$canonical = $entry['name'];
+				if ($canonical === '') {
+					continue;
+				}
+				$existing = $this->internalEntityMapper->findByName($libraryId, 'signature', $canonical);
+				if ($existing !== null && $existing->id !== null) {
+					$syncedEntityIds[] = (int)$existing->id;
+				} else {
+					$created = $this->internalEntityMapper->insert(new InternalEntity(
+						id: null,
+						uuid: InternalEntity::generateUuid(),
+						libraryId: $libraryId,
+						type: 'signature',
+						name: $canonical,
+					));
+					if ($created->id !== null) {
+						$syncedEntityIds[] = (int)$created->id;
+					}
+				}
+			}
+			return array_values(array_unique($syncedEntityIds));
+		}
+
+		$names = [];
+		if ($cleanLegacyIds !== []) {
+			$entitiesById = $this->internalEntityMapper->findByIds($cleanLegacyIds);
+			foreach ($cleanLegacyIds as $sid) {
+				if (isset($entitiesById[$sid]) && trim($entitiesById[$sid]->name) !== '') {
+					$names[] = $entitiesById[$sid]->name;
+				}
+			}
+		}
+		try {
+			$store->setSignaturesForSong($libraryId, $songId, $names);
 		} catch (\Throwable) {
 			// Ignore if table not migrated in isolated unit test
 		}

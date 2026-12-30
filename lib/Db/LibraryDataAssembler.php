@@ -12,7 +12,9 @@ namespace OCA\SheetMusic\Db;
 use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\EntityMetadataStore;
 use OCA\SheetMusic\Service\PublicDomain\MusicalKeyNormalizer;
+use OCA\SheetMusic\Service\PublicDomain\TimeSignatureNormalizer;
 use OCA\SheetMusic\Service\SongKeyStore;
+use OCA\SheetMusic\Service\SongTimeSignatureStore;
 use OCA\SheetMusic\Service\SublibraryService;
 use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
@@ -20,6 +22,7 @@ use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsSignature;
 use OCA\SheetMusic\Util\SongAudioPageTurnCues;
 use OCA\SheetMusic\Util\SongProvenance;
 use OCA\SheetMusic\Util\SongReferenceLinks;
@@ -198,6 +201,8 @@ class LibraryDataAssembler {
 		$attributes = (new InternalSongAttributeMapper($this->db))->findAllForSong($sid);
 		$structuredKeys = $this->loadSongKeys($sid);
 		$entitiesByType['key'] = $this->resolveSongKeyDtos($structuredKeys, $entitiesByType['key'] ?? [], []);
+		$structuredSignatures = $this->loadSongSignatures($sid);
+		$entitiesByType['signature'] = $this->resolveSongSignatureDtos($structuredSignatures, $entitiesByType['signature'] ?? [], []);
 
 		return $this->buildMobileSheetsSong(
 			$internalSong,
@@ -324,6 +329,7 @@ class LibraryDataAssembler {
 		$songClustersBySongId = (new InternalSongClusterMapper($this->db))->findAllClusterIdsForLibrary($libraryId);
 		$attributesBySongId = (new InternalSongAttributeMapper($this->db))->findAllForLibrary($libraryId);
 		$songKeysMap = $this->loadLibrarySongKeysMap($libraryId);
+		$songSignaturesMap = $this->loadLibrarySongSignaturesMap($libraryId);
 
 		$keyEntityIdByName = [];
 		foreach ($groupedEntities['key'] ?? [] as $kObj) {
@@ -331,6 +337,16 @@ class LibraryDataAssembler {
 				$normName = MusicalKeyNormalizer::normalize($kObj->name);
 				if ($normName !== '' && !isset($keyEntityIdByName[strtolower($normName)])) {
 					$keyEntityIdByName[strtolower($normName)] = $kObj->id;
+				}
+			}
+		}
+
+		$sigEntityIdByName = [];
+		foreach ($groupedEntities['signature'] ?? [] as $sObj) {
+			if ($sObj instanceof MobileSheetsSignature) {
+				$normName = TimeSignatureNormalizer::normalize($sObj->name);
+				if ($normName !== '' && !isset($sigEntityIdByName[strtolower($normName)])) {
+					$sigEntityIdByName[strtolower($normName)] = $sObj->id;
 				}
 			}
 		}
@@ -357,6 +373,11 @@ class LibraryDataAssembler {
 				$songKeysMap[$sid] ?? [],
 				$resolvedEntities['key'] ?? [],
 				$keyEntityIdByName,
+			);
+			$resolvedEntities['signature'] = $this->resolveSongSignatureDtos(
+				$songSignaturesMap[$sid] ?? [],
+				$resolvedEntities['signature'] ?? [],
+				$sigEntityIdByName,
 			);
 
 			$resultSongs[] = $this->buildMobileSheetsSong(
@@ -393,6 +414,7 @@ class LibraryDataAssembler {
 		}
 
 		$enrichedLibraryKeys = $this->enrichAndSortLibraryKeys($groupedEntities['key'] ?? [], $resultSongs);
+		$enrichedLibrarySignatures = $this->enrichAndSortLibrarySignatures($groupedEntities['signature'] ?? [], $resultSongs);
 
 		return new LibraryData(
 			songs: $resultSongs,
@@ -404,7 +426,7 @@ class LibraryDataAssembler {
 			keys: $enrichedLibraryKeys,
 			tags: $groupedEntities['tag'] ?? [],
 			years: $groupedEntities['year'] ?? [],
-			signatures: $groupedEntities['signature'] ?? [],
+			signatures: $enrichedLibrarySignatures,
 			versionLabels: $groupedEntities['versionlabel'] ?? [],
 			arrangers: $groupedEntities['arranger'] ?? [],
 			voices: $mergedVoices,
@@ -595,6 +617,149 @@ class LibraryDataAssembler {
 		usort($list, static fn (MobileSheetsKey $a, MobileSheetsKey $b): int => MusicalKeyNormalizer::compareStructured(
 			['accidentals' => $a->accidentals, 'mode' => $a->mode, 'customLabel' => $a->customLabel, 'name' => $a->name],
 			['accidentals' => $b->accidentals, 'mode' => $b->mode, 'customLabel' => $b->customLabel, 'name' => $b->name],
+		));
+		return $list;
+	}
+
+	/**
+	 * @return array<int, list<array{id: int, numerator: ?int, denominator: ?int, symbol: string, customLabel: string, sortOrder: int, name: string}>>
+	 */
+	private function loadLibrarySongSignaturesMap(int $libraryId): array {
+		try {
+			return (new SongTimeSignatureStore($this->db))->getSignaturesMapForLibrary($libraryId);
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
+	/**
+	 * @return list<array{id: int, numerator: ?int, denominator: ?int, symbol: string, customLabel: string, sortOrder: int, name: string}>
+	 */
+	private function loadSongSignatures(int $songId): array {
+		try {
+			return (new SongTimeSignatureStore($this->db))->getSignaturesForSong($songId);
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
+	/**
+	 * @param list<array{id: int, numerator: ?int, denominator: ?int, symbol: string, customLabel: string, sortOrder: int, name: string}> $structuredSignatures
+	 * @param list<mixed> $legacySigDtos
+	 * @param array<string, int> $sigEntityIdByName
+	 * @return list<MobileSheetsSignature>
+	 */
+	private function resolveSongSignatureDtos(array $structuredSignatures, array $legacySigDtos, array $sigEntityIdByName): array {
+		$legacyIdByName = $sigEntityIdByName;
+		foreach ($legacySigDtos as $dto) {
+			if ($dto instanceof MobileSheetsSignature) {
+				$norm = strtolower(TimeSignatureNormalizer::normalize($dto->name));
+				if ($norm !== '' && !isset($legacyIdByName[$norm])) {
+					$legacyIdByName[$norm] = $dto->id;
+				}
+			}
+		}
+
+		if ($structuredSignatures !== []) {
+			$out = [];
+			foreach ($structuredSignatures as $idx => $row) {
+				$normKey = strtolower($row['name']);
+				$resolvedId = $legacyIdByName[$normKey] ?? $row['id'];
+				$out[] = new MobileSheetsSignature(
+					id: $resolvedId,
+					name: $row['name'],
+					numerator: $row['numerator'],
+					denominator: $row['denominator'],
+					symbol: $row['symbol'],
+					customLabel: $row['customLabel'],
+					isPrimary: $idx === 0,
+				);
+			}
+			return $out;
+		}
+
+		$out = [];
+		foreach ($legacySigDtos as $idx => $dto) {
+			if (!$dto instanceof MobileSheetsSignature) {
+				continue;
+			}
+			$parsed = TimeSignatureNormalizer::parse($dto->name);
+			$out[] = new MobileSheetsSignature(
+				id: $dto->id,
+				name: $parsed['canonicalName'] !== '' ? $parsed['canonicalName'] : $dto->name,
+				numerator: $parsed['numerator'],
+				denominator: $parsed['denominator'],
+				symbol: $parsed['symbol'],
+				customLabel: $parsed['customLabel'],
+				isPrimary: $idx === 0,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * @param list<mixed> $librarySignatures
+	 * @param list<Song> $songs
+	 * @return list<MobileSheetsSignature>
+	 */
+	private function enrichAndSortLibrarySignatures(array $librarySignatures, array $songs): array {
+		$bySig = [];
+		foreach ($librarySignatures as $sObj) {
+			if (!$sObj instanceof MobileSheetsSignature) {
+				continue;
+			}
+			$parsed = TimeSignatureNormalizer::parse($sObj->name);
+			$canonical = $parsed['canonicalName'] !== '' ? $parsed['canonicalName'] : $sObj->name;
+			$dedup = SongTimeSignatureStore::identityKey([
+				'numerator' => $parsed['numerator'],
+				'denominator' => $parsed['denominator'],
+				'symbol' => $parsed['symbol'],
+				'customLabel' => $parsed['customLabel'],
+				'name' => $canonical,
+			]);
+			if (!isset($bySig[$dedup])) {
+				$bySig[$dedup] = new MobileSheetsSignature(
+					id: $sObj->id,
+					name: $canonical,
+					numerator: $parsed['numerator'],
+					denominator: $parsed['denominator'],
+					symbol: $parsed['symbol'],
+					customLabel: $parsed['customLabel'],
+					isPrimary: true,
+				);
+			}
+		}
+
+		foreach ($songs as $song) {
+			foreach ($song->signatures as $sObj) {
+				if (!$sObj instanceof MobileSheetsSignature) {
+					continue;
+				}
+				$dedup = SongTimeSignatureStore::identityKey([
+					'numerator' => $sObj->numerator,
+					'denominator' => $sObj->denominator,
+					'symbol' => $sObj->symbol,
+					'customLabel' => $sObj->customLabel,
+					'name' => $sObj->name,
+				]);
+				if (!isset($bySig[$dedup])) {
+					$bySig[$dedup] = new MobileSheetsSignature(
+						id: $sObj->id,
+						name: $sObj->name,
+						numerator: $sObj->numerator,
+						denominator: $sObj->denominator,
+						symbol: $sObj->symbol,
+						customLabel: $sObj->customLabel,
+						isPrimary: true,
+					);
+				}
+			}
+		}
+
+		$list = array_values($bySig);
+		usort($list, static fn (MobileSheetsSignature $a, MobileSheetsSignature $b): int => TimeSignatureNormalizer::compareStructured(
+			['numerator' => $a->numerator, 'denominator' => $a->denominator, 'symbol' => $a->symbol, 'customLabel' => $a->customLabel, 'name' => $a->name],
+			['numerator' => $b->numerator, 'denominator' => $b->denominator, 'symbol' => $b->symbol, 'customLabel' => $b->customLabel, 'name' => $b->name],
 		));
 		return $list;
 	}

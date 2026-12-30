@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\SheetMusic\Db;
 
 use OCA\SheetMusic\Service\SongKeyStore;
+use OCA\SheetMusic\Service\SongTimeSignatureStore;
 use OCA\SheetMusic\Service\SublibraryService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\IRootFolder;
@@ -327,6 +328,7 @@ class InternalSongMapper {
 			(new InternalSongClusterMapper($this->db))->removeSongFromAllClusters($id);
 			try {
 				(new SongKeyStore($this->db))->deleteForSong($id);
+				(new SongTimeSignatureStore($this->db))->deleteForSong($id);
 			} catch (\Throwable) {
 				// Ignore if table has not been migrated in isolated schema test
 			}
