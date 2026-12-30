@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Arranger, Artist, Book, Work, Composer, CreatedSongData, Tag, Genre, Key, LibraryData, MidiCommand, Signature, Song, SongFile, SongPrefill, VersionLabel, Voice, Year } from '../types/song'
+import type { Arranger, Artist, Book, Work, Composer, CreatedSongData, Tag, Genre, Key, LibraryData, Signature, Song, SongFile, SongPrefill, VersionLabel, Voice, Year } from '../types/song'
 
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
@@ -9,10 +9,9 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { apiPost } from '../api/client'
 import { describeRequestFailure } from '../utils/api'
 import { getPdfFiles } from '../utils/file'
-import { buildResolvedBookNumbers, buildResolvedWorkNumbers, createEntityTag, createNamedTag, getWorkNumberKey, hydrateBookNumbers, hydrateWorkNumbers, matchSelected, prefillByName, resolveSongEntityIds } from './song-editor/entity-utils'
 import { useSongEditorFiles } from './song-editor/useSongEditorFiles'
-import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { useSongFormState } from './song-editor/useSongFormState'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
@@ -31,7 +30,6 @@ import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import BookMetaDialog from './entities/BookMetaDialog.vue'
 import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { useSongEditorEntityDialogs } from '../composables/useEntityMetaMutations'
-import { incrementWorkPartNumber } from '../utils/work-meta'
 
 const props = withDefaults(
 	defineProps<{
@@ -99,82 +97,76 @@ const saveActionLabel = computed(() => (isNewSong.value
 
 const sourceSong = computed(() => props.song ?? props.duplicateSong)
 
-const createComposerTag = (name: string) => createNamedTag(props.composers)(name)
-const createBookTag = (title: string) => createEntityTag(props.books, (book) => book.title, (t) => ({ title: t }))(title)
-const createWorkTag = (name: string) => createNamedTag(props.works)(name)
-const createArtistTag = (name: string) => createNamedTag(props.artists)(name)
-const createGenreTag = (name: string) => createNamedTag(props.genres)(name)
-const createKeyTag = (name: string) => createNamedTag(props.keys)(name)
-const createTagOption = (name: string) => createNamedTag(props.tags)(name)
-const createYearTag = (name: string) => createNamedTag(props.years)(name)
-const createSignatureTag = (name: string) => createNamedTag(props.signatures)(name)
-const createVersionLabelTag = (name: string) => createNamedTag(props.versionLabels)(name)
-const createVoiceTag = (name: string) => createNamedTag(props.voices)(name)
-const createArrangerTag = (name: string) => createNamedTag(props.arrangers)(name)
-
-const title = ref(sourceSong.value?.title ?? props.prefill?.title ?? '')
-const selectedComposers = ref<Array<Composer | { name: string, id?: number }>>(
-	sourceSong.value
-		? matchSelected(props.composers, sourceSong.value.composers)
-		: prefillByName(props.prefill?.composers, props.composers, (composer) => composer.name, createComposerTag),
-)
-const selectedBooks = ref<Array<Book | { title: string, id?: number }>>(
-	sourceSong.value
-		? matchSelected(props.books, sourceSong.value.books)
-		: prefillByName(props.prefill?.books, props.books, (book) => book.title, createBookTag),
-)
-const selectedWorks = ref<Array<Work | { name: string, id?: number }>>(
-	sourceSong.value
-		? matchSelected(props.works, sourceSong.value.works)
-		: prefillByName(props.prefill?.works, props.works, (collection) => collection.name, createWorkTag),
-)
-const selectedArtists = ref<Array<Artist | { name: string, id?: number }>>(
-	sourceSong.value
-		? matchSelected(props.artists, sourceSong.value.artists)
-		: prefillByName(props.prefill?.artists, props.artists, (artist) => artist.name, createArtistTag),
-)
-const selectedGenres = ref<Array<Genre | { name: string, id?: number }>>(matchSelected(props.genres, sourceSong.value?.genres))
-const selectedKeys = ref<Array<Key | { name: string, id?: number }>>(matchSelected(props.keys, sourceSong.value?.keys))
-const selectedTags = ref<Array<Tag | { name: string, id?: number }>>(matchSelected(props.tags, sourceSong.value?.tags))
-const selectedYears = ref<Array<Year | { name: string, id?: number }>>(matchSelected(props.years, sourceSong.value?.years))
-const selectedSignatures = ref<Array<Signature | { name: string, id?: number }>>(matchSelected(props.signatures, sourceSong.value?.signatures))
-const selectedVersionLabels = ref<Array<VersionLabel | { name: string, id?: number }>>(matchSelected(props.versionLabels, sourceSong.value?.versionLabels))
-const selectedVoices = ref<Array<Voice | { name: string, id?: number }>>(matchSelected(props.voices, sourceSong.value?.voices))
-const selectedArrangers = ref<Array<Arranger | { name: string, id?: number }>>(matchSelected(props.arrangers, sourceSong.value?.arrangers))
-
-const opus = ref<string>(sourceSong.value?.opus ?? '')
-const catalogNumber = ref<string>(sourceSong.value?.catalogNumber ?? '')
-const songNumber = ref<string>(sourceSong.value?.songNumber ?? '')
-const bookNumbers = ref<Record<string, string>>(hydrateBookNumbers(sourceSong.value?.books))
-const workNumbers = ref<Record<string, string>>(hydrateWorkNumbers(sourceSong.value?.works))
-const stars = ref<number | null>(sourceSong.value?.stars || null)
-const difficulty = ref<number | null>(sourceSong.value?.difficulty || null)
-const duration = ref<number | null>(sourceSong.value?.duration || null)
-const keywords = ref<string>(sourceSong.value?.keywords ?? '')
-const publisher = ref<string>(sourceSong.value?.publisher ?? '')
-const proId = ref<string>(sourceSong.value?.proId ?? '')
-const medleyContents = ref<string>(sourceSong.value?.medleyContents ?? '')
-const custom = ref<string>(sourceSong.value?.custom ?? '')
-const custom2 = ref<string>(sourceSong.value?.custom2 ?? '')
-const tempo = ref<number>(sourceSong.value?.tempos?.[0]?.tempo ?? 0)
-const notes = ref<Array<{ id?: number, note: string, title?: string }>>(
-	(sourceSong.value?.notes ?? []).map((n) => ({ note: n.note, title: n.title ?? '' })),
-)
-const bookmarks = ref<Array<{ id?: number, name: string, pageNum: number, endPage?: number | null, filePages?: Record<string, { pageNum: number, endPage?: number | null }> }>>(
-	(sourceSong.value?.bookmarks ?? []).map((b) => ({
-		...(props.song ? { id: b.id } : {}),
-		name: b.name,
-		pageNum: b.pageNum,
-		endPage: b.endPage ?? null,
-		filePages: b.filePages ? { ...b.filePages } : undefined,
-	})),
-)
-const audioFiles = ref<Array<{ id?: number, title?: string, file: string }>>(
-	(sourceSong.value?.audioFiles ?? []).map((a) => ({ title: a.title, file: a.file })),
-)
-const midiCommands = ref<MidiCommand[]>(
-	(sourceSong.value?.midiCommands ?? []).map((c) => ({ ...c })),
-)
+const {
+	title,
+	selectedComposers,
+	selectedBooks,
+	selectedWorks,
+	selectedArtists,
+	selectedGenres,
+	selectedKeys,
+	selectedTags,
+	selectedYears,
+	selectedSignatures,
+	selectedVersionLabels,
+	selectedVoices,
+	selectedArrangers,
+	opus,
+	catalogNumber,
+	bookNumbers,
+	workNumbers,
+	stars,
+	difficulty,
+	duration,
+	keywords,
+	publisher,
+	proId,
+	medleyContents,
+	custom,
+	custom2,
+	tempo,
+	notes,
+	bookmarks,
+	audioFiles,
+	midiCommands,
+	createComposerTag,
+	createBookTag,
+	createWorkTag,
+	createArtistTag,
+	createGenreTag,
+	createKeyTag,
+	createTagOption,
+	createYearTag,
+	createSignatureTag,
+	createVersionLabelTag,
+	createVoiceTag,
+	createArrangerTag,
+	hydrateFromSong,
+	applyAsyncWorkPrefill,
+	resetForNextInWork,
+	resolveEntityIds,
+	assembleSavePayload,
+	getFormSnapshotData,
+} = useSongFormState({
+	getLibraryId: () => props.libraryId,
+	getCatalogs: () => ({
+		composers: props.composers,
+		books: props.books,
+		works: props.works,
+		artists: props.artists,
+		genres: props.genres,
+		keys: props.keys,
+		tags: props.tags,
+		years: props.years,
+		signatures: props.signatures,
+		versionLabels: props.versionLabels,
+		voices: props.voices,
+		arrangers: props.arrangers,
+	}),
+	initialSong: sourceSong.value,
+	initialPrefill: props.prefill,
+	preserveChildIds: () => Boolean(props.song),
+})
 const activeTab = ref<'info' | 'files' | 'notes' | 'midi'>('info')
 const catalogVoices = computed<Voice[]>(() => props.voices ?? [])
 
@@ -217,12 +209,7 @@ watch(
 	() => [props.prefill, props.works, props.composers] as const,
 	([nextPrefill]) => {
 		if (!isNewSong.value || props.duplicateSong || !nextPrefill) return
-		if (selectedWorks.value.length === 0 && nextPrefill.works?.length) {
-			selectedWorks.value = prefillByName(nextPrefill.works, props.works, (w) => w.name, createWorkTag)
-		}
-		if (selectedComposers.value.length === 0 && nextPrefill.composers?.length) {
-			selectedComposers.value = prefillByName(nextPrefill.composers, props.composers, (c) => c.name, createComposerTag)
-		}
+		applyAsyncWorkPrefill(nextPrefill)
 	},
 )
 
@@ -261,46 +248,8 @@ const filesTabCount = computed(() => currentFiles.value.length + pendingAddition
 const notesTabCount = computed(() => notes.value.length + bookmarks.value.length)
 const midiTabCount = computed(() => midiCommands.value.length)
 
-function serializeEntityList(items: ReadonlyArray<{ id?: number; name?: string; title?: string }>): string[] {
-	return items.map((item) =>
-		typeof item.id === 'number' && item.id > 0
-			? `id:${item.id}`
-			: `label:${(item.title ?? item.name ?? '').trim().toLocaleLowerCase()}`,
-	)
-}
-
 const currentFormSnapshot = computed(() => JSON.stringify({
-	title: title.value,
-	composers: serializeEntityList(selectedComposers.value),
-	books: serializeEntityList(selectedBooks.value),
-	works: serializeEntityList(selectedWorks.value),
-	artists: serializeEntityList(selectedArtists.value),
-	genres: serializeEntityList(selectedGenres.value),
-	keys: serializeEntityList(selectedKeys.value),
-	tags: serializeEntityList(selectedTags.value),
-	years: serializeEntityList(selectedYears.value),
-	signatures: serializeEntityList(selectedSignatures.value),
-	versionLabels: serializeEntityList(selectedVersionLabels.value),
-	voices: serializeEntityList(selectedVoices.value),
-	arrangers: serializeEntityList(selectedArrangers.value),
-	opus: opus.value,
-	catalogNumber: catalogNumber.value,
-	bookNumbers: bookNumbers.value,
-	workNumbers: workNumbers.value,
-	stars: stars.value,
-	difficulty: difficulty.value,
-	duration: duration.value,
-	keywords: keywords.value,
-	publisher: publisher.value,
-	proId: proId.value,
-	medleyContents: medleyContents.value,
-	custom: custom.value,
-	custom2: custom2.value,
-	tempo: tempo.value,
-	notes: notes.value,
-	bookmarks: bookmarks.value,
-	audioFiles: audioFiles.value,
-	midiCommands: midiCommands.value,
+	...getFormSnapshotData(),
 	pendingDeleteCount: pendingDeleteFiles.value.length,
 	pendingDetachCount: pendingDetachFiles.value.length,
 	pendingAdditionCount: pendingAdditions.value.length,
@@ -370,21 +319,6 @@ function handleReverted(data: LibraryData) {
 	})
 }
 
-const selectedEntitiesByProp: Record<SongEntityProp, Ref<Array<{ id?: number, name?: string, title?: string }>>> = {
-	composers: selectedComposers,
-	books: selectedBooks,
-	works: selectedWorks,
-	artists: selectedArtists,
-	genres: selectedGenres,
-	keys: selectedKeys,
-	tags: selectedTags,
-	years: selectedYears,
-	signatures: selectedSignatures,
-	versionLabels: selectedVersionLabels,
-	voices: selectedVoices,
-	arrangers: selectedArrangers,
-}
-
 watch(
 	sourceSong,
 	(newSong, previousSong) => {
@@ -397,47 +331,7 @@ watch(
 		}
 		allowNextSameSongHydration.value = false
 
-		title.value = newSong?.title ?? ''
-		for (const col of ENTITY_COLUMNS) {
-			selectedEntitiesByProp[col.songProp].value = matchSelected(
-				(props[col.songProp] ?? []) as Array<{ id: number }>,
-				newSong?.[col.songProp] as Array<{ id: number }> | undefined,
-			)
-		}
-		opus.value = newSong?.opus ?? ''
-		catalogNumber.value = newSong?.catalogNumber ?? ''
-		songNumber.value = newSong?.songNumber ?? ''
-		bookNumbers.value = hydrateBookNumbers(newSong?.books)
-		workNumbers.value = hydrateWorkNumbers(newSong?.works)
-		stars.value = newSong?.stars || null
-		difficulty.value = newSong?.difficulty || null
-		duration.value = newSong?.duration || null
-		keywords.value = newSong?.keywords ?? ''
-		publisher.value = newSong?.publisher ?? ''
-		proId.value = newSong?.proId ?? ''
-		medleyContents.value = newSong?.medleyContents ?? ''
-		custom.value = newSong?.custom ?? ''
-		custom2.value = newSong?.custom2 ?? ''
-		tempo.value = newSong?.tempos?.[0]?.tempo ?? 0
-		notes.value = (newSong?.notes ?? []).map((n) => ({
-			...(props.song ? { id: n.id } : {}),
-			note: n.note,
-			title: n.title ?? '',
-		}))
-		bookmarks.value = (newSong?.bookmarks ?? []).map((b) => ({
-			...(props.song ? { id: b.id } : {}),
-			name: b.name,
-			pageNum: b.pageNum,
-			endPage: b.endPage ?? null,
-			filePages: b.filePages ? { ...b.filePages } : undefined,
-		}))
-		audioFiles.value = (newSong?.audioFiles ?? []).map((a) => ({
-			...(props.song ? { id: a.id } : {}),
-			title: a.title,
-			file: a.file,
-		}))
-		midiCommands.value = (newSong?.midiCommands ?? []).map((c) => ({ ...c }))
-
+		hydrateFromSong(newSong ?? null)
 		syncFilesOnSongChange(newSong, previousSong)
 		markClean()
 	},
@@ -472,58 +366,10 @@ async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 			await Promise.all(pendingRemovals.map((runRemoval) => runRemoval()))
 		}
 
-		const entityIds = await resolveSongEntityIds(
-			ENTITY_COLUMNS.map((col) => ({
-				idField: col.idField,
-				endpoint: col.endpoint as any,
-				labelField: col.nameKey,
-				selected: selectedEntitiesByProp[col.songProp].value,
-				options: (props[col.songProp] ?? []) as Array<{ id: number, name?: string, title?: string }>,
-			})),
-			async (endpoint, labelField, label) => {
-				const response = await apiPost(endpoint, {
-					libraryId: props.libraryId,
-					[labelField]: label,
-				})
-				return response.data.ocs.data.id
-			},
-		)
-
-		const resolvedBookNumbers = buildResolvedBookNumbers(
-			selectedBooks.value,
-			entityIds.bookIds,
-			bookNumbers.value,
-		)
-		const resolvedWorkNumbers = buildResolvedWorkNumbers(
-			selectedWorks.value,
-			entityIds.workIds,
-			workNumbers.value,
-		)
-
-		const payload = {
-			libraryId: props.libraryId,
-			title: title.value.trim(),
-			...entityIds,
-			bookNumbers: resolvedBookNumbers,
-			...(entityIds.workIds.length > 0 ? { workNumbers: resolvedWorkNumbers } : {}),
-			opus: opus.value.trim(),
-			catalogNumber: catalogNumber.value.trim(),
-			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',
-			stars: Number(stars.value) > 0 ? Number(stars.value) : null,
-			difficulty: Number(difficulty.value) > 0 ? Number(difficulty.value) : null,
-			duration: Number(duration.value) > 0 ? Number(duration.value) : null,
-			keywords: keywords.value.trim(),
-			publisher: publisher.value.trim(),
-			proId: proId.value.trim(),
-			medleyContents: medleyContents.value.trim(),
-			custom: custom.value.trim(),
-			custom2: custom2.value.trim(),
-			notes: notes.value.filter((n) => n.note.trim() !== '' || (n.title && n.title.trim() !== '')),
-			tempos: Number(tempo.value) > 0 ? [Number(tempo.value)] : [],
-			bookmarks: bookmarks.value.filter((b) => b.name.trim() !== ''),
-			audioFiles: audioFiles.value.filter((a) => a.file.trim() !== ''),
-			midiCommands: midiCommands.value,
-		}
+		const entityIds = await resolveEntityIds()
+		const { payload, resolvedWorkNumbers } = assembleSavePayload(entityIds, {
+			includeAudioFiles: true,
+		})
 		const response = existingSong
 			? await apiPost('/api/songs/{id}', payload, { pathParams: { id: existingSong.id } })
 			: await apiPost('/api/songs', payload)
@@ -541,35 +387,10 @@ async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 			const savedWork = data.works?.find((w) => w.id === savedWorkId) ?? selectedWorks.value[0]
 			const savedWorkName = savedWork?.name ?? ''
 			const prevPart = savedWorkId ? (resolvedWorkNumbers[savedWorkId] ?? '') : ''
-			const nextPart = incrementWorkPartNumber(prevPart)
 
 			// Reset song-specific fields while keeping the Work, Composers, and incremented part number
-			title.value = ''
-			opus.value = ''
-			catalogNumber.value = ''
-			songNumber.value = ''
-			stars.value = null
-			difficulty.value = null
-			duration.value = null
-			keywords.value = ''
-			medleyContents.value = ''
-			custom.value = ''
-			custom2.value = ''
-			tempo.value = 0
-			notes.value = []
-			bookmarks.value = []
-			audioFiles.value = []
-			midiCommands.value = []
+			resetForNextInWork(savedWork, prevPart, entityIds.composerIds, data.composers)
 			syncFilesOnSongChange(null, null)
-
-			if (savedWork) {
-				selectedWorks.value = [savedWork]
-				const wKey = getWorkNumberKey(savedWork)
-				workNumbers.value = nextPart ? { [wKey]: nextPart } : {}
-			}
-			if (entityIds.composerIds.length > 0 && data.composers) {
-				selectedComposers.value = data.composers.filter((c) => entityIds.composerIds.includes(c.id))
-			}
 
 			const nextMsg = savedWorkName
 				? t('sheetmusic', 'Saved "{title}". Ready for next piece in "{work}".', { title: songTitle, work: savedWorkName }, { escape: false })
@@ -716,7 +537,6 @@ defineExpose({
 					v-model:selected-arrangers="selectedArrangers"
 					v-model:opus="opus"
 					v-model:catalog-number="catalogNumber"
-					v-model:song-number="songNumber"
 					v-model:book-numbers="bookNumbers"
 					v-model:work-numbers="workNumbers"
 					v-model:stars="stars"
