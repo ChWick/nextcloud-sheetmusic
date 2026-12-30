@@ -6,6 +6,7 @@ import type {
 	Bookmark,
 	Work,
 	Composer,
+	EntityType,
 	Tag,
 	Genre,
 	Key,
@@ -108,6 +109,7 @@ const emit = defineEmits<{
 	updated: [data: LibraryData]
 	deleted: [data: LibraryData | undefined, songId: number]
 	'select-song': [song: Song]
+	'filter-entity': [entityType: EntityType, entityId: number]
 }>()
 
 ensurePdfJsWorker()
@@ -576,7 +578,10 @@ defineExpose({
 						@updated="handleUpdated"
 						@cancel="isEditing = false" />
 					<div v-else :class="$style.heroMetaBlock">
-						<SongViewerMetadata :song="song" :all-songs="allSongs" />
+						<SongViewerMetadata
+							:song="song"
+							:all-songs="allSongs"
+							@filter-entity="(entityType, entityId) => emit('filter-entity', entityType, entityId)" />
 					</div>
 				</div>
 

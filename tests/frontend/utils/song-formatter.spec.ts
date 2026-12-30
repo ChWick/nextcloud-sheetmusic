@@ -266,4 +266,29 @@ describe('song-formatter utilities', () => {
 		const sorted = sortSongs([a, c], 'songNumber', 'asc')
 		expect(sorted.map(s => s.id)).toEqual([3, 1])
 	})
+
+	it('sorts songs naturally by work name and per-song partNumber (No. 1, No. 2, No. 10) and puts songs without a work last', () => {
+		const songs: Song[] = [
+			{ id: 1, title: 'Standalone Song' },
+			{ id: 2, title: 'Rast', works: [{ id: 10, name: 'Winterreise', partNumber: 'No. 10' }] },
+			{ id: 3, title: 'Die Wetterfahne', works: [{ id: 10, name: 'Winterreise', partNumber: 'No. 2' }] },
+			{ id: 4, title: 'Gute Nacht', works: [{ id: 10, name: 'Winterreise', partNumber: 'No. 1' }] },
+			{ id: 5, title: 'Unnumbered Piece', works: [{ id: 10, name: 'Winterreise' }] },
+			{ id: 6, title: 'Der Vogelfänger', works: [{ id: 11, name: 'Die Zauberflöte', partNumber: 'Act I, No. 2' }] },
+		]
+
+		expect(sortSongs(songs, 'work', 'asc').map((s) => s.id)).toEqual([6, 4, 3, 2, 5, 1])
+		expect(sortSongs(songs, 'work', 'desc').map((s) => s.id)).toEqual([2, 3, 4, 5, 6, 1])
+	})
+
+	it('sorts by opus and catalogNumber using effective values inherited from works', () => {
+		const songs: Song[] = [
+			{ id: 1, title: 'No Opus' },
+			{ id: 2, title: 'Winterreise No. 1', works: [{ id: 10, name: 'Winterreise', opus: 'Op. 89', catalogNumber: 'D. 911' }] },
+			{ id: 3, title: 'Müllerin No. 1', works: [{ id: 11, name: 'Die schöne Müllerin', opus: 'Op. 25', catalogNumber: 'D. 795' }] },
+		]
+
+		expect(sortSongs(songs, 'opus', 'asc').map((s) => s.id)).toEqual([3, 2, 1])
+		expect(sortSongs(songs, 'catalogNumber', 'asc').map((s) => s.id)).toEqual([3, 2, 1])
+	})
 })

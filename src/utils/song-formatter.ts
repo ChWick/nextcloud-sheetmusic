@@ -1,6 +1,6 @@
 import type { Book, Bookmark, Song } from '../types/song'
 import { naturalCompare } from './string'
-import { formatWorkWithPart } from './work-meta'
+import { formatWorkWithPart, getEffectiveSongCatalogNumber, getEffectiveSongOpus } from './work-meta'
 
 function formatNamedEntities<T>(
 	items?: T[] | null,
@@ -321,6 +321,7 @@ export function sortSongs(
 	sortKey: SortKey,
 	sortOrder: SortOrder,
 	activeBookId?: number | null,
+	activeWorkId?: number | null,
 ): Song[] {
 	if (songs.length <= 1) {
 		return [...songs]
@@ -342,6 +343,43 @@ export function sortSongs(
 		const decorated = songs.map((song) => ({
 			song,
 			key: getSongNumberForBook(song, activeBookId, undefined, songsByCluster),
+		}))
+		decorated.sort((a, b) => {
+			if (a.key === '' && b.key !== '') return 1
+			if (b.key === '' && a.key !== '') return -1
+			return naturalCompare(a.key, b.key) * dir
+		})
+		return decorated.map((d) => d.song)
+	}
+
+	if (sortKey === 'work') {
+		const decorated = songs.map((song) => {
+			const works = song.works ?? []
+			const primary = (activeWorkId ? works.find((w) => w.id === activeWorkId) : undefined) ?? works[0]
+			return {
+				song,
+				workName: primary?.name?.trim() ?? '',
+				partNumber: primary?.partNumber?.trim() ?? '',
+			}
+		})
+		decorated.sort((a, b) => {
+			if (a.workName === '' && b.workName !== '') return 1
+			if (b.workName === '' && a.workName !== '') return -1
+			const workCmp = naturalCompare(a.workName, b.workName)
+			if (workCmp !== 0) return workCmp * dir
+			if (a.partNumber !== '' && b.partNumber === '') return -1
+			if (a.partNumber === '' && b.partNumber !== '') return 1
+			const partCmp = naturalCompare(a.partNumber, b.partNumber)
+			if (partCmp !== 0) return partCmp * dir
+			return naturalCompare(a.song.title, b.song.title) * dir
+		})
+		return decorated.map((d) => d.song)
+	}
+
+	if (sortKey === 'opus' || sortKey === 'catalogNumber') {
+		const decorated = songs.map((song) => ({
+			song,
+			key: sortKey === 'opus' ? getEffectiveSongOpus(song) : getEffectiveSongCatalogNumber(song),
 		}))
 		decorated.sort((a, b) => {
 			if (a.key === '' && b.key !== '') return 1

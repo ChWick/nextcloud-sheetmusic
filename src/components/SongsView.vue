@@ -102,7 +102,8 @@
       @modify-pdf="openModifyPdf"
       @saved="handleSaved"
       @updated="handleLibraryDataUpdate"
-      @deleted="handleDeleted" />
+      @deleted="handleDeleted"
+      @filter-entity="handleFilterEntityFromSong" />
   </div>
   <div v-else :class="$style.songsLayout">
   <div :class="[$style.songArea, standaloneCreate && $style.createSongArea]">
@@ -571,6 +572,14 @@ function openSongFromPreview() {
   });
 }
 
+function handleFilterEntityFromSong(entityType: string, entityId: number) {
+  router.push({
+    name: 'LibraryView',
+    params: { library: props.selectedLibrary, view: 'songs' },
+    query: { [entityType]: String(entityId) },
+  });
+}
+
 const isBatchAddToSetlistOpen = ref(false);
 const selectedSongIdSet = computed(() => new Set(selectedSongIds.value));
 const selectedSongs = computed(() =>
@@ -674,9 +683,12 @@ const filteredSongs = computed(() => filterBySmartCollection(
 const activeBookIdForSort = computed(() =>
   selectedBooks.value.length === 1 ? selectedBooks.value[0].id : null,
 );
+const activeWorkIdForSort = computed(() =>
+  selectedWorks.value.length === 1 ? selectedWorks.value[0].id : null,
+);
 const songGroupVisuals = computed(() => buildSongGroupVisuals(songs.value));
 const sortedSongs = computed(() => {
-  const base = sortSongs(filteredSongs.value, sortKey.value, sortOrder.value, activeBookIdForSort.value);
+  const base = sortSongs(filteredSongs.value, sortKey.value, sortOrder.value, activeBookIdForSort.value, activeWorkIdForSort.value);
   return groupRelatedSongs.value ? groupSongsByCluster(base) : base;
 });
 
