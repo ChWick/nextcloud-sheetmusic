@@ -5,10 +5,6 @@
  */
 
 import { translate as t } from '@nextcloud/l10n'
-import NcButton from '@nextcloud/vue/components/NcButton'
-import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
-import CloseIcon from 'vue-material-design-icons/Close.vue'
-import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { computed, ref } from 'vue'
 import type { Key } from '../../types/song'
 import {
@@ -19,8 +15,11 @@ import {
 	useKeyNotation,
 	type StructuredMusicalKey,
 } from '../../utils/musical-key'
-import ViewportPopover from '../ViewportPopover.vue'
-import MusicalKeyPopover, { type KeyPickerTarget } from './MusicalKeyPopover.vue'
+import MusicalKeyPopover from './MusicalKeyPopover.vue'
+import StructuredAttributePickerShell, {
+	type SecondaryChipEntry,
+	type StructuredPickerTarget,
+} from './StructuredAttributePickerShell.vue'
 
 export type KeySelectionItem = Partial<Key> & { name: string }
 
@@ -42,13 +41,14 @@ const emit = defineEmits<{
 const { notation } = useKeyNotation()
 
 const isOpen = ref(false)
-const pickerTarget = ref<KeyPickerTarget>('main')
+const pickerTarget = ref<StructuredPickerTarget>('main')
 const editingSecondaryIndex = ref<number | null>(null)
 const activeAccidentals = ref(0)
 
 const mainKey = computed<KeySelectionItem | null>(() => props.modelValue[0] ?? null)
 const secondaryKeys = computed<KeySelectionItem[]>(() => props.modelValue.slice(1))
 const mainKeyParsed = computed(() => parseMusicalKey(mainKey.value))
+
 const currentEditingParsed = computed(() => {
 	if (pickerTarget.value === 'main') return mainKeyParsed.value
 	if (pickerTarget.value === 'edit-secondary' && editingSecondaryIndex.value !== null) {
@@ -56,6 +56,17 @@ const currentEditingParsed = computed(() => {
 	}
 	return null
 })
+
+const secondaryChipItems = computed<SecondaryChipEntry[]>(() =>
+	secondaryKeys.value.map((secKey, idx) => {
+		const parsed = parseMusicalKey(secKey)
+		return {
+			key: `${keyIdentityString(secKey)}-${idx}`,
+			label: formatMusicalKey(secKey, notation.value),
+			badge: parsed && parsed.accidentals !== null ? formatKeyAccidentals(parsed.accidentals) : '',
+		}
+	}),
+)
 
 function buildKeySelectionItem(structured: StructuredMusicalKey): KeySelectionItem {
 	const normLower = structured.canonicalName.toLocaleLowerCase()
@@ -76,7 +87,7 @@ function buildKeySelectionItem(structured: StructuredMusicalKey): KeySelectionIt
 	}
 }
 
-function openPicker(target: KeyPickerTarget, secondaryIdx: number | null = null) {
+function openPicker(target: StructuredPickerTarget, secondaryIdx: number | null = null) {
 	if (props.disabled) return
 	pickerTarget.value = target
 	editingSecondaryIndex.value = target === 'edit-secondary' ? secondaryIdx : null
@@ -104,17 +115,14 @@ function applyStructuredKey(structured: StructuredMusicalKey) {
 		const targetPos = editingSecondaryIndex.value + 1
 		const replaced = props.modelValue.map((k, idx) => (idx === targetPos ? nextItem : k))
 		const seen = new Set<string>()
-		const deduped = replaced.filter((k) => {
+		emit('update:modelValue', replaced.filter((k) => {
 			const id = keyIdentityString(k)
 			if (seen.has(id)) return false
 			seen.add(id)
 			return true
-		})
-		emit('update:modelValue', deduped)
+		}))
 	} else {
-		const existing = props.modelValue.filter(
-			(k) => keyIdentityString(k) !== nextIdentity,
-		)
+		const existing = props.modelValue.filter((k) => keyIdentityString(k) !== nextIdentity)
 		emit('update:modelValue', [...existing, nextItem])
 	}
 	isOpen.value = false
@@ -143,191 +151,56 @@ function removeSecondaryKey(indexInSecondary: number) {
 </script>
 
 <template>
-	<div :class="$style.keyPicker" data-test="musical-key-picker">
-		<ViewportPopover
-			v-model:open="isOpen"
-			:class="$style.popoverHost"
-			pane-test-id="key-picker-popover"
-			:pane-class="$style.popoverPane"
-			:margin="8"
-			:gap="6"
-			teleport>
-			<template #trigger>
-				<div :class="$style.triggerStack">
-					<div :class="$style.mainRow">
-						<div :class="[$style.controlBox, isOpen && $style.controlBoxOpen, disabled && $style.controlBoxDisabled]">
-							<button
-								type="button"
-								:class="$style.mainTrigger"
-								:disabled="disabled"
-								:aria-label="label || t('sheetmusic', 'Key')"
-								:aria-expanded="isOpen && pickerTarget === 'main'"
-								data-test="key-picker-trigger"
-								@click.stop="isOpen && pickerTarget === 'main' ? (isOpen = false) : openPicker('main')">
-								<template v-if="mainKey">
-									<span :class="$style.mainKeyText" data-test="main-key-display">
-										{{ formatMusicalKey(mainKey, notation) }}
-									</span>
-									<span
-										v-if="mainKeyParsed && mainKeyParsed.accidentals !== null"
-										:class="$style.accidentalPill"
-										data-test="main-key-accidentals">
-										{{ formatKeyAccidentals(mainKeyParsed.accidentals) }}
-									</span>
-								</template>
-								<span v-else :class="$style.placeholder">
-									{{ t('sheetmusic', 'Select key…') }}
-								</span>
-								<ChevronDownIcon :size="18" :class="$style.chevronIcon" />
-							</button>
+	<StructuredAttributePickerShell
+		v-model:open="isOpen"
+		:has-main="Boolean(mainKey)"
+		:secondary-items="secondaryChipItems"
+		:is-main-expanded="isOpen && pickerTarget === 'main'"
+		:disabled="disabled"
+		:aria-label="label || t('sheetmusic', 'Key')"
+		:placeholder="t('sheetmusic', 'Select key…')"
+		:clear-title="t('sheetmusic', 'Clear key')"
+		:add-secondary-title="t('sheetmusic', 'Add secondary key (modulation / medley)')"
+		:edit-secondary-title="t('sheetmusic', 'Edit secondary key')"
+		:remove-secondary-title="t('sheetmusic', 'Remove secondary key')"
+		root-test-id="musical-key-picker"
+		trigger-test-id="key-picker-trigger"
+		clear-test-id="key-picker-clear"
+		add-secondary-test-id="add-secondary-key-btn"
+		secondary-list-test-id="secondary-keys-list"
+		secondary-chip-prefix="secondary-key-chip"
+		edit-secondary-prefix="edit-secondary-key"
+		remove-secondary-prefix="remove-secondary-key"
+		popover-test-id="key-picker-popover"
+		@toggle-main="isOpen && pickerTarget === 'main' ? (isOpen = false) : openPicker('main')"
+		@clear-main="clearMainKey"
+		@open-add-secondary="openPicker('add-secondary')"
+		@open-edit-secondary="openPicker('edit-secondary', $event)"
+		@remove-secondary="removeSecondaryKey">
+		<template #mainDisplay>
+			<span :class="$style.mainKeyText" data-test="main-key-display">
+				{{ formatMusicalKey(mainKey, notation) }}
+			</span>
+			<span
+				v-if="mainKeyParsed && mainKeyParsed.accidentals !== null"
+				:class="$style.accidentalPill"
+				data-test="main-key-accidentals">
+				{{ formatKeyAccidentals(mainKeyParsed.accidentals) }}
+			</span>
+		</template>
 
-							<button
-								v-if="mainKey && !disabled"
-								type="button"
-								:class="$style.clearBtn"
-								:title="t('sheetmusic', 'Clear key')"
-								:aria-label="t('sheetmusic', 'Clear key')"
-								data-test="key-picker-clear"
-								@click.stop="clearMainKey">
-								<CloseIcon :size="16" />
-							</button>
-						</div>
-
-						<NcButton
-							v-if="mainKey && !disabled"
-							type="button"
-							variant="tertiary"
-							:class="$style.addSecondaryBtn"
-							:title="t('sheetmusic', 'Add secondary key (modulation / medley)')"
-							:aria-label="t('sheetmusic', 'Add secondary key')"
-							data-test="add-secondary-key-btn"
-							@click.stop="openPicker('add-secondary')">
-							<template #icon>
-								<PlusIcon :size="20" />
-							</template>
-						</NcButton>
-					</div>
-
-					<div
-						v-if="secondaryKeys.length > 0"
-						:class="$style.secondaryRow"
-						data-test="secondary-keys-list">
-						<span :class="$style.secondaryLabel">{{ t('sheetmusic', 'Secondary:') }}</span>
-						<span
-							v-for="(secKey, idx) in secondaryKeys"
-							:key="`${keyIdentityString(secKey)}-${idx}`"
-							:class="$style.secondaryChip"
-							:data-test="`secondary-key-chip-${idx}`">
-							<button
-								type="button"
-								:class="$style.secondaryEditBtn"
-								:disabled="disabled"
-								:title="t('sheetmusic', 'Edit secondary key')"
-								:data-test="`edit-secondary-key-${idx}`"
-								@click.stop="openPicker('edit-secondary', idx)">
-								<span>{{ formatMusicalKey(secKey, notation) }}</span>
-								<span v-if="parseMusicalKey(secKey)?.accidentals !== null" :class="$style.secondaryAcc">
-									{{ formatKeyAccidentals(parseMusicalKey(secKey)?.accidentals) }}
-								</span>
-							</button>
-							<button
-								v-if="!disabled"
-								type="button"
-								:class="$style.secondaryRemoveBtn"
-								:title="t('sheetmusic', 'Remove secondary key')"
-								:aria-label="t('sheetmusic', 'Remove secondary key')"
-								:data-test="`remove-secondary-key-${idx}`"
-								@click.stop="removeSecondaryKey(idx)">
-								<CloseIcon :size="14" />
-							</button>
-						</span>
-					</div>
-				</div>
-			</template>
-
+		<template #popover>
 			<MusicalKeyPopover
 				v-model:accidentals="activeAccidentals"
 				:target="pickerTarget"
 				:selected-key="currentEditingParsed"
 				@select="applyStructuredKey"
 				@promote-main="promoteEditingSecondaryToMain" />
-		</ViewportPopover>
-	</div>
+		</template>
+	</StructuredAttributePickerShell>
 </template>
 
 <style module>
-.keyPicker {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	min-width: 0;
-}
-
-.popoverHost {
-	display: flex;
-	width: 100%;
-	min-width: 0;
-}
-
-.popoverPane {
-	width: min(370px, calc(100vw - 16px));
-	padding: 12px;
-}
-
-.triggerStack {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	width: 100%;
-	min-width: 0;
-}
-
-.mainRow {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	width: 100%;
-	min-width: 0;
-}
-
-.controlBox {
-	flex: 1 1 auto;
-	min-width: 0;
-	min-height: 44px;
-	display: flex;
-	align-items: center;
-	border: 1px solid var(--color-border-dark);
-	border-radius: var(--border-radius-large, 10px);
-	background-color: var(--color-main-background);
-	transition: border-color 0.15s ease;
-}
-
-.controlBox:hover,
-.controlBoxOpen {
-	border-color: var(--color-primary-element);
-}
-
-.controlBoxDisabled {
-	opacity: 0.6;
-}
-
-button[type='button'].mainTrigger {
-	flex: 1 1 auto;
-	min-width: 0;
-	min-height: 42px;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin: 0;
-	padding: 0 10px 0 12px;
-	border: 0;
-	border-radius: var(--border-radius-large, 10px);
-	background: transparent;
-	color: var(--color-main-text);
-	text-align: left;
-	cursor: pointer;
-}
-
 .mainKeyText {
 	font-size: 0.95rem;
 	font-weight: 600;
@@ -348,114 +221,5 @@ button[type='button'].mainTrigger {
 	font-weight: 600;
 	white-space: nowrap;
 	flex-shrink: 0;
-}
-
-.placeholder {
-	color: var(--color-text-maxcontrast);
-	font-size: 0.9rem;
-}
-
-.chevronIcon {
-	margin-inline-start: auto;
-	color: var(--color-text-maxcontrast);
-	flex-shrink: 0;
-	display: inline-flex;
-	align-items: center;
-}
-
-button[type='button'].clearBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 0;
-	min-height: 0;
-	width: 30px;
-	height: 30px;
-	margin: 0 6px 0 0;
-	padding: 0;
-	border: 0;
-	border-radius: var(--border-radius-pill, 999px);
-	background: transparent;
-	color: var(--color-text-maxcontrast);
-	cursor: pointer;
-	flex-shrink: 0;
-}
-
-button[type='button'].clearBtn:hover {
-	background-color: var(--color-background-hover);
-	color: var(--color-main-text);
-}
-
-.addSecondaryBtn {
-	flex-shrink: 0;
-}
-
-.secondaryRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-}
-
-.secondaryLabel {
-	font-size: 0.76rem;
-	font-weight: 600;
-	color: var(--color-text-maxcontrast);
-}
-
-.secondaryChip {
-	display: inline-flex;
-	align-items: center;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-pill, 999px);
-	background-color: var(--color-background-dark);
-	font-size: 0.8rem;
-}
-
-button[type='button'].secondaryEditBtn {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	min-width: 0;
-	min-height: 26px;
-	margin: 0;
-	padding: 3px 6px 3px 9px;
-	border: 0;
-	background: transparent;
-	color: var(--color-main-text);
-	font-size: inherit;
-	font-weight: 500;
-	cursor: pointer;
-}
-
-button[type='button'].secondaryEditBtn:hover {
-	color: var(--color-primary-element);
-}
-
-.secondaryAcc {
-	font-size: 0.72rem;
-	color: var(--color-text-maxcontrast);
-}
-
-button[type='button'].secondaryRemoveBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 0;
-	min-height: 0;
-	width: 22px;
-	height: 22px;
-	margin: 0 3px 0 0;
-	padding: 0;
-	border: 0;
-	border-radius: var(--border-radius-pill, 999px);
-	background: transparent;
-	color: var(--color-text-maxcontrast);
-	cursor: pointer;
-}
-
-button[type='button'].secondaryRemoveBtn:hover {
-	background-color: var(--color-background-hover);
-	color: var(--color-main-text);
 }
 </style>
