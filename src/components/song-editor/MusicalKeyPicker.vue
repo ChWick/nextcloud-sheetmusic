@@ -8,7 +8,6 @@ import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
-import MusicNoteIcon from 'vue-material-design-icons/MusicNote.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { computed, ref } from 'vue'
 import type { Key } from '../../types/song'
@@ -165,7 +164,6 @@ function removeSecondaryKey(indexInSecondary: number) {
 								:aria-expanded="isOpen && pickerTarget === 'main'"
 								data-test="key-picker-trigger"
 								@click.stop="isOpen && pickerTarget === 'main' ? (isOpen = false) : openPicker('main')">
-								<MusicNoteIcon :size="18" :class="$style.controlIcon" />
 								<template v-if="mainKey">
 									<span :class="$style.mainKeyText" data-test="main-key-display">
 										{{ formatMusicalKey(mainKey, notation) }}
@@ -328,13 +326,6 @@ button[type='button'].mainTrigger {
 	color: var(--color-main-text);
 	text-align: left;
 	cursor: pointer;
-}
-
-.controlIcon {
-	color: var(--color-text-maxcontrast);
-	flex-shrink: 0;
-	display: inline-flex;
-	align-items: center;
 }
 
 .mainKeyText {
