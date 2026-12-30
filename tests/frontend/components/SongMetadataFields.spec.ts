@@ -73,10 +73,11 @@ describe('SongMetadataFields.vue', () => {
 		expect(wrapper.find('[data-test="toggle-section-catalog"]').attributes('aria-expanded')).toBe('false')
 		expect(wrapper.find('[data-test="toggle-section-additional"]').attributes('aria-expanded')).toBe('false')
 
+		expect(wrapper.find('[data-test="musical-key-picker"]').exists()).toBe(true)
+
 		expect(wrapper.findAllComponents(NcSelect).map(select => select.props('inputLabel'))).toEqual([
 			'Composers',
 			'Arrangers',
-			'Keys',
 			'Time Signatures',
 			'Genres',
 			'Tags',

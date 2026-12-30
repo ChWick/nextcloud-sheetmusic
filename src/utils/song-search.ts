@@ -5,6 +5,7 @@
 
 import type { Book, Composer, Song, Work } from '../types/song'
 import { ENTITY_COLUMNS } from '../components/songs/song-view-columns'
+import { getKeySearchTokens } from './musical-key'
 import { buildClusterSongMap, getEffectiveBooks } from './song-formatter'
 import { normalizeSearchString } from './string'
 
@@ -448,6 +449,12 @@ function buildSongSearchFields(
 		if (col.entityType === 'books' || col.entityType === 'works') continue
 		const items = col.getItems(song)
 		for (const item of items) {
+			if (col.entityType === 'keys') {
+				for (const tok of getKeySearchTokens(item as any)) {
+					add('keys', tok)
+				}
+				continue
+			}
 			if ('title' in item) {
 				add(col.songProp, item.title)
 			} else if (item.name) {

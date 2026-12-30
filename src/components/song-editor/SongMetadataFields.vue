@@ -20,6 +20,7 @@ import {
 	type SongScalarProp,
 } from '../songs/song-view-columns'
 import DurationInput from './DurationInput.vue'
+import MusicalKeyPicker from './MusicalKeyPicker.vue'
 import SongBooksField from './SongBooksField.vue'
 import SongRatingDifficultyPickers from './SongRatingDifficultyPickers.vue'
 import SongScalarField from './SongScalarField.vue'
@@ -441,17 +442,10 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			<div :class="$style.sectionBody">
 				<div :class="$style.twoColGrid">
 					<div :class="$style.formGroup">
-						<NcSelect
+						<MusicalKeyPicker
 							v-model="selectedKeys"
-							:options="entityFieldsByKey.keys.options"
-							:multiple="true"
-							:taggable="true"
-							:create-option="entityFieldsByKey.keys.createOption"
-							:close-on-select="false"
-							:input-label="entityFieldsByKey.keys.inputLabel"
-							:label="entityFieldsByKey.keys.label"
-							:track-by="entityFieldsByKey.keys.label"
-							:placeholder="entityFieldsByKey.keys.placeholder" />
+							:existing-keys="keys"
+							:label="entityFieldsByKey.keys.inputLabel" />
 					</div>
 					<div :class="$style.formGroup">
 						<NcSelect

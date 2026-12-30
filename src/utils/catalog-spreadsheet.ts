@@ -6,6 +6,7 @@
 import type { SetlistItem, Song } from '../types/song'
 import { getEffectiveSongPublisher } from './book-meta'
 import { sanitizeFileStem, triggerBlobDownload } from './browser-download'
+import { formatMusicalKey } from './musical-key'
 import { formatStageDuration } from './setlist-timing'
 import { formatWorkWithPart, getEffectiveSongCatalogNumber, getEffectiveSongOpus } from './work-meta'
 
@@ -85,7 +86,7 @@ export function buildSetlistProgramRows(
 			'Catalog No.': getEffectiveSongCatalogNumber(song),
 			Publisher: getEffectiveSongPublisher(song),
 			'PRO / GEMA ID': song?.proId ?? '',
-			Key: joinNames(song?.keys),
+			Key: (song?.keys ?? []).map((k) => formatMusicalKey(k) || k.name).filter(Boolean).join(', '),
 			Duration: dur > 0 ? formatStageDuration(dur) : '',
 			'Duration (s)': dur > 0 ? dur : '',
 		}
@@ -114,7 +115,7 @@ export function buildLibraryCatalogRows(songs: Song[]): ProgramExportRow[] {
 			'Catalog No.': getEffectiveSongCatalogNumber(song),
 			Publisher: getEffectiveSongPublisher(song),
 			'PRO / GEMA ID': song.proId ?? '',
-			Key: joinNames(song.keys),
+			Key: (song.keys ?? []).map((k) => formatMusicalKey(k) || k.name).filter(Boolean).join(', '),
 			Duration: dur > 0 ? formatStageDuration(dur) : '',
 			'Duration (s)': dur > 0 ? dur : '',
 		}

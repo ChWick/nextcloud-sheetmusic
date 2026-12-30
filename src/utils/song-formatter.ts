@@ -1,4 +1,5 @@
 import type { Book, Bookmark, Song } from '../types/song'
+import { compareMusicalKeys, formatMusicalKey } from './musical-key'
 import { naturalCompare } from './string'
 import { formatWorkWithPart, getEffectiveSongCatalogNumber, getEffectiveSongOpus } from './work-meta'
 
@@ -208,7 +209,7 @@ export function formatGenres(song: Song, fallback = '—'): string {
 }
 
 export function formatKeys(song: Song, fallback = '—'): string {
-	return formatNamedEntities(song.keys, k => k.name, fallback)
+	return formatNamedEntities(song.keys, k => formatMusicalKey(k) || k.name, fallback)
 }
 
 export function formatTags(song: Song, fallback = '—'): string {
@@ -371,6 +372,21 @@ export function sortSongs(
 			if (a.partNumber === '' && b.partNumber !== '') return 1
 			const partCmp = naturalCompare(a.partNumber, b.partNumber)
 			if (partCmp !== 0) return partCmp * dir
+			return naturalCompare(a.song.title, b.song.title) * dir
+		})
+		return decorated.map((d) => d.song)
+	}
+
+	if (sortKey === 'key') {
+		const decorated = songs.map((song) => ({
+			song,
+			primaryKey: song.keys?.[0] ?? null,
+		}))
+		decorated.sort((a, b) => {
+			if (!a.primaryKey && b.primaryKey) return 1
+			if (a.primaryKey && !b.primaryKey) return -1
+			const keyCmp = compareMusicalKeys(a.primaryKey, b.primaryKey)
+			if (keyCmp !== 0) return keyCmp * dir
 			return naturalCompare(a.song.title, b.song.title) * dir
 		})
 		return decorated.map((d) => d.song)

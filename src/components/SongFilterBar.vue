@@ -12,8 +12,9 @@ import FilterOffIcon from 'vue-material-design-icons/FilterOff.vue'
 import FilterVariantIcon from 'vue-material-design-icons/FilterVariant.vue'
 import { computed, onMounted, onUnmounted, ref, useId, watch, type ComputedRef, type Ref } from 'vue'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
-import { noneEntryOf } from '../composables/useSongFilters'
+import { noneEntryOf, UNASSIGNED_ID } from '../composables/useSongFilters'
 import { useCtrlKey } from '../composables/useCtrlKey'
+import { formatKeyWithAccidentals, getKeySearchTokens, useKeyNotation } from '../utils/musical-key'
 import {
 	filterAndCapSelectOptions,
 	LARGE_FILTER_OPTION_THRESHOLD,
@@ -27,6 +28,26 @@ interface ActiveFilterChip {
 }
 
 const { isCtrlPressed } = useCtrlKey()
+const { notation: keyNotation } = useKeyNotation()
+
+function formatFilterOptionLabel(songProp: SongEntityProp, nameKey: string, option: Record<string, any>): string {
+	if (songProp === 'keys' && option && Number(option.id) !== UNASSIGNED_ID) {
+		return formatKeyWithAccidentals(option as Key, keyNotation.value) || String(option[nameKey] ?? '')
+	}
+	return String(option?.[nameKey] ?? '')
+}
+
+function getColumnFilterBy(songProp: SongEntityProp) {
+	if (songProp !== 'keys') return undefined
+	return (option: Record<string, any>, label: string, search: string): boolean => {
+		const q = search.trim().toLocaleLowerCase()
+		if (!q) return true
+		if (Number(option?.id) === UNASSIGNED_ID) {
+			return label.toLocaleLowerCase().includes(q)
+		}
+		return getKeySearchTokens(option as Key).some((tok) => tok.toLocaleLowerCase().includes(q))
+	}
+}
 
 const props = withDefaults(
 	defineProps<{
@@ -480,6 +501,7 @@ function clearAllFilters() {
 					:model-value="getFieldSelected(col.songProp)"
 					:options="displayOptionsByKey[col.songProp].value"
 					:filterable="!isLargeListByKey[col.songProp].value"
+					:filter-by="getColumnFilterBy(col.songProp)"
 					:multiple="true"
 					:keep-open="isCtrlPressed"
 					:calculate-position="calculateFilterDropdownPosition"
@@ -490,10 +512,14 @@ function clearAllFilters() {
 					@search="searchHandlerByKey[col.songProp]"
 					@update:model-value="updateHandlerByKey[col.songProp]">
 					<template #option="option">
-						<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
+						<span :class="$style.optionLabel" :title="formatFilterOptionLabel(col.songProp, col.nameKey, option)">
+							{{ formatFilterOptionLabel(col.songProp, col.nameKey, option) }}
+						</span>
 					</template>
 					<template #selected-option="option">
-						<span :class="$style.optionLabel" :title="String(option[col.nameKey] ?? '')">{{ option[col.nameKey] }}</span>
+						<span :class="$style.optionLabel" :title="formatFilterOptionLabel(col.songProp, col.nameKey, option)">
+							{{ formatFilterOptionLabel(col.songProp, col.nameKey, option) }}
+						</span>
 					</template>
 				</NcSelect>
 			</div>

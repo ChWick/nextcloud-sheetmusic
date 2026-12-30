@@ -67,4 +67,23 @@ describe('SongViewerMetadata.vue', () => {
 		expect(wrapper.text()).toContain('D. 911')
 		expect(wrapper.text()).toContain('Edition Peters')
 	})
+
+	it('renders formatted main & secondary keys with accidental badges and a play-tonic button', () => {
+		const keyedSong: Song = {
+			...song,
+			keys: [
+				{ id: 40, name: 'Dm', accidentals: -1, mode: 'minor', isPrimary: true },
+				{ id: 41, name: 'D', accidentals: 2, mode: 'major', isPrimary: false },
+			],
+		}
+		const wrapper = mount(SongViewerMetadata, {
+			props: { song: keyedSong },
+		})
+
+		expect(wrapper.find('[data-test="meta-chip-keys-40"]').text()).toContain('Dm')
+		expect(wrapper.find('[data-test="meta-badge-keys-40"]').text()).toBe('1♭')
+		expect(wrapper.find('[data-test="meta-chip-keys-41"]').text()).toContain('D')
+		expect(wrapper.find('[data-test="meta-badge-keys-41"]').text()).toBe('2♯ · secondary')
+		expect(wrapper.find('[data-test="play-key-tonic-btn"]').exists()).toBe(true)
+	})
 })

@@ -285,6 +285,11 @@ describe('SongEditor.vue', () => {
 		for (const selector of wrapper.findAll('.create-matching-tag')) {
 			await selector.trigger('click')
 		}
+		await wrapper.find('[data-test="key-picker-trigger"]').trigger('click')
+		;(document.body.querySelector('[data-test="key-sig-0"]') as HTMLButtonElement).click()
+		await wrapper.vm.$nextTick()
+		;(document.body.querySelector('[data-test="key-mode-major"]') as HTMLButtonElement).click()
+		await wrapper.vm.$nextTick()
 		await wrapper.find('[data-test="add-work-btn"]').trigger('click')
 		await wrapper.find('[data-test="add-work-dialog"] .create-matching-tag').trigger('click')
 		await wrapper.find('[data-test="add-work-confirm-btn"]').trigger('click')
@@ -301,6 +306,7 @@ describe('SongEditor.vue', () => {
 			artistIds: [1000],
 			genreIds: [2],
 			keyIds: [3],
+			musicalKeys: [{ accidentals: 0, mode: 'major', customLabel: '', name: 'C' }],
 			tagIds: [4],
 			yearIds: [5],
 			signatureIds: [6],

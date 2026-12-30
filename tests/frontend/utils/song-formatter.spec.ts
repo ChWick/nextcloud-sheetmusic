@@ -52,7 +52,7 @@ describe('song-formatter utilities', () => {
 	})
 
 	it('formats keys correctly', () => {
-		expect(formatKeys(sampleSong)).toBe('C Minor')
+		expect(formatKeys(sampleSong)).toBe('Cm')
 		expect(formatKeys(emptySong)).toBe('—')
 	})
 

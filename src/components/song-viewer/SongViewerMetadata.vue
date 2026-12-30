@@ -3,7 +3,7 @@
     <div v-for="item in entityItems" :key="item.key" :class="$style.metaItem">
       <span :class="$style.metaLabel">{{ item.label }}</span>
       <span :class="$style.chipList">
-        <template v-for="entry in item.entries" :key="`${item.entityType}-${entry.id}`">
+        <template v-for="(entry, entryIdx) in item.entries" :key="`${item.entityType}-${entry.id}-${entryIdx}`">
           <button
             type="button"
             :class="$style.metaChip"
@@ -14,6 +14,21 @@
             <span v-if="entry.badge" :class="$style.metaChipBadge" :data-test="`meta-badge-${item.entityType}-${entry.id}`">
               {{ entry.badge }}
             </span>
+          </button>
+          <button
+            v-if="item.entityType === 'keys' && entryIdx === 0 && entry.tonicPitchClass !== undefined"
+            type="button"
+            :class="[$style.tonicBtn, pitchPipe.activePitchClass.value === entry.tonicPitchClass && $style.tonicBtnActive]"
+            :title="pitchPipe.activePitchClass.value === entry.tonicPitchClass
+              ? t('sheetmusic', 'Stop tonic pitch')
+              : t('sheetmusic', 'Play tonic ({key})', { key: entry.text }, { escape: false })"
+            :aria-label="pitchPipe.activePitchClass.value === entry.tonicPitchClass
+              ? t('sheetmusic', 'Stop tonic pitch')
+              : t('sheetmusic', 'Play tonic ({key})', { key: entry.text }, { escape: false })"
+            data-test="play-key-tonic-btn"
+            @click="pitchPipe.toggleNote(entry.tonicPitchClass)">
+            <StopIcon v-if="pitchPipe.activePitchClass.value === entry.tonicPitchClass" :size="14" />
+            <VolumeHighIcon v-else :size="14" />
           </button>
         </template>
       </span>
@@ -32,11 +47,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
-import type { AudioFile, Book, EntityType, Song, SongEntityLists, Work } from '../../types/song'
+import StopIcon from 'vue-material-design-icons/Stop.vue'
+import VolumeHighIcon from 'vue-material-design-icons/VolumeHigh.vue'
+import { usePitchPipe } from '../../composables/usePitchPipe'
+import type { AudioFile, Book, EntityType, Key, Song, SongEntityLists, Work } from '../../types/song'
 import { formatBookBadge } from '../../utils/book-meta'
+import { formatKeyAccidentals, formatMusicalKey, getKeyTonicPitchClass, parseMusicalKey, useKeyNotation } from '../../utils/musical-key'
 import { formatBookWithNumber, getEffectiveBooks } from '../../utils/song-formatter'
 import { formatWorkBadge, formatWorkWithPart } from '../../utils/work-meta'
 import { ENTITY_COLUMNS, SONG_SCALAR_FIELDS } from '../songs/song-view-columns'
+
+const { notation: keyNotation } = useKeyNotation()
+const pitchPipe = usePitchPipe()
 
 const props = defineProps<SongEntityLists & {
   song: Song
@@ -52,6 +74,7 @@ interface MetaChipEntry {
   id: number
   text: string
   badge?: string
+  tonicPitchClass?: number
 }
 
 const songsById = computed(() => new Map((props.allSongs ?? []).map((s) => [s.id, s])))
@@ -85,6 +108,29 @@ const entityItems = computed(() =>
           const text = formatWorkWithPart(w).trim()
           const badge = formatWorkBadge(w)
           return text ? { id: w.id, text, ...(badge ? { badge } : {}) } : null
+        })
+        .filter((e): e is MetaChipEntry => e !== null)
+      return entries.length > 0 ? [{ key: col.songProp, entityType: col.entityType, label: col.cardLabel(), entries }] : []
+    }
+    if (col.songProp === 'keys') {
+      const items = (props.keys ?? props.song.keys ?? []) as Key[]
+      if (items.length === 0) return []
+      const entries: MetaChipEntry[] = items
+        .map((k, idx) => {
+          const parsed = parseMusicalKey(k)
+          const text = formatMusicalKey(k, keyNotation.value) || k.name.trim()
+          if (!text) return null
+          const accBadge = parsed && parsed.accidentals !== null ? formatKeyAccidentals(parsed.accidentals) : ''
+          const badge = idx > 0
+            ? [accBadge, t('sheetmusic', 'secondary')].filter(Boolean).join(' · ')
+            : accBadge
+          const tonicPitchClass = idx === 0 ? (getKeyTonicPitchClass(k) ?? undefined) : undefined
+          return {
+            id: k.id,
+            text,
+            ...(badge ? { badge } : {}),
+            ...(tonicPitchClass !== undefined ? { tonicPitchClass } : {}),
+          }
         })
         .filter((e): e is MetaChipEntry => e !== null)
       return entries.length > 0 ? [{ key: col.songProp, entityType: col.entityType, label: col.cardLabel(), entries }] : []
@@ -175,5 +221,31 @@ button[type='button'].metaChip:hover {
   font-size: 0.75rem;
   color: var(--color-text-maxcontrast);
   font-weight: 400;
+}
+
+button[type='button'].tonicBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-pill, 999px);
+  background-color: var(--color-main-background);
+  color: var(--color-text-maxcontrast);
+  cursor: pointer;
+}
+
+button[type='button'].tonicBtn:hover {
+  border-color: var(--color-primary-element);
+  color: var(--color-primary-element);
+}
+
+button[type='button'].tonicBtnActive {
+  border-color: var(--color-primary-element);
+  background-color: var(--color-primary-element-light);
+  color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 </style>

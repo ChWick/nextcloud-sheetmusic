@@ -8,18 +8,38 @@ import {
 	MIN_PITCH_SEMITONES,
 	PITCH_PRESETS,
 } from '../../utils/audio-pitch-shifter'
+import type { Key } from '../../types/song'
+import { formatMusicalKey, transposeMusicalKey, useKeyNotation } from '../../utils/musical-key'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	open: boolean
 	pitchSemitones: number
-}>()
+	songKey?: Key | null
+}>(), {
+	songKey: null,
+})
 
 const emit = defineEmits<{
 	'update:open': [open: boolean]
 	'update:pitchSemitones': [semitones: number]
 }>()
 
-const pitchLabel = computed(() => formatPitchSemitonesLabel(props.pitchSemitones))
+const { notation } = useKeyNotation()
+
+const originalKeyLabel = computed(() =>
+	props.songKey ? formatMusicalKey(props.songKey, notation.value) : '',
+)
+
+const transposedKeyLabel = computed(() => {
+	if (!props.songKey || props.pitchSemitones === 0) return ''
+	const shifted = transposeMusicalKey(props.songKey, props.pitchSemitones)
+	return shifted ? formatMusicalKey(shifted, notation.value) : ''
+})
+
+const pitchLabel = computed(() => {
+	const base = formatPitchSemitonesLabel(props.pitchSemitones)
+	return transposedKeyLabel.value ? `${base} · ${transposedKeyLabel.value}` : base
+})
 
 function stepPitch(delta: number) {
 	const next = Math.max(MIN_PITCH_SEMITONES, Math.min(MAX_PITCH_SEMITONES, Math.round(props.pitchSemitones + delta)))
@@ -46,6 +66,12 @@ function stepPitch(delta: number) {
 			</button>
 		</template>
 		<div :class="$style.popoverBody">
+			<div
+				v-if="transposedKeyLabel && originalKeyLabel"
+				:class="$style.transposedKeyBanner"
+				data-test="playback-transposed-key">
+				{{ t('sheetmusic', 'Playing in {target} (from {origin})', { target: transposedKeyLabel, origin: originalKeyLabel }, { escape: false }) }}
+			</div>
 			<div :class="$style.pitchStepperRow">
 				<button
 					type="button"
@@ -119,6 +145,17 @@ button[type='button'].chipActive {
 	background: var(--color-primary-element, #0082c9);
 	border-color: var(--color-primary-element, #0082c9);
 	color: var(--color-primary-element-text, #ffffff);
+}
+
+.transposedKeyBanner {
+	padding: 4px 8px;
+	border: 1px solid var(--color-primary-element);
+	border-radius: var(--border-radius, 6px);
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	font-size: 0.78rem;
+	font-weight: 600;
+	text-align: center;
 }
 
 .pitchPopover {

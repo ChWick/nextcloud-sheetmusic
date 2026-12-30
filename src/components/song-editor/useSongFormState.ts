@@ -17,6 +17,7 @@ import type {
 	Work,
 	Year,
 } from '../../types/song'
+import { parseMusicalKey } from '../../utils/musical-key'
 import { incrementWorkPartNumber } from '../../utils/work-meta'
 import { ENTITY_COLUMNS, type SongEntityProp } from '../songs/song-view-columns'
 import {
@@ -307,12 +308,23 @@ export function useSongFormState(options: UseSongFormStateOptions) {
 			workNumbers.value,
 		)
 
+		const serializedMusicalKeys = selectedKeys.value
+			.map((k) => parseMusicalKey(k))
+			.filter((parsed): parsed is NonNullable<typeof parsed> => parsed !== null && parsed.canonicalName !== '')
+			.map((parsed) => ({
+				accidentals: parsed.accidentals,
+				mode: parsed.mode,
+				customLabel: parsed.customLabel,
+				name: parsed.canonicalName,
+			}))
+
 		const payload = {
 			libraryId,
 			title: title.value.trim(),
 			...entityIds,
 			bookNumbers: resolvedBookNumbers,
 			...(entityIds.workIds.length > 0 ? { workNumbers: resolvedWorkNumbers } : {}),
+			...(serializedMusicalKeys.length > 0 ? { musicalKeys: serializedMusicalKeys } : {}),
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			songNumber: Object.values(resolvedBookNumbers)[0] ?? '',

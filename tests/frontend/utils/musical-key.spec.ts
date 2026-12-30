@@ -89,4 +89,29 @@ describe('musical-key engine', () => {
 		expect(tokens).toContain('dorian')
 		expect(tokens).toContain('g-Dorisch')
 	})
+
+	it('sorts songs by Circle of Fifths and matches structured key tokens in smart search', async () => {
+		const { sortSongs } = await import('../../../src/utils/song-formatter')
+		const { matchesSmartSongSearch, tokenizeSmartSearch } = await import('../../../src/utils/song-search')
+
+		const songs = [
+			{ id: 1, title: 'Piece in Bb', keys: [{ id: 1, name: 'Bb', accidentals: -2, mode: 'major' as const }], files: [] },
+			{ id: 2, title: 'Piece in D', keys: [{ id: 2, name: 'D', accidentals: 2, mode: 'major' as const }], files: [] },
+			{ id: 3, title: 'Piece in G Dorian', keys: [{ id: 3, name: 'G Dorian', accidentals: -1, mode: 'dorian' as const }], files: [] },
+			{ id: 4, title: 'Piece in C', keys: [{ id: 4, name: 'C', accidentals: 0, mode: 'major' as const }], files: [] },
+		]
+
+		const sorted = sortSongs(songs as any, 'key', 'asc')
+		expect(sorted.map((s) => s.title)).toEqual([
+			'Piece in C',
+			'Piece in D',
+			'Piece in G Dorian',
+			'Piece in Bb',
+		])
+
+		expect(matchesSmartSongSearch(songs[2] as any, tokenizeSmartSearch('dorian'))).toBe(true)
+		expect(matchesSmartSongSearch(songs[2] as any, tokenizeSmartSearch('1b'))).toBe(true)
+		expect(matchesSmartSongSearch(songs[0] as any, tokenizeSmartSearch('b-dur'))).toBe(true)
+		expect(matchesSmartSongSearch(songs[3] as any, tokenizeSmartSearch('dorian'))).toBe(false)
+	})
 })

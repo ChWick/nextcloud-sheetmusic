@@ -461,6 +461,7 @@ const playbackBarProps = computed(() => ({
 	libraryId: props.libraryId,
 	songId: props.song?.id ?? 0,
 	songTitle: props.song?.title ?? '',
+	songKey: props.song?.keys?.[0] ?? null,
 }))
 
 const isSidebarPreviewAudio = computed(() => (

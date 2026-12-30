@@ -59,6 +59,7 @@ const props = withDefaults(defineProps<{
 	libraryId?: number
 	songId?: number
 	songTitle?: string
+	songKey?: import('../../types/song').Key | null
 }>(), {
 	isLoading: false,
 	pitchSemitones: 0,
@@ -77,6 +78,7 @@ const props = withDefaults(defineProps<{
 	libraryId: 0,
 	songId: 0,
 	songTitle: '',
+	songKey: null,
 })
 
 const emit = defineEmits<{
@@ -350,6 +352,7 @@ const loopLabel = computed(() => {
 			<PlaybackPitchPopover
 				v-model:open="isPitchOpen"
 				:pitch-semitones="pitchSemitones"
+				:song-key="songKey"
 				@update:pitch-semitones="emit('update:pitchSemitones', $event)" />
 
 			<PlaybackPageSyncPopover
