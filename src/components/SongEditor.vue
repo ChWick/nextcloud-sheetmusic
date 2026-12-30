@@ -4,6 +4,7 @@ import type { Arranger, Artist, Book, Work, Composer, CreatedSongData, Tag, Genr
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { apiPost } from '../api/client'
 import { describeRequestFailure } from '../utils/api'
@@ -11,7 +12,7 @@ import { getPdfFiles } from '../utils/file'
 import { buildResolvedBookNumbers, buildResolvedWorkNumbers, createEntityTag, createNamedTag, getWorkNumberKey, hydrateBookNumbers, hydrateWorkNumbers, matchSelected, prefillByName, resolveSongEntityIds } from './song-editor/entity-utils'
 import { useSongEditorFiles } from './song-editor/useSongEditorFiles'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
-import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
@@ -186,6 +187,7 @@ const isPageOrderModalOpen = ref(false)
 const selectedPageOrderFile = ref<SongFile | null>(null)
 const isMergePdfsModalOpen = ref(false)
 const isDeleteDialogOpen = ref(false)
+const isDiscardDialogOpen = ref(false)
 
 const {
 	editingWork,
@@ -258,6 +260,86 @@ const canMergePdfs = computed(() => !isNewSong.value && currentPdfFiles.value.le
 const filesTabCount = computed(() => currentFiles.value.length + pendingAdditions.value.length)
 const notesTabCount = computed(() => notes.value.length + bookmarks.value.length)
 const midiTabCount = computed(() => midiCommands.value.length)
+
+function serializeEntityList(items: ReadonlyArray<{ id?: number; name?: string; title?: string }>): string[] {
+	return items.map((item) =>
+		typeof item.id === 'number' && item.id > 0
+			? `id:${item.id}`
+			: `label:${(item.title ?? item.name ?? '').trim().toLocaleLowerCase()}`,
+	)
+}
+
+const currentFormSnapshot = computed(() => JSON.stringify({
+	title: title.value,
+	composers: serializeEntityList(selectedComposers.value),
+	books: serializeEntityList(selectedBooks.value),
+	works: serializeEntityList(selectedWorks.value),
+	artists: serializeEntityList(selectedArtists.value),
+	genres: serializeEntityList(selectedGenres.value),
+	keys: serializeEntityList(selectedKeys.value),
+	tags: serializeEntityList(selectedTags.value),
+	years: serializeEntityList(selectedYears.value),
+	signatures: serializeEntityList(selectedSignatures.value),
+	versionLabels: serializeEntityList(selectedVersionLabels.value),
+	voices: serializeEntityList(selectedVoices.value),
+	arrangers: serializeEntityList(selectedArrangers.value),
+	opus: opus.value,
+	catalogNumber: catalogNumber.value,
+	bookNumbers: bookNumbers.value,
+	workNumbers: workNumbers.value,
+	stars: stars.value,
+	difficulty: difficulty.value,
+	duration: duration.value,
+	keywords: keywords.value,
+	publisher: publisher.value,
+	proId: proId.value,
+	medleyContents: medleyContents.value,
+	custom: custom.value,
+	custom2: custom2.value,
+	tempo: tempo.value,
+	notes: notes.value,
+	bookmarks: bookmarks.value,
+	audioFiles: audioFiles.value,
+	midiCommands: midiCommands.value,
+	pendingDeleteCount: pendingDeleteFiles.value.length,
+	pendingDetachCount: pendingDetachFiles.value.length,
+	pendingAdditionCount: pendingAdditions.value.length,
+}))
+
+const savedSnapshot = ref(currentFormSnapshot.value)
+const hasUnsavedChanges = computed(() => currentFormSnapshot.value !== savedSnapshot.value)
+
+function markClean() {
+	savedSnapshot.value = currentFormSnapshot.value
+}
+
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+	if (!hasUnsavedChanges.value) return
+	event.preventDefault()
+}
+
+onMounted(() => {
+	markClean()
+	window.addEventListener('beforeunload', handleBeforeUnload)
+})
+
+onBeforeUnmount(() => {
+	window.removeEventListener('beforeunload', handleBeforeUnload)
+})
+
+function handleCancelClick() {
+	if (hasUnsavedChanges.value) {
+		isDiscardDialogOpen.value = true
+		return
+	}
+	emit('cancel')
+}
+
+function confirmDiscardChanges() {
+	isDiscardDialogOpen.value = false
+	markClean()
+	emit('cancel')
+}
 
 function handleEditorKeydown(event: KeyboardEvent) {
 	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
@@ -357,6 +439,7 @@ watch(
 		midiCommands.value = (newSong?.midiCommands ?? []).map((c) => ({ ...c }))
 
 		syncFilesOnSongChange(newSong, previousSong)
+		markClean()
 	},
 )
 
@@ -492,6 +575,7 @@ async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 				? t('sheetmusic', 'Saved "{title}". Ready for next piece in "{work}".', { title: songTitle, work: savedWorkName }, { escape: false })
 				: t('sheetmusic', 'Song "{title}" created successfully.', { title: songTitle }, { escape: false })
 			showSuccess(nextMsg)
+			markClean()
 			emit('updated', data)
 			await nextTick()
 			const titleEl = document.getElementById('song-title-input') as HTMLInputElement | null
@@ -514,6 +598,7 @@ async function saveSong(closeAfter: boolean, addAnotherInWork = false) {
 					: t('sheetmusic', 'Song updated successfully.')
 			showSuccess(savedMsg)
 		}
+		markClean()
 		if (closeAfter) {
 			emit('saved', data, songId)
 		} else {
@@ -540,6 +625,7 @@ function handleSongDeleted(data: LibraryData | undefined, songId: number) {
 
 defineExpose({
 	saveSong,
+	hasUnsavedChanges,
 	promptDelete: () => { isDeleteDialogOpen.value = true },
 	openUploadPicker,
 	openNextcloudPicker,
@@ -715,13 +801,19 @@ defineExpose({
 			<p v-if="errorMessage" :class="$style.error" role="alert">{{ errorMessage }}</p>
 
 			<div v-if="!hideActions" :class="$style.actions">
+				<span
+					v-if="hasUnsavedChanges"
+					:class="$style.unsavedBadge"
+					data-test="unsaved-changes-badge">
+					{{ t('sheetmusic', 'Unsaved changes') }}
+				</span>
 				<NcButton
 					type="button"
 					variant="secondary"
 					:disabled="isSaving"
 					:title="t('sheetmusic', 'Cancel')"
 					:aria-label="t('sheetmusic', 'Cancel')"
-					@click="emit('cancel')">
+					@click="handleCancelClick">
 					<template #icon>
 						<CloseIcon :size="20" />
 					</template>
@@ -843,6 +935,33 @@ defineExpose({
 			:is-saving="isSavingBook"
 			@close="editingBook = null"
 			@save="handleSaveBook" />
+
+		<NcDialog
+			v-if="isDiscardDialogOpen"
+			:name="t('sheetmusic', 'Discard unsaved changes?')"
+			size="small"
+			data-test="discard-changes-dialog"
+			@closing="isDiscardDialogOpen = false">
+			<div :class="$style.discardBody">
+				<p>{{ t('sheetmusic', 'You have unsaved changes to this song. Discard them and close the editor?') }}</p>
+			</div>
+			<template #actions>
+				<NcButton
+					type="button"
+					variant="tertiary"
+					data-test="keep-editing-btn"
+					@click="isDiscardDialogOpen = false">
+					{{ t('sheetmusic', 'Keep editing') }}
+				</NcButton>
+				<NcButton
+					type="button"
+					variant="error"
+					data-test="confirm-discard-btn"
+					@click="confirmDiscardChanges">
+					{{ t('sheetmusic', 'Discard changes') }}
+				</NcButton>
+			</template>
+		</NcDialog>
 	</div>
 </template>
 
@@ -906,6 +1025,7 @@ defineExpose({
 	z-index: 20;
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	justify-content: flex-end;
 	gap: 10px;
 	margin: 12px -16px -16px;
@@ -913,6 +1033,20 @@ defineExpose({
 	background: var(--color-main-background);
 	border-top: 1px solid var(--color-border);
 	border-radius: 0 0 var(--border-radius-large, 8px) var(--border-radius-large, 8px);
+}
+
+.unsavedBadge {
+	margin-inline-end: auto;
+	padding: 3px 10px;
+	border-radius: var(--border-radius-pill, 999px);
+	background-color: var(--color-warning-hover, var(--color-background-dark));
+	color: var(--color-warning-text, var(--color-main-text));
+	font-size: 0.8rem;
+	font-weight: 600;
+}
+
+.discardBody {
+	padding: 4px 0 8px;
 }
 
 .editorFlat .actions {

@@ -84,7 +84,7 @@ describe('SongEditor.vue', () => {
 					template: '<div class="nc-loading-stub"></div>',
 				},
 				NcDialog: {
-					template: '<div class="nc-dialog-stub"><slot /></div>',
+					template: '<div class="nc-dialog-stub"><slot /><slot name="actions" /></div>',
 				},
 				UploadIcon: {
 					template: '<span class="upload-icon-stub" />',
@@ -923,5 +923,44 @@ describe('SongEditor.vue', () => {
 				bookIds: [10, 20],
 			}),
 		)
+	})
+
+	it('shows unsaved-changes badge and asks confirmation before discarding edits on cancel', async () => {
+		const wrapper = mount(SongEditor, {
+			props: {
+				song: mockExistingSong,
+				libraryId: 1,
+				composers: mockComposers,
+				books: mockBooks,
+				works: mockCollections,
+				artists: mockArtists,
+			},
+			...globalStubs,
+		})
+
+		// Initially clean -> Cancel emits cancel immediately without dialog
+		expect(wrapper.find('[data-test="unsaved-changes-badge"]').exists()).toBe(false)
+		await wrapper.get('button[aria-label="Cancel"]').trigger('click')
+		expect(wrapper.emitted('cancel')).toHaveLength(1)
+		expect(wrapper.find('[data-test="discard-changes-dialog"]').exists()).toBe(false)
+
+		// Editing title marks dirty and shows badge
+		await wrapper.find('input#song-title-input').setValue('Symphony No. 5 (Revised)')
+		expect(wrapper.find('[data-test="unsaved-changes-badge"]').exists()).toBe(true)
+
+		// Clicking Cancel while dirty opens discard confirmation instead of cancelling immediately
+		await wrapper.get('button[aria-label="Cancel"]').trigger('click')
+		expect(wrapper.emitted('cancel')).toHaveLength(1)
+		expect(wrapper.find('[data-test="discard-changes-dialog"]').exists()).toBe(true)
+
+		// Clicking Keep editing closes dialog and keeps edits
+		await wrapper.find('[data-test="keep-editing-btn"]').trigger('click')
+		expect(wrapper.find('[data-test="discard-changes-dialog"]').exists()).toBe(false)
+		expect(wrapper.emitted('cancel')).toHaveLength(1)
+
+		// Clicking Cancel again -> Discard changes emits cancel
+		await wrapper.get('button[aria-label="Cancel"]').trigger('click')
+		await wrapper.find('[data-test="confirm-discard-btn"]').trigger('click')
+		expect(wrapper.emitted('cancel')).toHaveLength(2)
 	})
 })
