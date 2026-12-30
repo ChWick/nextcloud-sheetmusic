@@ -13,6 +13,10 @@ class MobileSheetsKey {
 	public function __construct(
 		public readonly int $id,
 		public readonly string $name,
+		public readonly ?int $accidentals = null,
+		public readonly string $mode = '',
+		public readonly string $customLabel = '',
+		public readonly bool $isPrimary = true,
 	) {
 	}
 }

@@ -11,11 +11,14 @@ namespace OCA\SheetMusic\Db;
 
 use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\EntityMetadataStore;
+use OCA\SheetMusic\Service\PublicDomain\MusicalKeyNormalizer;
+use OCA\SheetMusic\Service\SongKeyStore;
 use OCA\SheetMusic\Service\SublibraryService;
 use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsBook;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsCustomGroup;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFile;
+use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsKey;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
 use OCA\SheetMusic\Util\SongAudioPageTurnCues;
 use OCA\SheetMusic\Util\SongProvenance;
@@ -193,6 +196,8 @@ class LibraryDataAssembler {
 
 		$clusterIds = (new InternalSongClusterMapper($this->db))->findClusterIdsForSong($sid);
 		$attributes = (new InternalSongAttributeMapper($this->db))->findAllForSong($sid);
+		$structuredKeys = $this->loadSongKeys($sid);
+		$entitiesByType['key'] = $this->resolveSongKeyDtos($structuredKeys, $entitiesByType['key'] ?? [], []);
 
 		return $this->buildMobileSheetsSong(
 			$internalSong,
@@ -318,6 +323,17 @@ class LibraryDataAssembler {
 
 		$songClustersBySongId = (new InternalSongClusterMapper($this->db))->findAllClusterIdsForLibrary($libraryId);
 		$attributesBySongId = (new InternalSongAttributeMapper($this->db))->findAllForLibrary($libraryId);
+		$songKeysMap = $this->loadLibrarySongKeysMap($libraryId);
+
+		$keyEntityIdByName = [];
+		foreach ($groupedEntities['key'] ?? [] as $kObj) {
+			if ($kObj instanceof MobileSheetsKey) {
+				$normName = MusicalKeyNormalizer::normalize($kObj->name);
+				if ($normName !== '' && !isset($keyEntityIdByName[strtolower($normName)])) {
+					$keyEntityIdByName[strtolower($normName)] = $kObj->id;
+				}
+			}
+		}
 
 		$resultSongs = [];
 		foreach ($songs as $song) {
@@ -337,6 +353,11 @@ class LibraryDataAssembler {
 					}
 				}
 			}
+			$resolvedEntities['key'] = $this->resolveSongKeyDtos(
+				$songKeysMap[$sid] ?? [],
+				$resolvedEntities['key'] ?? [],
+				$keyEntityIdByName,
+			);
 
 			$resultSongs[] = $this->buildMobileSheetsSong(
 				$song,
@@ -371,6 +392,8 @@ class LibraryDataAssembler {
 			}
 		}
 
+		$enrichedLibraryKeys = $this->enrichAndSortLibraryKeys($groupedEntities['key'] ?? [], $resultSongs);
+
 		return new LibraryData(
 			songs: $resultSongs,
 			composers: $groupedEntities['composer'] ?? [],
@@ -378,7 +401,7 @@ class LibraryDataAssembler {
 			works: $groupedEntities['work'] ?? [],
 			artists: $groupedEntities['artist'] ?? [],
 			genres: $groupedEntities['genre'] ?? [],
-			keys: $groupedEntities['key'] ?? [],
+			keys: $enrichedLibraryKeys,
 			tags: $groupedEntities['tag'] ?? [],
 			years: $groupedEntities['year'] ?? [],
 			signatures: $groupedEntities['signature'] ?? [],
@@ -438,6 +461,142 @@ class LibraryDataAssembler {
 		$bookObj->edition = $meta['edition'] !== '' ? $meta['edition'] : null;
 		$bookObj->editor = $meta['editor'] !== '' ? $meta['editor'] : null;
 		$bookObj->isbn = $meta['isbn'] !== '' ? $meta['isbn'] : null;
+	}
+
+	/**
+	 * @return array<int, list<array{id: int, accidentals: ?int, mode: string, customLabel: string, sortOrder: int, name: string}>>
+	 */
+	private function loadLibrarySongKeysMap(int $libraryId): array {
+		try {
+			return (new SongKeyStore($this->db))->getKeysMapForLibrary($libraryId);
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
+	/**
+	 * @return list<array{id: int, accidentals: ?int, mode: string, customLabel: string, sortOrder: int, name: string}>
+	 */
+	private function loadSongKeys(int $songId): array {
+		try {
+			return (new SongKeyStore($this->db))->getKeysForSong($songId);
+		} catch (\Throwable) {
+			return [];
+		}
+	}
+
+	/**
+	 * Resolves a song's ordered `MobileSheetsKey` DTOs, preferring structured `sheetmusic_song_keys`
+	 * rows (index 0 = primary/main key, 1+ = secondary keys) and falling back to parsed legacy key entities.
+	 *
+	 * @param list<array{id: int, accidentals: ?int, mode: string, customLabel: string, sortOrder: int, name: string}> $structuredKeys
+	 * @param list<mixed> $legacyKeyDtos
+	 * @param array<string, int> $keyEntityIdByName
+	 * @return list<MobileSheetsKey>
+	 */
+	private function resolveSongKeyDtos(array $structuredKeys, array $legacyKeyDtos, array $keyEntityIdByName): array {
+		$legacyIdByName = $keyEntityIdByName;
+		foreach ($legacyKeyDtos as $dto) {
+			if ($dto instanceof MobileSheetsKey) {
+				$norm = strtolower(MusicalKeyNormalizer::normalize($dto->name));
+				if ($norm !== '' && !isset($legacyIdByName[$norm])) {
+					$legacyIdByName[$norm] = $dto->id;
+				}
+			}
+		}
+
+		if ($structuredKeys !== []) {
+			$out = [];
+			foreach ($structuredKeys as $idx => $row) {
+				$normKey = strtolower($row['name']);
+				$resolvedId = $legacyIdByName[$normKey] ?? $row['id'];
+				$out[] = new MobileSheetsKey(
+					id: $resolvedId,
+					name: $row['name'],
+					accidentals: $row['accidentals'],
+					mode: $row['mode'],
+					customLabel: $row['customLabel'],
+					isPrimary: $idx === 0,
+				);
+			}
+			return $out;
+		}
+
+		$out = [];
+		foreach ($legacyKeyDtos as $idx => $dto) {
+			if (!$dto instanceof MobileSheetsKey) {
+				continue;
+			}
+			$parsed = MusicalKeyNormalizer::parse($dto->name);
+			$out[] = new MobileSheetsKey(
+				id: $dto->id,
+				name: $parsed['canonicalName'] !== '' ? $parsed['canonicalName'] : $dto->name,
+				accidentals: $parsed['accidentals'],
+				mode: $parsed['mode'],
+				customLabel: $parsed['customLabel'],
+				isPrimary: $idx === 0,
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Enriches library-level key entities with structured metadata and sorts them musically (Circle of Fifths).
+	 *
+	 * @param list<mixed> $libraryKeys
+	 * @param list<Song> $songs
+	 * @return list<MobileSheetsKey>
+	 */
+	private function enrichAndSortLibraryKeys(array $libraryKeys, array $songs): array {
+		$byKey = [];
+		foreach ($libraryKeys as $kObj) {
+			if (!$kObj instanceof MobileSheetsKey) {
+				continue;
+			}
+			$parsed = MusicalKeyNormalizer::parse($kObj->name);
+			$canonical = $parsed['canonicalName'] !== '' ? $parsed['canonicalName'] : $kObj->name;
+			$dedup = $parsed['accidentals'] !== null
+				? ('sig:' . $parsed['accidentals'] . ':' . $parsed['mode'])
+				: ('custom:' . strtolower($canonical));
+			if (!isset($byKey[$dedup])) {
+				$byKey[$dedup] = new MobileSheetsKey(
+					id: $kObj->id,
+					name: $canonical,
+					accidentals: $parsed['accidentals'],
+					mode: $parsed['mode'],
+					customLabel: $parsed['customLabel'],
+					isPrimary: true,
+				);
+			}
+		}
+
+		foreach ($songs as $song) {
+			foreach ($song->keys as $kObj) {
+				if (!$kObj instanceof MobileSheetsKey) {
+					continue;
+				}
+				$dedup = $kObj->accidentals !== null
+					? ('sig:' . $kObj->accidentals . ':' . $kObj->mode)
+					: ('custom:' . strtolower($kObj->name));
+				if (!isset($byKey[$dedup])) {
+					$byKey[$dedup] = new MobileSheetsKey(
+						id: $kObj->id,
+						name: $kObj->name,
+						accidentals: $kObj->accidentals,
+						mode: $kObj->mode,
+						customLabel: $kObj->customLabel,
+						isPrimary: true,
+					);
+				}
+			}
+		}
+
+		$list = array_values($byKey);
+		usort($list, static fn (MobileSheetsKey $a, MobileSheetsKey $b): int => MusicalKeyNormalizer::compareStructured(
+			['accidentals' => $a->accidentals, 'mode' => $a->mode, 'customLabel' => $a->customLabel, 'name' => $a->name],
+			['accidentals' => $b->accidentals, 'mode' => $b->mode, 'customLabel' => $b->customLabel, 'name' => $b->name],
+		));
+		return $list;
 	}
 
 	/**

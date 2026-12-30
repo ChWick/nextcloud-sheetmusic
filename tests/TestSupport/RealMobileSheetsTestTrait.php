@@ -167,6 +167,7 @@ trait RealMobileSheetsTestTrait {
 			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_work_composers WHERE library_id = ?', [$libraryId]);
 			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_work_meta WHERE library_id = ?', [$libraryId]);
 			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_book_meta WHERE library_id = ?', [$libraryId]);
+			$this->dbConn->executeStatement('DELETE FROM *PREFIX*sheetmusic_song_keys WHERE library_id = ?', [$libraryId]);
 		} catch (\Throwable) {
 			// Ignore if tables do not exist yet
 		}
