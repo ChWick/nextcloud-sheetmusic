@@ -354,4 +354,45 @@ final class SongControllerTest extends TestCase {
 		$unauth = $anonController->updateAudioPageTurnCues($songId, $this->libraryId, []);
 		$this->assertSame(Http::STATUS_UNAUTHORIZED, $unauth->getStatus());
 	}
+
+	public function testCreateAndUpdateSongPersistsWorkNumbers(): void {
+		$work = $this->insertTestEntity($this->libraryId, 'work', 'Winterreise');
+		$workId = (int)$work->id;
+
+		$createParams = [
+			'libraryId' => $this->libraryId,
+			'title' => 'Gute Nacht',
+			'workIds' => [$workId],
+			'workNumbers' => json_encode([(string)$workId => 'No. 1']),
+		];
+		$createReq = $this->createMock(IRequest::class);
+		$createReq->method('getParams')->willReturn($createParams);
+		$createReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $createParams[$k] ?? $d);
+		$createCtrl = new SongController('sheetmusic', $createReq, $this->songService, $this->userSession);
+
+		$createRes = $createCtrl->createSong($this->libraryId, 'Gute Nacht');
+		$this->assertSame(Http::STATUS_CREATED, $createRes->getStatus());
+		$createdData = $createRes->getData();
+		$this->assertInstanceOf(LibraryData::class, $createdData);
+		$songId = (int)$createdData->createdSongId;
+		$this->assertSame('No. 1', $createdData->songs[0]->works[0]->partNumber);
+
+		// Update using snake_case work_numbers array
+		$updateParams = [
+			'libraryId' => $this->libraryId,
+			'title' => 'Gute Nacht',
+			'workIds' => [$workId],
+			'work_numbers' => [(string)$workId => 'Op. 89, No. 1'],
+		];
+		$updateReq = $this->createMock(IRequest::class);
+		$updateReq->method('getParams')->willReturn($updateParams);
+		$updateReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $updateParams[$k] ?? $d);
+		$updateCtrl = new SongController('sheetmusic', $updateReq, $this->songService, $this->userSession);
+
+		$updateRes = $updateCtrl->updateSong($songId, $this->libraryId, 'Gute Nacht');
+		$this->assertSame(Http::STATUS_OK, $updateRes->getStatus());
+		$updatedData = $updateRes->getData();
+		$this->assertInstanceOf(LibraryData::class, $updatedData);
+		$this->assertSame('Op. 89, No. 1', $updatedData->songs[0]->works[0]->partNumber);
+	}
 }

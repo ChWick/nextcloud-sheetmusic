@@ -6,6 +6,7 @@ namespace Controller;
 
 use OCA\SheetMusic\Controller\EntityController;
 use OCA\SheetMusic\Db\InternalEntity;
+use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\EntityService;
 use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\WorkMetadataStore;
@@ -45,6 +46,7 @@ final class EntityControllerTest extends TestCase {
 			null,
 			null,
 			new WorkMetadataStore($this->dbConn),
+			new BookMetadataStore($this->dbConn),
 		);
 
 		$this->userSession = new FakeUserSession($this->user);
@@ -233,5 +235,52 @@ final class EntityControllerTest extends TestCase {
 		$this->assertSame('K. 620', $saved['catalogNumber']);
 		$this->assertSame('The Magic Flute', $saved['altTitles']);
 		$this->assertSame([(int)$composer->id], $saved['composerIds']);
+	}
+
+	public function testUpdateBookMetaValidatesPersistsAndDuplicateBookCopiesMetadata(): void {
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateBookMeta(0, $this->libraryId)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateBookMeta(1, 0)->getStatus());
+
+		$composer = $this->insertTestEntity($this->libraryId, 'composer', 'W. A. Mozart');
+		$book = $this->insertTestEntity($this->libraryId, 'book', 'Real Book Vol. 1');
+
+		// Non-book entity returns 404
+		$nonBookReq = $this->createMock(IRequest::class);
+		$nonBookReq->method('getParams')->willReturn(['libraryId' => $this->libraryId, 'publisher' => 'Hal Leonard']);
+		$nonBookReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $k === 'libraryId' ? $this->libraryId : $d);
+		$nonBookCtrl = new EntityController('sheetmusic', $nonBookReq, $this->entityService, $this->userSession);
+		$this->assertSame(Http::STATUS_NOT_FOUND, $nonBookCtrl->updateBookMeta((int)$composer->id, $this->libraryId)->getStatus());
+
+		// Valid book metadata update
+		$params = [
+			'libraryId' => $this->libraryId,
+			'publisher' => 'Hal Leonard',
+			'edition' => '6th Edition',
+			'editor' => 'Hal Leonard Corp.',
+			'isbn' => '978-0634060380',
+		];
+		$req = $this->createMock(IRequest::class);
+		$req->method('getParams')->willReturn($params);
+		$req->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $params[$k] ?? $d);
+		$ctrl = new EntityController('sheetmusic', $req, $this->entityService, $this->userSession);
+
+		$res = $ctrl->updateBookMeta((int)$book->id, $this->libraryId);
+		$this->assertSame(Http::STATUS_OK, $res->getStatus());
+
+		$store = new BookMetadataStore($this->dbConn);
+		$saved = $store->getBookMeta($this->libraryId, (int)$book->id);
+		$this->assertSame('Hal Leonard', $saved['publisher']);
+		$this->assertSame('6th Edition', $saved['edition']);
+		$this->assertSame('Hal Leonard Corp.', $saved['editor']);
+		$this->assertSame('978-0634060380', $saved['isbn']);
+
+		// Duplicating the book copies its structured book metadata to the new copy
+		$dupRes = $this->controller->duplicateBook((int)$book->id, $this->libraryId, 'Real Book Vol. 1 (v2)');
+		$this->assertSame(Http::STATUS_CREATED, $dupRes->getStatus());
+		$copiedBook = $this->entityMapper->findByName($this->libraryId, 'book', 'Real Book Vol. 1 (v2)');
+		$this->assertNotNull($copiedBook);
+		$copiedMeta = $store->getBookMeta($this->libraryId, (int)$copiedBook->id);
+		$this->assertSame('Hal Leonard', $copiedMeta['publisher']);
+		$this->assertSame('6th Edition', $copiedMeta['edition']);
 	}
 }
