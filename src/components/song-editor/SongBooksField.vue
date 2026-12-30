@@ -167,7 +167,6 @@ function removeBook(book: Book | BookTag) {
 					:class="$style.bookRow"
 					:data-test="`book-row-${book.id ?? book.title}`">
 					<div :class="$style.bookRowInfo">
-						<BookOpenPageVariantOutlineIcon :size="18" :class="$style.bookRowIcon" />
 						<div :class="$style.bookRowText">
 							<span :class="$style.bookRowName" :title="book.title">{{ book.title }}</span>
 							<span
@@ -325,10 +324,13 @@ function removeBook(book: Book | BookTag) {
 .sectionPill {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
+	min-width: 22px;
 	padding: 2px 8px;
+	border: 1px solid var(--color-primary-element);
 	border-radius: var(--border-radius-pill, 999px);
 	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-text-dark, var(--color-main-text));
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 	font-size: 0.75rem;
 	font-weight: 600;
 	white-space: nowrap;
@@ -408,15 +410,7 @@ function removeBook(book: Book | BookTag) {
 	grid-area: info;
 	display: flex;
 	align-items: center;
-	gap: 10px;
 	min-width: 0;
-}
-
-.bookRowIcon {
-	color: var(--color-text-maxcontrast);
-	flex-shrink: 0;
-	display: inline-flex;
-	align-items: center;
 }
 
 .bookRowText {

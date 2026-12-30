@@ -934,6 +934,6 @@ button[type='button'].editorTabBtnActive {
 
 button[type='button'].editorTabBtnActive .tabCountBadge {
 	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-text-dark, var(--color-main-text));
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 }
 </style>

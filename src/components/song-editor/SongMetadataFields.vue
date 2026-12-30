@@ -822,9 +822,10 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 	display: inline-flex;
 	align-items: center;
 	padding: 2px 8px;
+	border: 1px solid var(--color-primary-element);
 	border-radius: var(--border-radius-pill, 999px);
 	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-text-dark, var(--color-main-text));
+	color: var(--color-primary-element-light-text, var(--color-main-text));
 	font-size: 0.75rem;
 	font-weight: 600;
 	white-space: nowrap;
