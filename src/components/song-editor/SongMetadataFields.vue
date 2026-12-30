@@ -382,11 +382,11 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 <template>
 	<div :class="$style.metadataSections">
-		<!-- Section 1: Work, Credits & Books -->
+		<!-- Section 1: Work & Credits -->
 		<section :class="$style.sectionCard" data-test="metadata-section-core">
 			<header :class="$style.sectionHeaderStatic">
 				<BookmarkMultipleIcon :size="18" :class="$style.sectionIcon" />
-				<h3 :class="$style.sectionTitle">{{ t('sheetmusic', 'Work, Credits & Books') }}</h3>
+				<h3 :class="$style.sectionTitle">{{ t('sheetmusic', 'Work & Credits') }}</h3>
 			</header>
 
 			<div :class="$style.sectionBody">
@@ -491,21 +491,21 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 							:placeholder="entityFieldsByKey.arrangers.placeholder" />
 					</div>
 				</div>
-
-				<!-- Books / Albums -->
-				<SongBooksField
-					v-model:selected-books="selectedBooks"
-					v-model:book-numbers="bookNumbers"
-					:books="books"
-					:create-book-tag="createBookTag"
-					:input-label="entityFieldsByKey.books.inputLabel"
-					:placeholder="entityFieldsByKey.books.placeholder"
-					:can-edit-entities="canEditEntities"
-					@edit-book="emit('edit-book', $event)" />
 			</div>
 		</section>
 
-		<!-- Section 2: Musical Details -->
+		<!-- Section 2: Books / Albums -->
+		<SongBooksField
+			v-model:selected-books="selectedBooks"
+			v-model:book-numbers="bookNumbers"
+			:books="books"
+			:create-book-tag="createBookTag"
+			:input-label="entityFieldsByKey.books.inputLabel"
+			:placeholder="entityFieldsByKey.books.placeholder"
+			:can-edit-entities="canEditEntities"
+			@edit-book="emit('edit-book', $event)" />
+
+		<!-- Section 3: Musical Details -->
 		<section :class="$style.sectionCard" data-test="metadata-section-musical">
 			<header :class="$style.sectionHeaderStatic">
 				<MusicNoteIcon :size="18" :class="$style.sectionIcon" />

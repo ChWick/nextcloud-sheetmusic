@@ -129,15 +129,6 @@ function handleSave() {
 					data-test="book-meta-edition-input" />
 			</div>
 
-			<NcCheckboxRadioSwitch
-				v-if="hasSuggestedPublisher"
-				:model-value="movePublisherFromSong"
-				type="checkbox"
-				data-test="book-meta-move-publisher-checkbox"
-				@update:model-value="movePublisherFromSong = Boolean($event)">
-				{{ t('sheetmusic', 'Move Publisher from song to this book (avoid duplicate)') }}
-			</NcCheckboxRadioSwitch>
-
 			<div :class="$style.twoColRow">
 				<NcTextField
 					v-model="editor"

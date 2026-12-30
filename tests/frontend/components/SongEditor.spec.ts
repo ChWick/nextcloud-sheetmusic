@@ -285,6 +285,9 @@ describe('SongEditor.vue', () => {
 		for (const selector of wrapper.findAll('.create-matching-tag')) {
 			await selector.trigger('click')
 		}
+		await wrapper.find('[data-test="add-book-btn"]').trigger('click')
+		await wrapper.find('[data-test="add-book-dialog"] .create-matching-tag').trigger('click')
+		await wrapper.find('[data-test="add-book-confirm-btn"]').trigger('click')
 		await wrapper.find('form').trigger('submit.prevent')
 
 		expect(axios.post).toHaveBeenCalledTimes(1)

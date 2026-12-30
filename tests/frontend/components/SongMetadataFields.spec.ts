@@ -57,9 +57,14 @@ describe('SongMetadataFields.vue', () => {
 		})
 
 		expect(wrapper.find('[data-test="metadata-section-core"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="metadata-section-books"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-musical"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-catalog"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="metadata-section-additional"]').exists()).toBe(true)
+
+		// Books section initially shows empty state and no inline book picker
+		expect(wrapper.find('[data-test="books-empty-state"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="add-book-btn"]').exists()).toBe(true)
 
 		// Advanced sections collapse by default when empty
 		expect(wrapper.find('[data-test="toggle-section-catalog"]').attributes('aria-expanded')).toBe('false')
@@ -69,7 +74,6 @@ describe('SongMetadataFields.vue', () => {
 			'Work (Opera / Musical / Cycle)',
 			'Composers',
 			'Arrangers',
-			'Books / Albums',
 			'Keys',
 			'Time Signatures',
 			'Genres',
@@ -281,5 +285,60 @@ describe('SongMetadataFields.vue', () => {
 		const editWorkBtn = wrapper.find('[data-test="edit-selected-work-btn"]')
 		expect(editWorkBtn.attributes('aria-label')).toBe('Add work details')
 		expect(editWorkBtn.text().trim()).toBe('')
+	})
+
+	it('adds a book with optional number through the Add book dialog and lists only added books', async () => {
+		const book1 = { id: 7, title: '24 Italian Songs', publisher: 'G. Schirmer', edition: 'Medium High' }
+		const book2 = { id: 8, title: 'Real Book Vol. 1', publisher: 'Hal Leonard' }
+		const wrapper = mount(SongMetadataFields, {
+			props: {
+				...props,
+				books: [book1, book2],
+				selectedBooks: [],
+				bookNumbers: {},
+			},
+			global: {
+				stubs: {
+					NcDialog: {
+						template: '<div class="nc-dialog-stub"><slot /><slot name="actions" /></div>',
+						props: ['name'],
+					},
+					teleport: true,
+				},
+			},
+		})
+
+		expect(wrapper.find('[data-test="books-empty-state"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="book-numbers-list"]').exists()).toBe(false)
+		expect(wrapper.find('[data-test="add-book-dialog"]').exists()).toBe(false)
+
+		// Click "+" button in Books section header to open dialog
+		await wrapper.find('[data-test="add-book-btn"]').trigger('click')
+		expect(wrapper.find('[data-test="add-book-dialog"]').exists()).toBe(true)
+
+		// Confirm button disabled until a book is selected
+		expect(wrapper.find('[data-test="add-book-confirm-btn"]').attributes('disabled')).toBeDefined()
+
+		// Select book1 and enter optional No. in book
+		const dialogSelect = wrapper.find('[data-test="add-book-dialog"]').findComponent(NcSelect)
+		dialogSelect.vm.$emit('update:modelValue', book1)
+		await wrapper.vm.$nextTick()
+
+		const numberInput = wrapper.find('[data-test="add-book-number-input"]')
+		await numberInput.setValue('14')
+
+		await wrapper.find('[data-test="add-book-confirm-btn"]').trigger('click')
+		await wrapper.vm.$nextTick()
+
+		expect(wrapper.emitted('update:selectedBooks')?.at(-1)).toEqual([[book1]])
+		expect(wrapper.emitted('update:bookNumbers')?.at(-1)).toEqual([{ 7: '14' }])
+		expect(wrapper.find('[data-test="add-book-dialog"]').exists()).toBe(false)
+
+		// Reflect updated props and verify only the added book is listed
+		await wrapper.setProps({ selectedBooks: [book1], bookNumbers: { 7: '14' } })
+		expect(wrapper.find('[data-test="books-empty-state"]').exists()).toBe(false)
+		expect(wrapper.find('[data-test="books-count-pill"]').text()).toBe('1')
+		expect(wrapper.find('[data-test="book-row-7"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="book-row-8"]').exists()).toBe(false)
 	})
 })
