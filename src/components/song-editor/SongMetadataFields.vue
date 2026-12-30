@@ -9,7 +9,6 @@ import BookmarkMultipleIcon from 'vue-material-design-icons/BookmarkMultiple.vue
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import ChevronRightIcon from 'vue-material-design-icons/ChevronRight.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
-import InformationOutlineIcon from 'vue-material-design-icons/InformationOutline.vue'
 import MusicNoteIcon from 'vue-material-design-icons/MusicNote.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import StarIcon from 'vue-material-design-icons/Star.vue'
@@ -18,8 +17,8 @@ import TagIcon from 'vue-material-design-icons/Tag.vue'
 import TuneIcon from 'vue-material-design-icons/Tune.vue'
 import { computed, ref, watch, type Ref } from 'vue'
 import { getBookNumberKey, getWorkNumberKey } from './entity-utils'
-import { formatBookOptionLabel, hasBookMetadata, matchesBookOptionSearch } from '../../utils/book-meta'
-import { formatWorkBadge, formatWorkOptionLabel, hasWorkMetadata, matchesWorkOptionSearch } from '../../utils/work-meta'
+import { formatBookBadge, formatBookOptionLabel, hasBookMetadata, matchesBookOptionSearch } from '../../utils/book-meta'
+import { formatWorkOptionLabel, hasWorkMetadata, matchesWorkOptionSearch } from '../../utils/work-meta'
 import DurationInput from './DurationInput.vue'
 import {
 	ENTITY_COLUMNS,
@@ -141,11 +140,6 @@ const selectedWorkNeedsDetails = computed(() => {
 	return !hasWorkMetadata(selectedWorkFull.value)
 })
 
-const selectedWorkSummary = computed(() => {
-	if (!selectedWorkFull.value) return ''
-	return formatWorkBadge(selectedWorkFull.value, composersById.value)
-})
-
 const selectedWorkAltTitles = computed(() => selectedWorkFull.value?.altTitles?.trim() ?? '')
 
 const composerAutoFilledFromWork = ref('')
@@ -153,6 +147,14 @@ const composerAutoFilledFromWork = ref('')
 function bookNeedsDetails(book: Book | BookTag): boolean {
 	if (typeof book.id !== 'number' || book.id <= 0) return true
 	return !hasBookMetadata(resolveBookForDisplay(book) as Book)
+}
+
+function getBookMetadataSubtitle(book: Book | BookTag): string {
+	const full = resolveBookForDisplay(book)
+	if ('publisher' in full || 'edition' in full || 'editor' in full || 'isbn' in full) {
+		return formatBookBadge(full as Book)
+	}
+	return ''
 }
 
 function onComposersModelUpdate(next: Array<Composer | NamedTag>) {
@@ -545,50 +547,51 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 			</header>
 
 			<div :class="$style.sectionBody">
-				<!-- Work + Part / No. + Edit -->
+				<!-- Work + Part / No. in work -->
 				<div :class="$style.formGroup">
-					<div :class="$style.workFieldGroup" data-test="work-field-group">
-						<div :class="$style.workSelectWrap">
-							<NcSelect
-								:model-value="selectedWorks[0] ?? null"
-								:options="entityFieldsByKey.works.options"
-								:multiple="false"
-								:taggable="true"
-								:clearable="true"
-								:create-option="entityFieldsByKey.works.createOption"
-								:filter-by="filterWorkOption"
-								:input-label="entityFieldsByKey.works.inputLabel"
-								:label="entityFieldsByKey.works.label"
-								:track-by="entityFieldsByKey.works.label"
-								:placeholder="entityFieldsByKey.works.placeholder"
-								@update:model-value="onSelectWork">
-								<template #option="option">
-									<span :class="$style.workOptionLabel" :title="getWorkOptionLabel(option)">
-										{{ getWorkOptionLabel(option) }}
-									</span>
+					<div
+						:class="[$style.workRow, selectedWork && $style.workRowWithPart]"
+						data-test="work-field-group">
+						<div :class="$style.workSelectRow">
+							<div :class="$style.workSelectWrap">
+								<NcSelect
+									:model-value="selectedWorks[0] ?? null"
+									:options="entityFieldsByKey.works.options"
+									:multiple="false"
+									:taggable="true"
+									:clearable="true"
+									:create-option="entityFieldsByKey.works.createOption"
+									:filter-by="filterWorkOption"
+									:input-label="entityFieldsByKey.works.inputLabel"
+									:label="entityFieldsByKey.works.label"
+									:track-by="entityFieldsByKey.works.label"
+									:placeholder="entityFieldsByKey.works.placeholder"
+									@update:model-value="onSelectWork">
+									<template #option="option">
+										<span :class="$style.workOptionLabel" :title="getWorkOptionLabel(option)">
+											{{ getWorkOptionLabel(option) }}
+										</span>
+									</template>
+									<template #selected-option="option">
+										<span :class="$style.workOptionLabel" data-test="work-selected-label" :title="getWorkOptionLabel(option)">
+											{{ getWorkOptionLabel(option) }}
+										</span>
+									</template>
+								</NcSelect>
+							</div>
+							<NcButton
+								v-if="selectedWork && canEditEntities"
+								variant="tertiary"
+								:class="$style.iconActionBtn"
+								:title="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
+								:aria-label="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
+								data-test="edit-selected-work-btn"
+								@click="emit('edit-work', resolveWorkForDisplay(selectedWork))">
+								<template #icon>
+									<PencilIcon :size="20" />
 								</template>
-								<template #selected-option="option">
-									<span :class="$style.workOptionLabel" data-test="work-selected-label" :title="getWorkOptionLabel(option)">
-										{{ getWorkOptionLabel(option) }}
-									</span>
-								</template>
-							</NcSelect>
+							</NcButton>
 						</div>
-						<NcButton
-							v-if="selectedWork && canEditEntities"
-							:variant="selectedWorkNeedsDetails ? 'secondary' : 'tertiary'"
-							:class="$style.editEntityBtn"
-							:title="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
-							:aria-label="selectedWorkNeedsDetails ? t('sheetmusic', 'Add work details') : t('sheetmusic', 'Edit work details')"
-							data-test="edit-selected-work-btn"
-							@click="emit('edit-work', resolveWorkForDisplay(selectedWork))">
-							<template #icon>
-								<PencilIcon :size="20" />
-							</template>
-							<template v-if="selectedWorkNeedsDetails">
-								{{ t('sheetmusic', 'Add work details') }}
-							</template>
-						</NcButton>
 						<div v-if="selectedWork" :class="$style.workPartNumberField" data-test="work-details-row">
 							<NcTextField
 								id="song-work-part-number-input"
@@ -601,19 +604,12 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 								@update:model-value="setSelectedWorkPartNumber($event)" />
 						</div>
 					</div>
-					<div
-						v-if="selectedWorkSummary || selectedWorkAltTitles"
-						:class="$style.workContextStrip"
-						data-test="work-context-strip">
-						<InformationOutlineIcon :size="15" :class="$style.workContextIcon" />
-						<span :class="$style.workContextText">
-							<template v-if="selectedWorkSummary">{{ selectedWorkSummary }}</template>
-							<template v-if="selectedWorkSummary && selectedWorkAltTitles"> · </template>
-							<template v-if="selectedWorkAltTitles">
-								{{ t('sheetmusic', 'Also known as: {titles}', { titles: selectedWorkAltTitles }, { escape: false }) }}
-							</template>
-						</span>
-					</div>
+					<span
+						v-if="selectedWorkAltTitles"
+						:class="$style.fieldCaption"
+						data-test="work-alt-titles-hint">
+						{{ t('sheetmusic', 'Also known as: {titles}', { titles: selectedWorkAltTitles }, { escape: false }) }}
+					</span>
 				</div>
 
 				<!-- Composers & Arrangers -->
@@ -634,7 +630,7 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 								@update:model-value="onComposersModelUpdate($event ?? [])" />
 							<span
 								v-if="composerAutoFilledFromWork"
-								:class="$style.autoFillHint"
+								:class="$style.fieldCaption"
 								data-test="composer-autofill-hint">
 								{{ t('sheetmusic', 'Auto-filled from "{work}" — change if this piece has another composer.', { work: composerAutoFilledFromWork }, { escape: false }) }}
 							</span>
@@ -655,50 +651,86 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 					</div>
 				</div>
 
-				<!-- Books / Albums -->
-				<div :class="$style.formGroup">
-					<div :class="[$style.booksGroupBox, selectedBooks.length === 0 && $style.booksGroupBoxEmpty]" data-test="books-group-box">
-						<span v-if="selectedBooks.length > 0" :class="$style.booksFieldLabel">{{ entityFieldsByKey.books.inputLabel }}</span>
-						<div
-							v-if="selectedBooks.length > 0"
-							:class="$style.bookRowsTable"
-							data-test="book-numbers-list">
-							<div
-								v-for="book in selectedBooks"
-								:key="getBookNumberKey(book)"
-								:class="$style.bookRow"
-								:data-test="`book-row-${book.id ?? book.title}`">
-								<span :class="$style.bookRowTitle" :title="getBookOptionLabel(book)">
-									<BookOpenPageVariantOutlineIcon :size="16" :class="$style.bookRowIcon" />
-									<span :class="$style.bookRowName">{{ getBookOptionLabel(book) }}</span>
+				<!-- Books / Albums (picker-first, flat rows underneath) -->
+				<div :class="$style.formGroup" data-test="books-section">
+					<div :class="$style.booksSelectWrap">
+						<NcSelect
+							:model-value="null"
+							:options="unselectedBookOptions"
+							:multiple="false"
+							:taggable="true"
+							:create-option="createBookTag"
+							:filter-by="filterBookOption"
+							:clearable="false"
+							:input-label="entityFieldsByKey.books.inputLabel"
+							label="title"
+							track-by="title"
+							:placeholder="selectedBooks.length > 0 ? t('sheetmusic', 'Add another book…') : entityFieldsByKey.books.placeholder"
+							@update:model-value="onAddBook">
+							<template #option="option">
+								<span :class="$style.workOptionLabel" :title="getBookOptionLabel(option)">
+									{{ getBookOptionLabel(option) }}
 								</span>
-								<div :class="$style.bookRowNumberField">
-									<NcTextField
-										:id="`book-number-${getBookNumberKey(book)}`"
-										:value="getBookNumberValue(book)"
-										:model-value="getBookNumberValue(book)"
-										:label="t('sheetmusic', 'No.')"
-										:placeholder="t('sheetmusic', 'No. (e.g. 201)')"
-										:data-test="`book-number-input-${book.id ?? book.title}`"
-										@update:value="setBookNumberValue(book, $event)"
-										@update:model-value="setBookNumberValue(book, $event)" />
+							</template>
+							<template #selected-option="option">
+								<span :class="$style.workOptionLabel" :title="getBookOptionLabel(option)">
+									{{ getBookOptionLabel(option) }}
+								</span>
+							</template>
+						</NcSelect>
+					</div>
+					<ul
+						v-if="selectedBooks.length > 0"
+						:class="$style.bookList"
+						data-test="book-numbers-list">
+						<li
+							v-for="book in selectedBooks"
+							:key="getBookNumberKey(book)"
+							:class="$style.bookRow"
+							:data-test="`book-row-${book.id ?? book.title}`">
+							<div :class="$style.bookRowInfo">
+								<BookOpenPageVariantOutlineIcon :size="18" :class="$style.bookRowIcon" />
+								<div :class="$style.bookRowText">
+									<span :class="$style.bookRowName" :title="book.title">{{ book.title }}</span>
+									<span
+										v-if="getBookMetadataSubtitle(book)"
+										:class="$style.bookRowMeta"
+										:title="getBookMetadataSubtitle(book)">
+										{{ getBookMetadataSubtitle(book) }}
+									</span>
 								</div>
+							</div>
+							<div :class="$style.bookRowNumberField">
+								<NcTextField
+									:id="`book-number-${getBookNumberKey(book)}`"
+									:value="getBookNumberValue(book)"
+									:model-value="getBookNumberValue(book)"
+									:label="t('sheetmusic', 'No.')"
+									:placeholder="t('sheetmusic', 'e.g. 201')"
+									:data-test="`book-number-input-${book.id ?? book.title}`"
+									@update:value="setBookNumberValue(book, $event)"
+									@update:model-value="setBookNumberValue(book, $event)" />
+							</div>
+							<div :class="$style.bookRowActions">
 								<NcButton
 									v-if="canEditEntities"
-									:variant="bookNeedsDetails(book) ? 'secondary' : 'tertiary'"
-									:title="t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
-									:aria-label="t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
+									variant="tertiary"
+									:class="$style.iconActionBtn"
+									:title="bookNeedsDetails(book)
+										? t('sheetmusic', 'Add details for {book}', { book: book.title }, { escape: false })
+										: t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
+									:aria-label="bookNeedsDetails(book)
+										? t('sheetmusic', 'Add details for {book}', { book: book.title }, { escape: false })
+										: t('sheetmusic', 'Edit details for {book}', { book: book.title }, { escape: false })"
 									:data-test="`edit-book-${book.id ?? book.title}`"
 									@click="emit('edit-book', resolveBookForDisplay(book))">
 									<template #icon>
 										<PencilIcon :size="20" />
 									</template>
-									<template v-if="bookNeedsDetails(book)">
-										{{ t('sheetmusic', 'Add details') }}
-									</template>
 								</NcButton>
 								<NcButton
 									variant="tertiary"
+									:class="$style.iconActionBtn"
 									:title="t('sheetmusic', 'Remove {book}', { book: book.title }, { escape: false })"
 									:aria-label="t('sheetmusic', 'Remove {book}', { book: book.title }, { escape: false })"
 									:data-test="`remove-book-${book.id ?? book.title}`"
@@ -708,34 +740,8 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 									</template>
 								</NcButton>
 							</div>
-						</div>
-						<div :class="$style.addBookSelectWrap">
-							<NcSelect
-								:model-value="null"
-								:options="unselectedBookOptions"
-								:multiple="false"
-								:taggable="true"
-								:create-option="createBookTag"
-								:filter-by="filterBookOption"
-								:clearable="false"
-								:input-label="t('sheetmusic', 'Add book')"
-								label="title"
-								track-by="title"
-								:placeholder="selectedBooks.length > 0 ? t('sheetmusic', 'Add another book…') : entityFieldsByKey.books.placeholder"
-								@update:model-value="onAddBook">
-								<template #option="option">
-									<span :class="$style.workOptionLabel" :title="getBookOptionLabel(option)">
-										{{ getBookOptionLabel(option) }}
-									</span>
-								</template>
-								<template #selected-option="option">
-									<span :class="$style.workOptionLabel" :title="getBookOptionLabel(option)">
-										{{ getBookOptionLabel(option) }}
-									</span>
-								</template>
-							</NcSelect>
-						</div>
-					</div>
+						</li>
+					</ul>
 				</div>
 			</div>
 		</section>
@@ -1278,23 +1284,38 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 
 .formGroup :deep(.input-field),
 .formGroup :deep(.input-field__main-wrapper),
-.formGroup :deep(.vs__dropdown-toggle) {
+.formGroup :deep(.vs__dropdown-toggle),
+.formGroup :deep(.select),
+.formGroup :deep(.multiselect) {
 	min-width: 0;
 	max-width: 100%;
 	width: 100%;
 	margin: 0;
 }
 
-.workFieldGroup {
+.workRow {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: center;
+	gap: 10px 12px;
+	min-width: 0;
+}
+
+@container (min-width: 520px) {
+	.workRowWithPart {
+		grid-template-columns: minmax(0, 1fr) minmax(170px, 220px);
+	}
+}
+
+.workSelectRow {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	gap: 8px 12px;
+	align-items: center;
+	gap: 4px;
 	min-width: 0;
 }
 
 .workSelectWrap {
-	flex: 1 1 240px;
+	flex: 1 1 auto;
 	min-width: 0;
 }
 
@@ -1306,36 +1327,17 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 }
 
 .workPartNumberField {
-	flex: 0 1 200px;
-	min-width: 150px;
-}
-
-.editEntityBtn {
-	flex-shrink: 0;
-}
-
-.workContextStrip {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 5px 10px;
-	border-radius: var(--border-radius, 6px);
-	background-color: var(--color-background-dark);
-	color: var(--color-text-maxcontrast);
-	font-size: 0.8rem;
-	line-height: 1.35;
-}
-
-.workContextIcon {
-	flex-shrink: 0;
-	display: inline-flex;
-	align-items: center;
-}
-
-.workContextText {
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+}
+
+.iconActionBtn {
+	flex-shrink: 0;
+}
+
+.fieldCaption {
+	font-size: 0.78rem;
+	line-height: 1.35;
+	color: var(--color-text-maxcontrast);
 }
 
 .composerFieldGroup {
@@ -1345,88 +1347,95 @@ watch(hasCatalogDuplicateWarning, (hasWarning) => {
 	min-width: 0;
 }
 
-.autoFillHint {
-	font-size: 0.78rem;
-	color: var(--color-text-maxcontrast);
-}
-
-.booksGroupBox {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 10px 12px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large, 8px);
-	background-color: var(--color-background-dark);
-}
-
-.booksGroupBoxEmpty {
-	padding: 0;
-	border: 0;
-	background-color: transparent;
-}
-
-.booksFieldLabel {
-	font-size: 0.85rem;
-	font-weight: 600;
-	color: var(--color-main-text);
-}
-
-.addBookSelectWrap {
+.booksSelectWrap {
 	min-width: 0;
 }
 
-.bookRowsTable {
+.bookList {
 	display: flex;
 	flex-direction: column;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-large, 8px);
-	background-color: var(--color-main-background);
-	overflow: hidden;
+	list-style: none;
+	margin: 2px 0 0;
+	padding: 0;
 }
 
 .bookRow {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		'info actions'
+		'number number';
 	align-items: center;
-	gap: 6px 8px;
-	padding: 6px 8px 6px 12px;
+	gap: 6px 10px;
+	padding: 8px 2px;
+	border-bottom: 1px solid var(--color-border);
 	transition: background-color 0.15s ease;
 }
 
-.bookRow + .bookRow {
-	border-top: 1px solid var(--color-border);
+.bookRow:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
 }
 
-.bookRow:hover {
-	background-color: var(--color-background-hover);
+@container (min-width: 480px) {
+	.bookRow {
+		grid-template-columns: minmax(0, 1fr) 124px auto;
+		grid-template-areas: 'info number actions';
+		padding: 6px 2px;
+	}
 }
 
-.bookRowTitle {
-	display: inline-flex;
+.bookRowInfo {
+	grid-area: info;
+	display: flex;
 	align-items: center;
-	gap: 8px;
-	flex: 1 1 180px;
+	gap: 10px;
 	min-width: 0;
-	font-size: 0.9rem;
-	font-weight: 500;
-	color: var(--color-main-text);
 }
 
 .bookRowIcon {
 	color: var(--color-text-maxcontrast);
 	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+}
+
+.bookRowText {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
 }
 
 .bookRowName {
+	font-size: 0.9rem;
+	font-weight: 500;
+	color: var(--color-main-text);
+	line-height: 1.3;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bookRowMeta {
+	font-size: 0.78rem;
+	color: var(--color-text-maxcontrast);
+	line-height: 1.3;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
 .bookRowNumberField {
-	flex: 0 1 130px;
-	min-width: 100px;
+	grid-area: number;
+	min-width: 0;
+}
+
+.bookRowActions {
+	grid-area: actions;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
 }
 
 .pickerBox {

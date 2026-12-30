@@ -69,7 +69,7 @@ describe('SongMetadataFields.vue', () => {
 			'Work (Opera / Musical / Cycle)',
 			'Composers',
 			'Arrangers',
-			'Add book',
+			'Books / Albums',
 			'Keys',
 			'Time Signatures',
 			'Genres',
@@ -215,6 +215,7 @@ describe('SongMetadataFields.vue', () => {
 			workType: 'song_cycle' as const,
 			opus: 'Op. 89',
 			catalogNumber: 'D. 911',
+			altTitles: 'Winter Journey',
 			composerIds: [2],
 		}
 		const wrapper = mount(SongMetadataFields, {
@@ -229,7 +230,9 @@ describe('SongMetadataFields.vue', () => {
 			},
 		})
 
-		expect(wrapper.find('[data-test="work-context-strip"]').text()).toContain('Song Cycle · Franz Schubert · Op. 89 · D. 911')
+		// No redundant grey summary bar; only altTitles caption is shown when set
+		expect(wrapper.find('[data-test="work-context-strip"]').exists()).toBe(false)
+		expect(wrapper.find('[data-test="work-alt-titles-hint"]').text()).toContain('Winter Journey')
 		expect(wrapper.find('[data-test="catalog-inherited-pill"]').text()).toContain('Op. 89 · D. 911')
 		expect(wrapper.find('#song-opus-input').attributes('placeholder')).toContain('From work: Op. 89')
 		expect(wrapper.find('#song-catalog-number-input').attributes('placeholder')).toContain('From work: D. 911')
@@ -260,7 +263,8 @@ describe('SongMetadataFields.vue', () => {
 			},
 		})
 
-		expect(wrapper.find('[data-test="book-row-7"]').text()).toContain('24 Italian Songs (G. Schirmer, Medium High)')
+		expect(wrapper.find('[data-test="book-row-7"]').text()).toContain('24 Italian Songs')
+		expect(wrapper.find('[data-test="book-row-7"]').text()).toContain('G. Schirmer · Medium High')
 		expect(wrapper.find('#song-publisher-input').attributes('placeholder')).toContain('From book: G. Schirmer')
 
 		await wrapper.find('[data-test="edit-selected-work-btn"]').trigger('click')
@@ -272,8 +276,10 @@ describe('SongMetadataFields.vue', () => {
 		await wrapper.setProps({ publisher: 'g. schirmer' })
 		expect(wrapper.find('[data-test="scalar-duplicate-hint-publisher"]').exists()).toBe(true)
 
-		// Brand-new / metadata-less work shows labeled "Add work details" button
+		// Brand-new / metadata-less work uses an icon-only button with "Add work details" accessible label
 		await wrapper.setProps({ selectedWorks: [{ name: 'Brand New Opera' }] })
-		expect(wrapper.find('[data-test="edit-selected-work-btn"]').text()).toContain('Add work details')
+		const editWorkBtn = wrapper.find('[data-test="edit-selected-work-btn"]')
+		expect(editWorkBtn.attributes('aria-label')).toBe('Add work details')
+		expect(editWorkBtn.text().trim()).toBe('')
 	})
 })
