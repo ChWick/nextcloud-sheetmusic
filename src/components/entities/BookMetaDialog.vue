@@ -4,13 +4,15 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { Book } from '../../types/song'
+import type { BookMetaSavePayload } from '../../composables/useEntityMetaMutations'
+import { useBookMetaForm } from './useEntityMetaForms'
 
 const props = withDefaults(defineProps<{
 	open: boolean
@@ -24,17 +26,25 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
 	close: []
-	save: [payload: {
-		title?: string
-		publisher: string
-		edition: string
-		editor: string
-		isbn: string
-		clearSongPublisher?: boolean
-	}]
+	save: [payload: BookMetaSavePayload]
 }>()
 
-const isCreateMode = computed(() => !props.book?.id || props.book.id <= 0)
+const {
+	isCreateMode,
+	bookTitle,
+	publisher,
+	edition,
+	editor,
+	isbn,
+	movePublisherFromSong,
+	hasSuggestedPublisher,
+	buildSavePayload,
+} = useBookMetaForm({
+	getOpen: () => props.open,
+	getBook: () => props.book,
+	getSuggestedPublisher: () => props.suggestedPublisher,
+})
+
 const dialogTitle = computed(() => {
 	if (isCreateMode.value) {
 		return props.book?.title?.trim()
@@ -44,50 +54,11 @@ const dialogTitle = computed(() => {
 	return t('sheetmusic', 'Book Details — {title}', { title: props.book?.title ?? '' }, { escape: false })
 })
 
-const bookTitle = ref('')
-const publisher = ref('')
-const edition = ref('')
-const editor = ref('')
-const isbn = ref('')
-const movePublisherFromSong = ref(false)
-
-const hasSuggestedPublisher = computed(() =>
-	isCreateMode.value && Boolean(props.suggestedPublisher.trim()),
-)
-
-watch(
-	() => [props.open, props.book] as const,
-	([isOpen, book]) => {
-		if (!isOpen || !book) return
-		const isNew = !book.id || book.id <= 0
-		bookTitle.value = book.title ?? ''
-		publisher.value = book.publisher || (isNew ? props.suggestedPublisher.trim() : '')
-		movePublisherFromSong.value = isNew && Boolean(props.suggestedPublisher.trim())
-		edition.value = book.edition ?? ''
-		editor.value = book.editor ?? ''
-		isbn.value = book.isbn ?? ''
-	},
-	{ immediate: true },
-)
-
 function handleSave() {
-	const trimmedTitle = bookTitle.value.trim()
-	const originalTitle = (props.book?.title ?? '').trim()
-	const renamed = trimmedTitle !== '' && (isCreateMode.value || trimmedTitle !== originalTitle)
-	const clearSongPublisher = Boolean(
-		movePublisherFromSong.value
-		&& props.suggestedPublisher.trim()
-		&& publisher.value.trim().toLocaleLowerCase() === props.suggestedPublisher.trim().toLocaleLowerCase(),
-	)
-
-	emit('save', {
-		...(renamed ? { title: trimmedTitle } : {}),
-		publisher: publisher.value.trim(),
-		edition: edition.value.trim(),
-		editor: editor.value.trim(),
-		isbn: isbn.value.trim(),
-		...(clearSongPublisher ? { clearSongPublisher: true } : {}),
-	})
+	const payload = buildSavePayload()
+	if (payload) {
+		emit('save', payload)
+	}
 }
 </script>
 
