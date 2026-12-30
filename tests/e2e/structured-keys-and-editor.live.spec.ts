@@ -7,7 +7,7 @@
  *   NC_BASE_URL=http://localhost npx playwright test tests/e2e/structured-keys-and-editor.live.spec.ts --project=chromium
  */
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const NC_BASE_URL = process.env.NC_BASE_URL || 'http://localhost'
 const NC_USER = process.env.NC_USER || 'admin'
@@ -79,10 +79,91 @@ async function deleteRealTestSong(page: Page, song: CreatedTestSong): Promise<vo
 	)
 }
 
+/**
+ * Verifies real browser SVG geometry of the staff, vector treble clef, and accidentals:
+ * - Zero <text> elements (no OS music font dependency)
+ * - Clef is a non-collapsed vector <path> fully inside the SVG bounds
+ * - Every accidental is a non-collapsed vector <path> inside the SVG bounds, strictly to the right of the clef and left-to-right ordered
+ */
+async function expectValidStaffGeometry(popover: Locator, expectedAccidentalCount: number): Promise<void> {
+	const staff = popover.locator('[data-test="key-signature-staff"]')
+	await expect(staff).toBeVisible()
+	await expect(staff.locator('text')).toHaveCount(0)
+	await expect(staff.locator('line')).toHaveCount(5)
+	await expect(staff.locator('[data-test="key-signature-accidental"]')).toHaveCount(expectedAccidentalCount)
+
+	const metrics = await staff.evaluate((svgEl) => {
+		const svgRect = svgEl.getBoundingClientRect()
+		const lineYs = Array.from(svgEl.querySelectorAll('line'))
+			.map((el) => el.getBoundingClientRect().top)
+			.sort((a, b) => a - b)
+		const clefEl = svgEl.querySelector('[data-test="key-signature-clef"]')
+		const clefRect = clefEl ? clefEl.getBoundingClientRect() : null
+		const accRects = Array.from(svgEl.querySelectorAll('[data-test="key-signature-accidental"]'))
+			.map((el) => el.getBoundingClientRect())
+		return {
+			svg: { left: svgRect.left, right: svgRect.right, top: svgRect.top, bottom: svgRect.bottom, width: svgRect.width, height: svgRect.height },
+			topLineY: lineYs[0],
+			bottomLineY: lineYs[lineYs.length - 1],
+			clef: clefRect ? { left: clefRect.left, right: clefRect.right, top: clefRect.top, bottom: clefRect.bottom, width: clefRect.width, height: clefRect.height } : null,
+			accidentals: accRects.map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height })),
+		}
+	})
+
+	expect(metrics.clef).not.toBeNull()
+	// Engraved treble clef must extend above the top staff line and below the bottom staff line, staying within the SVG viewBox
+	expect(metrics.clef!.width).toBeGreaterThan(10)
+	expect(metrics.clef!.height).toBeGreaterThan(32)
+	expect(metrics.clef!.top).toBeLessThan(metrics.topLineY - 4)
+	expect(metrics.clef!.bottom).toBeGreaterThan(metrics.bottomLineY + 4)
+	expect(metrics.clef!.left).toBeGreaterThanOrEqual(metrics.svg.left - 1)
+	expect(metrics.clef!.right).toBeLessThanOrEqual(metrics.svg.right + 1)
+	expect(metrics.clef!.top).toBeGreaterThanOrEqual(metrics.svg.top - 1)
+	expect(metrics.clef!.bottom).toBeLessThanOrEqual(metrics.svg.bottom + 1)
+
+	expect(metrics.accidentals).toHaveLength(expectedAccidentalCount)
+	for (let i = 0; i < metrics.accidentals.length; i++) {
+		const acc = metrics.accidentals[i]
+		expect(acc.width).toBeGreaterThan(4)
+		expect(acc.height).toBeGreaterThan(10)
+		expect(acc.left).toBeGreaterThan(metrics.clef!.right)
+		expect(acc.right).toBeLessThanOrEqual(metrics.svg.right + 1)
+		expect(acc.top).toBeGreaterThanOrEqual(metrics.svg.top - 1)
+		expect(acc.bottom).toBeLessThanOrEqual(metrics.svg.bottom + 1)
+		if (i > 0) {
+			expect(acc.left).toBeGreaterThan(metrics.accidentals[i - 1].left)
+		}
+	}
+}
+
+/**
+ * Verifies real WCAG contrast ratio (>= 4.0) on an active button once CSS transitions settle
+ * (including while hovered/focused) so Nextcloud global button styles never wash out active text.
+ */
+async function expectReadableContrast(button: Locator): Promise<void> {
+	await expect.poll(async () => button.evaluate((el) => {
+		const parseRgb = (css: string): [number, number, number] => {
+			const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(css)
+			return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0]
+		}
+		const relLum = ([r, g, b]: [number, number, number]): number => {
+			const toLin = (c: number) => {
+				const s = c / 255
+				return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+			}
+			return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b)
+		}
+		const cs = getComputedStyle(el)
+		const l1 = relLum(parseRgb(cs.color))
+		const l2 = relLum(parseRgb(cs.backgroundColor))
+		return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+	}), { timeout: 2000 }).toBeGreaterThanOrEqual(4.0)
+}
+
 test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () => {
 	test.skip(!process.env.NC_BASE_URL, 'Set NC_BASE_URL (e.g. http://localhost) to run live Nextcloud E2E tests')
 
-	test('persists structured main + secondary keys across reload, toggles notation live, and matches smart search', async ({ page }) => {
+	test('verifies SVG clef/accidental geometry, button contrast, secondary key editing/promotion, DB reload, and smart search', async ({ page }) => {
 		const pageErrors: Error[] = []
 		page.on('pageerror', (err) => pageErrors.push(err))
 
@@ -103,24 +184,49 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(page.locator('[data-test="metadata-section-books"]')).toBeVisible()
 			await expect(page.locator('[data-test="musical-key-picker"]')).toBeVisible()
 
-			// Open MusicalKeyPicker popover
+			// Open MusicalKeyPicker popover and verify default 0-accidental vector clef geometry
 			await page.locator('[data-test="key-picker-trigger"]').click()
 			const popover = page.locator('[data-test="key-picker-popover"]')
 			await expect(popover).toBeVisible()
+			await expectValidStaffGeometry(popover, 0)
 
-			// Select 1 flat -> verify SVG treble staff renders and church modes update
-			await popover.locator('[data-test="key-sig--1"]').click()
-			await expect(popover.locator('[data-test="key-signature-staff"]')).toBeVisible()
+			// Verify notation buttons stay single-line and all 8 sharp buttons fit inside popover without clipping
+			const popBox = await popover.boundingBox()
+			expect(popBox).not.toBeNull()
+			for (const id of ['english', 'english_full', 'german']) {
+				const btnBox = await popover.locator(`[data-test="key-notation-${id}"]`).boundingBox()
+				expect(btnBox).not.toBeNull()
+				expect(btnBox!.height).toBeLessThanOrEqual(34)
+			}
+			for (const acc of [0, 1, 2, 3, 4, 5, 6, 7, -1, -2, -3, -4, -5, -6, -7]) {
+				const sigBox = await popover.locator(`[data-test="key-sig-${acc}"]`).boundingBox()
+				expect(sigBox).not.toBeNull()
+				expect(sigBox!.right ?? (sigBox!.x + sigBox!.width)).toBeLessThanOrEqual(popBox!.x + popBox!.width + 1)
+			}
+
+			// Select 3 sharps -> verify vector geometry & WCAG contrast while focused/hovered
+			const sig3Sharp = popover.locator('[data-test="key-sig-3"]')
+			await sig3Sharp.click()
+			await expectValidStaffGeometry(popover, 3)
+			await expectReadableContrast(sig3Sharp)
+
+			// Select 4 flats -> verify flat vector geometry
+			await popover.locator('[data-test="key-sig--4"]').click()
+			await expectValidStaffGeometry(popover, 4)
+
+			// Select 1 flat -> verify SVG staff, description, live German toggle, and pick G Dorian as Main Key
+			const sig1Flat = popover.locator('[data-test="key-sig--1"]')
+			await sig1Flat.click()
+			await expectValidStaffGeometry(popover, 1)
+			await expectReadableContrast(sig1Flat)
 			await expect(popover.locator('[data-test="key-signature-desc"]')).toContainText('1 flat')
 			await expect(popover.locator('[data-test="key-mode-dorian"]')).toHaveText('G Dorian')
 
-			// Switch notation live to German, then back to English compact
 			await popover.locator('[data-test="key-notation-german"]').click()
 			await expect(popover.locator('[data-test="key-mode-dorian"]')).toHaveText('g-Dorisch')
 			await popover.locator('[data-test="key-notation-english"]').click()
 			await expect(popover.locator('[data-test="key-mode-dorian"]')).toHaveText('G Dorian')
 
-			// Choose G Dorian as Main Key
 			await popover.locator('[data-test="key-mode-dorian"]').click()
 			await expect(popover).toBeHidden()
 			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('G Dorian')
@@ -133,12 +239,17 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await popover.locator('[data-test="key-mode-major"]').click()
 			await expect(page.locator('[data-test="secondary-key-chip-0"]')).toContainText('A')
 
-			// Clicking the secondary key opens the edit popover (does NOT swap with Main Key) and edits it to 2 sharps -> D major
+			// Clicking the secondary key MUST open "Edit secondary key" (NOT swap with Main Key)
 			await page.locator('[data-test="edit-secondary-key-0"]').click()
 			await expect(popover).toBeVisible()
+			await expect(popover).toContainText('Edit secondary key')
 			await expect(popover.locator('[data-test="key-signature-desc"]')).toContainText('3 sharps')
+			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('G Dorian')
+
+			// Edit secondary key in place to 2 sharps -> D major; Main Key remains G Dorian
 			await popover.locator('[data-test="key-sig-2"]').click()
 			await popover.locator('[data-test="key-mode-major"]').click()
+			await expect(popover).toBeHidden()
 			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('G Dorian')
 			await expect(page.locator('[data-test="secondary-key-chip-0"]')).toContainText('D')
 
@@ -158,7 +269,26 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(page.locator('[data-test^="meta-badge-keys-"]').nth(1)).toContainText('secondary')
 			await expect(page.locator('[data-test="play-key-tonic-btn"]')).toBeVisible()
 
-			// Verify smart search in Songs view matches church mode ("dorian")
+			// Re-open Edit -> verify Main & Secondary key order is preserved (not reordered by catalog sort!)
+			await editBtn.click()
+			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('G Dorian', { timeout: 10000 })
+			await expect(page.locator('[data-test="secondary-key-chip-0"]')).toContainText('D')
+
+			// Click secondary key -> explicitly promote via "Make main key" -> verify swap & reload persistence
+			await page.locator('[data-test="edit-secondary-key-0"]').click()
+			await expect(popover).toBeVisible()
+			await popover.locator('[data-test="key-picker-promote-main"]').click()
+			await expect(popover).toBeHidden()
+			await expect(page.locator('[data-test="main-key-display"]')).toHaveText('D')
+			await expect(page.locator('[data-test="secondary-key-chip-0"]')).toContainText('G Dorian')
+
+			await page.getByRole('button', { name: 'Save and Close' }).click()
+			await expect(editBtn).toBeVisible({ timeout: 15000 })
+			await page.reload({ waitUntil: 'networkidle' })
+			await expect(page.locator('[data-test^="meta-chip-keys-"]').first()).toContainText('D', { timeout: 15000 })
+			await expect(page.locator('[data-test^="meta-chip-keys-"]').nth(1)).toContainText('G Dorian')
+
+			// Verify smart search in Songs view still matches church mode ("dorian") on secondary key
 			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/songs`)
 			const searchInput = page.getByPlaceholder('Search title, composer, book, key, catalog…')
 			await expect(searchInput).toBeVisible({ timeout: 15000 })

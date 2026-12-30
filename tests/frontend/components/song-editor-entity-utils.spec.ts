@@ -15,6 +15,8 @@ describe('SongEditor entity utilities', () => {
 		]
 
 		expect(matchSelected(entities, [{ id: 2 }])).toEqual([entities[1]])
+		// Preserves selected order (critical for Main Key vs Secondary Key ordering!)
+		expect(matchSelected(entities, [{ id: 2 }, { id: 1 }])).toEqual([entities[1], entities[0]])
 		expect(findExistingEntity(entities, '  johann sebastian bach  ', entity => entity.name)).toEqual(entities[0])
 		expect(findExistingEntity(entities, '  ', entity => entity.name)).toBeUndefined()
 	})
