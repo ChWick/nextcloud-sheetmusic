@@ -294,6 +294,7 @@ function removeBook(book: Book | BookTag) {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+	min-height: 44px;
 	padding: 4px 8px 4px 14px;
 	border-bottom: 1px solid var(--color-border);
 	background-color: var(--color-background-dark);

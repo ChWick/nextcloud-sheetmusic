@@ -69,13 +69,3 @@ export function getEffectiveSongPublisher(song?: Song | null): string {
 	}
 	return ''
 }
-
-export function hasBookMetadata(book?: Partial<Book> | null): boolean {
-	if (!book) return false
-	return Boolean(
-		book.publisher?.trim()
-		|| book.edition?.trim()
-		|| book.editor?.trim()
-		|| book.isbn?.trim(),
-	)
-}

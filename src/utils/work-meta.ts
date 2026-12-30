@@ -159,20 +159,6 @@ export function getEffectiveSongCatalogNumber(song?: Song | null): string {
 }
 
 /**
- * Returns true if the work already carries any structured metadata (type, opus, catalog, alt titles, or composers).
- */
-export function hasWorkMetadata(work?: Partial<Work> | null): boolean {
-	if (!work) return false
-	return Boolean(
-		work.workType?.trim()
-		|| work.opus?.trim()
-		|| work.catalogNumber?.trim()
-		|| work.altTitles?.trim()
-		|| (work.composerIds && work.composerIds.length > 0),
-	)
-}
-
-/**
  * Increments a trailing numeric token in a work part number for rapid multi-song entry
  * (e.g. "No. 1" -> "No. 2", "Act II, No. 14" -> "Act II, No. 15", "3" -> "4").
  */

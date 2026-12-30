@@ -6,7 +6,6 @@ import {
 	getEffectiveSongCatalogNumber,
 	getEffectiveSongOpus,
 	getSongWorkNumbers,
-	hasWorkMetadata,
 	incrementWorkPartNumber,
 	matchesWorkOptionSearch,
 } from '../../../src/utils/work-meta'
@@ -103,11 +102,7 @@ describe('work-meta utilities', () => {
 		expect(getEffectiveSongCatalogNumber(songWithOverride)).toBe('D. 547')
 	})
 
-	it('detects work metadata presence and increments part numbers for multi-song entry', () => {
-		expect(hasWorkMetadata({ id: 1, name: 'Plain' })).toBe(false)
-		expect(hasWorkMetadata({ id: 1, name: 'Opera', composerIds: [1] })).toBe(true)
-		expect(hasWorkMetadata({ id: 1, name: 'Cycle', opus: 'Op. 89' })).toBe(true)
-
+	it('increments part numbers for multi-song entry', () => {
 		expect(incrementWorkPartNumber('No. 1')).toBe('No. 2')
 		expect(incrementWorkPartNumber('Act II, No. 14')).toBe('Act II, No. 15')
 		expect(incrementWorkPartNumber('01')).toBe('02')
