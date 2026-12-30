@@ -22,6 +22,7 @@ use OCA\SheetMusic\Db\InternalSongFileMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Db\SublibraryMapper;
+use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\FileManager;
 use OCA\SheetMusic\Service\LibraryIntegrityService;
 use OCA\SheetMusic\Service\LibraryService;
@@ -281,6 +282,7 @@ trait RealMobileSheetsTestTrait {
 			null,
 			null,
 			new WorkMetadataStore($this->dbConn),
+			new BookMetadataStore($this->dbConn),
 		);
 	}
 }

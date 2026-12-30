@@ -34,6 +34,8 @@ describe('utils/integrity', () => {
 		expect(getIntegrityIssueGroupTitle('work_mixed_composers')).toBe('Multi-Composer Works')
 		expect(getIntegrityIssueGroupTitle('work_catalog_duplication')).toBe('Work Opus / Catalog Duplications')
 		expect(getIntegrityIssueGroupTitle('orphan_work_meta')).toBe('Orphan Work Metadata')
+		expect(getIntegrityIssueGroupTitle('book_publisher_duplication')).toBe('Book Publisher Duplications')
+		expect(getIntegrityIssueGroupTitle('orphan_book_meta')).toBe('Orphan Book Metadata')
 		expect(getIntegrityIssueGroupTitle('custom_unknown_type')).toBe('custom unknown type')
 	})
 

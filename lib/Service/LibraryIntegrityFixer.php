@@ -17,6 +17,7 @@ use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryMapper;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsFileFacts;
 use OCA\SheetMusic\Sync\MobileSheets\MobileSheetsPathResolver;
+use OCA\SheetMusic\Util\SongReferenceLinks;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -40,6 +41,7 @@ class LibraryIntegrityFixer {
 		private LibraryOrphanScanner $orphanScanner,
 		private ?LibraryIntegrityService $integrityService = null,
 		private ?WorkMetadataStore $workMetadataStore = null,
+		private ?BookMetadataStore $bookMetadataStore = null,
 	) {
 	}
 
@@ -181,6 +183,10 @@ class LibraryIntegrityFixer {
 
 		if ($issueType === IntegrityIssue::TYPE_WORK_CATALOG_DUPLICATION) {
 			return $this->fixWorkCatalogDuplication($libraryId, $userId, $songId, $entityId);
+		}
+
+		if ($issueType === IntegrityIssue::TYPE_BOOK_PUBLISHER_DUPLICATION) {
+			return $this->fixBookPublisherDuplication($libraryId, $songId, $entityId);
 		}
 
 		$fixedRelational = $this->fixRelationalIssue($libraryId, $issueType);
@@ -500,6 +506,19 @@ class LibraryIntegrityFixer {
 					$this->logger->warning('Cannot auto-fix work catalog duplication: ' . $e->getMessage());
 					$errors[] = 'Failed to deduplicate work catalog number: ' . $e->getMessage();
 				}
+			} elseif ($issue->type === IntegrityIssue::TYPE_BOOK_PUBLISHER_DUPLICATION) {
+				try {
+					$bId = isset($issue->details['bookId']) && is_int($issue->details['bookId']) ? $issue->details['bookId'] : null;
+					$res = $this->fixBookPublisherDuplication($libraryId, $issue->songId, $bId);
+					if ($res['success']) {
+						$fixedCount++;
+					} else {
+						$errors[] = $res['message'];
+					}
+				} catch (\Throwable $e) {
+					$this->logger->warning('Cannot auto-fix book publisher duplication: ' . $e->getMessage());
+					$errors[] = 'Failed to deduplicate book publisher: ' . $e->getMessage();
+				}
 			}
 		}
 
@@ -733,6 +752,7 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE,
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE,
 			IntegrityIssue::TYPE_ORPHAN_WORK_META,
+			IntegrityIssue::TYPE_ORPHAN_BOOK_META,
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID,
 		], true);
 	}
@@ -748,6 +768,7 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE => $this->internalSongFileMapper->removeOrphanSongFiles($libraryId),
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => $this->internalSongAttributeMapper->removeOrphanSongAttributes($libraryId),
 			IntegrityIssue::TYPE_ORPHAN_WORK_META => $this->workMetadataStore !== null ? $this->workMetadataStore->removeOrphanWorkMeta($libraryId) : 0,
+			IntegrityIssue::TYPE_ORPHAN_BOOK_META => $this->bookMetadataStore !== null ? $this->bookMetadataStore->removeOrphanBookMeta($libraryId) : 0,
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => $this->internalSongMapper->fixDuplicateClientIds($libraryId) + $this->internalEntityMapper->fixDuplicateClientIds($libraryId),
 			default => null,
 		};
@@ -766,6 +787,7 @@ class LibraryIntegrityFixer {
 				IntegrityIssue::TYPE_ORPHAN_SONG_FILE => 'No orphan song file records remained to fix.',
 				IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => 'No orphan song attributes remained to fix.',
 				IntegrityIssue::TYPE_ORPHAN_WORK_META => 'No orphan work metadata records remained to fix.',
+				IntegrityIssue::TYPE_ORPHAN_BOOK_META => 'No orphan book metadata records remained to fix.',
 				IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => 'No duplicate client_id records remained to fix.',
 				default => 'No records remained to fix.',
 			};
@@ -776,6 +798,7 @@ class LibraryIntegrityFixer {
 			IntegrityIssue::TYPE_ORPHAN_SONG_FILE => sprintf('Cleaned up %d orphan song file record(s).', $fixed),
 			IntegrityIssue::TYPE_ORPHAN_SONG_ATTRIBUTE => sprintf('Cleaned up %d orphan song attribute record(s).', $fixed),
 			IntegrityIssue::TYPE_ORPHAN_WORK_META => sprintf('Cleaned up %d orphan work metadata record(s).', $fixed),
+			IntegrityIssue::TYPE_ORPHAN_BOOK_META => sprintf('Cleaned up %d orphan book metadata record(s).', $fixed),
 			IntegrityIssue::TYPE_DUPLICATE_CLIENT_ID => sprintf('Reset %d duplicate client_id record(s).', $fixed),
 			default => sprintf('Fixed %d record(s).', $fixed),
 		};
@@ -1010,6 +1033,142 @@ class LibraryIntegrityFixer {
 			}
 		}
 		return $first ?? '';
+	}
+
+	/**
+	 * @return array{success: bool, fixedCount: int, message: string}
+	 */
+	private function fixBookPublisherDuplication(int $libraryId, ?int $songId, ?int $bookId): array {
+		if ($this->bookMetadataStore === null) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Book metadata store is unavailable.',
+			];
+		}
+
+		// Case A: Clear duplicate publisher on a specific song
+		if ($songId !== null && $songId > 0) {
+			$song = $this->internalSongMapper->findById($songId);
+			if ($song === null || $song->libraryId !== $libraryId) {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'Song not found.',
+				];
+			}
+			$songPub = trim((string)($this->internalSongAttributeMapper->findForSong($songId, SongReferenceLinks::ATTR_PUBLISHER) ?? ''));
+			if ($songPub === '') {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'No duplicate publisher remained on the song.',
+				];
+			}
+			$candidateBookIds = ($bookId !== null && $bookId > 0)
+				? [$bookId]
+				: $this->internalEntityMapper->findEntityIdsForSong($songId, 'book');
+			$matchesBook = false;
+			foreach ($candidateBookIds as $bid) {
+				$meta = $this->bookMetadataStore->getBookMeta($libraryId, $bid);
+				if ($meta['publisher'] !== '' && mb_strtolower($meta['publisher']) === mb_strtolower($songPub)) {
+					$matchesBook = true;
+					break;
+				}
+			}
+			if (!$matchesBook) {
+				return [
+					'success' => false,
+					'fixedCount' => 0,
+					'message' => 'Song publisher no longer duplicates any linked book publisher.',
+				];
+			}
+			$this->internalSongAttributeMapper->removeAttribute($songId, SongReferenceLinks::ATTR_PUBLISHER);
+			$song->updatedAt = time();
+			$this->internalSongMapper->update($song);
+			$this->libraryMapper->touch($libraryId);
+
+			return [
+				'success' => true,
+				'fixedCount' => 1,
+				'message' => 'Cleared redundant publisher from the song.',
+			];
+		}
+
+		// Case B: Promote uniform publisher from all songs in a book up to the book
+		if ($bookId === null || $bookId <= 0) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Book ID is required to promote publisher metadata.',
+			];
+		}
+
+		$linkedSongIds = $this->internalEntityMapper->findSongIdsForEntity($bookId);
+		$linkedSongs = [];
+		foreach ($linkedSongIds as $sid) {
+			$s = $this->internalSongMapper->findById($sid);
+			if ($s !== null && $s->deletedAt === null && $s->libraryId === $libraryId) {
+				$linkedSongs[] = $s;
+			}
+		}
+		if (count($linkedSongs) < 2) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Book does not have multiple songs sharing a uniform publisher.',
+			];
+		}
+
+		$meta = $this->bookMetadataStore->getBookMeta($libraryId, $bookId);
+		if ($meta['publisher'] !== '') {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'Book already has a publisher configured.',
+			];
+		}
+
+		$uniformPub = null;
+		$uniformNorm = null;
+		foreach ($linkedSongs as $s) {
+			$val = trim((string)($this->internalSongAttributeMapper->findForSong((int)$s->id, SongReferenceLinks::ATTR_PUBLISHER) ?? ''));
+			if ($val === '') {
+				$uniformPub = null;
+				break;
+			}
+			$norm = mb_strtolower($val);
+			if ($uniformNorm === null) {
+				$uniformPub = $val;
+				$uniformNorm = $norm;
+			} elseif ($uniformNorm !== $norm) {
+				$uniformPub = null;
+				break;
+			}
+		}
+
+		if ($uniformPub === null) {
+			return [
+				'success' => false,
+				'fixedCount' => 0,
+				'message' => 'No uniform publisher remained to promote.',
+			];
+		}
+
+		$this->bookMetadataStore->setBookMeta($libraryId, $bookId, ['publisher' => $uniformPub]);
+		$now = time();
+		foreach ($linkedSongs as $s) {
+			$this->internalSongAttributeMapper->removeAttribute((int)$s->id, SongReferenceLinks::ATTR_PUBLISHER);
+			$s->updatedAt = $now;
+			$this->internalSongMapper->update($s);
+		}
+		$this->libraryMapper->touch($libraryId);
+
+		return [
+			'success' => true,
+			'fixedCount' => 1,
+			'message' => 'Moved uniform publisher to the book and cleared redundant copies from songs.',
+		];
 	}
 
 	/**

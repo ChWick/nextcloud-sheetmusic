@@ -45,6 +45,7 @@ class LibraryIntegrityService {
 		?LibraryOrphanScanner $orphanScanner = null,
 		?LibraryIntegrityFixer $integrityFixer = null,
 		private ?WorkMetadataStore $workMetadataStore = null,
+		private ?BookMetadataStore $bookMetadataStore = null,
 	) {
 		$this->orphanScanner = $orphanScanner ?? new LibraryOrphanScanner(
 			$this->fileManager,
@@ -65,6 +66,7 @@ class LibraryIntegrityService {
 			$this->orphanScanner,
 			$this,
 			$this->workMetadataStore,
+			$this->bookMetadataStore,
 		);
 		$this->integrityFixer->setIntegrityService($this);
 	}
@@ -386,6 +388,7 @@ class LibraryIntegrityService {
 			...$issues,
 			...$this->checkIdenticalSongs($songs),
 			...$this->checkWorkIntegrity($songs, $libraryData->works, $libraryData->composers),
+			...$this->checkBookIntegrity($songs, $libraryData->books),
 			...$this->checkRelationalIntegrity($libraryId, $user, $targetFolder, $reportedMissingPaths),
 		];
 
@@ -732,6 +735,136 @@ class LibraryIntegrityService {
 			} catch (\Throwable) {
 				// Ignore if work metadata tables have not been migrated in isolated schema test
 			}
+		}
+
+		if ($this->bookMetadataStore !== null) {
+			try {
+				$orphanBookMetaIds = $this->bookMetadataStore->findOrphanBookMeta($libraryId);
+				if ($orphanBookMetaIds !== []) {
+					$issues[] = new IntegrityIssue(
+						type: IntegrityIssue::TYPE_ORPHAN_BOOK_META,
+						severity: IntegrityIssue::SEVERITY_WARNING,
+						message: sprintf(
+							'Found %d orphan book metadata record(s) referencing deleted or missing books.',
+							count($orphanBookMetaIds),
+						),
+						fixable: true,
+						details: [
+							'count' => count($orphanBookMetaIds),
+							'metaIds' => $orphanBookMetaIds,
+						],
+					);
+				}
+			} catch (\Throwable) {
+				// Ignore if book metadata table has not been migrated in isolated schema test
+			}
+		}
+
+		return $issues;
+	}
+
+	/**
+	 * Audits Book-level metadata consistency:
+	 * - Songs repeating the publisher already stored on one of their linked books (auto-fix clears song publisher).
+	 * - Books without a publisher whose linked songs (>= 2) all share the same uniform publisher (auto-fix promotes it to the book).
+	 *
+	 * @param list<Song> $songs
+	 * @param list<object> $books
+	 * @return list<IntegrityIssue>
+	 */
+	private function checkBookIntegrity(array $songs, array $books): array {
+		$issues = [];
+		/** @var array<int, object> $booksById */
+		$booksById = [];
+		foreach ($books as $b) {
+			if (isset($b->id)) {
+				$booksById[(int)$b->id] = $b;
+			}
+		}
+
+		/** @var array<int, list<Song>> $songsByBookId */
+		$songsByBookId = [];
+		foreach ($songs as $song) {
+			foreach ($song->books as $book) {
+				$bid = (int)$book->id;
+				if (!isset($booksById[$bid])) {
+					$booksById[$bid] = $book;
+				}
+				$songsByBookId[$bid][] = $song;
+			}
+		}
+
+		// 1. Detect song publisher duplicating a linked book's publisher
+		foreach ($songs as $song) {
+			$songPub = trim($song->publisher);
+			if ($songPub === '' || $song->books === []) {
+				continue;
+			}
+			foreach ($song->books as $bookRef) {
+				$bid = (int)$bookRef->id;
+				$book = $booksById[$bid] ?? $bookRef;
+				$bookPub = trim((string)($book->publisher ?? ''));
+				if ($bookPub !== '' && mb_strtolower($songPub) === mb_strtolower($bookPub)) {
+					$bookTitle = (string)($book->title ?? ('ID ' . $bid));
+					$issues[] = new IntegrityIssue(
+						type: IntegrityIssue::TYPE_BOOK_PUBLISHER_DUPLICATION,
+						severity: IntegrityIssue::SEVERITY_WARNING,
+						message: sprintf(
+							'Song "%s" repeats Publisher "%s" already stored on book "%s". Auto-fix clears the duplicate value from the song.',
+							$song->title,
+							$songPub,
+							$bookTitle,
+						),
+						songId: $song->id,
+						songTitle: $song->title,
+						fixable: true,
+						details: [
+							'action' => 'clear_song_duplicate',
+							'entityType' => 'book',
+							'keepId' => $bid,
+							'bookId' => $bid,
+							'bookTitle' => $bookTitle,
+						],
+					);
+					break;
+				}
+			}
+		}
+
+		// 2. Detect uniform publisher repeated across >= 2 songs in a book that lacks a publisher
+		foreach ($booksById as $bid => $book) {
+			$linkedSongs = $songsByBookId[$bid] ?? [];
+			if (count($linkedSongs) < 2) {
+				continue;
+			}
+			if (trim((string)($book->publisher ?? '')) !== '') {
+				continue;
+			}
+			$promotePub = $this->extractUniformSongField($linkedSongs, 'publisher');
+			if ($promotePub === '') {
+				continue;
+			}
+			$bookTitle = (string)($book->title ?? ('ID ' . $bid));
+			$issues[] = new IntegrityIssue(
+				type: IntegrityIssue::TYPE_BOOK_PUBLISHER_DUPLICATION,
+				severity: IntegrityIssue::SEVERITY_WARNING,
+				message: sprintf(
+					'All %d songs in book "%s" share Publisher "%s", which is missing on the book. Auto-fix moves it to the book.',
+					count($linkedSongs),
+					$bookTitle,
+					$promotePub,
+				),
+				fixable: true,
+				details: [
+					'action' => 'promote_to_book',
+					'entityType' => 'book',
+					'keepId' => $bid,
+					'bookId' => $bid,
+					'bookTitle' => $bookTitle,
+					'publisher' => $promotePub,
+					'songIds' => array_values(array_map(static fn (Song $s): int => $s->id, $linkedSongs)),
+				],
+			);
 		}
 
 		return $issues;

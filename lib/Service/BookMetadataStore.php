@@ -182,4 +182,34 @@ class BookMetadataStore {
 			'isbn' => $isbn,
 		]);
 	}
+
+	/**
+	 * Finds `sheetmusic_book_meta` row IDs whose `book_id` no longer exists as a book entity in the library.
+	 *
+	 * @return list<int>
+	 */
+	public function findOrphanBookMeta(int $libraryId): array {
+		$rows = $this->db->executeQuery(
+			'SELECT bm.id FROM *PREFIX*sheetmusic_book_meta bm '
+			. 'LEFT JOIN *PREFIX*sheetmusic_entities e ON e.id = bm.book_id AND e.library_id = bm.library_id AND e.type = ? '
+			. 'WHERE bm.library_id = ? AND e.id IS NULL',
+			['book', $libraryId],
+		)->fetchFirstColumn();
+
+		return array_values(array_map('intval', $rows));
+	}
+
+	/**
+	 * Removes orphaned `sheetmusic_book_meta` rows for the given library.
+	 */
+	public function removeOrphanBookMeta(int $libraryId): int {
+		$orphanIds = $this->findOrphanBookMeta($libraryId);
+		if ($orphanIds === []) {
+			return 0;
+		}
+		$qb = $this->db->getQueryBuilder();
+		return (int)$qb->delete(self::TABLE_NAME)
+			->where($qb->expr()->in('id', $qb->createNamedParameter($orphanIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->executeStatement();
+	}
 }

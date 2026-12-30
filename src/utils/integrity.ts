@@ -60,6 +60,10 @@ export function getIntegrityIssueGroupTitle(type: string): string {
 		return t('sheetmusic', 'Work Opus / Catalog Duplications')
 	case 'orphan_work_meta':
 		return t('sheetmusic', 'Orphan Work Metadata')
+	case 'book_publisher_duplication':
+		return t('sheetmusic', 'Book Publisher Duplications')
+	case 'orphan_book_meta':
+		return t('sheetmusic', 'Orphan Book Metadata')
 	default:
 		return type.replace(/_/g, ' ')
 	}
