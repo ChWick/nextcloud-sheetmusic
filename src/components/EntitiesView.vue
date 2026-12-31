@@ -26,10 +26,10 @@
       <ul :class="$style.entityList">
         <li v-for="entity in visibleEntities"
             :key="entity.id"
-            :class="[$style.entityRow, revealedDeleteEntityId === entity.id && effectiveCanWrite && $style.deleteRevealed]"
-            @touchstart="effectiveCanWrite && handleRowTouchStart($event)"
-            @touchend="effectiveCanWrite && handleRowTouchEnd(entity, $event)"
-            @touchcancel="handleRowTouchCancel">
+            :class="$style.entityRow"
+            @touchstart="canSwipeDelete && handleRowTouchStart($event)"
+            @touchend="canSwipeDelete && handleRowTouchEnd(entity, $event)"
+            @touchcancel="canSwipeDelete && handleRowTouchCancel()">
           <div v-if="editingEntityId === entity.id" :class="$style.editFieldWrapper">
             <input
               ref="editInputRef"
@@ -85,169 +85,23 @@
             </span>
           </button>
           <span :class="$style.entitySongCount">{{ songCountLabel(entity) }}</span>
-          <div v-if="effectiveCanWrite" :class="$style.rowActions">
-            <template v-if="editingEntityId === entity.id">
-              <NcButton
-                variant="primary"
-                :class="$style.actionButton"
-                :disabled="isUpdatingEntity || !editingEntityName.trim()"
-                :aria-label="t('sheetmusic', 'Save {entity}', { entity: config.singular }, { escape: false })"
-                :title="t('sheetmusic', 'Save {entity}', { entity: config.singular }, { escape: false })"
-                @click="saveEditEntity(entity)">
-                <template #icon>
-                  <CheckIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                :class="$style.actionButton"
-                :disabled="isUpdatingEntity"
-                :aria-label="t('sheetmusic', 'Cancel')"
-                :title="t('sheetmusic', 'Cancel')"
-                @click="cancelEditEntity">
-                <template #icon>
-                  <CloseIcon :size="20" />
-                </template>
-              </NcButton>
-            </template>
-            <template v-else-if="isBookEntity || isWorkEntity">
-              <NcButton
-                v-if="isBookEntity"
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Edit book details')"
-                :title="t('sheetmusic', 'Edit book details')"
-                data-test="edit-book-meta-btn"
-                @click="openBookMetaDialog(entity)">
-                <template #icon>
-                  <PencilIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                v-if="isWorkEntity"
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Edit work details')"
-                :title="t('sheetmusic', 'Edit work details')"
-                data-test="edit-work-meta-btn"
-                @click="openWorkMetaDialog(entity)">
-                <template #icon>
-                  <PencilIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcActions
-                :aria-label="t('sheetmusic', 'More actions')"
-                data-test="entity-actions-menu">
-                <NcActionButton
-                  v-if="isBookEntity"
-                  :close-after-click="true"
-                  data-test="duplicate-book-version-btn"
-                  @click="openDuplicateBookDialog(entity)">
-                  <template #icon>
-                    <ContentCopyIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Duplicate as new version') }}
-                </NcActionButton>
-                <NcActionButton
-                  v-if="isWorkEntity"
-                  :close-after-click="true"
-                  data-test="add-song-to-work-btn"
-                  @click="addSongToWork(entity)">
-                  <template #icon>
-                    <PlusIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Add song to this work') }}
-                </NcActionButton>
-                <NcActionButton
-                  v-if="isBookEntity"
-                  :close-after-click="true"
-                  data-test="convert-book-to-work-btn"
-                  @click="openConvertDialog(entity)">
-                  <template #icon>
-                    <SwapHorizontalIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Convert to work') }}
-                </NcActionButton>
-                <NcActionButton
-                  v-if="isWorkEntity"
-                  :close-after-click="true"
-                  data-test="convert-work-to-book-btn"
-                  @click="openConvertDialog(entity)">
-                  <template #icon>
-                    <SwapHorizontalIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Convert to book') }}
-                </NcActionButton>
-                <NcActionButton
-                  :close-after-click="true"
-                  data-test="rename-entity-btn"
-                  @click="startEditEntity(entity)">
-                  <template #icon>
-                    <FormTextboxIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false }) }}
-                </NcActionButton>
-                <NcActionButton
-                  :close-after-click="true"
-                  data-test="merge-entity-btn"
-                  @click="openMergeDialog(entity)">
-                  <template #icon>
-                    <MergeIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Merge {entity}', { entity: config.singular }, { escape: false }) }}
-                </NcActionButton>
-                <NcActionSeparator />
-                <NcActionButton
-                  :close-after-click="true"
-                  class="sheetmusic-destructive-action"
-                  data-test="delete-entity-btn"
-                  @click="openDeleteDialog(entity)">
-                  <template #icon>
-                    <DeleteIcon :size="20" />
-                  </template>
-                  {{ t('sheetmusic', 'Delete {entity}', { entity: config.singular }, { escape: false }) }}
-                </NcActionButton>
-              </NcActions>
-            </template>
-            <template v-else>
-              <NcButton
-                v-if="isVoiceEntity"
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Edit part variant')"
-                :title="t('sheetmusic', 'Edit part variant')"
-                data-test="edit-voice-variant-btn"
-                @click="openVoiceVariantDialog(entity)">
-                <template #icon>
-                  <PencilIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
-                :title="t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false })"
-                data-test="rename-entity-btn"
-                @click="startEditEntity(entity)">
-                <template #icon>
-                  <FormTextboxIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Merge {entity}', { entity: config.singular }, { escape: false })"
-                :title="t('sheetmusic', 'Merge {entity}', { entity: config.singular }, { escape: false })"
-                @click="openMergeDialog(entity)">
-                <template #icon>
-                  <MergeIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton variant="error"
-                        :class="$style.deleteButton"
-                        :aria-label="t('sheetmusic', 'Delete {entity}', { entity: config.singular }, { escape: false })"
-                        :title="t('sheetmusic', 'Delete {entity}', { entity: config.singular }, { escape: false })"
-                        @click="openDeleteDialog(entity)">
-                <template #icon>
-                  <DeleteIcon :size="20" />
-                </template>
-              </NcButton>
-            </template>
-          </div>
+          <EntityRowActions
+            v-if="effectiveCanWrite"
+            :entity-kind="entityRowKind"
+            :singular="config.singular"
+            :is-editing="editingEntityId === entity.id"
+            :is-updating="isUpdatingEntity"
+            :can-save-edit="Boolean(editingEntityName.trim())"
+            :delete-revealed="canSwipeDelete && revealedDeleteEntityId === entity.id"
+            @save-edit="saveEditEntity(entity)"
+            @cancel-edit="cancelEditEntity"
+            @edit-meta="openEntityMetaDialog(entity)"
+            @duplicate-book="openDuplicateBookDialog(entity)"
+            @add-song-to-work="addSongToWork(entity)"
+            @convert="openConvertDialog(entity)"
+            @rename="startEditEntity(entity)"
+            @merge="openMergeDialog(entity)"
+            @delete="openDeleteDialog(entity)" />
         </li>
         <li v-if="!isLoading && !fileError && visibleEntities.length === 0">
           {{ searchQuery.trim() && entities.length > 0
@@ -354,26 +208,16 @@ import { translate as t } from '@nextcloud/l10n'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { loadState } from '@nextcloud/initial-state'
-import NcActionButton from '@nextcloud/vue/components/NcActionButton'
-import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
-import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import CheckIcon from 'vue-material-design-icons/Check.vue'
-import CloseIcon from 'vue-material-design-icons/Close.vue'
-import ContentCopyIcon from 'vue-material-design-icons/ContentCopy.vue'
-import DeleteIcon from 'vue-material-design-icons/Delete.vue'
-import FormTextboxIcon from 'vue-material-design-icons/FormTextbox.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
-import PencilIcon from 'vue-material-design-icons/Pencil.vue'
-import PlusIcon from 'vue-material-design-icons/Plus.vue'
-import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ViewHeader from './ViewHeader.vue'
 import EntityMergeDialog from './EntityMergeDialog.vue'
 import BookMetaDialog from './entities/BookMetaDialog.vue'
 import ConvertEntityDialog, { type ConvertEntityConfirmPayload } from './entities/ConvertEntityDialog.vue'
+import EntityRowActions, { type EntityRowKind } from './entities/EntityRowActions.vue'
 import VoiceVariantDialog from './entities/VoiceVariantDialog.vue'
 import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
@@ -420,6 +264,14 @@ const isBookEntity = computed(() => props.entityType === 'books')
 const isKeyEntity = computed(() => props.entityType === 'keys')
 const isSignatureEntity = computed(() => props.entityType === 'signatures')
 
+const entityRowKind = computed<EntityRowKind>(() => {
+  if (isBookEntity.value) return 'book'
+  if (isWorkEntity.value) return 'work'
+  if (isVoiceEntity.value) return 'voice'
+  return 'default'
+})
+const canSwipeDelete = computed(() => effectiveCanWrite.value && entityRowKind.value === 'default')
+
 const duplicatingBook = ref<FilterEntity | null>(null)
 const isDuplicatingBook = ref(false)
 const editingVoiceVariant = ref<Voice | null>(null)
@@ -457,8 +309,14 @@ function getSignatureMetaBadge(entity: FilterEntity): string {
   return formatTimeSignatureBadge(entity as Signature)
 }
 
-function openWorkMetaDialog(entity: FilterEntity) {
-  editingWorkMeta.value = entity as Work
+function openEntityMetaDialog(entity: FilterEntity) {
+  if (isBookEntity.value) {
+    editingBookMeta.value = entity as Book
+  } else if (isWorkEntity.value) {
+    editingWorkMeta.value = entity as Work
+  } else if (isVoiceEntity.value) {
+    editingVoiceVariant.value = entity as Voice
+  }
 }
 
 function addSongToWork(entity: FilterEntity) {
@@ -467,10 +325,6 @@ function addSongToWork(entity: FilterEntity) {
     params: { library: props.selectedLibrary, view: 'new-song' },
     query: { workId: String(entity.id) },
   })
-}
-
-function openBookMetaDialog(entity: FilterEntity) {
-  editingBookMeta.value = entity as Book
 }
 
 async function handleSaveWorkMeta(payload: WorkMetaSavePayload) {
@@ -536,10 +390,6 @@ async function handleDuplicateBook(newTitle: string) {
   } finally {
     isDuplicatingBook.value = false
   }
-}
-
-function openVoiceVariantDialog(entity: FilterEntity) {
-  editingVoiceVariant.value = entity as Voice
 }
 
 async function handleSaveVoiceVariant(payload: { clef: VoiceClef; transposition: string; role: VoiceRole }) {
@@ -1077,15 +927,6 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   gap: 8px;
   min-width: 0;
 }
-.rowActions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.deleteButton,
-.actionButton {
-  flex-shrink: 0;
-}
 .editFieldWrapper {
   flex: 1;
   min-width: 0;
@@ -1101,14 +942,6 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
   background: var(--color-main-background);
   border: 1px solid var(--color-primary-element);
   border-radius: var(--border-radius);
-}
-@media (max-width: 768px) {
-  .deleteButton {
-    visibility: hidden;
-  }
-  .deleteRevealed .deleteButton {
-    visibility: visible;
-  }
 }
 .dialogActions {
   display: flex;
