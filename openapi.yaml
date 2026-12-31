@@ -1117,6 +1117,10 @@ paths:
                   type: array
                   items: { type: integer }
                 syncSongComposers: { type: boolean }
+                overwriteConflicts: { type: boolean }
+                overwriteSongIds:
+                  type: array
+                  items: { type: integer }
                 publisher: { type: string }
                 edition: { type: string }
                 editor: { type: string }

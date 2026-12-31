@@ -369,5 +369,20 @@ final class EntityControllerTest extends TestCase {
 		$this->assertSame('song_cycle', $savedWork['workType']);
 		$this->assertSame('D. 957', $savedWork['catalogNumber']);
 		$this->assertSame([(int)$composer->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'composer'));
+
+		// Controller supports overwriteConflicts when converting a conflicting book to work
+		$conflictingBook = $this->insertTestEntity($this->libraryId, 'book', 'Override Via Controller');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$conflictingBook->id);
+		$overwriteParams = [
+			'libraryId' => $this->libraryId,
+			'targetType' => 'work',
+			'overwriteConflicts' => true,
+		];
+		$overwriteReq = $this->createMock(IRequest::class);
+		$overwriteReq->method('getParams')->willReturn($overwriteParams);
+		$overwriteReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $overwriteParams[$k] ?? $d);
+		$overwriteCtrl = new EntityController('sheetmusic', $overwriteReq, $this->entityService, $this->userSession);
+		$this->assertSame(Http::STATUS_OK, $overwriteCtrl->convertEntity((int)$conflictingBook->id, $this->libraryId, 'work')->getStatus());
+		$this->assertSame([(int)$conflictingBook->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'work'));
 	}
 }

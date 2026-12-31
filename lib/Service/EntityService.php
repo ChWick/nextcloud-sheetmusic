@@ -319,9 +319,13 @@ class EntityService {
 
 	/**
 	 * Convert a book into a work or a work into a book, optionally renaming and applying target metadata.
-	 * Converting a book into a work is only allowed when none of its active linked songs already have a work assigned.
+	 * Converting a book into a work rejects songs that already have a work assigned unless
+	 * `$overwriteConflicts` is true (overwrites all conflicting songs) or `$overwriteSongIds`
+	 * specifies conflicting songs to overwrite (unselected conflicting songs keep their existing
+	 * work and are unlinked from the converted work).
 	 *
 	 * @param array<string, mixed> $meta
+	 * @param list<int> $overwriteSongIds
 	 * @return LibraryData|array{error: string, status: int, conflictingSongIds?: list<int>, conflictingSongTitles?: list<string>}|null
 	 */
 	public function convertEntity(
@@ -332,6 +336,8 @@ class EntityService {
 		?string $newName = null,
 		array $meta = [],
 		bool $syncSongComposers = false,
+		bool $overwriteConflicts = false,
+		array $overwriteSongIds = [],
 	): LibraryData|array|null {
 		$normTarget = InternalEntityMapper::normalizeType($targetType);
 		if ($entityId <= 0 || ($normTarget !== 'book' && $normTarget !== 'work')) {
@@ -382,6 +388,9 @@ class EntityService {
 				];
 			}
 
+			$overwriteWorkSongIds = [];
+			$unlinkBookSongIds = [];
+
 			if ($sourceType === 'book' && $normTarget === 'work') {
 				$conflictingSongs = $this->internalEntityMapper->findActiveSongsForEntityWithTypeConflict(
 					$targetLibraryId,
@@ -389,32 +398,50 @@ class EntityService {
 					'work',
 				);
 				if ($conflictingSongs !== []) {
-					$count = count($conflictingSongs);
-					$titles = array_map(static fn (array $s): string => $s['title'], $conflictingSongs);
 					$ids = array_map(static fn (array $s): int => $s['id'], $conflictingSongs);
-					if ($count === 1) {
-						$message = sprintf(
-							'Cannot convert book "%s" to a work because song "%s" already has a work assigned.',
-							$entity->name,
-							$titles[0],
-						);
+					$requestedOverwriteSet = array_flip(array_values(array_unique(array_filter(
+						array_map('intval', $overwriteSongIds),
+						static fn (int $sid): bool => $sid > 0,
+					))));
+
+					if ($overwriteConflicts) {
+						$overwriteWorkSongIds = $ids;
 					} else {
-						$sample = array_map(static fn (string $t): string => '"' . $t . '"', array_slice($titles, 0, 3));
-						$ellipsis = $count > 3 ? ', …' : '';
-						$message = sprintf(
-							'Cannot convert book "%s" to a work because %d songs already have a work assigned (%s%s).',
-							$entity->name,
-							$count,
-							implode(', ', $sample),
-							$ellipsis,
-						);
+						foreach ($ids as $cid) {
+							if (isset($requestedOverwriteSet[$cid])) {
+								$overwriteWorkSongIds[] = $cid;
+							} else {
+								$unlinkBookSongIds[] = $cid;
+							}
+						}
+						if ($overwriteWorkSongIds === []) {
+							$count = count($conflictingSongs);
+							$titles = array_map(static fn (array $s): string => $s['title'], $conflictingSongs);
+							if ($count === 1) {
+								$message = sprintf(
+									'Cannot convert book "%s" to a work because song "%s" already has a work assigned.',
+									$entity->name,
+									$titles[0],
+								);
+							} else {
+								$sample = array_map(static fn (string $t): string => '"' . $t . '"', array_slice($titles, 0, 3));
+								$ellipsis = $count > 3 ? ', …' : '';
+								$message = sprintf(
+									'Cannot convert book "%s" to a work because %d songs already have a work assigned (%s%s).',
+									$entity->name,
+									$count,
+									implode(', ', $sample),
+									$ellipsis,
+								);
+							}
+							return [
+								'error' => $message,
+								'status' => 409,
+								'conflictingSongIds' => $ids,
+								'conflictingSongTitles' => $titles,
+							];
+						}
 					}
-					return [
-						'error' => $message,
-						'status' => 409,
-						'conflictingSongIds' => $ids,
-						'conflictingSongTitles' => $titles,
-					];
 				}
 			}
 
@@ -423,6 +450,8 @@ class EntityService {
 				$entityId,
 				$normTarget,
 				$effectiveName !== $entity->name ? $effectiveName : null,
+				$overwriteWorkSongIds,
+				$unlinkBookSongIds,
 			);
 
 			if ($normTarget === 'work' && $meta !== []) {
@@ -432,7 +461,8 @@ class EntityService {
 				}
 				$saved = $workMetaStore->setWorkMeta($targetLibraryId, $entityId, $meta);
 				if ($syncSongComposers && $saved['composerIds'] !== []) {
-					foreach ($affectedSongIds as $songId) {
+					$remainingWorkSongIds = $this->internalEntityMapper->findSongIdsForEntity($entityId);
+					foreach ($remainingWorkSongIds as $songId) {
 						$this->internalEntityMapper->setSongEntitiesForType($songId, 'composer', $saved['composerIds']);
 					}
 				}

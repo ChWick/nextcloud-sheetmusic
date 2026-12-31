@@ -165,20 +165,64 @@ class InternalEntityMapper {
 	/**
 	 * Convert a book entity into a work entity (or vice versa) in place, preserving all
 	 * song links and per-link entry_number values, optionally renaming the entity,
+	 * optionally resolving book->work conflicts (overwriting existing work links on
+	 * $overwriteWorkSongIds and unlinking $unlinkBookSongIds from this book),
 	 * clearing stale type-specific metadata and client_id, and refreshing affected songs'
 	 * legacy song_number and updated_at.
 	 *
 	 * @param 'book'|'work' $targetType
+	 * @param list<int> $overwriteWorkSongIds active songs whose existing work link(s) should be removed before conversion
+	 * @param list<int> $unlinkBookSongIds active songs to unlink from $entityId so they keep their existing work
 	 * @return list<int> active affected song IDs
 	 */
-	public function convertBookWorkType(int $libraryId, int $entityId, string $targetType, ?string $newName = null): array {
+	public function convertBookWorkType(
+		int $libraryId,
+		int $entityId,
+		string $targetType,
+		?string $newName = null,
+		array $overwriteWorkSongIds = [],
+		array $unlinkBookSongIds = [],
+	): array {
 		$normTarget = self::normalizeType($targetType);
 		if ($normTarget !== 'book' && $normTarget !== 'work') {
 			throw new \InvalidArgumentException('Target type must be book or work.');
 		}
 
-		return TransactionHelper::runInTransaction($this->db, function () use ($libraryId, $entityId, $normTarget, $newName): array {
+		return TransactionHelper::runInTransaction($this->db, function () use ($libraryId, $entityId, $normTarget, $newName, $overwriteWorkSongIds, $unlinkBookSongIds): array {
 			$now = time();
+
+			// Collect all active songs currently linked to $entityId before unlinking any
+			$qbSongs = $this->db->getQueryBuilder();
+			$qbSongs->selectDistinct('s.id')
+				->from(self::JUNCTION_TABLE_NAME, 'se')
+				->innerJoin('se', 'sheetmusic_songs', 's', $qbSongs->expr()->eq('se.song_id', 's.id'))
+				->where($qbSongs->expr()->eq('se.entity_id', $qbSongs->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbSongs->expr()->isNull('se.deleted_at'))
+				->andWhere($qbSongs->expr()->eq('s.library_id', $qbSongs->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbSongs->expr()->isNull('s.deleted_at'))
+				->orderBy('s.id', 'ASC');
+
+			$res = $qbSongs->executeQuery();
+			$affectedSongIds = [];
+			while ($row = $res->fetchAssociative()) {
+				$affectedSongIds[] = (int)$row['id'];
+			}
+			$res->closeCursor();
+
+			// Resolve conflicts for book -> work before changing entity type
+			if ($normTarget === 'work') {
+				foreach ($overwriteWorkSongIds as $songId) {
+					$existingWorkIds = $this->findEntityIdsForSong($songId, 'work');
+					foreach ($existingWorkIds as $wid) {
+						if ($wid !== $entityId) {
+							$this->unlinkSongEntity($songId, $wid);
+						}
+					}
+				}
+				foreach ($unlinkBookSongIds as $songId) {
+					$this->unlinkSongEntity($songId, $entityId);
+				}
+			}
 
 			$qbEnt = $this->db->getQueryBuilder();
 			$qbEnt->update(self::TABLE_NAME)
@@ -202,23 +246,6 @@ class InternalEntityMapper {
 			} catch (\Throwable) {
 				// Ignore if metadata tables are not migrated yet
 			}
-
-			$qbSongs = $this->db->getQueryBuilder();
-			$qbSongs->selectDistinct('s.id')
-				->from(self::JUNCTION_TABLE_NAME, 'se')
-				->innerJoin('se', 'sheetmusic_songs', 's', $qbSongs->expr()->eq('se.song_id', 's.id'))
-				->where($qbSongs->expr()->eq('se.entity_id', $qbSongs->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qbSongs->expr()->isNull('se.deleted_at'))
-				->andWhere($qbSongs->expr()->eq('s.library_id', $qbSongs->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
-				->andWhere($qbSongs->expr()->isNull('s.deleted_at'))
-				->orderBy('s.id', 'ASC');
-
-			$res = $qbSongs->executeQuery();
-			$affectedSongIds = [];
-			while ($row = $res->fetchAssociative()) {
-				$affectedSongIds[] = (int)$row['id'];
-			}
-			$res->closeCursor();
 
 			foreach ($affectedSongIds as $songId) {
 				$bookNumbers = $this->findBookNumbersForSong($songId);

@@ -586,4 +586,82 @@ final class EntityServiceTest extends TestCase {
 		self::assertSame('Max Friedlaender', $savedBookMeta['editor']);
 		self::assertSame('EP 20a', $savedBookMeta['isbn']);
 	}
+
+	public function testConvertBookToWorkSupportsSelectiveOverwriteSongIdsAndOverwriteAll(): void {
+		$schubert = $this->insertTestEntity($this->libraryId, 'composer', 'Franz Schubert');
+		$mozart = $this->insertTestEntity($this->libraryId, 'composer', 'W. A. Mozart');
+		$workA = $this->insertTestEntity($this->libraryId, 'work', 'Die Zauberflöte');
+		$workB = $this->insertTestEntity($this->libraryId, 'work', 'Don Giovanni');
+		$book1 = $this->insertTestEntity($this->libraryId, 'book', 'Mixed Opera Set');
+
+		$cleanSong = $this->insertTestSong($this->libraryId, 'Overture');
+		$conflict1 = $this->insertTestSong($this->libraryId, 'Der Hölle Rache');
+		$conflict2 = $this->insertTestSong($this->libraryId, 'Là ci darem la mano');
+
+		$this->entityMapper->linkSongEntity((int)$cleanSong->id, (int)$book1->id, '1');
+		$this->entityMapper->linkSongEntity((int)$conflict1->id, (int)$book1->id, '2');
+		$this->entityMapper->linkSongEntity((int)$conflict1->id, (int)$workA->id);
+		$this->entityMapper->linkSongEntity((int)$conflict2->id, (int)$book1->id, '3');
+		$this->entityMapper->linkSongEntity((int)$conflict2->id, (int)$workB->id);
+		$this->entityMapper->linkSongEntity((int)$conflict2->id, (int)$mozart->id);
+
+		// Non-matching overwriteSongIds still returns 409 Conflict
+		$badOverwrite = $this->service->convertEntity(
+			$this->user,
+			$this->libraryId,
+			(int)$book1->id,
+			'work',
+			null,
+			[],
+			false,
+			false,
+			[999999],
+		);
+		self::assertIsArray($badOverwrite);
+		self::assertSame(409, $badOverwrite['status']);
+
+		// Selective overwrite: overwrite conflict1, keep conflict2 in workB (and unlink from converted work)
+		$selective = $this->service->convertEntity(
+			$this->user,
+			$this->libraryId,
+			(int)$book1->id,
+			'work',
+			null,
+			['composerIds' => [(int)$schubert->id]],
+			syncSongComposers: true,
+			overwriteConflicts: false,
+			overwriteSongIds: [(int)$conflict1->id],
+		);
+		self::assertInstanceOf(LibraryData::class, $selective);
+		self::assertSame('work', $this->entityMapper->findById((int)$book1->id)?->type);
+
+		// cleanSong & conflict1 now belong ONLY to book1 (now a work) and got synced composer Schubert
+		self::assertSame([(int)$book1->id], $this->entityMapper->findEntityIdsForSong((int)$cleanSong->id, 'work'));
+		self::assertSame([(int)$book1->id], $this->entityMapper->findEntityIdsForSong((int)$conflict1->id, 'work'));
+		self::assertSame([(int)$schubert->id], $this->entityMapper->findEntityIdsForSong((int)$cleanSong->id, 'composer'));
+		self::assertSame([(int)$schubert->id], $this->entityMapper->findEntityIdsForSong((int)$conflict1->id, 'composer'));
+
+		// conflict2 kept workB and its original Mozart composer, and was unlinked from book1
+		self::assertSame([(int)$workB->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'work'));
+		self::assertSame([(int)$mozart->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'composer'));
+
+		// Overwrite all conflicts on a second book
+		$book2 = $this->insertTestEntity($this->libraryId, 'book', 'Complete Override Book');
+		$this->entityMapper->linkSongEntity((int)$conflict1->id, (int)$book2->id);
+		$this->entityMapper->linkSongEntity((int)$conflict2->id, (int)$book2->id);
+
+		$overwriteAll = $this->service->convertEntity(
+			$this->user,
+			$this->libraryId,
+			(int)$book2->id,
+			'work',
+			null,
+			[],
+			false,
+			overwriteConflicts: true,
+		);
+		self::assertInstanceOf(LibraryData::class, $overwriteAll);
+		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict1->id, 'work'));
+		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'work'));
+	}
 }

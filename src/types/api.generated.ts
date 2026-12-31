@@ -2075,6 +2075,8 @@ export interface paths {
                         altTitles?: string;
                         composerIds?: number[];
                         syncSongComposers?: boolean;
+                        overwriteConflicts?: boolean;
+                        overwriteSongIds?: number[];
                         publisher?: string;
                         edition?: string;
                         editor?: string;
