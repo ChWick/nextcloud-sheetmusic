@@ -115,6 +115,40 @@ class TimeSignatureNormalizer {
 			];
 		}
 
+		// Combined / alternating meters like "3/2 + 2/2" or "3/4 + 6/8"
+		if (str_contains($trimmed, '+') && preg_match('/\d\s*\/\s*\d/', $trimmed)) {
+			$rawTerms = preg_split('/\s*\+\s*/', $trimmed) ?: [];
+			if (count($rawTerms) >= 2 && count($rawTerms) <= 4) {
+				$parsedTerms = [];
+				$allValid = true;
+				foreach ($rawTerms as $term) {
+					if (preg_match('/^(\d{1,2})\s*\/\s*(\d{1,2})$/', trim($term), $tm)) {
+						$tNum = (int)$tm[1];
+						$tDen = self::sanitizeDenominator((int)$tm[2]);
+						if ($tNum >= 1 && $tNum <= 32 && $tDen !== null) {
+							$parsedTerms[] = ['num' => $tNum, 'den' => $tDen, 'label' => $tNum . '/' . $tDen];
+							continue;
+						}
+					}
+					$allValid = false;
+					break;
+				}
+				if ($allValid) {
+					$canonical = implode(' + ', array_column($parsedTerms, 'label'));
+					$uniqueDens = array_values(array_unique(array_column($parsedTerms, 'den')));
+					$totalNum = count($uniqueDens) === 1 ? array_sum(array_column($parsedTerms, 'num')) : null;
+					$sharedDen = count($uniqueDens) === 1 ? $uniqueDens[0] : null;
+					return [
+						'numerator' => ($totalNum !== null && $totalNum <= 32) ? $totalNum : null,
+						'denominator' => ($totalNum !== null && $totalNum <= 32) ? $sharedDen : null,
+						'symbol' => '',
+						'customLabel' => $canonical,
+						'canonicalName' => $canonical,
+					];
+				}
+			}
+		}
+
 		// Additive meters like "3+2+2/8" or "2+3/8"
 		if (preg_match('/^(\d{1,2}(?:\s*\+\s*\d{1,2})+)\s*\/\s*(\d{1,2})$/', $trimmed, $m)) {
 			$parts = array_map('intval', preg_split('/\s*\+\s*/', $m[1]) ?: []);

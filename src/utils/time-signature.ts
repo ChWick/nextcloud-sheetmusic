@@ -146,6 +146,41 @@ export function parseTimeSignatureStructured(
 		return { numerator: null, denominator: null, symbol: 'free', customLabel: custom, canonicalName: custom || 'Free' }
 	}
 
+	// Combined / alternating meters like "3/2 + 2/2" or "3/4 + 6/8"
+	if (trimmed.includes('+') && /\d\s*\/\s*\d/.test(trimmed)) {
+		const rawTerms = trimmed.split(/\s*\+\s*/)
+		if (rawTerms.length >= 2 && rawTerms.length <= 4) {
+			const terms: Array<{ num: number, den: number, label: string }> = []
+			let allValid = true
+			for (const term of rawTerms) {
+				const tm = /^(\d{1,2})\s*\/\s*(\d{1,2})$/.exec(term.trim())
+				if (tm) {
+					const tNum = Number.parseInt(tm[1], 10)
+					const tDen = sanitizeDenominator(Number.parseInt(tm[2], 10))
+					if (tNum >= 1 && tNum <= 32 && tDen !== null) {
+						terms.push({ num: tNum, den: tDen, label: `${tNum}/${tDen}` })
+						continue
+					}
+				}
+				allValid = false
+				break
+			}
+			if (allValid) {
+				const canonical = terms.map((item) => item.label).join(' + ')
+				const uniqueDens = new Set(terms.map((item) => item.den))
+				const totalNum = uniqueDens.size === 1 ? terms.reduce((acc, item) => acc + item.num, 0) : null
+				const sharedDen = uniqueDens.size === 1 ? terms[0].den : null
+				return {
+					numerator: totalNum !== null && totalNum <= 32 ? totalNum : null,
+					denominator: totalNum !== null && totalNum <= 32 ? sharedDen : null,
+					symbol: '',
+					customLabel: canonical,
+					canonicalName: canonical,
+				}
+			}
+		}
+	}
+
 	const additiveMatch = /^(\d{1,2}(?:\s*\+\s*\d{1,2})+)\s*\/\s*(\d{1,2})$/.exec(trimmed)
 	if (additiveMatch) {
 		const parts = additiveMatch[1].split(/\s*\+\s*/).map((p) => Number.parseInt(p, 10))
@@ -180,6 +215,61 @@ export function formatTimeSignature(
 	return parsed.canonicalName
 }
 
+export type TimeSignatureDisplayGroup =
+	| { kind: 'symbol', symbol: 'common' | 'cut' }
+	| { kind: 'fraction', numeratorParts: string[], denominator: string }
+
+/**
+ * Breaks a structured time signature into engraved staff groups separated by `+`:
+ *   - "6/8"       -> [{ kind: 'fraction', numeratorParts: ['6'], denominator: '8' }]
+ *   - "3+2/8"     -> [{ kind: 'fraction', numeratorParts: ['3', '2'], denominator: '8' }]
+ *   - "3/2 + 2/2" -> [{ kind: 'fraction', numeratorParts: ['3'], denominator: '2' }, { kind: 'fraction', numeratorParts: ['2'], denominator: '2' }]
+ *   - "C" / "¢"   -> [{ kind: 'symbol', symbol: 'common' | 'cut' }]
+ * Returns empty array for unmeasured / freeform text labels (e.g. "Free", "Senza misura").
+ */
+export function getTimeSignatureDisplayGroups(
+	input?: string | Partial<Signature> | StructuredTimeSignature | null,
+): TimeSignatureDisplayGroup[] {
+	const parsed = parseTimeSignatureStructured(input)
+	if (!parsed) return []
+	if (parsed.symbol === 'common' || parsed.symbol === 'cut') {
+		return [{ kind: 'symbol', symbol: parsed.symbol }]
+	}
+	if (parsed.symbol === 'free') return []
+
+	const label = parsed.customLabel || parsed.canonicalName
+	// Combined fractions like "3/2 + 2/2" or "3/4 + 6/8"
+	if (label.includes('+') && /\d\s*\/\s*\d/.test(label)) {
+		const rawTerms = label.split(/\s*\+\s*/)
+		const groups: TimeSignatureDisplayGroup[] = []
+		let valid = rawTerms.length >= 2
+		for (const term of rawTerms) {
+			const tm = /^(\d{1,2})\s*\/\s*(\d{1,2})$/.exec(term.trim())
+			if (tm) {
+				groups.push({ kind: 'fraction', numeratorParts: [tm[1]], denominator: tm[2] })
+			} else {
+				valid = false
+				break
+			}
+		}
+		if (valid) return groups
+	}
+
+	// Additive numerator like "3+2/8" or "3+2+2/8"
+	const addMatch = /^(\d{1,2}(?:\s*\+\s*\d{1,2})+)\s*\/\s*(\d{1,2})$/.exec(label)
+	if (addMatch) {
+		const parts = addMatch[1].split(/\s*\+\s*/).map((p) => p.trim())
+		return [{ kind: 'fraction', numeratorParts: parts, denominator: addMatch[2] }]
+	}
+
+	// Standard fraction
+	if (parsed.numerator !== null && parsed.denominator !== null && !parsed.customLabel) {
+		return [{ kind: 'fraction', numeratorParts: [String(parsed.numerator)], denominator: String(parsed.denominator) }]
+	}
+
+	return []
+}
+
 export function formatTimeSignatureBadge(
 	input?: string | Partial<Signature> | StructuredTimeSignature | null,
 ): string {
@@ -188,7 +278,11 @@ export function formatTimeSignatureBadge(
 	if (parsed.symbol === 'common') return t('sheetmusic', 'Common (4/4)')
 	if (parsed.symbol === 'cut') return t('sheetmusic', 'Alla breve (2/2)')
 	if (parsed.symbol === 'free') return t('sheetmusic', 'Free time')
-	if (parsed.customLabel && parsed.numerator !== null) return t('sheetmusic', 'Additive')
+	const groups = getTimeSignatureDisplayGroups(parsed)
+	if (groups.length > 1) return t('sheetmusic', 'Combined')
+	if (groups.length === 1 && groups[0].kind === 'fraction' && groups[0].numeratorParts.length > 1) {
+		return t('sheetmusic', 'Additive')
+	}
 	if (parsed.numerator !== null && parsed.denominator !== null) {
 		if (parsed.denominator === 8 && parsed.numerator >= 6 && parsed.numerator % 3 === 0) {
 			return t('sheetmusic', 'Compound')
@@ -208,7 +302,10 @@ export function describeTimeSignature(
 	if (parsed.symbol === 'common') return t('sheetmusic', 'Common time (4/4)')
 	if (parsed.symbol === 'cut') return t('sheetmusic', 'Alla breve (2/2)')
 	if (parsed.symbol === 'free') return t('sheetmusic', 'Unmeasured / free time')
-	if (parsed.numerator === null || parsed.denominator === null) return parsed.canonicalName
+	const groups = getTimeSignatureDisplayGroups(parsed)
+	if (parsed.numerator === null || parsed.denominator === null) {
+		return groups.length > 1 ? t('sheetmusic', 'Combined meter') : parsed.canonicalName
+	}
 
 	const unitLabel = (() => {
 		switch (parsed.denominator) {
@@ -289,11 +386,19 @@ export function getTimeSignatureSearchTokens(
 		tokens.push('2/2', 'cut', 'cut time', 'alla breve', 'c|')
 	} else if (parsed.symbol === 'free') {
 		tokens.push('free', 'free time', 'senza misura', 'rubato', 'frei')
-	} else if (parsed.numerator !== null && parsed.denominator !== null) {
-		tokens.push(`${parsed.numerator}/${parsed.denominator}`)
-		if (parsed.numerator === 3 && parsed.denominator === 4) tokens.push('waltz', 'walzer')
-		if (parsed.numerator === 4 && parsed.denominator === 4) tokens.push('common')
-		if (parsed.numerator === 2 && parsed.denominator === 2) tokens.push('alla breve', 'cut')
+	} else {
+		const groups = getTimeSignatureDisplayGroups(parsed)
+		if (groups.length > 1) {
+			tokens.push('combined', 'alternating', 'polymeter')
+			for (const g of groups) {
+				if (g.kind === 'fraction') tokens.push(`${g.numeratorParts.join('+')}/${g.denominator}`)
+			}
+		} else if (parsed.numerator !== null && parsed.denominator !== null) {
+			tokens.push(`${parsed.numerator}/${parsed.denominator}`)
+			if (parsed.numerator === 3 && parsed.denominator === 4) tokens.push('waltz', 'walzer')
+			if (parsed.numerator === 4 && parsed.denominator === 4) tokens.push('common')
+			if (parsed.numerator === 2 && parsed.denominator === 2) tokens.push('alla breve', 'cut')
+		}
 	}
 	return tokens
 }

@@ -480,6 +480,54 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(page.getByRole('button', { name: /6\/8/i }).first()).toBeVisible({ timeout: 10000 })
 			await expect(page.locator('[data-test="entity-signature-meta-badge"]').first()).toHaveText('Compound')
 
+			// Verify additive (3+2/8) and combined (3/2 + 2/2) engraved staff rendering, non-blank reopen input, and DB persistence
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/songs?song=${target.songId}`)
+			await expect(editBtn).toBeVisible({ timeout: 20000 })
+			await editBtn.click()
+			await expect(sigTrigger).toBeVisible({ timeout: 10000 })
+			await sigTrigger.click()
+			await expect(popover).toBeVisible()
+
+			const sigQuickInput = popover.locator('[data-test="time-sig-quick-input"] input, input[data-test="time-sig-quick-input"]').first()
+			await sigQuickInput.fill('3+2/8')
+			await expect(staff.locator('text')).toHaveCount(0)
+			await expect(staff.locator('[data-test="time-signature-glyph"]')).toHaveCount(4)
+			await popover.locator('[data-test="time-sig-quick-apply"]').click()
+			await expect(popover).toBeHidden()
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('3+2/8')
+			await expect(page.locator('[data-test="main-time-sig-badge"]')).toHaveText('Additive')
+
+			// Reopen main 3+2/8 -> input must show "3+2/8" (not blank!) and engraved 4-glyph staff
+			await sigTrigger.click()
+			await expect(popover).toBeVisible()
+			await expect(sigQuickInput).toHaveValue('3+2/8')
+			await expect(staff.locator('text')).toHaveCount(0)
+			await expect(staff.locator('[data-test="time-signature-glyph"]')).toHaveCount(4)
+
+			// Edit secondary to combined meter 3/2 + 2/2 -> verify 5 engraved glyphs & non-blank reopen
+			await page.locator('[data-test="edit-secondary-time-sig-0"]').click()
+			await expect(popover).toBeVisible()
+			await sigQuickInput.fill('3/2 + 2/2')
+			await expect(staff.locator('text')).toHaveCount(0)
+			await expect(staff.locator('[data-test="time-signature-glyph"]')).toHaveCount(5)
+			await popover.locator('[data-test="time-sig-quick-apply"]').click()
+			await expect(page.locator('[data-test="secondary-time-sig-chip-0"]')).toContainText('3/2 + 2/2')
+
+			// Save, reload, reopen edit, and verify both 3+2/8 and 3/2 + 2/2 persist & prefill cleanly
+			await page.getByRole('button', { name: 'Save and Close' }).click()
+			await expect(editBtn).toBeVisible({ timeout: 15000 })
+			await page.reload({ waitUntil: 'networkidle' })
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').first()).toContainText('3+2/8', { timeout: 15000 })
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').nth(1)).toContainText('3/2 + 2/2')
+
+			await editBtn.click()
+			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('3+2/8', { timeout: 10000 })
+			await page.locator('[data-test="edit-secondary-time-sig-0"]').click()
+			await expect(popover).toBeVisible()
+			await expect(sigQuickInput).toHaveValue('3/2 + 2/2')
+			await expect(staff.locator('text')).toHaveCount(0)
+			await expect(staff.locator('[data-test="time-signature-glyph"]')).toHaveCount(5)
+
 			expect(pageErrors).toEqual([])
 		} finally {
 			await deleteRealTestSong(page, target)

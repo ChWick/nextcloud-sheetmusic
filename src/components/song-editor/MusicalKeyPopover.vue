@@ -54,7 +54,11 @@ const NOTATION_OPTIONS: ReadonlyArray<{ id: MusicalKeyNotation, label: string }>
 	{ id: 'german', label: 'B-Dur / f-Moll' },
 ]
 
-const quickQuery = ref('')
+const quickQuery = ref(props.selectedKey?.customLabel || '')
+
+watch(() => props.selectedKey, (next) => {
+	quickQuery.value = next?.customLabel || ''
+}, { immediate: true })
 
 const signatureModes = computed(() => getKeysForSignature(props.accidentals, notation.value))
 const primaryModeEntries = computed(() =>

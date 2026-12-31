@@ -69,6 +69,18 @@ final class SongTimeSignatureStoreTest extends TestCase {
 		self::assertSame('3+2+2/8', $additive['customLabel']);
 		self::assertSame('3+2+2/8', $additive['canonicalName']);
 
+		$combinedSameDen = TimeSignatureNormalizer::parse('3/2+2/2');
+		self::assertSame(5, $combinedSameDen['numerator']);
+		self::assertSame(2, $combinedSameDen['denominator']);
+		self::assertSame('3/2 + 2/2', $combinedSameDen['customLabel']);
+		self::assertSame('3/2 + 2/2', $combinedSameDen['canonicalName']);
+
+		$combinedMixedDen = TimeSignatureNormalizer::parse('3/4 + 6/8');
+		self::assertNull($combinedMixedDen['numerator']);
+		self::assertNull($combinedMixedDen['denominator']);
+		self::assertSame('3/4 + 6/8', $combinedMixedDen['customLabel']);
+		self::assertSame('3/4 + 6/8', $combinedMixedDen['canonicalName']);
+
 		$free = TimeSignatureNormalizer::parse('Senza misura');
 		self::assertNull($free['numerator']);
 		self::assertNull($free['denominator']);
@@ -143,21 +155,29 @@ final class SongTimeSignatureStoreTest extends TestCase {
 		// Library signatures sorted musically: 2-beat family (¢) before 8-beat family (6/8)
 		self::assertSame(['¢', '6/8'], array_map(static fn ($s): string => $s->name, $data->signatures));
 
-		// Update to additive meter 3+2+2/8
+		// Update to additive meter 3+2+2/8 and secondary combined meter 3/2 + 2/2
 		$updateReq = $this->createRealRequest([
 			'libraryId' => $libraryId,
 			'title' => 'Barcarolle & Finale',
-			'timeSignatures' => [['customLabel' => '3+2+2/8']],
+			'timeSignatures' => [
+				['customLabel' => '3+2+2/8'],
+				['customLabel' => '3/2 + 2/2'],
+			],
 		]);
 		$updateCtrl = new SongController('sheetmusic', $updateReq, $songService, $userSession, $historyService);
 		$updateRes = $updateCtrl->updateSong($songId, $libraryId, 'Barcarolle & Finale');
 		self::assertSame(Http::STATUS_OK, $updateRes->getStatus());
 		$updatedData = $updateRes->getData();
 		self::assertInstanceOf(LibraryData::class, $updatedData);
-		self::assertCount(1, $updatedData->songs[0]->signatures);
+		self::assertCount(2, $updatedData->songs[0]->signatures);
 		self::assertSame('3+2+2/8', $updatedData->songs[0]->signatures[0]->name);
 		self::assertSame(7, $updatedData->songs[0]->signatures[0]->numerator);
 		self::assertSame(8, $updatedData->songs[0]->signatures[0]->denominator);
+		self::assertSame('3+2+2/8', $updatedData->songs[0]->signatures[0]->customLabel);
+		self::assertSame('3/2 + 2/2', $updatedData->songs[0]->signatures[1]->name);
+		self::assertSame(5, $updatedData->songs[0]->signatures[1]->numerator);
+		self::assertSame(2, $updatedData->songs[0]->signatures[1]->denominator);
+		self::assertSame('3/2 + 2/2', $updatedData->songs[0]->signatures[1]->customLabel);
 
 		// Clear time signatures cleanly
 		$clearReq = $this->createRealRequest([

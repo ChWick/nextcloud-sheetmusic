@@ -35,11 +35,31 @@ describe('TimeSignatureStaffSvg.vue', () => {
 		}
 	})
 
-	it('renders custom label text on staff for additive or freeform meters', () => {
+	it('renders engraved vector glyphs (including +) for additive and combined meters without overlapping text', () => {
+		const cases: Array<[string, number, string]> = [
+			['3+2/8', 4, 'Additive'], // 3, +, 2 over 8
+			['3+2+2/8', 6, 'Additive'], // 3, +, 2, +, 2 over 8
+			['3/2 + 2/2', 5, 'Combined'], // 3/2, +, 2/2
+			['3/4 + 6/8', 5, 'Combined'], // 3/4, +, 6/8
+		]
+
+		for (const [raw, expectedGlyphs, expectedDesc] of cases) {
+			const wrapper = mount(TimeSignatureStaffSvg, {
+				props: { signature: parseTimeSignatureStructured(raw) },
+			})
+			const svg = wrapper.find('[data-test="time-signature-staff"]')
+			expect(svg.findAll('text')).toHaveLength(0)
+			expect(svg.findAll('[data-test="time-signature-glyph"]')).toHaveLength(expectedGlyphs)
+			expect(wrapper.find('[data-test="time-signature-desc"]').text()).toContain(expectedDesc)
+		}
+	})
+
+	it('renders a clean pill badge on the staff for unmeasured / freeform labels', () => {
 		const wrapper = mount(TimeSignatureStaffSvg, {
-			props: { signature: parseTimeSignatureStructured('3+2+2/8') },
+			props: { signature: parseTimeSignatureStructured('Senza misura') },
 		})
-		expect(wrapper.find('[data-test="time-signature-custom-text"]').text()).toBe('3+2+2/8')
-		expect(wrapper.find('[data-test="time-signature-desc"]').text()).toContain('Additive')
+		expect(wrapper.find('[data-test="time-signature-custom-badge"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="time-signature-custom-text"]').text()).toBe('Senza misura')
+		expect(wrapper.find('[data-test="time-signature-desc"]').text()).toContain('Unmeasured')
 	})
 })

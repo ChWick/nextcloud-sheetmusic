@@ -32,7 +32,7 @@ const emit = defineEmits<{
 	'promote-main': []
 }>()
 
-const quickQuery = ref('')
+const quickQuery = ref(props.selectedSignature?.customLabel || '')
 const customNumerator = ref(props.selectedSignature?.numerator ?? 4)
 const customDenominator = ref(props.selectedSignature?.denominator ?? 4)
 const previewSignature = ref<StructuredTimeSignature>(
@@ -42,8 +42,11 @@ const previewSignature = ref<StructuredTimeSignature>(
 watch(() => props.selectedSignature, (next) => {
 	if (next) {
 		previewSignature.value = next
+		quickQuery.value = next.customLabel || ''
 		if (next.numerator !== null) customNumerator.value = next.numerator
 		if (next.denominator !== null) customDenominator.value = next.denominator
+	} else {
+		quickQuery.value = ''
 	}
 }, { immediate: true })
 
@@ -92,6 +95,12 @@ function isPresetSelected(preset: StructuredTimeSignature): boolean {
 	if (!props.selectedSignature) return false
 	return timeSignatureIdentityString(props.selectedSignature) === timeSignatureIdentityString(preset)
 }
+
+function resetPreview() {
+	previewSignature.value = parsedQuickInput.value
+		?? props.selectedSignature
+		?? { numerator: 4, denominator: 4, symbol: '', customLabel: '', canonicalName: '4/4' }
+}
 </script>
 
 <template>
@@ -104,7 +113,7 @@ function isPresetSelected(preset: StructuredTimeSignature): boolean {
 			<NcTextField
 				v-model="quickQuery"
 				:label="t('sheetmusic', 'Type meter or custom label')"
-				:placeholder="t('sheetmusic', 'e.g. 6/8, 7/8, 3+2+2/8, alla breve, Free')"
+				:placeholder="t('sheetmusic', 'e.g. 6/8, 3+2/8, 3/2 + 2/2, alla breve, Free')"
 				data-test="time-sig-quick-input"
 				@keyup.enter="applyQuickInput" />
 			<button
@@ -122,7 +131,11 @@ function isPresetSelected(preset: StructuredTimeSignature): boolean {
 		<div :class="$style.staffSection">
 			<TimeSignatureStaffSvg :signature="previewSignature" />
 
-			<div :class="$style.presetGrid" role="group" :aria-label="t('sheetmusic', 'Common time signatures')">
+			<div
+				:class="$style.presetGrid"
+				role="group"
+				:aria-label="t('sheetmusic', 'Common time signatures')"
+				@mouseleave="resetPreview">
 				<button
 					v-for="preset in TIME_SIG_COMMON_PRESETS"
 					:key="preset.structured.canonicalName"
@@ -136,7 +149,11 @@ function isPresetSelected(preset: StructuredTimeSignature): boolean {
 				</button>
 			</div>
 
-			<div :class="$style.presetGrid" role="group" :aria-label="t('sheetmusic', 'Compound, odd, and free time signatures')">
+			<div
+				:class="$style.presetGrid"
+				role="group"
+				:aria-label="t('sheetmusic', 'Compound, odd, and free time signatures')"
+				@mouseleave="resetPreview">
 				<button
 					v-for="preset in TIME_SIG_EXTENDED_PRESETS"
 					:key="preset.structured.canonicalName"

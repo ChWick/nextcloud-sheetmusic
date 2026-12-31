@@ -4,8 +4,10 @@ import { formatSignatures, sortSongs } from '../../../src/utils/song-formatter'
 import { matchesSmartSongSearch, tokenizeSmartSearch } from '../../../src/utils/song-search'
 import {
 	compareTimeSignatures,
+	describeTimeSignature,
 	formatTimeSignature,
 	formatTimeSignatureBadge,
+	getTimeSignatureDisplayGroups,
 	getTimeSignatureSearchTokens,
 	parseTimeSignatureStructured,
 } from '../../../src/utils/time-signature'
@@ -24,6 +26,15 @@ describe('time-signature engine', () => {
 		expect(parseTimeSignatureStructured('3+2+2/8')).toEqual({
 			numerator: 7, denominator: 8, symbol: '', customLabel: '3+2+2/8', canonicalName: '3+2+2/8',
 		})
+		expect(parseTimeSignatureStructured('3+2/8')).toEqual({
+			numerator: 5, denominator: 8, symbol: '', customLabel: '3+2/8', canonicalName: '3+2/8',
+		})
+		expect(parseTimeSignatureStructured('3/2+2/2')).toEqual({
+			numerator: 5, denominator: 2, symbol: '', customLabel: '3/2 + 2/2', canonicalName: '3/2 + 2/2',
+		})
+		expect(parseTimeSignatureStructured('3/4 + 6/8')).toEqual({
+			numerator: null, denominator: null, symbol: '', customLabel: '3/4 + 6/8', canonicalName: '3/4 + 6/8',
+		})
 		expect(parseTimeSignatureStructured('Free')).toEqual({
 			numerator: null, denominator: null, symbol: 'free', customLabel: '', canonicalName: 'Free',
 		})
@@ -40,7 +51,25 @@ describe('time-signature engine', () => {
 		expect(formatTimeSignatureBadge('6/8')).toBe('Compound')
 		expect(formatTimeSignatureBadge('7/8')).toBe('Odd meter')
 		expect(formatTimeSignatureBadge('3+2+2/8')).toBe('Additive')
+		expect(formatTimeSignatureBadge('3+2/8')).toBe('Additive')
+		expect(formatTimeSignatureBadge('3/2 + 2/2')).toBe('Combined')
+		expect(formatTimeSignatureBadge('3/4 + 6/8')).toBe('Combined')
+		expect(describeTimeSignature('3/4 + 6/8')).toBe('Combined meter')
 		expect(formatTimeSignatureBadge('Free')).toBe('Free time')
+
+		expect(getTimeSignatureDisplayGroups('3+2/8')).toEqual([
+			{ kind: 'fraction', numeratorParts: ['3', '2'], denominator: '8' },
+		])
+		expect(getTimeSignatureDisplayGroups('3/2 + 2/2')).toEqual([
+			{ kind: 'fraction', numeratorParts: ['3'], denominator: '2' },
+			{ kind: 'fraction', numeratorParts: ['2'], denominator: '2' },
+		])
+		expect(getTimeSignatureDisplayGroups('Free')).toEqual([])
+
+		const combinedTokens = getTimeSignatureSearchTokens('3/2 + 2/2')
+		expect(combinedTokens).toContain('combined')
+		expect(combinedTokens).toContain('3/2')
+		expect(combinedTokens).toContain('2/2')
 
 		const sigs = ['Free', '12/8', '3/4', '6/8', '2/2', '4/4', '¢', '2/4']
 		sigs.sort(compareTimeSignatures)
