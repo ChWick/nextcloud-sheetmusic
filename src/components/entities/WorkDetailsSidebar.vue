@@ -7,15 +7,13 @@
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
-import NcSelect from '@nextcloud/vue/components/NcSelect'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookmarkMultipleIcon from 'vue-material-design-icons/BookmarkMultiple.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
 import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Composer, Song, Work } from '../../types/song'
 import type { WorkMetaSavePayload } from '../../composables/useEntityMetaMutations'
 import EntityDetailsSidebarShell from './EntityDetailsSidebarShell.vue'
+import WorkMetaFields from './WorkMetaFields.vue'
 import { sortLinkedEntitySongs, useWorkMetaForm, type ComposerEntry } from './useEntityMetaForms'
 
 const props = withDefaults(defineProps<{
@@ -53,15 +51,13 @@ const emit = defineEmits<{
 const {
 	isCreateMode,
 	workName,
+	workType,
 	opus,
 	catalogNumber,
 	altTitles,
 	selectedComposers,
 	syncSongComposers,
 	moveCatalogFromSong,
-	typeOptions,
-	selectedType,
-	createComposerTag,
 	hasSuggestedCatalog,
 	canSyncSongComposers,
 	buildSavePayload,
@@ -127,76 +123,21 @@ function handleSave() {
 		</template>
 
 		<form :class="$style.form" @submit.prevent="handleSave">
-			<NcTextField
-				v-model="workName"
-				:label="t('sheetmusic', 'Work Title')"
-				:placeholder="t('sheetmusic', 'e.g. Die Zauberflöte')"
-				data-test="work-sidebar-name-input"
-				required />
-
-			<div :class="$style.field">
-				<NcSelect
-					v-model="selectedType"
-					:options="typeOptions"
-					:input-label="t('sheetmusic', 'Work Type')"
-					label="label"
-					:clearable="false"
-					data-test="work-sidebar-type-select" />
-			</div>
-
-			<div :class="$style.field">
-				<NcSelect
-					v-model="selectedComposers"
-					:options="composers"
-					:input-label="t('sheetmusic', 'Composer(s)')"
-					label="name"
-					track-by="name"
-					:multiple="true"
-					:taggable="true"
-					:create-option="createComposerTag"
-					:close-on-select="false"
-					:placeholder="t('sheetmusic', 'Select or type composer(s)…')"
-					data-test="work-sidebar-composers-select" />
-				<span :class="$style.hint">
-					{{ t('sheetmusic', 'Leave empty for multi-composer works (e.g. jukebox musicals, anthologies).') }}
-				</span>
-			</div>
-
-			<NcCheckboxRadioSwitch
-				v-if="canSyncSongComposers"
-				:model-value="syncSongComposers"
-				type="checkbox"
-				data-test="work-sidebar-sync-checkbox"
-				@update:model-value="syncSongComposers = Boolean($event)">
-				{{ t('sheetmusic', 'Also update composers on existing songs of this work') }}
-			</NcCheckboxRadioSwitch>
-
-			<NcCheckboxRadioSwitch
-				v-if="hasSuggestedCatalog"
-				:model-value="moveCatalogFromSong"
-				type="checkbox"
-				data-test="work-sidebar-move-catalog-checkbox"
-				@update:model-value="moveCatalogFromSong = Boolean($event)">
-				{{ t('sheetmusic', 'Move Opus / Catalog No. from song to this work (avoid duplicate)') }}
-			</NcCheckboxRadioSwitch>
-
-			<NcTextField
-				v-model="opus"
-				:label="t('sheetmusic', 'Opus')"
-				:placeholder="t('sheetmusic', 'e.g. Op. 89')"
-				data-test="work-sidebar-opus-input" />
-
-			<NcTextField
-				v-model="catalogNumber"
-				:label="t('sheetmusic', 'Catalog No.')"
-				:placeholder="t('sheetmusic', 'e.g. K. 620, BWV 244, D. 911')"
-				data-test="work-sidebar-catalog-input" />
-
-			<NcTextField
-				v-model="altTitles"
-				:label="t('sheetmusic', 'Alternate / Translated Titles')"
-				:placeholder="t('sheetmusic', 'e.g. The Magic Flute')"
-				data-test="work-sidebar-alttitles-input" />
+			<WorkMetaFields
+				v-model:name="workName"
+				v-model:work-type="workType"
+				v-model:selected-composers="selectedComposers"
+				v-model:sync-song-composers="syncSongComposers"
+				v-model:opus="opus"
+				v-model:catalog-number="catalogNumber"
+				v-model:move-catalog-from-song="moveCatalogFromSong"
+				v-model:alt-titles="altTitles"
+				:composers="composers"
+				:show-sync-composers="canSyncSongComposers"
+				:show-move-catalog="hasSuggestedCatalog"
+				test-id-prefix="work-sidebar"
+				sync-test-id="work-sidebar-sync-checkbox"
+				alt-titles-test-id="work-sidebar-alttitles-input" />
 
 			<div :class="$style.actions">
 				<NcButton
@@ -244,18 +185,6 @@ function handleSave() {
 	flex-direction: column;
 	gap: 12px;
 	min-width: 0;
-}
-
-.field {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	min-width: 0;
-}
-
-.hint {
-	font-size: 0.78rem;
-	color: var(--color-text-maxcontrast);
 }
 
 .actions {

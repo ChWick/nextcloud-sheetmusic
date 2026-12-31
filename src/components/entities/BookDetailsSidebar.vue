@@ -7,13 +7,12 @@
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
 import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Book, Song } from '../../types/song'
 import type { BookMetaSavePayload } from '../../composables/useEntityMetaMutations'
+import BookMetaFields from './BookMetaFields.vue'
 import EntityDetailsSidebarShell from './EntityDetailsSidebarShell.vue'
 import { sortLinkedEntitySongs, useBookMetaForm } from './useEntityMetaForms'
 
@@ -112,45 +111,15 @@ function handleSave() {
 		</template>
 
 		<form :class="$style.form" @submit.prevent="handleSave">
-			<NcTextField
-				v-model="bookTitle"
-				:label="t('sheetmusic', 'Book / Album Title')"
-				:placeholder="t('sheetmusic', 'e.g. Real Book Vol. 1')"
-				data-test="book-sidebar-title-input"
-				required />
-
-			<NcCheckboxRadioSwitch
-				v-if="hasSuggestedPublisher"
-				:model-value="movePublisherFromSong"
-				type="checkbox"
-				data-test="book-sidebar-move-publisher-checkbox"
-				@update:model-value="movePublisherFromSong = Boolean($event)">
-				{{ t('sheetmusic', 'Move Publisher from song to this book (avoid duplicate)') }}
-			</NcCheckboxRadioSwitch>
-
-			<NcTextField
-				v-model="publisher"
-				:label="t('sheetmusic', 'Publisher')"
-				:placeholder="t('sheetmusic', 'e.g. Schott, Hal Leonard')"
-				data-test="book-sidebar-publisher-input" />
-
-			<NcTextField
-				v-model="edition"
-				:label="t('sheetmusic', 'Edition / Volume')"
-				:placeholder="t('sheetmusic', 'e.g. 6th Ed., Medium High')"
-				data-test="book-sidebar-edition-input" />
-
-			<NcTextField
-				v-model="editor"
-				:label="t('sheetmusic', 'Editor / Author')"
-				:placeholder="t('sheetmusic', 'e.g. John Glenn Paton')"
-				data-test="book-sidebar-editor-input" />
-
-			<NcTextField
-				v-model="isbn"
-				:label="t('sheetmusic', 'ISBN / Catalog No.')"
-				:placeholder="t('sheetmusic', 'e.g. ED 1234, 978-…')"
-				data-test="book-sidebar-isbn-input" />
+			<BookMetaFields
+				v-model:title="bookTitle"
+				v-model:publisher="publisher"
+				v-model:edition="edition"
+				v-model:editor="editor"
+				v-model:isbn="isbn"
+				v-model:move-publisher-from-song="movePublisherFromSong"
+				:show-move-publisher="hasSuggestedPublisher"
+				test-id-prefix="book-sidebar" />
 
 			<div :class="$style.actions">
 				<NcButton

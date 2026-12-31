@@ -10,20 +10,18 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
-import NcSelect from '@nextcloud/vue/components/NcSelect'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import BookmarkMultipleIcon from 'vue-material-design-icons/BookmarkMultiple.vue'
 import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Book, Composer, Work, WorkType } from '../../types/song'
 import {
-	WORK_TYPE_OPTIONS,
 	formatWorkTypeLabel,
 	indexComposersById,
 	resolveWorkComposerNames,
 } from '../../utils/work-meta'
-import { createNamedTag } from '../song-editor/entity-utils'
+import BookMetaFields from './BookMetaFields.vue'
+import WorkMetaFields from './WorkMetaFields.vue'
 import { partitionComposerSelection, type ComposerEntry } from './useEntityMetaForms'
 import type { BookWorkConflict, ConvertEntityPayload } from '../../composables/useEntityMetaMutations'
 
@@ -71,19 +69,6 @@ const targetIsbn = ref('')
 const selectedOverwriteIds = ref<number[]>([])
 
 const composersById = computed(() => indexComposersById(props.composers))
-
-const workTypeOptions = computed(() =>
-	WORK_TYPE_OPTIONS.map((opt) => ({ id: opt.id, label: opt.label() })),
-)
-
-const selectedWorkType = computed({
-	get: () => workTypeOptions.value.find((o) => o.id === targetWorkType.value) ?? workTypeOptions.value[0],
-	set: (val: { id: WorkType; label: string } | null) => {
-		targetWorkType.value = val?.id ?? ''
-	},
-})
-
-const createComposerTag = (name: string) => createNamedTag(props.composers)(name)
 
 const entityLabel = computed(() => {
 	if (!props.entity) return ''
@@ -218,7 +203,7 @@ function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 		return {
 			targetType: 'work',
 			name: trimmedName,
-			workType: selectedWorkType.value?.id ?? '',
+			workType: targetWorkType.value ?? '',
 			opus: targetOpus.value.trim(),
 			catalogNumber: targetCatalogNumber.value.trim(),
 			altTitles: targetAltTitles.value.trim(),
@@ -390,108 +375,32 @@ function handleClose() {
 						: t('sheetmusic', 'Target Book Details') }}
 				</h3>
 
-				<template v-if="sourceType === 'book'">
-					<NcTextField
-						v-model="targetName"
-						:label="t('sheetmusic', 'Work Title')"
-						:placeholder="t('sheetmusic', 'e.g. Die Zauberflöte')"
-						data-test="convert-target-name-input"
-						required />
+				<WorkMetaFields
+					v-if="sourceType === 'book'"
+					v-model:name="targetName"
+					v-model:work-type="targetWorkType"
+					v-model:selected-composers="targetComposers"
+					v-model:sync-song-composers="syncSongComposers"
+					v-model:opus="targetOpus"
+					v-model:catalog-number="targetCatalogNumber"
+					v-model:alt-titles="targetAltTitles"
+					:composers="composers"
+					:show-sync-composers="canSyncSongComposers"
+					:sync-composers-label="t('sheetmusic', 'Also update composer on all {count} song(s) in this work', { count: effectiveWorkSongCount }, { escape: false })"
+					two-column
+					test-id-prefix="convert-target"
+					type-test-id="convert-target-work-type-select" />
 
-					<div :class="$style.field">
-						<NcSelect
-							v-model="selectedWorkType"
-							:options="workTypeOptions"
-							:input-label="t('sheetmusic', 'Work Type')"
-							label="label"
-							:clearable="false"
-							data-test="convert-target-work-type-select" />
-					</div>
-
-					<div :class="$style.field">
-						<NcSelect
-							v-model="targetComposers"
-							:options="composers"
-							:input-label="t('sheetmusic', 'Composer(s)')"
-							label="name"
-							track-by="name"
-							:multiple="true"
-							:taggable="true"
-							:create-option="createComposerTag"
-							:close-on-select="false"
-							:placeholder="t('sheetmusic', 'Select or type composer(s)…')"
-							data-test="convert-target-composers-select" />
-						<span :class="$style.hint">
-							{{ t('sheetmusic', 'Leave empty for multi-composer works (e.g. jukebox musicals, anthologies).') }}
-						</span>
-					</div>
-
-					<NcCheckboxRadioSwitch
-						v-if="canSyncSongComposers"
-						:model-value="syncSongComposers"
-						type="checkbox"
-						data-test="convert-target-sync-composers-checkbox"
-						@update:model-value="syncSongComposers = Boolean($event)">
-						{{ t('sheetmusic', 'Also update composer on all {count} song(s) in this work', { count: effectiveWorkSongCount }, { escape: false }) }}
-					</NcCheckboxRadioSwitch>
-
-					<div :class="$style.twoColRow">
-						<NcTextField
-							v-model="targetOpus"
-							:label="t('sheetmusic', 'Opus (e.g. Op. 89)')"
-							:placeholder="t('sheetmusic', 'e.g. Op. 89')"
-							data-test="convert-target-opus-input" />
-
-						<NcTextField
-							v-model="targetCatalogNumber"
-							:label="t('sheetmusic', 'Catalog No. (e.g. K. 620, D. 911)')"
-							:placeholder="t('sheetmusic', 'e.g. K. 620')"
-							data-test="convert-target-catalog-input" />
-					</div>
-
-					<NcTextField
-						v-model="targetAltTitles"
-						:label="t('sheetmusic', 'Alternate / Translated Titles')"
-						:placeholder="t('sheetmusic', 'e.g. The Magic Flute')"
-						data-test="convert-target-alt-titles-input" />
-				</template>
-
-				<template v-else>
-					<NcTextField
-						v-model="targetName"
-						:label="t('sheetmusic', 'Book / Album Title')"
-						:placeholder="t('sheetmusic', 'e.g. Real Book Vol. 1')"
-						data-test="convert-target-name-input"
-						required />
-
-					<div :class="$style.twoColRow">
-						<NcTextField
-							v-model="targetPublisher"
-							:label="t('sheetmusic', 'Publisher')"
-							:placeholder="t('sheetmusic', 'e.g. Schott, Hal Leonard')"
-							data-test="convert-target-publisher-input" />
-
-						<NcTextField
-							v-model="targetEdition"
-							:label="t('sheetmusic', 'Edition / Volume')"
-							:placeholder="t('sheetmusic', 'e.g. 6th Ed., Medium High')"
-							data-test="convert-target-edition-input" />
-					</div>
-
-					<div :class="$style.twoColRow">
-						<NcTextField
-							v-model="targetEditor"
-							:label="t('sheetmusic', 'Editor / Author')"
-							:placeholder="t('sheetmusic', 'e.g. John Glenn Paton')"
-							data-test="convert-target-editor-input" />
-
-						<NcTextField
-							v-model="targetIsbn"
-							:label="t('sheetmusic', 'ISBN / Catalog No.')"
-							:placeholder="t('sheetmusic', 'e.g. ED 1234, 978-…')"
-							data-test="convert-target-isbn-input" />
-					</div>
-				</template>
+				<BookMetaFields
+					v-else
+					v-model:title="targetName"
+					v-model:publisher="targetPublisher"
+					v-model:edition="targetEdition"
+					v-model:editor="targetEditor"
+					v-model:isbn="targetIsbn"
+					two-column
+					test-id-prefix="convert-target"
+					title-test-id="convert-target-name-input" />
 			</section>
 
 			<p
@@ -629,34 +538,6 @@ function handleClose() {
 	font-size: 0.92rem;
 	font-weight: 600;
 	color: var(--color-main-text);
-}
-
-.field {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	min-width: 0;
-}
-
-.field :deep(.input-field),
-.field :deep(.input-field__main-wrapper),
-.field :deep(.vs__dropdown-toggle) {
-	min-width: 0;
-	max-width: 100%;
-	width: 100%;
-	margin: 0;
-}
-
-.twoColRow {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-	gap: 10px;
-	min-width: 0;
-}
-
-.hint {
-	font-size: 0.78rem;
-	color: var(--color-text-maxcontrast);
 }
 
 .conflictBox {

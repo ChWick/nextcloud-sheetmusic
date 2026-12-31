@@ -5,8 +5,6 @@
 
 import { computed, ref, watch } from 'vue'
 import type { Book, Composer, Work, WorkType } from '../../types/song'
-import { WORK_TYPE_OPTIONS } from '../../utils/work-meta'
-import { createNamedTag } from '../song-editor/entity-utils'
 import type { BookMetaSavePayload, WorkMetaSavePayload } from '../../composables/useEntityMetaMutations'
 
 export type ComposerEntry = Composer | { id?: number, name: string }
@@ -161,19 +159,6 @@ export function useWorkMetaForm(options: {
 	const syncSongComposers = ref(false)
 	const moveCatalogFromSong = ref(false)
 
-	const typeOptions = computed(() =>
-		WORK_TYPE_OPTIONS.map((opt) => ({ id: opt.id, label: opt.label() })),
-	)
-
-	const selectedType = computed({
-		get: () => typeOptions.value.find((o) => o.id === workType.value) ?? typeOptions.value[0],
-		set: (val: { id: WorkType, label: string } | null) => {
-			workType.value = val?.id ?? ''
-		},
-	})
-
-	const createComposerTag = (name: string) => createNamedTag(options.getComposers())(name)
-
 	const hasSuggestedCatalog = computed(() =>
 		isCreateMode.value
 		&& Boolean(options.getSuggestedOpus().trim() || options.getSuggestedCatalogNumber().trim()),
@@ -234,7 +219,7 @@ export function useWorkMetaForm(options: {
 
 		return {
 			...(renamed ? { name: trimmedName } : {}),
-			workType: selectedType.value?.id ?? '',
+			workType: workType.value ?? '',
 			opus: opus.value.trim(),
 			catalogNumber: catalogNumber.value.trim(),
 			altTitles: altTitles.value.trim(),
@@ -249,15 +234,13 @@ export function useWorkMetaForm(options: {
 	return {
 		isCreateMode,
 		workName,
+		workType,
 		opus,
 		catalogNumber,
 		altTitles,
 		selectedComposers,
 		syncSongComposers,
 		moveCatalogFromSong,
-		typeOptions,
-		selectedType,
-		createComposerTag,
 		hasSuggestedCatalog,
 		canSyncSongComposers,
 		buildSavePayload,

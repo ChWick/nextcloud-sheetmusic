@@ -7,11 +7,10 @@
 import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import type { Book } from '../../types/song'
 import type { BookMetaSavePayload } from '../../composables/useEntityMetaMutations'
+import BookMetaFields from './BookMetaFields.vue'
 import { useBookMetaForm } from './useEntityMetaForms'
 
 const props = withDefaults(defineProps<{
@@ -70,49 +69,16 @@ function handleSave() {
 		data-test="book-meta-dialog"
 		@closing="emit('close')">
 		<div :class="$style.body">
-			<NcTextField
-				v-model="bookTitle"
-				:label="t('sheetmusic', 'Book / Album Title')"
-				:placeholder="t('sheetmusic', 'e.g. Real Book Vol. 1')"
-				data-test="book-meta-title-input"
-				required />
-
-			<NcCheckboxRadioSwitch
-				v-if="hasSuggestedPublisher"
-				:model-value="movePublisherFromSong"
-				type="checkbox"
-				data-test="book-meta-move-publisher-checkbox"
-				@update:model-value="movePublisherFromSong = Boolean($event)">
-				{{ t('sheetmusic', 'Move Publisher from song to this book (avoid duplicate)') }}
-			</NcCheckboxRadioSwitch>
-
-			<div :class="$style.twoColRow">
-				<NcTextField
-					v-model="publisher"
-					:label="t('sheetmusic', 'Publisher')"
-					:placeholder="t('sheetmusic', 'e.g. Schott, Hal Leonard')"
-					data-test="book-meta-publisher-input" />
-
-				<NcTextField
-					v-model="edition"
-					:label="t('sheetmusic', 'Edition / Volume')"
-					:placeholder="t('sheetmusic', 'e.g. 6th Ed., Medium High')"
-					data-test="book-meta-edition-input" />
-			</div>
-
-			<div :class="$style.twoColRow">
-				<NcTextField
-					v-model="editor"
-					:label="t('sheetmusic', 'Editor / Author')"
-					:placeholder="t('sheetmusic', 'e.g. John Glenn Paton')"
-					data-test="book-meta-editor-input" />
-
-				<NcTextField
-					v-model="isbn"
-					:label="t('sheetmusic', 'ISBN / Catalog No.')"
-					:placeholder="t('sheetmusic', 'e.g. ED 1234, 978-…')"
-					data-test="book-meta-isbn-input" />
-			</div>
+			<BookMetaFields
+				v-model:title="bookTitle"
+				v-model:publisher="publisher"
+				v-model:edition="edition"
+				v-model:editor="editor"
+				v-model:isbn="isbn"
+				v-model:move-publisher-from-song="movePublisherFromSong"
+				:show-move-publisher="hasSuggestedPublisher"
+				two-column
+				test-id-prefix="book-meta" />
 		</div>
 
 		<template #actions>
@@ -136,12 +102,5 @@ function handleSave() {
 	flex-direction: column;
 	gap: 12px;
 	padding: 8px 4px;
-}
-
-.twoColRow {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-	gap: 10px;
-	min-width: 0;
 }
 </style>
