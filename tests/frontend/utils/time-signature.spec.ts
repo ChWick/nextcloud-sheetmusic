@@ -48,7 +48,7 @@ describe('time-signature engine', () => {
 		expect(formatTimeSignatureBadge({ symbol: 'common' })).toBe('Common (4/4)')
 		expect(formatTimeSignature({ symbol: 'cut' })).toBe('¢')
 		expect(formatTimeSignatureBadge({ symbol: 'cut' })).toBe('Alla breve (2/2)')
-		expect(formatTimeSignatureBadge('6/8')).toBe('Compound')
+		expect(formatTimeSignatureBadge('6/8')).toBe('')
 		expect(formatTimeSignatureBadge('7/8')).toBe('Odd meter')
 		expect(formatTimeSignatureBadge('3+2+2/8')).toBe('Additive')
 		expect(formatTimeSignatureBadge('3+2/8')).toBe('Additive')

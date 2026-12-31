@@ -102,7 +102,7 @@ describe('SongViewerMetadata.vue', () => {
 		})
 
 		expect(wrapper.find('[data-test="meta-chip-signatures-50"]').text()).toContain('6/8')
-		expect(wrapper.find('[data-test="meta-badge-signatures-50"]').text()).toBe('Compound')
+		expect(wrapper.find('[data-test="meta-badge-signatures-50"]').exists()).toBe(false)
 		expect(wrapper.find('[data-test="meta-chip-signatures-51"]').text()).toContain('¢')
 		expect(wrapper.find('[data-test="meta-badge-signatures-51"]').text()).toBe('Alla breve (2/2) · secondary')
 	})

@@ -284,9 +284,6 @@ export function formatTimeSignatureBadge(
 		return t('sheetmusic', 'Additive')
 	}
 	if (parsed.numerator !== null && parsed.denominator !== null) {
-		if (parsed.denominator === 8 && parsed.numerator >= 6 && parsed.numerator % 3 === 0) {
-			return t('sheetmusic', 'Compound')
-		}
 		if (parsed.numerator === 5 || parsed.numerator === 7 || parsed.numerator === 11 || parsed.numerator === 13) {
 			return t('sheetmusic', 'Odd meter')
 		}
@@ -395,6 +392,7 @@ export function getTimeSignatureSearchTokens(
 			}
 		} else if (parsed.numerator !== null && parsed.denominator !== null) {
 			tokens.push(`${parsed.numerator}/${parsed.denominator}`)
+			if (parsed.denominator === 8 && parsed.numerator >= 6 && parsed.numerator % 3 === 0) tokens.push('compound')
 			if (parsed.numerator === 3 && parsed.denominator === 4) tokens.push('waltz', 'walzer')
 			if (parsed.numerator === 4 && parsed.denominator === 4) tokens.push('common')
 			if (parsed.numerator === 2 && parsed.denominator === 2) tokens.push('alla breve', 'cut')

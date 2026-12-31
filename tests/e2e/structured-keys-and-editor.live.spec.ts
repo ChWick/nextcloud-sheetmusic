@@ -453,11 +453,11 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await popover.locator('[data-test="time-sig-help-btn"]').click()
 			await expect(sigExamples).toBeHidden()
 
-			// Select Main Time Signature: 6/8 (Compound)
+			// Select Main Time Signature: 6/8 (no "Compound" badge clutter)
 			await popover.locator('[data-test="time-sig-preset-6/8"]').click()
 			await expect(popover).toBeHidden()
 			await expect(page.locator('[data-test="main-time-sig-display"]')).toHaveText('6/8')
-			await expect(page.locator('[data-test="main-time-sig-badge"]')).toHaveText('Compound')
+			await expect(page.locator('[data-test="main-time-sig-badge"]')).toHaveCount(0)
 
 			// Add Secondary Time Signature: Cut time (¢)
 			await page.locator('[data-test="add-secondary-time-sig-btn"]').click()
@@ -484,9 +484,9 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(editBtn).toBeVisible({ timeout: 20000 })
 
 			await expect(page.locator('[data-test^="meta-chip-signatures-"]').first()).toContainText('6/8')
-			await expect(page.locator('[data-test^="meta-badge-signatures-"]').first()).toHaveText('Compound')
+			await expect(page.locator('[data-test^="meta-chip-signatures-"]').first()).not.toContainText('Compound')
 			await expect(page.locator('[data-test^="meta-chip-signatures-"]').nth(1)).toContainText('3/4')
-			await expect(page.locator('[data-test^="meta-badge-signatures-"]').nth(1)).toContainText('secondary')
+			await expect(page.locator('[data-test^="meta-badge-signatures-"]').first()).toContainText('secondary')
 
 			// Re-open Edit -> verify [6/8, 3/4] order preserved -> promote 3/4 to Main -> save & reload
 			await editBtn.click()
@@ -517,7 +517,7 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(sigSearch).toBeVisible({ timeout: 15000 })
 			await sigSearch.fill('compound')
 			await expect(page.getByRole('button', { name: /6\/8/i }).first()).toBeVisible({ timeout: 10000 })
-			await expect(page.locator('[data-test="entity-signature-meta-badge"]').first()).toHaveText('Compound')
+			await expect(page.getByRole('button', { name: /6\/8/i }).first()).not.toContainText('Compound')
 
 			// Verify additive (3+2/8) and combined (3/2 + 2/2) engraved staff rendering, non-blank reopen input, and DB persistence
 			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${target.libraryId}/songs?song=${target.songId}`)

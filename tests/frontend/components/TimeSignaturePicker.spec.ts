@@ -34,7 +34,7 @@ describe('TimeSignaturePicker.vue', () => {
 		// Reflect selection and add a secondary custom meter via (?) examples panel
 		await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')!.at(-1)![0] as any[] })
 		expect(wrapper.find('[data-test="main-time-sig-display"]').text()).toBe('6/8')
-		expect(wrapper.find('[data-test="main-time-sig-badge"]').text()).toBe('Compound')
+		expect(wrapper.find('[data-test="main-time-sig-badge"]').exists()).toBe(false)
 
 		await wrapper.find('[data-test="add-secondary-time-sig-btn"]').trigger('click')
 		const addPopover = document.body.querySelector('[data-test="time-sig-picker-popover"]') as HTMLElement
