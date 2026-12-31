@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\SheetMusic\Controller;
 
+use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Service\EntityService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -313,6 +314,72 @@ class EntityController extends OCSController {
 			$result = $this->entityService->updateEntity($user, $libraryId, $entityType, $id, $value);
 			if (is_array($result) && isset($result['error'])) {
 				return new DataResponse(['error' => $result['error']], Http::STATUS_CONFLICT);
+			}
+			if ($result === null) {
+				return new DataResponse(['error' => 'Entity not found.'], Http::STATUS_NOT_FOUND);
+			}
+
+			return new DataResponse($result, Http::STATUS_OK);
+		});
+	}
+
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/entities/{id}/convert', requirements: ['id' => '\d+'])]
+	public function convertEntity(
+		int $id,
+		?int $libraryId = null,
+		?string $targetType = null,
+		?string $name = null,
+		?string $title = null,
+	): DataResponse {
+		$libraryId = $libraryId ?? (int)$this->request->getParam('libraryId', 0);
+		$targetType = $this->resolveParam($targetType, 'targetType');
+
+		if ($id <= 0 || $libraryId <= 0 || trim($targetType) === '') {
+			return new DataResponse(['error' => 'Missing or invalid parameters.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$resolvedName = trim($this->resolveParam($name ?? $title, 'name', 'title'));
+		$newName = $resolvedName !== '' ? $resolvedName : null;
+
+		$params = $this->request->getParams();
+		$meta = [];
+		$normTarget = InternalEntityMapper::normalizeType($targetType);
+		if ($normTarget === 'work') {
+			foreach (['workType', 'opus', 'catalogNumber', 'altTitles'] as $key) {
+				if (array_key_exists($key, $params)) {
+					$meta[$key] = (string)($params[$key] ?? '');
+				}
+			}
+			if (array_key_exists('composerIds', $params)) {
+				$rawCompIds = $params['composerIds'];
+				if (is_string($rawCompIds)) {
+					$decoded = json_decode($rawCompIds, true);
+					$rawCompIds = is_array($decoded) ? $decoded : explode(',', $rawCompIds);
+				}
+				$meta['composerIds'] = is_array($rawCompIds) ? $rawCompIds : [];
+			}
+		} elseif ($normTarget === 'book') {
+			foreach (['publisher', 'edition', 'editor', 'isbn'] as $key) {
+				if (array_key_exists($key, $params)) {
+					$meta[$key] = (string)($params[$key] ?? '');
+				}
+			}
+		}
+		$syncSongComposers = filter_var($this->request->getParam('syncSongComposers', false), FILTER_VALIDATE_BOOLEAN);
+
+		return $this->runWithUser(function ($user) use ($libraryId, $id, $targetType, $newName, $meta, $syncSongComposers): DataResponse {
+			$result = $this->entityService->convertEntity($user, $libraryId, $id, $targetType, $newName, $meta, $syncSongComposers);
+			if (is_array($result) && isset($result['error'])) {
+				$status = $result['status'];
+				$payload = ['error' => $result['error']];
+				if (isset($result['conflictingSongIds'])) {
+					$payload['conflictingSongIds'] = $result['conflictingSongIds'];
+				}
+				if (isset($result['conflictingSongTitles'])) {
+					$payload['conflictingSongTitles'] = $result['conflictingSongTitles'];
+				}
+				return new DataResponse($payload, $status);
 			}
 			if ($result === null) {
 				return new DataResponse(['error' => 'Entity not found.'], Http::STATUS_NOT_FOUND);

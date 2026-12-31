@@ -297,6 +297,12 @@ return [
 			'verb' => 'POST',
 		],
 		[
+			'name' => 'Entity#convertEntity',
+			'url' => '/api/entities/{id}/convert',
+			'verb' => 'POST',
+			'requirements' => ['id' => '\d+'],
+		],
+		[
 			'name' => 'Entity#mergeEntities',
 			'url' => '/api/entities/merge',
 			'verb' => 'POST',

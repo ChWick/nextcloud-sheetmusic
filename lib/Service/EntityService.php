@@ -334,6 +334,163 @@ class EntityService {
 	}
 
 	/**
+	 * Convert a book into a work or a work into a book, optionally renaming and applying target metadata.
+	 * Converting a book into a work is only allowed when none of its active linked songs already have a work assigned.
+	 *
+	 * @param array<string, mixed> $meta
+	 * @return LibraryData|array{error: string, status: int, conflictingSongIds?: list<int>, conflictingSongTitles?: list<string>}|null
+	 */
+	public function convertEntity(
+		IUser $user,
+		int $libraryId,
+		int $entityId,
+		string $targetType,
+		?string $newName = null,
+		array $meta = [],
+		bool $syncSongComposers = false,
+	): LibraryData|array|null {
+		$normTarget = InternalEntityMapper::normalizeType($targetType);
+		if ($entityId <= 0 || ($normTarget !== 'book' && $normTarget !== 'work')) {
+			return [
+				'error' => 'Target type must be book or work.',
+				'status' => 400,
+			];
+		}
+
+		$targetLibraryId = $this->libraryService->resolveWritableLibraryId($user->getUID(), $libraryId);
+		if ($targetLibraryId === null) {
+			return null;
+		}
+
+		try {
+			$entity = $this->internalEntityMapper->findById($entityId);
+			if ($entity === null || $entity->deletedAt !== null || $entity->libraryId !== $targetLibraryId) {
+				return null;
+			}
+
+			$sourceType = InternalEntityMapper::normalizeType($entity->type);
+			if ($sourceType !== 'book' && $sourceType !== 'work') {
+				return [
+					'error' => 'Only books and works can be converted.',
+					'status' => 400,
+				];
+			}
+
+			if ($sourceType === $normTarget) {
+				return [
+					'error' => sprintf('Entity is already a %s.', $normTarget),
+					'status' => 400,
+				];
+			}
+
+			$effectiveName = $newName !== null && trim($newName) !== '' ? trim($newName) : $entity->name;
+
+			$existingTarget = $this->internalEntityMapper->findByNameCaseInsensitive(
+				$targetLibraryId,
+				$normTarget,
+				$effectiveName,
+				$entityId,
+			);
+			if ($existingTarget !== null) {
+				return [
+					'error' => sprintf('A %s named "%s" already exists in this library. Choose a different title or rename the existing entry first.', $normTarget, $effectiveName),
+					'status' => 409,
+				];
+			}
+
+			if ($sourceType === 'book' && $normTarget === 'work') {
+				$conflictingSongs = $this->internalEntityMapper->findActiveSongsForEntityWithTypeConflict(
+					$targetLibraryId,
+					$entityId,
+					'work',
+				);
+				if ($conflictingSongs !== []) {
+					$count = count($conflictingSongs);
+					$titles = array_map(static fn (array $s): string => $s['title'], $conflictingSongs);
+					$ids = array_map(static fn (array $s): int => $s['id'], $conflictingSongs);
+					if ($count === 1) {
+						$message = sprintf(
+							'Cannot convert book "%s" to a work because song "%s" already has a work assigned.',
+							$entity->name,
+							$titles[0],
+						);
+					} else {
+						$sample = array_map(static fn (string $t): string => '"' . $t . '"', array_slice($titles, 0, 3));
+						$ellipsis = $count > 3 ? ', …' : '';
+						$message = sprintf(
+							'Cannot convert book "%s" to a work because %d songs already have a work assigned (%s%s).',
+							$entity->name,
+							$count,
+							implode(', ', $sample),
+							$ellipsis,
+						);
+					}
+					return [
+						'error' => $message,
+						'status' => 409,
+						'conflictingSongIds' => $ids,
+						'conflictingSongTitles' => $titles,
+					];
+				}
+			}
+
+			$affectedSongIds = $this->internalEntityMapper->convertBookWorkType(
+				$targetLibraryId,
+				$entityId,
+				$normTarget,
+				$effectiveName !== $entity->name ? $effectiveName : null,
+			);
+
+			if ($normTarget === 'work' && $meta !== []) {
+				$workMetaStore = $this->workMetadataStore ?? new WorkMetadataStore($this->internalSongMapper->getDb());
+				if (array_key_exists('composerIds', $meta) && is_array($meta['composerIds'])) {
+					$candidateIds = array_values(array_unique(array_filter(
+						array_map('intval', $meta['composerIds']),
+						static fn (int $id): bool => $id > 0,
+					)));
+					$validComposerIds = [];
+					if ($candidateIds !== []) {
+						foreach ($this->internalEntityMapper->findByIds($candidateIds) as $cid => $compEntity) {
+							if (
+								$compEntity->libraryId === $targetLibraryId
+								&& InternalEntityMapper::normalizeType($compEntity->type) === 'composer'
+							) {
+								$validComposerIds[] = $cid;
+							}
+						}
+					}
+					$meta['composerIds'] = $validComposerIds;
+				}
+				$saved = $workMetaStore->setWorkMeta($targetLibraryId, $entityId, $meta);
+				if ($syncSongComposers && $saved['composerIds'] !== []) {
+					foreach ($affectedSongIds as $songId) {
+						$this->internalEntityMapper->setSongEntitiesForType($songId, 'composer', $saved['composerIds']);
+					}
+				}
+			} elseif ($normTarget === 'book' && $meta !== []) {
+				$bookMetaStore = $this->bookMetadataStore ?? new BookMetadataStore($this->internalSongMapper->getDb());
+				$bookMetaStore->setBookMeta($targetLibraryId, $entityId, $meta);
+			}
+
+			$this->libraryMapper->touch($targetLibraryId);
+
+			if ($this->songService !== null && $affectedSongIds !== []) {
+				$this->songService->syncMultipleSongFilesAfterUpdate($user, $affectedSongIds, $targetLibraryId);
+			}
+
+			return $this->getLibraryDataForResponse($user, $libraryId, $targetLibraryId);
+		} catch (\Throwable $e) {
+			$this->logger->error('Could not convert entity in SheetMusic library', [
+				'exception' => $e,
+				'entityId' => $entityId,
+				'targetType' => $targetType,
+				'libraryId' => $libraryId,
+			]);
+			throw $e;
+		}
+	}
+
+	/**
 	 * Merge duplicate entity records into a canonical record and re-link attached songs.
 	 *
 	 * @param list<int> $duplicateIds

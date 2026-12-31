@@ -286,4 +286,91 @@ final class InternalEntityMapperTest extends TestCase {
 		self::assertSame('version label', InternalEntityMapper::getLabel('versionlabel'));
 		self::assertSame('version labels', InternalEntityMapper::getLabel('versionlabels', true));
 	}
+
+	public function testFindByNameCaseInsensitiveAndExcludeId(): void {
+		$ent = $this->mapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'ci-1',
+			libraryId: $this->libraryId,
+			type: 'work',
+			name: 'Die Zauberflöte',
+		));
+
+		self::assertNull($this->mapper->findByNameCaseInsensitive($this->libraryId, 'work', '   '));
+		self::assertSame($ent->id, $this->mapper->findByNameCaseInsensitive($this->libraryId, 'work', 'die zauberflöte')?->id);
+		self::assertSame($ent->id, $this->mapper->findByNameCaseInsensitive($this->libraryId, 'works', '  DIE ZAUBERFLÖTE  ')?->id);
+		self::assertNull($this->mapper->findByNameCaseInsensitive($this->libraryId, 'work', 'die zauberflöte', (int)$ent->id));
+		self::assertNull($this->mapper->findByNameCaseInsensitive($this->libraryId, 'book', 'die zauberflöte'));
+
+		// Soft-deleted entity is ignored
+		$this->mapper->delete((int)$ent->id);
+		self::assertNull($this->mapper->findByNameCaseInsensitive($this->libraryId, 'work', 'Die Zauberflöte'));
+	}
+
+	public function testFindActiveSongsForEntityWithTypeConflictIgnoresDeletedAndUnlinked(): void {
+		$book = $this->mapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conf-book',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Anthology',
+		));
+		$activeWork = $this->mapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conf-work-active',
+			libraryId: $this->libraryId,
+			type: 'work',
+			name: 'Active Work',
+		));
+		$deletedWork = $this->mapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conf-work-deleted',
+			libraryId: $this->libraryId,
+			type: 'work',
+			name: 'Deleted Work',
+		));
+
+		$activeConflictingSong = $this->insertTestSong($this->libraryId, 'Conflicting Aria');
+		$deletedWorkSong = $this->insertTestSong($this->libraryId, 'Deleted Work Aria');
+		$unlinkedBookSong = $this->insertTestSong($this->libraryId, 'Unlinked Book Aria');
+		$unlinkedWorkSong = $this->insertTestSong($this->libraryId, 'Unlinked Work Aria');
+		$trashedSong = $this->insertTestSong($this->libraryId, 'Trashed Aria');
+
+		$this->mapper->linkSongEntity((int)$activeConflictingSong->id, (int)$book->id);
+		$this->mapper->linkSongEntity((int)$activeConflictingSong->id, (int)$activeWork->id);
+
+		$this->mapper->linkSongEntity((int)$deletedWorkSong->id, (int)$book->id);
+		$this->mapper->linkSongEntity((int)$deletedWorkSong->id, (int)$deletedWork->id);
+		$this->mapper->delete((int)$deletedWork->id);
+
+		$this->mapper->linkSongEntity((int)$unlinkedBookSong->id, (int)$book->id);
+		$this->mapper->linkSongEntity((int)$unlinkedBookSong->id, (int)$activeWork->id);
+		$this->mapper->unlinkSongEntity((int)$unlinkedBookSong->id, (int)$book->id);
+
+		$this->mapper->linkSongEntity((int)$unlinkedWorkSong->id, (int)$book->id);
+		$this->mapper->linkSongEntity((int)$unlinkedWorkSong->id, (int)$activeWork->id);
+		$this->mapper->unlinkSongEntity((int)$unlinkedWorkSong->id, (int)$activeWork->id);
+
+		$this->mapper->linkSongEntity((int)$trashedSong->id, (int)$book->id);
+		$this->mapper->linkSongEntity((int)$trashedSong->id, (int)$activeWork->id);
+		$this->songMapper->delete((int)$trashedSong->id);
+
+		$conflicts = $this->mapper->findActiveSongsForEntityWithTypeConflict($this->libraryId, (int)$book->id, 'work');
+		self::assertSame([
+			['id' => (int)$activeConflictingSong->id, 'title' => 'Conflicting Aria'],
+		], $conflicts);
+	}
+
+	public function testConvertBookWorkTypeRejectsInvalidTargetType(): void {
+		$book = $this->mapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conv-invalid',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Real Book',
+		));
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->mapper->convertBookWorkType($this->libraryId, (int)$book->id, 'composer');
+	}
 }

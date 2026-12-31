@@ -1090,6 +1090,65 @@ paths:
               schema:
                 $ref: '#/components/schemas/OcsEnvelopeLibraryData'
 
+  /api/entities/{id}/convert:
+    post:
+      summary: Convert a book entity into a work or a work entity into a book
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [libraryId, targetType]
+              properties:
+                libraryId: { type: integer }
+                targetType:
+                  type: string
+                  enum: [book, work]
+                name: { type: string }
+                title: { type: string }
+                workType: { type: string }
+                opus: { type: string }
+                catalogNumber: { type: string }
+                altTitles: { type: string }
+                composerIds:
+                  type: array
+                  items: { type: integer }
+                syncSongComposers: { type: boolean }
+                publisher: { type: string }
+                edition: { type: string }
+                editor: { type: string }
+                isbn: { type: string }
+      responses:
+        '200':
+          description: Refreshed library data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OcsEnvelopeLibraryData'
+        '409':
+          description: Conversion blocked by conflicting song work assignment or duplicate name in target type
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ocs:
+                    type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          error: { type: string }
+                          conflictingSongIds:
+                            type: array
+                            items: { type: integer }
+                          conflictingSongTitles:
+                            type: array
+                            items: { type: string }
+
   /api/entities/merge:
     post:
       summary: Merge duplicate entities

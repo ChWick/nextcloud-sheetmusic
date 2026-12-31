@@ -2042,6 +2042,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/entities/{id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Convert a book entity into a work or a work entity into a book */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        libraryId: number;
+                        /** @enum {string} */
+                        targetType: "book" | "work";
+                        name?: string;
+                        title?: string;
+                        workType?: string;
+                        opus?: string;
+                        catalogNumber?: string;
+                        altTitles?: string;
+                        composerIds?: number[];
+                        syncSongComposers?: boolean;
+                        publisher?: string;
+                        edition?: string;
+                        editor?: string;
+                        isbn?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Refreshed library data */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OcsEnvelopeLibraryData"];
+                    };
+                };
+                /** @description Conversion blocked by conflicting song work assignment or duplicate name in target type */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ocs?: {
+                                data?: {
+                                    error?: string;
+                                    conflictingSongIds?: number[];
+                                    conflictingSongTitles?: string[];
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/entities/merge": {
         parameters: {
             query?: never;

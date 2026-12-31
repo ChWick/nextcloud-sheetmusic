@@ -103,6 +103,141 @@ class InternalEntityMapper {
 		return InternalEntity::fromRow($row);
 	}
 
+	public function findByNameCaseInsensitive(int $libraryId, string $type, string $name, ?int $excludeId = null): ?InternalEntity {
+		$needle = mb_strtolower(trim($name));
+		if ($needle === '') {
+			return null;
+		}
+		foreach ($this->findAllForLibrary($libraryId, $type) as $entity) {
+			if ($excludeId !== null && (int)$entity->id === $excludeId) {
+				continue;
+			}
+			if (mb_strtolower(trim($entity->name)) === $needle) {
+				return $entity;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Find active songs linked to $entityId that also have an active link to an entity of $conflictType.
+	 *
+	 * @return list<array{id: int, title: string}>
+	 */
+	public function findActiveSongsForEntityWithTypeConflict(int $libraryId, int $entityId, string $conflictType): array {
+		$normConflict = self::normalizeType($conflictType);
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('s.id', 's.title')
+			->from(self::JUNCTION_TABLE_NAME, 'se1')
+			->innerJoin('se1', 'sheetmusic_songs', 's', $qb->expr()->eq('se1.song_id', 's.id'))
+			->innerJoin('s', self::JUNCTION_TABLE_NAME, 'se2', $qb->expr()->eq('se2.song_id', 's.id'))
+			->innerJoin('se2', self::TABLE_NAME, 'e2', $qb->expr()->eq('se2.entity_id', 'e2.id'))
+			->where($qb->expr()->eq('se1.entity_id', $qb->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('se1.deleted_at'))
+			->andWhere($qb->expr()->eq('s.library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('s.deleted_at'))
+			->andWhere($qb->expr()->isNull('se2.deleted_at'))
+			->andWhere($qb->expr()->eq('e2.library_id', $qb->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('e2.type', $qb->createNamedParameter($normConflict, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->neq('e2.id', $qb->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('e2.deleted_at'))
+			->orderBy('s.id', 'ASC');
+
+		$result = $qb->executeQuery();
+		$seen = [];
+		$conflicts = [];
+		while ($row = $result->fetchAssociative()) {
+			$songId = (int)$row['id'];
+			if (isset($seen[$songId])) {
+				continue;
+			}
+			$seen[$songId] = true;
+			$conflicts[] = [
+				'id' => $songId,
+				'title' => (string)$row['title'],
+			];
+		}
+		$result->closeCursor();
+
+		return $conflicts;
+	}
+
+	/**
+	 * Convert a book entity into a work entity (or vice versa) in place, preserving all
+	 * song links and per-link entry_number values, optionally renaming the entity,
+	 * clearing stale type-specific metadata and client_id, and refreshing affected songs'
+	 * legacy song_number and updated_at.
+	 *
+	 * @param 'book'|'work' $targetType
+	 * @return list<int> active affected song IDs
+	 */
+	public function convertBookWorkType(int $libraryId, int $entityId, string $targetType, ?string $newName = null): array {
+		$normTarget = self::normalizeType($targetType);
+		if ($normTarget !== 'book' && $normTarget !== 'work') {
+			throw new \InvalidArgumentException('Target type must be book or work.');
+		}
+
+		return TransactionHelper::runInTransaction($this->db, function () use ($libraryId, $entityId, $normTarget, $newName): array {
+			$now = time();
+
+			$qbEnt = $this->db->getQueryBuilder();
+			$qbEnt->update(self::TABLE_NAME)
+				->set('type', $qbEnt->createNamedParameter($normTarget, IQueryBuilder::PARAM_STR))
+				->set('client_id', $qbEnt->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+				->set('updated_at', $qbEnt->createNamedParameter($now, IQueryBuilder::PARAM_INT));
+			if ($newName !== null && trim($newName) !== '') {
+				$qbEnt->set('name', $qbEnt->createNamedParameter(trim($newName), IQueryBuilder::PARAM_STR));
+			}
+			$qbEnt->where($qbEnt->expr()->eq('id', $qbEnt->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbEnt->expr()->eq('library_id', $qbEnt->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbEnt->expr()->isNull('deleted_at'));
+			$qbEnt->executeStatement();
+
+			try {
+				if ($normTarget === 'work') {
+					(new BookMetadataStore($this->db))->deleteForBook($entityId);
+				} else {
+					(new WorkMetadataStore($this->db))->deleteForWork($entityId);
+				}
+			} catch (\Throwable) {
+				// Ignore if metadata tables are not migrated yet
+			}
+
+			$qbSongs = $this->db->getQueryBuilder();
+			$qbSongs->selectDistinct('s.id')
+				->from(self::JUNCTION_TABLE_NAME, 'se')
+				->innerJoin('se', 'sheetmusic_songs', 's', $qbSongs->expr()->eq('se.song_id', 's.id'))
+				->where($qbSongs->expr()->eq('se.entity_id', $qbSongs->createNamedParameter($entityId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbSongs->expr()->isNull('se.deleted_at'))
+				->andWhere($qbSongs->expr()->eq('s.library_id', $qbSongs->createNamedParameter($libraryId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qbSongs->expr()->isNull('s.deleted_at'))
+				->orderBy('s.id', 'ASC');
+
+			$res = $qbSongs->executeQuery();
+			$affectedSongIds = [];
+			while ($row = $res->fetchAssociative()) {
+				$affectedSongIds[] = (int)$row['id'];
+			}
+			$res->closeCursor();
+
+			foreach ($affectedSongIds as $songId) {
+				$bookNumbers = $this->findBookNumbersForSong($songId);
+				$primaryNumber = $bookNumbers !== [] ? array_values($bookNumbers)[0] : null;
+				$qbUpdSong = $this->db->getQueryBuilder();
+				$qbUpdSong->update('sheetmusic_songs')
+					->set('song_number', $qbUpdSong->createNamedParameter(
+						$primaryNumber,
+						$primaryNumber !== null ? IQueryBuilder::PARAM_STR : IQueryBuilder::PARAM_NULL,
+					))
+					->set('updated_at', $qbUpdSong->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+					->where($qbUpdSong->expr()->eq('id', $qbUpdSong->createNamedParameter($songId, IQueryBuilder::PARAM_INT)));
+				$qbUpdSong->executeStatement();
+			}
+
+			return $affectedSongIds;
+		});
+	}
+
 	/**
 	 * @return list<InternalEntity>
 	 */

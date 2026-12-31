@@ -283,4 +283,91 @@ final class EntityControllerTest extends TestCase {
 		$this->assertSame('Hal Leonard', $copiedMeta['publisher']);
 		$this->assertSame('6th Edition', $copiedMeta['edition']);
 	}
+
+	public function testConvertEntityValidatesParamsHandlesConflictsAndConvertsBothDirections(): void {
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->convertEntity(0, $this->libraryId, 'work')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->convertEntity(1, 0, 'work')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->convertEntity(1, $this->libraryId, '')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->convertEntity(1, $this->libraryId, 'composer')->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->convertEntity(999999, $this->libraryId, 'work')->getStatus());
+
+		$book = $this->insertTestEntity($this->libraryId, 'book', 'Schwanengesang');
+		$otherWork = $this->insertTestEntity($this->libraryId, 'work', 'Winterreise');
+		$song = $this->insertTestSong($this->libraryId, 'Ständchen');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$book->id, '4');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$otherWork->id);
+
+		// Conflict: song already has a work assigned -> 409
+		$conflictRes = $this->controller->convertEntity((int)$book->id, $this->libraryId, 'work');
+		$this->assertSame(Http::STATUS_CONFLICT, $conflictRes->getStatus());
+		$conflictData = $conflictRes->getData();
+		$this->assertArrayHasKey('error', $conflictData);
+		$this->assertSame([(int)$song->id], $conflictData['conflictingSongIds']);
+		$this->assertSame(['Ständchen'], $conflictData['conflictingSongTitles']);
+
+		// Unlink the other work -> conversion succeeds -> 200
+		$this->entityMapper->unlinkSongEntity((int)$song->id, (int)$otherWork->id);
+		$toWorkRes = $this->controller->convertEntity((int)$book->id, $this->libraryId, 'work');
+		$this->assertSame(Http::STATUS_OK, $toWorkRes->getStatus());
+		$this->assertSame('work', $this->entityMapper->findById((int)$book->id)?->type);
+
+		// Convert back to book -> 200
+		$toBookRes = $this->controller->convertEntity((int)$book->id, $this->libraryId, 'book');
+		$this->assertSame(Http::STATUS_OK, $toBookRes->getStatus());
+		$this->assertSame('book', $this->entityMapper->findById((int)$book->id)?->type);
+
+		// Plural targetType works as well
+		$pluralToWorkRes = $this->controller->convertEntity((int)$book->id, $this->libraryId, 'works');
+		$this->assertSame(Http::STATUS_OK, $pluralToWorkRes->getStatus());
+		$this->assertSame('work', $this->entityMapper->findById((int)$book->id)?->type);
+
+		// Unauthenticated user -> 401 Unauthorized
+		$anonCtrl = new EntityController(
+			'sheetmusic',
+			\OC::$server->get(IRequest::class),
+			$this->entityService,
+			new FakeUserSession(null),
+		);
+		$this->assertSame(Http::STATUS_UNAUTHORIZED, $anonCtrl->convertEntity((int)$book->id, $this->libraryId, 'book')->getStatus());
+
+		// Passing target metadata & rename through controller persists both directions
+		$composer = $this->insertTestEntity($this->libraryId, 'composer', 'Franz Schubert');
+		$toBookParams = [
+			'libraryId' => $this->libraryId,
+			'targetType' => 'book',
+			'title' => 'Schwanengesang Urtext',
+			'publisher' => 'Henle',
+			'edition' => 'Urtext',
+			'editor' => 'Walther Dürr',
+			'isbn' => 'HN 500',
+		];
+		$toBookReq = $this->createMock(IRequest::class);
+		$toBookReq->method('getParams')->willReturn($toBookParams);
+		$toBookReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $toBookParams[$k] ?? $d);
+		$toBookCtrl = new EntityController('sheetmusic', $toBookReq, $this->entityService, $this->userSession);
+		$this->assertSame(Http::STATUS_OK, $toBookCtrl->convertEntity((int)$book->id, $this->libraryId, 'book')->getStatus());
+		$this->assertSame('Schwanengesang Urtext', $this->entityMapper->findById((int)$book->id)?->name);
+		$bookStore = new BookMetadataStore($this->dbConn);
+		$this->assertSame('Henle', $bookStore->getBookMeta($this->libraryId, (int)$book->id)['publisher']);
+
+		$toWorkParams = [
+			'libraryId' => $this->libraryId,
+			'targetType' => 'work',
+			'name' => 'Schwanengesang',
+			'workType' => 'song_cycle',
+			'catalogNumber' => 'D. 957',
+			'composerIds' => [(int)$composer->id],
+			'syncSongComposers' => true,
+		];
+		$toWorkReq = $this->createMock(IRequest::class);
+		$toWorkReq->method('getParams')->willReturn($toWorkParams);
+		$toWorkReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $toWorkParams[$k] ?? $d);
+		$toWorkCtrl = new EntityController('sheetmusic', $toWorkReq, $this->entityService, $this->userSession);
+		$this->assertSame(Http::STATUS_OK, $toWorkCtrl->convertEntity((int)$book->id, $this->libraryId, 'work')->getStatus());
+		$workStore = new WorkMetadataStore($this->dbConn);
+		$savedWork = $workStore->getWorkMeta($this->libraryId, (int)$book->id);
+		$this->assertSame('song_cycle', $savedWork['workType']);
+		$this->assertSame('D. 957', $savedWork['catalogNumber']);
+		$this->assertSame([(int)$composer->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'composer'));
+	}
 }

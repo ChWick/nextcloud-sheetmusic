@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Service;
 
+use OCA\SheetMusic\Db\InternalEntity;
 use OCA\SheetMusic\Db\InternalSong;
 use OCA\SheetMusic\Db\LibraryData;
+use OCA\SheetMusic\Service\BookMetadataStore;
 use OCA\SheetMusic\Service\EntityService;
 use OCA\SheetMusic\Service\LibraryService;
 use OCA\SheetMusic\Service\SongService;
+use OCA\SheetMusic\Service\WorkMetadataStore;
 use OCP\IUser;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -229,5 +232,358 @@ final class EntityServiceTest extends TestCase {
 		$bookStillThere = $this->entityMapper->findById((int)$ownBook['id']);
 		self::assertNotNull($bookStillThere);
 		self::assertNull($bookStillThere->deletedAt);
+	}
+
+	public function testConvertBookToWorkPreservesLinksAndNumbersClearsBookMetaAndSyncsSongs(): void {
+		$book = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conv-book-1',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Winterreise',
+			clientId: 77,
+		));
+		$otherBook = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conv-book-other',
+			libraryId: $this->libraryId,
+			type: 'book',
+			name: 'Lieder Anthology',
+		));
+		$bookMetaStore = new BookMetadataStore($this->dbConn);
+		$bookMetaStore->setBookMeta($this->libraryId, (int)$book->id, [
+			'publisher' => 'Peters',
+			'edition' => 'Urtext',
+		]);
+
+		$song1 = $this->songMapper->insert(new InternalSong(
+			id: null,
+			uuid: 'conv-song-1',
+			libraryId: $this->libraryId,
+			title: 'Gute Nacht',
+			songNumber: '1',
+		));
+		$song2 = $this->songMapper->insert(new InternalSong(
+			id: null,
+			uuid: 'conv-song-2',
+			libraryId: $this->libraryId,
+			title: 'Der Lindenbaum',
+			songNumber: '5',
+		));
+		$this->entityMapper->linkSongEntity((int)$song1->id, (int)$book->id, '1');
+		$this->entityMapper->linkSongEntity((int)$song2->id, (int)$book->id, '5');
+		$this->entityMapper->linkSongEntity((int)$song2->id, (int)$otherBook->id, '42');
+
+		$songService = $this->createMock(SongService::class);
+		$songService->expects(self::once())
+			->method('syncMultipleSongFilesAfterUpdate')
+			->with(
+				$this->user,
+				self::callback(static fn (array $ids): bool => count($ids) === 2
+					&& in_array((int)$song1->id, $ids, true)
+					&& in_array((int)$song2->id, $ids, true)),
+				$this->libraryId,
+			);
+
+		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, new NullLogger());
+		$serviceWithSync = new EntityService(
+			$libraryService,
+			new NullLogger(),
+			$this->entityMapper,
+			$this->songMapper,
+			$this->libraryMapper,
+			null,
+			$songService,
+			null,
+			new WorkMetadataStore($this->dbConn),
+			$bookMetaStore,
+		);
+
+		$result = $serviceWithSync->convertEntity($this->user, $this->libraryId, (int)$book->id, 'work');
+		self::assertInstanceOf(LibraryData::class, $result);
+
+		// Entity is now a work with cleared client_id and cleaned-up book meta
+		$reloaded = $this->entityMapper->findById((int)$book->id);
+		self::assertNotNull($reloaded);
+		self::assertSame('work', $reloaded->type);
+		self::assertNull($reloaded->clientId);
+		self::assertSame([], $bookMetaStore->findOrphanBookMeta($this->libraryId));
+		self::assertSame('', $bookMetaStore->getBookMeta($this->libraryId, (int)$book->id)['publisher']);
+
+		self::assertCount(1, $result->works);
+		self::assertSame('Winterreise', $result->works[0]->name);
+		self::assertCount(1, $result->books);
+		self::assertSame('Lieder Anthology', $result->books[0]->title);
+
+		$songsById = [];
+		foreach ($result->songs as $s) {
+			$songsById[$s->id] = $s;
+		}
+		self::assertCount(1, $songsById[(int)$song1->id]->works);
+		self::assertSame('1', $songsById[(int)$song1->id]->works[0]->partNumber);
+		self::assertSame([], $songsById[(int)$song1->id]->books);
+		self::assertSame('', $songsById[(int)$song1->id]->songNumber);
+
+		self::assertCount(1, $songsById[(int)$song2->id]->works);
+		self::assertSame('5', $songsById[(int)$song2->id]->works[0]->partNumber);
+		self::assertCount(1, $songsById[(int)$song2->id]->books);
+		self::assertSame('42', $songsById[(int)$song2->id]->books[0]->songNumber);
+		self::assertSame('42', $songsById[(int)$song2->id]->songNumber);
+	}
+
+	public function testConvertBookToWorkRejectsWhenAnyActiveSongAlreadyHasAWork(): void {
+		$book = $this->insertTestEntity($this->libraryId, 'book', 'Opera Favorites');
+		$existingWork = $this->insertTestEntity($this->libraryId, 'work', 'Die Zauberflöte');
+
+		$cleanSong = $this->insertTestSong($this->libraryId, 'Overture');
+		$conflictingSong = $this->insertTestSong($this->libraryId, 'Der Hölle Rache');
+		$this->entityMapper->linkSongEntity((int)$cleanSong->id, (int)$book->id);
+		$this->entityMapper->linkSongEntity((int)$conflictingSong->id, (int)$book->id);
+		$this->entityMapper->linkSongEntity((int)$conflictingSong->id, (int)$existingWork->id);
+
+		$result = $this->service->convertEntity($this->user, $this->libraryId, (int)$book->id, 'work');
+		self::assertIsArray($result);
+		self::assertSame(409, $result['status']);
+		self::assertStringContainsString('Der Hölle Rache', $result['error']);
+		self::assertSame([(int)$conflictingSong->id], $result['conflictingSongIds']);
+		self::assertSame(['Der Hölle Rache'], $result['conflictingSongTitles']);
+
+		// Entity type must remain unchanged
+		self::assertSame('book', $this->entityMapper->findById((int)$book->id)?->type);
+
+		// Soft-deleting the conflicting song allows the book to convert
+		$this->songMapper->delete((int)$conflictingSong->id);
+		$afterDelete = $this->service->convertEntity($this->user, $this->libraryId, (int)$book->id, 'work');
+		self::assertInstanceOf(LibraryData::class, $afterDelete);
+		self::assertSame('work', $this->entityMapper->findById((int)$book->id)?->type);
+	}
+
+	public function testConvertWorkToBookPreservesPartNumbersClearsWorkMetaAndAllowsExistingBooks(): void {
+		$composer = $this->insertTestEntity($this->libraryId, 'composer', 'W. A. Mozart');
+		$existingBook = $this->insertTestEntity($this->libraryId, 'book', 'Classical Anthology');
+		$work = $this->entityMapper->insert(new InternalEntity(
+			id: null,
+			uuid: 'conv-work-1',
+			libraryId: $this->libraryId,
+			type: 'work',
+			name: 'Mozart Arias',
+			clientId: 88,
+		));
+
+		$workMetaStore = new WorkMetadataStore($this->dbConn);
+		$workMetaStore->setWorkMeta($this->libraryId, (int)$work->id, [
+			'workType' => 'collection',
+			'opus' => 'Op. 1',
+			'catalogNumber' => 'K. 620',
+			'altTitles' => 'Arias',
+			'composerIds' => [(int)$composer->id],
+		]);
+
+		$song = $this->insertTestSong($this->libraryId, 'Ach, ich fühl\'s');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$existingBook->id, '10');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$work->id, '17');
+
+		$result = $this->service->convertEntity($this->user, $this->libraryId, (int)$work->id, 'book');
+		self::assertInstanceOf(LibraryData::class, $result);
+
+		$reloaded = $this->entityMapper->findById((int)$work->id);
+		self::assertNotNull($reloaded);
+		self::assertSame('book', $reloaded->type);
+		self::assertNull($reloaded->clientId);
+		self::assertSame(['metaIds' => [], 'composerLinkIds' => []], $workMetaStore->findOrphanWorkMeta($this->libraryId));
+		self::assertSame('', $workMetaStore->getWorkMeta($this->libraryId, (int)$work->id)['opus']);
+		self::assertSame([], $workMetaStore->getWorkMeta($this->libraryId, (int)$work->id)['composerIds']);
+
+		self::assertCount(0, $result->works);
+		self::assertCount(2, $result->books);
+		self::assertCount(1, $result->songs);
+		self::assertSame([], $result->songs[0]->works);
+		self::assertCount(2, $result->songs[0]->books);
+
+		$bookNumsByTitle = [];
+		foreach ($result->songs[0]->books as $b) {
+			$bookNumsByTitle[$b->title] = $b->songNumber;
+		}
+		self::assertSame('10', $bookNumsByTitle['Classical Anthology']);
+		self::assertSame('17', $bookNumsByTitle['Mozart Arias']);
+	}
+
+	public function testConvertEntityHandlesEmptyEntitiesDuplicateNamesAndValidation(): void {
+		$emptyBook = $this->insertTestEntity($this->libraryId, 'book', 'Empty Cycle');
+		$converted = $this->service->convertEntity($this->user, $this->libraryId, (int)$emptyBook->id, 'work');
+		self::assertInstanceOf(LibraryData::class, $converted);
+		self::assertSame('work', $this->entityMapper->findById((int)$emptyBook->id)?->type);
+
+		// Convert back to book
+		$convertedBack = $this->service->convertEntity($this->user, $this->libraryId, (int)$emptyBook->id, 'book');
+		self::assertInstanceOf(LibraryData::class, $convertedBack);
+		self::assertSame('book', $this->entityMapper->findById((int)$emptyBook->id)?->type);
+
+		// Case-insensitive name collision in target type -> 409
+		$this->insertTestEntity($this->libraryId, 'work', 'empty cycle');
+		$conflict = $this->service->convertEntity($this->user, $this->libraryId, (int)$emptyBook->id, 'work');
+		self::assertIsArray($conflict);
+		self::assertSame(409, $conflict['status']);
+		self::assertStringContainsString('already exists', $conflict['error']);
+
+		// Same type -> 400
+		$sameType = $this->service->convertEntity($this->user, $this->libraryId, (int)$emptyBook->id, 'book');
+		self::assertIsArray($sameType);
+		self::assertSame(400, $sameType['status']);
+
+		// Non book/work entity -> 400
+		$composer = $this->insertTestEntity($this->libraryId, 'composer', 'Bach');
+		$badSource = $this->service->convertEntity($this->user, $this->libraryId, (int)$composer->id, 'work');
+		self::assertIsArray($badSource);
+		self::assertSame(400, $badSource['status']);
+
+		// Foreign library -> null
+		$otherLib = $this->createTestLibrary('Foreign Convert Lib');
+		$foreignBook = $this->insertTestEntity((int)$otherLib->id, 'book', 'Foreign Book');
+		self::assertNull($this->service->convertEntity($this->user, $this->libraryId, (int)$foreignBook->id, 'work'));
+	}
+
+	public function testConvertBookToWorkFormatsMultipleConflictsWithEllipsisAndAllowsSoftDeletedTargetName(): void {
+		$book = $this->insertTestEntity($this->libraryId, 'book', 'Big Opera Compilation');
+		$work = $this->insertTestEntity($this->libraryId, 'work', 'Carmen');
+
+		$songIds = [];
+		for ($i = 1; $i <= 4; $i++) {
+			$song = $this->insertTestSong($this->libraryId, "Aria {$i}");
+			$songIds[] = (int)$song->id;
+			$this->entityMapper->linkSongEntity((int)$song->id, (int)$book->id);
+			$this->entityMapper->linkSongEntity((int)$song->id, (int)$work->id);
+		}
+
+		$result = $this->service->convertEntity($this->user, $this->libraryId, (int)$book->id, 'works');
+		self::assertIsArray($result);
+		self::assertSame(409, $result['status']);
+		self::assertSame($songIds, $result['conflictingSongIds']);
+		self::assertSame(['Aria 1', 'Aria 2', 'Aria 3', 'Aria 4'], $result['conflictingSongTitles']);
+		self::assertStringContainsString('4 songs already have a work assigned', $result['error']);
+		self::assertStringContainsString('"Aria 1", "Aria 2", "Aria 3", …', $result['error']);
+
+		// Soft-deleted work with same name does not block conversion once song conflicts are cleared
+		$deletedTargetWork = $this->insertTestEntity($this->libraryId, 'work', 'Big Opera Compilation');
+		$this->entityMapper->delete((int)$deletedTargetWork->id);
+		foreach ($songIds as $sid) {
+			$this->entityMapper->unlinkSongEntity($sid, (int)$work->id);
+		}
+
+		$ok = $this->service->convertEntity($this->user, $this->libraryId, (int)$book->id, 'works');
+		self::assertInstanceOf(LibraryData::class, $ok);
+		self::assertSame('work', $this->entityMapper->findById((int)$book->id)?->type);
+	}
+
+	public function testConvertWorkToBookUpdatesLegacySongNumberAndSyncsSongsAndSkipsSyncForEmptyWork(): void {
+		$work = $this->insertTestEntity($this->libraryId, 'work', 'Lieder eines fahrenden Gesellen');
+		$emptyWork = $this->insertTestEntity($this->libraryId, 'work', 'Empty Work');
+		$song = $this->insertTestSong($this->libraryId, 'Wenn mein Schatz Hochzeit macht');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$work->id, '1');
+
+		$songService = $this->createMock(SongService::class);
+		$songService->expects(self::once())
+			->method('syncMultipleSongFilesAfterUpdate')
+			->with($this->user, [(int)$song->id], $this->libraryId);
+
+		$libraryService = new LibraryService($this->libraryMapper, $this->rootFolder, new NullLogger());
+		$serviceWithSync = new EntityService(
+			$libraryService,
+			new NullLogger(),
+			$this->entityMapper,
+			$this->songMapper,
+			$this->libraryMapper,
+			null,
+			$songService,
+		);
+
+		$converted = $serviceWithSync->convertEntity($this->user, $this->libraryId, (int)$work->id, 'books');
+		self::assertInstanceOf(LibraryData::class, $converted);
+		self::assertCount(1, $converted->songs);
+		self::assertSame('1', $converted->songs[0]->songNumber);
+		self::assertSame('1', $converted->songs[0]->books[0]->songNumber);
+		self::assertSame('1', $this->songMapper->findById((int)$song->id)?->songNumber);
+
+		// Empty work conversion must not call syncMultipleSongFilesAfterUpdate a second time
+		$convertedEmpty = $serviceWithSync->convertEntity($this->user, $this->libraryId, (int)$emptyWork->id, 'book');
+		self::assertInstanceOf(LibraryData::class, $convertedEmpty);
+		self::assertSame('book', $this->entityMapper->findById((int)$emptyWork->id)?->type);
+	}
+
+	public function testConvertEntityAppliesTargetRenameAndMetadataInBothDirections(): void {
+		$schubert = $this->insertTestEntity($this->libraryId, 'composer', 'Franz Schubert');
+		$foreignLib = $this->createTestLibrary('Foreign Composer Lib');
+		$foreignComposer = $this->insertTestEntity((int)$foreignLib->id, 'composer', 'Foreign Composer');
+
+		// Existing work "Winterreise" causes name collision unless renamed during conversion
+		$this->insertTestEntity($this->libraryId, 'work', 'Winterreise');
+
+		$book = $this->insertTestEntity($this->libraryId, 'book', 'Winterreise');
+		$song = $this->insertTestSong($this->libraryId, 'Gute Nacht');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$book->id, '1');
+
+		// Without renaming -> 409 conflict
+		$conflict = $this->service->convertEntity($this->user, $this->libraryId, (int)$book->id, 'work');
+		self::assertIsArray($conflict);
+		self::assertSame(409, $conflict['status']);
+
+		// Convert Book -> Work with new name, work metadata, and syncSongComposers (ignoring foreign composer)
+		$toWork = $this->service->convertEntity(
+			$this->user,
+			$this->libraryId,
+			(int)$book->id,
+			'work',
+			'Winterreise (Complete)',
+			[
+				'workType' => 'song_cycle',
+				'opus' => 'Op. 89',
+				'catalogNumber' => 'D. 911',
+				'altTitles' => 'Winter Journey',
+				'composerIds' => [(int)$schubert->id, (int)$foreignComposer->id],
+			],
+			syncSongComposers: true,
+		);
+		self::assertInstanceOf(LibraryData::class, $toWork);
+
+		$reloadedWork = $this->entityMapper->findById((int)$book->id);
+		self::assertSame('work', $reloadedWork?->type);
+		self::assertSame('Winterreise (Complete)', $reloadedWork?->name);
+
+		$workMetaStore = new WorkMetadataStore($this->dbConn);
+		$savedWorkMeta = $workMetaStore->getWorkMeta($this->libraryId, (int)$book->id);
+		self::assertSame('song_cycle', $savedWorkMeta['workType']);
+		self::assertSame('Op. 89', $savedWorkMeta['opus']);
+		self::assertSame('D. 911', $savedWorkMeta['catalogNumber']);
+		self::assertSame('Winter Journey', $savedWorkMeta['altTitles']);
+		self::assertSame([(int)$schubert->id], $savedWorkMeta['composerIds']);
+		self::assertSame([(int)$schubert->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'composer'));
+
+		// Convert Work -> Book with rename and book metadata
+		$toBook = $this->service->convertEntity(
+			$this->user,
+			$this->libraryId,
+			(int)$book->id,
+			'book',
+			'Schubert Lieder Band 1',
+			[
+				'publisher' => 'Peters',
+				'edition' => 'High Voice',
+				'editor' => 'Max Friedlaender',
+				'isbn' => 'EP 20a',
+			],
+		);
+		self::assertInstanceOf(LibraryData::class, $toBook);
+
+		$reloadedBook = $this->entityMapper->findById((int)$book->id);
+		self::assertSame('book', $reloadedBook?->type);
+		self::assertSame('Schubert Lieder Band 1', $reloadedBook?->name);
+		self::assertSame(['metaIds' => [], 'composerLinkIds' => []], $workMetaStore->findOrphanWorkMeta($this->libraryId));
+
+		$bookMetaStore = new BookMetadataStore($this->dbConn);
+		$savedBookMeta = $bookMetaStore->getBookMeta($this->libraryId, (int)$book->id);
+		self::assertSame('Peters', $savedBookMeta['publisher']);
+		self::assertSame('High Voice', $savedBookMeta['edition']);
+		self::assertSame('Max Friedlaender', $savedBookMeta['editor']);
+		self::assertSame('EP 20a', $savedBookMeta['isbn']);
 	}
 }
