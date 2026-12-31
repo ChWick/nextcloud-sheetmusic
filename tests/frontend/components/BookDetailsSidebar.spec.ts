@@ -99,5 +99,58 @@ describe('BookDetailsSidebar.vue', () => {
 		// Cancel emits close
 		await wrapper.find('[data-test="book-sidebar-cancel-btn"]').trigger('click')
 		expect(wrapper.emitted('close')).toHaveLength(1)
+
+		// Convert button is hidden in create mode even when canConvert is true
+		const createWithConvert = mount(BookDetailsSidebar, {
+			props: {
+				open: true,
+				book: { id: 0, title: 'New Binder' },
+				canConvert: true,
+			},
+			global: { stubs: sidebarStub },
+		})
+		expect(createWithConvert.find('[data-test="book-sidebar-convert-btn"]').exists()).toBe(false)
+	})
+
+	it('renders Convert to work action clickable even on work conflicts so the dialog can resolve them', async () => {
+		const cleanWrapper = mount(BookDetailsSidebar, {
+			props: {
+				open: true,
+				book: choralvorspiele,
+				allSongs,
+				canConvert: true,
+			},
+			global: { stubs: sidebarStub },
+		})
+		const cleanBtn = cleanWrapper.find('[data-test="book-sidebar-convert-btn"]')
+		expect(cleanBtn.exists()).toBe(true)
+		expect(cleanBtn.attributes('disabled')).toBeUndefined()
+		await cleanBtn.trigger('click')
+		expect(cleanWrapper.emitted('convert')).toHaveLength(1)
+
+		// Still clickable when a linked song in allSongs already has a work, with informative tooltip
+		const conflictingSongs: Song[] = [
+			{
+				id: 1,
+				title: 'Wachet auf',
+				books: [{ id: 12, title: 'Choralvorspiele', songNumber: '2' }],
+				works: [{ id: 50, name: 'Schübler Chorales' }],
+				files: [],
+			},
+		]
+		const conflictSidebar = mount(BookDetailsSidebar, {
+			props: {
+				open: true,
+				book: choralvorspiele,
+				allSongs: conflictingSongs,
+				canConvert: true,
+			},
+			global: { stubs: sidebarStub },
+		})
+		const conflictBtn = conflictSidebar.find('[data-test="book-sidebar-convert-btn"]')
+		expect(conflictBtn.attributes('disabled')).toBeUndefined()
+		expect(conflictBtn.attributes('title')).toContain('1 song already has a work assigned')
+		await conflictBtn.trigger('click')
+		expect(conflictSidebar.emitted('convert')).toHaveLength(1)
 	})
 })

@@ -12,6 +12,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookmarkMultipleIcon from 'vue-material-design-icons/BookmarkMultiple.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
+import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Composer, Song, Work } from '../../types/song'
 import type { WorkMetaSavePayload } from '../../composables/useEntityMetaMutations'
 import EntityDetailsSidebarShell from './EntityDetailsSidebarShell.vue'
@@ -29,6 +30,8 @@ const props = withDefaults(defineProps<{
 	currentSongId?: number | null
 	/** Render inline inside a viewport-height flex row (e.g. SongViewer) instead of a right-edge overlay. */
 	docked?: boolean
+	/** Show the Convert to book action (for existing works when caller supports conversion). */
+	canConvert?: boolean
 }>(), {
 	composers: () => [],
 	isSaving: false,
@@ -38,11 +41,13 @@ const props = withDefaults(defineProps<{
 	allSongs: () => [],
 	currentSongId: null,
 	docked: false,
+	canConvert: false,
 })
 
 const emit = defineEmits<{
 	close: []
 	save: [payload: WorkMetaSavePayload]
+	convert: []
 }>()
 
 const {
@@ -213,6 +218,22 @@ function handleSave() {
 					{{ isCreateMode ? t('sheetmusic', 'Create work') : t('sheetmusic', 'Save work') }}
 				</NcButton>
 			</div>
+
+			<div v-if="canConvert && !isCreateMode" :class="$style.convertRow">
+				<NcButton
+					type="button"
+					variant="secondary"
+					:disabled="isSaving"
+					:title="t('sheetmusic', 'Convert to book')"
+					:aria-label="t('sheetmusic', 'Convert to book')"
+					data-test="work-sidebar-convert-btn"
+					@click="emit('convert')">
+					<template #icon>
+						<SwapHorizontalIcon :size="20" />
+					</template>
+					{{ t('sheetmusic', 'Convert to book') }}
+				</NcButton>
+			</div>
 		</form>
 	</EntityDetailsSidebarShell>
 </template>
@@ -243,5 +264,12 @@ function handleSave() {
 	justify-content: flex-end;
 	gap: 8px;
 	padding-top: 6px;
+}
+
+.convertRow {
+	display: flex;
+	justify-content: flex-end;
+	padding-top: 8px;
+	border-top: 1px solid var(--color-border);
 }
 </style>

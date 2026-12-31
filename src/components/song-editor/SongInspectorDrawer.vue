@@ -31,8 +31,10 @@ import SongNotesBookmarksEditor from './SongNotesBookmarksEditor.vue'
 import { useSongFormState } from './useSongFormState'
 import { getBookNumberKey, getWorkNumberKey } from './entity-utils'
 import BookDetailsSidebar from '../entities/BookDetailsSidebar.vue'
+import ConvertEntityDialog from '../entities/ConvertEntityDialog.vue'
 import WorkDetailsSidebar from '../entities/WorkDetailsSidebar.vue'
 import { useSongEditorEntityDialogs } from '../../composables/useEntityMetaMutations'
+import { useRouter } from 'vue-router'
 
 type InspectorTab = 'info' | 'files' | 'notes' | 'midi'
 
@@ -166,13 +168,25 @@ const {
 	isSavingWork,
 	editingBook,
 	isSavingBook,
+	convertingTarget,
+	convertingSongCount,
+	convertingBookConflicts,
+	convertingSuggestedComposers,
+	isConvertingEntity,
+	convertEntityError,
 	openWorkEditor,
 	openBookEditor,
 	handleSaveWork,
 	handleSaveBook,
+	openConvertCurrentWork,
+	openConvertCurrentBook,
+	closeConvertDialog,
+	handleConvertEntity,
 } = useSongEditorEntityDialogs({
 	getLibraryId: () => props.libraryId,
 	getComposers: () => props.composers,
+	getAllSongs: () => props.allSongs,
+	getCurrentSongId: () => props.song?.id ?? null,
 	selectedComposers,
 	selectedWorks,
 	selectedBooks,
@@ -186,6 +200,19 @@ const {
 
 const activeWorkKey = computed(() => (editingWork.value ? getWorkNumberKey(editingWork.value) : ''))
 const activeBookKey = computed(() => (editingBook.value ? getBookNumberKey(editingBook.value) : ''))
+
+const router = useRouter()
+
+function openConflictingSongFromInspector(songId: number) {
+	closeConvertDialog()
+	editingBook.value = null
+	emit('close')
+	router?.push({
+		name: 'LibraryView',
+		params: { library: props.libraryId, view: 'songs' },
+		query: { song: String(songId) },
+	})
+}
 
 async function saveInspector() {
 	if (!props.song || isSaving.value || !props.canWrite) return
@@ -395,8 +422,10 @@ async function saveInspector() {
 			:all-songs="allSongs"
 			:current-song-id="song?.id ?? null"
 			:is-saving="isSavingWork"
+			:can-convert="canWrite"
 			@close="editingWork = null"
-			@save="handleSaveWork" />
+			@save="handleSaveWork"
+			@convert="openConvertCurrentWork" />
 
 		<BookDetailsSidebar
 			:open="Boolean(editingBook)"
@@ -405,8 +434,26 @@ async function saveInspector() {
 			:all-songs="allSongs"
 			:current-song-id="song?.id ?? null"
 			:is-saving="isSavingBook"
+			:can-convert="canWrite"
+			:current-song-has-work="selectedWorks.length > 0"
 			@close="editingBook = null"
-			@save="handleSaveBook" />
+			@save="handleSaveBook"
+			@convert="openConvertCurrentBook" />
+
+		<ConvertEntityDialog
+			v-if="convertingTarget"
+			:open="Boolean(convertingTarget)"
+			:entity="convertingTarget.entity"
+			:source-type="convertingTarget.sourceType"
+			:song-count="convertingSongCount"
+			:composers="composers"
+			:suggested-composers="convertingSuggestedComposers"
+			:conflicting-songs="convertingBookConflicts"
+			:is-converting="isConvertingEntity"
+			:error="convertEntityError"
+			@close="closeConvertDialog"
+			@confirm="handleConvertEntity"
+			@open-song="openConflictingSongFromInspector" />
 	</Teleport>
 </template>
 

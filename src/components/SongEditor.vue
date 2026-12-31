@@ -25,9 +25,11 @@ import DeleteSongDialog from './DeleteSongDialog.vue'
 import SongPageOrderModal from './song-pdf/SongPageOrderModal.vue'
 import SongPdfMergeModal from './song-pdf/SongPdfMergeModal.vue'
 import BookDetailsSidebar from './entities/BookDetailsSidebar.vue'
+import ConvertEntityDialog from './entities/ConvertEntityDialog.vue'
 import WorkDetailsSidebar from './entities/WorkDetailsSidebar.vue'
 import { getBookNumberKey, getWorkNumberKey } from './song-editor/entity-utils'
 import { useSongEditorEntityDialogs } from '../composables/useEntityMetaMutations'
+import { useRouter } from 'vue-router'
 
 const props = withDefaults(
 	defineProps<{
@@ -186,13 +188,25 @@ const {
 	isSavingWork,
 	editingBook,
 	isSavingBook,
+	convertingTarget,
+	convertingSongCount,
+	convertingBookConflicts,
+	convertingSuggestedComposers,
+	isConvertingEntity,
+	convertEntityError,
 	openWorkEditor,
 	openBookEditor,
 	handleSaveWork,
 	handleSaveBook,
+	openConvertCurrentWork,
+	openConvertCurrentBook,
+	closeConvertDialog,
+	handleConvertEntity,
 } = useSongEditorEntityDialogs({
 	getLibraryId: () => props.libraryId,
 	getComposers: () => props.composers,
+	getAllSongs: () => props.allSongs,
+	getCurrentSongId: () => props.song?.id ?? null,
 	selectedComposers,
 	selectedWorks,
 	selectedBooks,
@@ -203,6 +217,18 @@ const {
 	publisher,
 	onLibraryUpdated: (data) => emit('updated', data),
 })
+
+const router = useRouter()
+
+function openConflictingSongFromEditor(songId: number) {
+	closeConvertDialog()
+	editingBook.value = null
+	router?.push({
+		name: 'LibraryView',
+		params: { library: props.libraryId, view: 'songs' },
+		query: { song: String(songId) },
+	})
+}
 
 const activeWorkKey = computed(() => (editingWork.value ? getWorkNumberKey(editingWork.value) : ''))
 const activeBookKey = computed(() => (editingBook.value ? getBookNumberKey(editingBook.value) : ''))
@@ -743,8 +769,10 @@ defineExpose({
 				:current-song-id="song?.id ?? null"
 				:docked="Boolean(entitySidebarTarget)"
 				:is-saving="isSavingWork"
+				:can-convert="true"
 				@close="editingWork = null"
-				@save="handleSaveWork" />
+				@save="handleSaveWork"
+				@convert="openConvertCurrentWork" />
 			<BookDetailsSidebar
 				:open="Boolean(editingBook)"
 				:book="editingBook"
@@ -753,9 +781,27 @@ defineExpose({
 				:current-song-id="song?.id ?? null"
 				:docked="Boolean(entitySidebarTarget)"
 				:is-saving="isSavingBook"
+				:can-convert="true"
+				:current-song-has-work="selectedWorks.length > 0"
 				@close="editingBook = null"
-				@save="handleSaveBook" />
+				@save="handleSaveBook"
+				@convert="openConvertCurrentBook" />
 		</Teleport>
+
+		<ConvertEntityDialog
+			v-if="convertingTarget"
+			:open="Boolean(convertingTarget)"
+			:entity="convertingTarget.entity"
+			:source-type="convertingTarget.sourceType"
+			:song-count="convertingSongCount"
+			:composers="composers"
+			:suggested-composers="convertingSuggestedComposers"
+			:conflicting-songs="convertingBookConflicts"
+			:is-converting="isConvertingEntity"
+			:error="convertEntityError"
+			@close="closeConvertDialog"
+			@confirm="handleConvertEntity"
+			@open-song="openConflictingSongFromEditor" />
 
 		<NcDialog
 			v-if="isDiscardDialogOpen"

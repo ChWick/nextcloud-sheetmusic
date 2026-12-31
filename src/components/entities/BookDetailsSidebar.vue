@@ -11,8 +11,13 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
+import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Book, Song } from '../../types/song'
-import type { BookMetaSavePayload } from '../../composables/useEntityMetaMutations'
+import {
+	findBookWorkConflicts,
+	formatBookConvertToWorkTitle,
+	type BookMetaSavePayload,
+} from '../../composables/useEntityMetaMutations'
 import EntityDetailsSidebarShell from './EntityDetailsSidebarShell.vue'
 import { sortLinkedEntitySongs, useBookMetaForm } from './useEntityMetaForms'
 
@@ -25,17 +30,24 @@ const props = withDefaults(defineProps<{
 	currentSongId?: number | null
 	/** Render inline inside a viewport-height flex row (e.g. SongViewer) instead of a right-edge overlay. */
 	docked?: boolean
+	/** Show the Convert to work action (for existing books when caller supports conversion). */
+	canConvert?: boolean
+	/** Whether the currently edited song already has a work assigned in the open editor form. */
+	currentSongHasWork?: boolean
 }>(), {
 	isSaving: false,
 	suggestedPublisher: '',
 	allSongs: () => [],
 	currentSongId: null,
 	docked: false,
+	canConvert: false,
+	currentSongHasWork: false,
 })
 
 const emit = defineEmits<{
 	close: []
 	save: [payload: BookMetaSavePayload]
+	convert: []
 }>()
 
 const {
@@ -79,6 +91,22 @@ const linkedSongs = computed(() => {
 		}
 	}
 	return sortLinkedEntitySongs(rows)
+})
+
+const bookWorkConflicts = computed(() => {
+	const bid = props.book?.id
+	if (!bid || bid <= 0) return []
+	return findBookWorkConflicts(bid, props.allSongs ?? [])
+})
+
+const convertButtonTitle = computed(() => {
+	if (bookWorkConflicts.value.length > 0) {
+		return formatBookConvertToWorkTitle(bookWorkConflicts.value)
+	}
+	if (props.currentSongHasWork) {
+		return t('sheetmusic', 'Convert to work (this song already has a work assigned)')
+	}
+	return t('sheetmusic', 'Convert to work')
 })
 
 function handleSave() {
@@ -167,6 +195,22 @@ function handleSave() {
 					{{ isCreateMode ? t('sheetmusic', 'Create book') : t('sheetmusic', 'Save book') }}
 				</NcButton>
 			</div>
+
+			<div v-if="canConvert && !isCreateMode" :class="$style.convertRow">
+				<NcButton
+					type="button"
+					variant="secondary"
+					:disabled="isSaving"
+					:title="convertButtonTitle"
+					:aria-label="convertButtonTitle"
+					data-test="book-sidebar-convert-btn"
+					@click="emit('convert')">
+					<template #icon>
+						<SwapHorizontalIcon :size="20" />
+					</template>
+					{{ t('sheetmusic', 'Convert to work') }}
+				</NcButton>
+			</div>
 		</form>
 	</EntityDetailsSidebarShell>
 </template>
@@ -185,5 +229,12 @@ function handleSave() {
 	justify-content: flex-end;
 	gap: 8px;
 	padding-top: 6px;
+}
+
+.convertRow {
+	display: flex;
+	justify-content: flex-end;
+	padding-top: 8px;
+	border-top: 1px solid var(--color-border);
 }
 </style>

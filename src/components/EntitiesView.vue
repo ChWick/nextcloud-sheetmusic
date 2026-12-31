@@ -135,7 +135,6 @@
               <NcButton
                 v-if="isBookEntity"
                 :class="$style.actionButton"
-                :disabled="!canConvertEntity(entity)"
                 :aria-label="convertButtonTitle(entity)"
                 :title="convertButtonTitle(entity)"
                 data-test="convert-book-to-work-btn"
@@ -312,7 +311,8 @@
       :is-converting="isConvertingEntity"
       :error="convertError"
       @close="closeConvertDialog"
-      @confirm="handleConvertEntity" />
+      @confirm="handleConvertEntity"
+      @open-song="openConflictingSong" />
   </div>
 </template>
 
@@ -349,9 +349,12 @@ import { formatTimeSignature, formatTimeSignatureBadge, getTimeSignatureSearchTo
 import { formatWorkBadge, indexComposersById } from '../utils/work-meta'
 import {
   convertEntityDetails,
+  findUniformComposersForBook,
+  formatBookConvertToWorkTitle,
   saveBookDetails,
   saveWorkDetails,
   type BookMetaSavePayload,
+  type BookWorkConflict,
   type WorkMetaSavePayload,
 } from '../composables/useEntityMetaMutations'
 import type { Book, Composer, Key, Signature, Voice, Work } from '../types/song'
@@ -666,18 +669,23 @@ const entitySongCounts = computed(() => {
   return counts
 })
 
-/** Active songs linked to each book that already have a work assigned (blocks book -> work conversion). */
+/** Active songs linked to each book that already have a work assigned. */
 const bookWorkConflictsById = computed(() => {
-  const conflicts = new Map<number, Array<{ id: number; title: string }>>()
+  const conflicts = new Map<number, BookWorkConflict[]>()
   if (!isBookEntity.value) return conflicts
   for (const song of songs.value) {
-    if ((song.works ?? []).length === 0) continue
+    const songWorks = song.works ?? []
+    if (songWorks.length === 0) continue
+    const existingWorkName = songWorks
+      .map((w) => w.name?.trim() ?? '')
+      .filter(Boolean)
+      .join(', ')
     const seenBooks = new Set<number>()
     for (const book of song.books ?? []) {
       if (seenBooks.has(book.id)) continue
       seenBooks.add(book.id)
       const list = conflicts.get(book.id) ?? []
-      list.push({ id: song.id, title: song.title })
+      list.push({ id: song.id, title: song.title, ...(existingWorkName ? { existingWorkName } : {}) })
       conflicts.set(book.id, list)
     }
   }
@@ -689,56 +697,29 @@ const convertingEntity = computed<Book | Work | null>(() => {
   return (entities.value.find((e) => e.id === convertingEntityId.value) as Book | Work | undefined) ?? null
 })
 
-/**
- * When converting a Book -> Work, suggest composers if all linked songs that have composers
- * share the exact same composer set (avoiding multi-composer anthologies).
- */
 const suggestedConvertWorkComposers = computed<Composer[]>(() => {
   if (!isBookEntity.value || !convertingEntity.value) return []
-  const bookId = convertingEntity.value.id
-  let sharedKey: string | null = null
-  let sharedIds: number[] = []
-
-  for (const song of songs.value) {
-    if (!(song.books ?? []).some((b) => b.id === bookId)) continue
-    const ids = Array.from(new Set((song.composers ?? []).map((c) => c.id))).sort((a, b) => a - b)
-    if (ids.length === 0) continue
-    const key = ids.join(',')
-    if (sharedKey === null) {
-      sharedKey = key
-      sharedIds = ids
-    } else if (sharedKey !== key) {
-      return []
-    }
-  }
-
-  return sharedIds
-    .map((id) => composersById.value.get(id))
-    .filter((c): c is Composer => Boolean(c))
+  return findUniformComposersForBook(convertingEntity.value.id, songs.value, composers.value)
 })
 
-function getBookWorkConflicts(entity: FilterEntity): Array<{ id: number; title: string }> {
+function getBookWorkConflicts(entity: FilterEntity): BookWorkConflict[] {
   return bookWorkConflictsById.value.get(entity.id) ?? []
-}
-
-function canConvertEntity(entity: FilterEntity): boolean {
-  if (isWorkEntity.value) return true
-  if (isBookEntity.value) return getBookWorkConflicts(entity).length === 0
-  return false
 }
 
 function convertButtonTitle(entity: FilterEntity): string {
   if (isWorkEntity.value) {
     return t('sheetmusic', 'Convert to book')
   }
-  const conflicts = getBookWorkConflicts(entity)
-  if (conflicts.length === 0) {
-    return t('sheetmusic', 'Convert to work')
-  }
-  if (conflicts.length === 1) {
-    return t('sheetmusic', 'Cannot convert to work: "{song}" already has a work assigned.', { song: conflicts[0].title }, { escape: false })
-  }
-  return t('sheetmusic', 'Cannot convert to work: {count} songs already have a work assigned.', { count: conflicts.length }, { escape: false })
+  return formatBookConvertToWorkTitle(getBookWorkConflicts(entity))
+}
+
+function openConflictingSong(songId: number) {
+  closeConvertDialog()
+  router.push({
+    name: 'LibraryView',
+    params: { library: props.selectedLibrary, view: 'songs' },
+    query: { song: String(songId) },
+  })
 }
 
 function openConvertDialog(entity: FilterEntity) {

@@ -4,13 +4,16 @@ import axios from '@nextcloud/axios'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import {
 	convertEntityDetails,
+	findBookWorkConflicts,
+	findUniformComposersForBook,
+	formatBookConvertToWorkTitle,
 	resolveOrCreateComposerIds,
 	saveBookDetails,
 	saveWorkDetails,
 	useSongEditorEntityDialogs,
 } from '../../../src/composables/useEntityMetaMutations'
 import { partitionComposerSelection } from '../../../src/components/entities/useEntityMetaForms'
-import type { Book, Composer, LibraryData, Work } from '../../../src/types/song'
+import type { Book, Composer, LibraryData, Song, Work } from '../../../src/types/song'
 
 vi.mock('@nextcloud/axios', () => ({
 	default: {
@@ -358,5 +361,135 @@ describe('useEntityMetaMutations', () => {
 			isbn: 'EP 20a',
 		})
 		expect(toBook.data).toBe(bookLibrary)
+	})
+
+	it('findBookWorkConflicts, formatBookConvertToWorkTitle, and findUniformComposersForBook evaluate linked songs accurately', () => {
+		const songs = [
+			{ id: 1, title: 'Song A', composers: [schubert], books: [{ id: 10, title: 'Cycle' }], works: [] },
+			{ id: 2, title: 'Song B', composers: [schubert], books: [{ id: 10, title: 'Cycle' }], works: [] },
+			{ id: 3, title: 'Song C', composers: [mozart], books: [{ id: 11, title: 'Anthology' }], works: [{ id: 50, name: 'Opera' }] },
+			{ id: 4, title: 'Song D', composers: [schubert], books: [{ id: 11, title: 'Anthology' }], works: [{ id: 51, name: 'Cycle 2' }] },
+		] as unknown as Song[]
+
+		expect(findBookWorkConflicts(10, songs)).toEqual([])
+		expect(formatBookConvertToWorkTitle([])).toBe('Convert to work')
+		expect(findUniformComposersForBook(10, songs, [mozart, schubert])).toEqual([schubert])
+
+		const conflicts = findBookWorkConflicts(11, songs)
+		expect(conflicts).toEqual([
+			{ id: 3, title: 'Song C', existingWorkName: 'Opera' },
+			{ id: 4, title: 'Song D', existingWorkName: 'Cycle 2' },
+		])
+		expect(formatBookConvertToWorkTitle([conflicts[0]])).toContain('1 song already has a work assigned')
+		expect(formatBookConvertToWorkTitle(conflicts)).toContain('{count} songs already have a work assigned')
+		expect(findUniformComposersForBook(11, songs, [mozart, schubert])).toEqual([])
+	})
+
+	it('useSongEditorEntityDialogs converts open book -> work and work -> book while migrating numbers and form state', async () => {
+		const bookEntity: Book = { id: 15, title: 'Winterreise', publisher: 'Peters' }
+		const allSongs = [
+			{ id: 1, title: 'Gute Nacht', composers: [schubert], books: [{ id: 15, title: 'Winterreise', songNumber: '1' }], works: [] },
+		] as unknown as Song[]
+
+		const selectedComposers = ref<Array<Composer | { name: string; id?: number }>>([])
+		const selectedWorks = ref<Array<Work | { name: string; id?: number }>>([])
+		const selectedBooks = ref<Array<Book | { title: string; id?: number }>>([bookEntity])
+		const workNumbers = ref<Record<string, string>>({})
+		const bookNumbers = ref<Record<string, string>>({ '15': '1' })
+		const onLibraryUpdated = vi.fn()
+
+		const dialogs = useSongEditorEntityDialogs({
+			getLibraryId: () => 1,
+			getComposers: () => [mozart, schubert],
+			getAllSongs: () => allSongs,
+			selectedComposers,
+			selectedWorks,
+			selectedBooks,
+			workNumbers,
+			bookNumbers,
+			onLibraryUpdated,
+		})
+
+		// Open Book sidebar -> open Convert dialog -> confirm Book -> Work
+		dialogs.openBookEditor(bookEntity)
+		dialogs.openConvertCurrentBook()
+		expect(dialogs.convertingTarget.value).toEqual({ entity: bookEntity, sourceType: 'book' })
+		expect(dialogs.convertingSongCount.value).toBe(1)
+		expect(dialogs.convertingSuggestedComposers.value).toEqual([schubert])
+
+		const afterToWork = {
+			songs: [],
+			composers: [mozart, schubert],
+			books: [],
+			works: [{ id: 15, name: 'Winterreise', workType: 'song_cycle', opus: 'Op. 89', composerIds: [2] }],
+		} as unknown as LibraryData
+		vi.mocked(axios.post).mockResolvedValueOnce({ data: { ocs: { data: afterToWork } } })
+
+		await dialogs.handleConvertEntity({
+			targetType: 'work',
+			name: 'Winterreise',
+			workType: 'song_cycle',
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+			altTitles: '',
+			composerIds: [2],
+			syncSongComposers: false,
+		})
+
+		expect(selectedBooks.value).toEqual([])
+		expect(selectedWorks.value).toEqual([afterToWork.works[0]])
+		expect(bookNumbers.value).toEqual({})
+		expect(workNumbers.value).toEqual({ '15': '1' })
+		expect(selectedComposers.value).toEqual([schubert])
+		expect(dialogs.editingBook.value).toBeNull()
+		expect(dialogs.convertingTarget.value).toBeNull()
+		expect(onLibraryUpdated).toHaveBeenCalledWith(afterToWork)
+
+		// Now open Work sidebar -> convert Work -> Book
+		dialogs.openWorkEditor(afterToWork.works[0])
+		dialogs.openConvertCurrentWork()
+		expect(dialogs.convertingTarget.value?.sourceType).toBe('work')
+
+		const afterToBook = {
+			songs: [],
+			composers: [mozart, schubert],
+			books: [{ id: 15, title: 'Winterreise Edition', publisher: 'Henle' }],
+			works: [],
+		} as unknown as LibraryData
+		vi.mocked(axios.post).mockResolvedValueOnce({ data: { ocs: { data: afterToBook } } })
+
+		await dialogs.handleConvertEntity({
+			targetType: 'book',
+			title: 'Winterreise Edition',
+			publisher: 'Henle',
+			edition: 'Urtext',
+			editor: '',
+			isbn: '',
+		})
+
+		expect(selectedWorks.value).toEqual([])
+		expect(selectedBooks.value).toEqual([afterToBook.books[0]])
+		expect(workNumbers.value).toEqual({})
+		expect(bookNumbers.value).toEqual({ '15': '1' })
+		expect(dialogs.editingWork.value).toBeNull()
+		expect(dialogs.convertingTarget.value).toBeNull()
+
+		// Error path keeps convert dialog open and sets error message
+		dialogs.openBookEditor(afterToBook.books[0])
+		dialogs.openConvertCurrentBook()
+		vi.mocked(axios.post).mockRejectedValueOnce(new Error('Conflict'))
+		await dialogs.handleConvertEntity({
+			targetType: 'work',
+			name: 'Winterreise Edition',
+			workType: '',
+			opus: '',
+			catalogNumber: '',
+			altTitles: '',
+			composerIds: [],
+			syncSongComposers: false,
+		})
+		expect(dialogs.convertingTarget.value).not.toBeNull()
+		expect(dialogs.convertEntityError.value).toBeTruthy()
+		expect(showError).toHaveBeenCalled()
 	})
 })

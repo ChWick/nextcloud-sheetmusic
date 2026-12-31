@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { ref, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import { apiPost } from '../api/client'
 import { getBookNumberKey, getWorkNumberKey } from '../components/song-editor/entity-utils'
 import { describeRequestFailure } from '../utils/api'
-import type { Book, Composer, LibraryData, Work, WorkType } from '../types/song'
+import type { Book, Composer, LibraryData, Song, Work, WorkType } from '../types/song'
+import { indexComposersById } from '../utils/work-meta'
 
 export interface WorkMetaSavePayload {
 	name?: string
@@ -33,6 +34,12 @@ export interface BookMetaSavePayload {
 	clearSongPublisher?: boolean
 }
 
+export interface BookWorkConflict {
+	id: number
+	title: string
+	existingWorkName?: string
+}
+
 export type ConvertEntityPayload =
 	| {
 		targetType: 'work'
@@ -44,6 +51,8 @@ export type ConvertEntityPayload =
 		composerIds: number[]
 		newComposerNames?: string[]
 		syncSongComposers: boolean
+		overwriteConflicts?: boolean
+		overwriteSongIds?: number[]
 	}
 	| {
 		targetType: 'book'
@@ -53,6 +62,80 @@ export type ConvertEntityPayload =
 		editor: string
 		isbn: string
 	}
+
+/**
+ * Returns active songs linked to `bookId` that already have a work assigned.
+ */
+export function findBookWorkConflicts(
+	bookId: number,
+	songs: readonly Song[],
+): BookWorkConflict[] {
+	if (!bookId || bookId <= 0) return []
+	const conflicts: BookWorkConflict[] = []
+	for (const song of songs) {
+		const works = song.works ?? []
+		if (works.length === 0) continue
+		if ((song.books ?? []).some((b) => b.id === bookId)) {
+			const existingWorkName = works
+				.map((w) => w.name?.trim() ?? '')
+				.filter(Boolean)
+				.join(', ')
+			conflicts.push({
+				id: song.id,
+				title: song.title,
+				...(existingWorkName ? { existingWorkName } : {}),
+			})
+		}
+	}
+	return conflicts
+}
+
+/**
+ * Formats a descriptive tooltip / aria-label for the clickable Book -> Work conversion button.
+ */
+export function formatBookConvertToWorkTitle(
+	conflicts: ReadonlyArray<BookWorkConflict>,
+): string {
+	if (conflicts.length === 0) {
+		return t('sheetmusic', 'Convert to work')
+	}
+	if (conflicts.length === 1) {
+		return t('sheetmusic', 'Convert to work (1 song already has a work assigned)')
+	}
+	return t('sheetmusic', 'Convert to work ({count} songs already have a work assigned)', { count: conflicts.length }, { escape: false })
+}
+
+/**
+ * Suggests default composers when converting a Book -> Work if all linked songs
+ * that have composers share the exact same composer set.
+ */
+export function findUniformComposersForBook(
+	bookId: number,
+	songs: readonly Song[],
+	composers: readonly Composer[],
+): Composer[] {
+	if (!bookId || bookId <= 0) return []
+	const composersById = indexComposersById(composers)
+	let sharedKey: string | null = null
+	let sharedIds: number[] = []
+
+	for (const song of songs) {
+		if (!(song.books ?? []).some((b) => b.id === bookId)) continue
+		const ids = Array.from(new Set((song.composers ?? []).map((c) => c.id))).sort((a, b) => a - b)
+		if (ids.length === 0) continue
+		const key = ids.join(',')
+		if (sharedKey === null) {
+			sharedKey = key
+			sharedIds = ids
+		} else if (sharedKey !== key) {
+			return []
+		}
+	}
+
+	return sharedIds
+		.map((id) => composersById.get(id))
+		.filter((c): c is Composer => Boolean(c))
+}
 
 /**
  * Resolves existing composer IDs plus any newly tagged composer names (creating missing ones via API).
@@ -114,6 +197,8 @@ export async function convertEntityDetails(
 				payload.newComposerNames,
 			),
 			syncSongComposers: payload.syncSongComposers,
+			...(payload.overwriteConflicts ? { overwriteConflicts: true } : {}),
+			...(payload.overwriteSongIds && payload.overwriteSongIds.length > 0 ? { overwriteSongIds: payload.overwriteSongIds } : {}),
 		}
 		: {
 			libraryId,
@@ -242,6 +327,8 @@ export async function saveBookDetails(
 export function useSongEditorEntityDialogs(options: {
 	getLibraryId: () => number
 	getComposers: () => Composer[]
+	getAllSongs?: () => Song[]
+	getCurrentSongId?: () => number | null
 	selectedComposers: Ref<Array<Composer | { name: string; id?: number }>>
 	selectedWorks: Ref<Array<Work | { name: string; id?: number }>>
 	selectedBooks: Ref<Array<Book | { title: string; id?: number }>>
@@ -256,6 +343,9 @@ export function useSongEditorEntityDialogs(options: {
 	const isSavingWork = ref(false)
 	const editingBook = ref<Book | null>(null)
 	const isSavingBook = ref(false)
+	const convertingTarget = ref<{ entity: Book | Work; sourceType: 'book' | 'work' } | null>(null)
+	const isConvertingEntity = ref(false)
+	const convertEntityError = ref('')
 
 	function openWorkEditor(work: Work | { name: string; id?: number }) {
 		editingBook.value = null
@@ -390,14 +480,188 @@ export function useSongEditorEntityDialogs(options: {
 		}
 	}
 
+	const convertingSongCount = computed(() => {
+		const target = convertingTarget.value
+		const allSongs = options.getAllSongs?.() ?? []
+		if (!target || !target.entity.id) return 0
+		const id = target.entity.id
+		let count = 0
+		for (const s of allSongs) {
+			const list = target.sourceType === 'book' ? (s.books ?? []) : (s.works ?? [])
+			if (list.some((item) => item.id === id)) {
+				count++
+			}
+		}
+		return count
+	})
+
+	const convertingBookConflicts = computed(() => {
+		const target = convertingTarget.value
+		if (!target || target.sourceType !== 'book' || !target.entity.id) return []
+		return findBookWorkConflicts(target.entity.id, options.getAllSongs?.() ?? [])
+	})
+
+	const convertingSuggestedComposers = computed<Composer[]>(() => {
+		const target = convertingTarget.value
+		if (!target || target.sourceType !== 'book' || !target.entity.id) return []
+		return findUniformComposersForBook(
+			target.entity.id,
+			options.getAllSongs?.() ?? [],
+			options.getComposers(),
+		)
+	})
+
+	function openConvertCurrentWork() {
+		if (!editingWork.value || !editingWork.value.id || editingWork.value.id <= 0) return
+		convertEntityError.value = ''
+		convertingTarget.value = { entity: editingWork.value, sourceType: 'work' }
+	}
+
+	function openConvertCurrentBook() {
+		if (!editingBook.value || !editingBook.value.id || editingBook.value.id <= 0) return
+		convertEntityError.value = ''
+		convertingTarget.value = { entity: editingBook.value, sourceType: 'book' }
+	}
+
+	function closeConvertDialog() {
+		convertingTarget.value = null
+		convertEntityError.value = ''
+	}
+
+	async function handleConvertEntity(payload: ConvertEntityPayload) {
+		const target = convertingTarget.value
+		if (!target || isConvertingEntity.value) return
+		const entityId = target.entity.id
+		if (!entityId || entityId <= 0) return
+
+		const label = payload.targetType === 'work' ? payload.name.trim() : payload.title.trim()
+		isConvertingEntity.value = true
+		convertEntityError.value = ''
+		try {
+			const { data } = await convertEntityDetails(
+				options.getLibraryId(),
+				entityId,
+				options.getComposers(),
+				payload,
+			)
+
+			if (payload.targetType === 'work') {
+				const oldBookKey = getBookNumberKey(target.entity as Book)
+				const convertedWork: Work = data?.works?.find((w) => w.id === entityId) ?? {
+					id: entityId,
+					name: payload.name.trim(),
+					workType: payload.workType,
+					opus: payload.opus,
+					catalogNumber: payload.catalogNumber,
+					altTitles: payload.altTitles,
+					composerIds: payload.composerIds,
+				}
+				const carriedNum = options.bookNumbers.value[oldBookKey]
+				if (oldBookKey in options.bookNumbers.value) {
+					const nextBookNums = { ...options.bookNumbers.value }
+					delete nextBookNums[oldBookKey]
+					options.bookNumbers.value = nextBookNums
+				}
+				options.selectedBooks.value = options.selectedBooks.value.filter((b) => b.id !== entityId)
+
+				// Only replace current song's selectedWorks if it wasn't an unselected conflicting song
+				const currentSongId = options.getCurrentSongId?.() ?? null
+				const currentSongWasConflicting = currentSongId !== null
+					&& convertingBookConflicts.value.some((c) => c.id === currentSongId)
+				const currentSongOverwritten = !currentSongWasConflicting
+					|| Boolean(payload.overwriteConflicts)
+					|| (currentSongId !== null && (payload.overwriteSongIds ?? []).includes(currentSongId))
+
+				if (currentSongOverwritten) {
+					options.selectedWorks.value = [convertedWork]
+					if (carriedNum) {
+						options.workNumbers.value = {
+							...options.workNumbers.value,
+							[getWorkNumberKey(convertedWork)]: carriedNum,
+						}
+					}
+					const resolvedIds = convertedWork.composerIds ?? payload.composerIds
+					if ((options.selectedComposers.value.length === 0 || payload.syncSongComposers) && resolvedIds.length > 0) {
+						const allComposers = data?.composers ?? options.getComposers()
+						const matched = resolvedIds
+							.map((cid) => allComposers.find((c) => c.id === cid))
+							.filter((c): c is Composer => Boolean(c))
+						if (matched.length > 0) {
+							options.selectedComposers.value = matched
+						}
+					}
+				}
+				editingBook.value = null
+			} else {
+				const oldWorkKey = getWorkNumberKey(target.entity as Work)
+				const convertedBook: Book = data?.books?.find((b) => b.id === entityId) ?? {
+					id: entityId,
+					title: payload.title.trim(),
+					publisher: payload.publisher,
+					edition: payload.edition,
+					editor: payload.editor,
+					isbn: payload.isbn,
+				}
+				const carriedNum = options.workNumbers.value[oldWorkKey]
+				if (oldWorkKey in options.workNumbers.value) {
+					const nextWorkNums = { ...options.workNumbers.value }
+					delete nextWorkNums[oldWorkKey]
+					options.workNumbers.value = nextWorkNums
+				}
+				options.selectedWorks.value = options.selectedWorks.value.filter((w) => w.id !== entityId)
+				if (!options.selectedBooks.value.some((b) => b.id === entityId)) {
+					options.selectedBooks.value = [...options.selectedBooks.value, convertedBook]
+				}
+				if (carriedNum) {
+					options.bookNumbers.value = {
+						...options.bookNumbers.value,
+						[getBookNumberKey(convertedBook)]: carriedNum,
+					}
+				}
+				editingWork.value = null
+			}
+
+			if (data) {
+				options.onLibraryUpdated(data)
+			}
+			closeConvertDialog()
+			showSuccess(
+				payload.targetType === 'work'
+					? t('sheetmusic', 'Converted "{name}" to a work.', { name: label }, { escape: false })
+					: t('sheetmusic', 'Converted "{name}" to a book.', { name: label }, { escape: false }),
+			)
+		} catch (err) {
+			const message = describeRequestFailure(
+				err,
+				payload.targetType === 'work'
+					? t('sheetmusic', 'Could not convert book to work.')
+					: t('sheetmusic', 'Could not convert work to book.'),
+			)
+			convertEntityError.value = message
+			showError(message)
+		} finally {
+			isConvertingEntity.value = false
+		}
+	}
+
 	return {
 		editingWork,
 		isSavingWork,
 		editingBook,
 		isSavingBook,
+		convertingTarget,
+		convertingSongCount,
+		convertingBookConflicts,
+		convertingSuggestedComposers,
+		isConvertingEntity,
+		convertEntityError,
 		openWorkEditor,
 		openBookEditor,
 		handleSaveWork,
 		handleSaveBook,
+		openConvertCurrentWork,
+		openConvertCurrentBook,
+		closeConvertDialog,
+		handleConvertEntity,
 	}
 }

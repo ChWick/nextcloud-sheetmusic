@@ -118,5 +118,36 @@ describe('WorkDetailsSidebar.vue', () => {
 		// Cancel emits close
 		await wrapper.find('[data-test="work-sidebar-cancel-btn"]').trigger('click')
 		expect(wrapper.emitted('close')).toHaveLength(1)
+
+		// Convert button is hidden in create mode even when canConvert is true
+		const createWithConvert = mount(WorkDetailsSidebar, {
+			props: {
+				open: true,
+				work: { id: 0, name: 'Winterreise' },
+				composers: [mozart],
+				canConvert: true,
+			},
+			global: { stubs: sidebarStub },
+		})
+		expect(createWithConvert.find('[data-test="work-sidebar-convert-btn"]').exists()).toBe(false)
+	})
+
+	it('renders Convert to book action for existing works when canConvert is enabled', async () => {
+		const wrapper = mount(WorkDetailsSidebar, {
+			props: {
+				open: true,
+				work: opera,
+				composers: [mozart],
+				allSongs,
+				canConvert: true,
+			},
+			global: { stubs: sidebarStub },
+		})
+
+		const convertBtn = wrapper.find('[data-test="work-sidebar-convert-btn"]')
+		expect(convertBtn.exists()).toBe(true)
+		expect(convertBtn.attributes('disabled')).toBeUndefined()
+		await convertBtn.trigger('click')
+		expect(wrapper.emitted('convert')).toHaveLength(1)
 	})
 })

@@ -917,9 +917,9 @@ describe('EntitiesView.vue', () => {
 
 		// First book (Winterreise) has no song with a work -> enabled
 		expect(convertBtns[0].attributes('disabled')).toBeUndefined()
-		// Second book (Opera Anthology) has a song with an existing work -> disabled with explanatory title
-		expect(convertBtns[1].attributes('disabled')).toBeDefined()
-		expect(convertBtns[1].attributes('title')).toContain('Der Hölle Rache')
+		// Second book (Opera Anthology) is ALSO clickable so the dialog can display & resolve conflicts
+		expect(convertBtns[1].attributes('disabled')).toBeUndefined()
+		expect(convertBtns[1].attributes('title')).toContain('1 song already has a work assigned')
 
 		// Convert Winterreise to a work, verifying source info & editing target work details
 		await convertBtns[0].trigger('click')
@@ -1076,7 +1076,7 @@ describe('EntitiesView.vue', () => {
 		expect(wrapper.find('[data-test="convert-entity-error"]').text()).toContain('A work named "Carmen" already exists')
 	})
 
-	it('shows plural conflict tooltip for multiple blocking songs and hides convert controls in read-only or other views', async () => {
+	it('opens conflict resolution dialog for conflicting books, supports overwrite & opening songs, and hides convert controls in read-only or other views', async () => {
 		vi.mocked(axios.get).mockResolvedValueOnce({
 			data: {
 				ocs: {
@@ -1091,6 +1091,20 @@ describe('EntitiesView.vue', () => {
 				},
 			},
 		})
+		vi.mocked(axios.post).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{ id: 1, title: 'Aria 1', books: [], works: [{ id: 10, name: 'Mixed Book' }] },
+							{ id: 2, title: 'Aria 2', books: [], works: [{ id: 10, name: 'Mixed Book' }] },
+						],
+						books: [],
+						works: [{ id: 10, name: 'Mixed Book' }, { id: 99, name: 'Work A' }, { id: 98, name: 'Work B' }],
+					},
+				},
+			},
+		})
 
 		const booksWrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
@@ -1099,8 +1113,30 @@ describe('EntitiesView.vue', () => {
 		await new Promise((r) => setTimeout(r, 10))
 
 		const btn = booksWrapper.find('[data-test="convert-book-to-work-btn"]')
-		expect(btn.attributes('disabled')).toBeDefined()
-		expect(btn.attributes('title')).toBe('Cannot convert to work: 2 songs already have a work assigned.')
+		expect(btn.attributes('disabled')).toBeUndefined()
+		expect(btn.attributes('title')).toBe('Convert to work (2 songs already have a work assigned)')
+
+		// Clicking opens ConvertEntityDialog showing both conflicts and allows jumping to a song or overwriting all
+		await btn.trigger('click')
+		await booksWrapper.vm.$nextTick()
+		expect(booksWrapper.find('[data-test="convert-conflicts-box"]').text()).toContain('Aria 1')
+		expect(booksWrapper.find('[data-test="convert-conflicts-box"]').text()).toContain('Work A')
+		expect(booksWrapper.find('[data-test="convert-entity-confirm-btn"]').attributes('disabled')).toBeDefined()
+
+		await booksWrapper.find('[data-test="convert-overwrite-all-checkbox"]').setValue(true)
+		await booksWrapper.vm.$nextTick()
+		await booksWrapper.find('[data-test="convert-entity-confirm-btn"]').trigger('click')
+		await new Promise((r) => setTimeout(r, 15))
+
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/entities/10/convert',
+			expect.objectContaining({
+				libraryId: 1,
+				targetType: 'work',
+				name: 'Mixed Book',
+				overwriteConflicts: true,
+			}),
+		)
 
 		// Read-only Books view hides convert button
 		vi.mocked(axios.get).mockResolvedValueOnce({

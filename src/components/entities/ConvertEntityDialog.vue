@@ -14,6 +14,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPageVariantOutline.vue'
 import BookmarkMultipleIcon from 'vue-material-design-icons/BookmarkMultiple.vue'
+import OpenInNewIcon from 'vue-material-design-icons/OpenInNew.vue'
 import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Book, Composer, Work, WorkType } from '../../types/song'
 import {
@@ -24,7 +25,7 @@ import {
 } from '../../utils/work-meta'
 import { createNamedTag } from '../song-editor/entity-utils'
 import { partitionComposerSelection, type ComposerEntry } from './useEntityMetaForms'
-import type { ConvertEntityPayload } from '../../composables/useEntityMetaMutations'
+import type { BookWorkConflict, ConvertEntityPayload } from '../../composables/useEntityMetaMutations'
 
 export type ConvertEntityConfirmPayload = ConvertEntityPayload
 
@@ -35,7 +36,7 @@ const props = withDefaults(defineProps<{
 	songCount: number
 	composers?: Composer[]
 	suggestedComposers?: ComposerEntry[]
-	conflictingSongs?: Array<{ id: number; title: string }>
+	conflictingSongs?: BookWorkConflict[]
 	isConverting?: boolean
 	error?: string
 }>(), {
@@ -49,6 +50,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
 	close: []
 	confirm: [payload: ConvertEntityConfirmPayload]
+	'open-song': [songId: number]
 }>()
 
 // Target form state (shared title + target-specific metadata)
@@ -65,6 +67,8 @@ const targetPublisher = ref('')
 const targetEdition = ref('')
 const targetEditor = ref('')
 const targetIsbn = ref('')
+// Conflict resolution selection (song IDs selected to overwrite their existing work)
+const selectedOverwriteIds = ref<number[]>([])
 
 const composersById = computed(() => indexComposersById(props.composers))
 
@@ -92,13 +96,26 @@ const dialogTitle = computed(() =>
 		: t('sheetmusic', 'Convert Work to Book'),
 )
 
-const confirmLabel = computed(() =>
-	props.sourceType === 'book'
-		? t('sheetmusic', 'Convert to work')
-		: t('sheetmusic', 'Convert to book'),
+const hasConflicts = computed(() => props.sourceType === 'book' && props.conflictingSongs.length > 0)
+
+const selectedOverwriteSet = computed(() => new Set(selectedOverwriteIds.value))
+
+const allConflictsSelected = computed(() =>
+	hasConflicts.value && selectedOverwriteIds.value.length === props.conflictingSongs.length,
 )
 
-const hasConflicts = computed(() => props.sourceType === 'book' && props.conflictingSongs.length > 0)
+const conflictsResolved = computed(() =>
+	!hasConflicts.value || selectedOverwriteIds.value.length > 0,
+)
+
+const confirmLabel = computed(() => {
+	if (props.sourceType === 'book') {
+		return hasConflicts.value && selectedOverwriteIds.value.length > 0
+			? t('sheetmusic', 'Overwrite & convert to work')
+			: t('sheetmusic', 'Convert to work')
+	}
+	return t('sheetmusic', 'Convert to book')
+})
 
 const canSyncSongComposers = computed(() =>
 	props.sourceType === 'book' && props.songCount > 0 && targetComposers.value.length > 0,
@@ -134,9 +151,6 @@ const sourceMetadataItems = computed<Array<{ label: string; value: string }>>(()
 	return items
 })
 
-const visibleConflictSamples = computed(() => props.conflictingSongs.slice(0, 5))
-const remainingConflictCount = computed(() => Math.max(0, props.conflictingSongs.length - visibleConflictSamples.value.length))
-
 const songCountBadge = computed(() => {
 	if (props.songCount === 0) return t('sheetmusic', '0 songs')
 	if (props.songCount === 1) return t('sheetmusic', '1 song')
@@ -160,9 +174,24 @@ watch(
 		targetEdition.value = ''
 		targetEditor.value = ''
 		targetIsbn.value = ''
+		selectedOverwriteIds.value = []
 	},
 	{ immediate: true },
 )
+
+function toggleOverwriteAll(checked: boolean) {
+	selectedOverwriteIds.value = checked ? props.conflictingSongs.map((s) => s.id) : []
+}
+
+function toggleConflictSong(songId: number, checked: boolean) {
+	if (checked) {
+		if (!selectedOverwriteIds.value.includes(songId)) {
+			selectedOverwriteIds.value = [...selectedOverwriteIds.value, songId]
+		}
+	} else {
+		selectedOverwriteIds.value = selectedOverwriteIds.value.filter((id) => id !== songId)
+	}
+}
 
 function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 	const trimmedName = targetName.value.trim()
@@ -174,6 +203,12 @@ function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 			props.composers,
 		)
 
+		const conflictPayload = hasConflicts.value
+			? (allConflictsSelected.value
+				? { overwriteConflicts: true }
+				: { overwriteSongIds: [...selectedOverwriteIds.value] })
+			: {}
+
 		return {
 			targetType: 'work',
 			name: trimmedName,
@@ -184,6 +219,7 @@ function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 			composerIds,
 			...(newComposerNames.length > 0 ? { newComposerNames } : {}),
 			syncSongComposers: canSyncSongComposers.value && syncSongComposers.value,
+			...conflictPayload,
 		}
 	}
 
@@ -198,7 +234,7 @@ function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 }
 
 function handleConfirm() {
-	if (props.isConverting || hasConflicts.value) return
+	if (props.isConverting || !conflictsResolved.value) return
 	const payload = buildConfirmPayload()
 	if (!payload) return
 	emit('confirm', payload)
@@ -267,27 +303,81 @@ function handleClose() {
 				</div>
 			</section>
 
-			<div
+			<section
 				v-if="hasConflicts"
-				:class="$style.conflictBox"
+				:class="[$style.conflictBox, conflictsResolved && $style.conflictBoxResolved]"
 				role="alert"
 				data-test="convert-conflicts-box">
-				<p :class="$style.conflictTitle">
-					{{ conflictingSongs.length === 1
-						? t('sheetmusic', 'Cannot convert to work because 1 song already has a work assigned:')
-						: t('sheetmusic', 'Cannot convert to work because {count} songs already have a work assigned:', { count: conflictingSongs.length }, { escape: false }) }}
-				</p>
-				<ul :class="$style.conflictList">
-					<li v-for="song in visibleConflictSamples" :key="song.id">
-						{{ song.title }}
-					</li>
-					<li v-if="remainingConflictCount > 0">
-						{{ t('sheetmusic', '+ {count} more', { count: remainingConflictCount }, { escape: false }) }}
+				<div :class="$style.conflictHeader">
+					<p :class="$style.conflictTitle">
+						{{ conflictingSongs.length === 1
+							? t('sheetmusic', '1 song already has a work assigned:')
+							: t('sheetmusic', '{count} songs already have a work assigned:', { count: conflictingSongs.length }, { escape: false }) }}
+					</p>
+					<NcCheckboxRadioSwitch
+						:model-value="allConflictsSelected"
+						type="checkbox"
+						:disabled="isConverting"
+						data-test="convert-overwrite-all-checkbox"
+						@update:model-value="toggleOverwriteAll(Boolean($event))">
+						{{ t('sheetmusic', 'Overwrite all') }}
+					</NcCheckboxRadioSwitch>
+				</div>
+
+				<ul :class="$style.conflictList" data-test="convert-conflicts-list">
+					<li
+						v-for="song in conflictingSongs"
+						:key="song.id"
+						:class="$style.conflictRow"
+						data-test="convert-conflict-row">
+						<NcCheckboxRadioSwitch
+							:model-value="selectedOverwriteSet.has(song.id)"
+							type="checkbox"
+							:disabled="isConverting"
+							:class="$style.conflictCheckbox"
+							data-test="convert-conflict-song-checkbox"
+							@update:model-value="toggleConflictSong(song.id, Boolean($event))">
+							<span :class="$style.conflictSongLabel">
+								<span :class="$style.conflictSongTitle">{{ song.title }}</span>
+								<span v-if="song.existingWorkName" :class="$style.conflictWorkBadge">
+									{{ song.existingWorkName }}
+								</span>
+							</span>
+						</NcCheckboxRadioSwitch>
+						<NcButton
+							type="button"
+							variant="tertiary-no-background"
+							:disabled="isConverting"
+							:title="t('sheetmusic', 'Open song')"
+							:aria-label="t('sheetmusic', 'Open {song}', { song: song.title }, { escape: false })"
+							data-test="convert-conflict-open-song-btn"
+							@click="emit('open-song', song.id)">
+							<template #icon>
+								<OpenInNewIcon :size="18" />
+							</template>
+						</NcButton>
 					</li>
 				</ul>
-			</div>
 
-			<section v-if="!hasConflicts" :class="$style.targetSection" data-test="convert-target-form">
+				<p :class="$style.conflictNote" data-test="convert-conflict-resolution-note">
+					<template v-if="selectedOverwriteIds.length === 0">
+						{{ t('sheetmusic', 'Select songs above to overwrite their existing work, or open them to update manually.') }}
+					</template>
+					<template v-else-if="allConflictsSelected">
+						{{ conflictingSongs.length === 1
+							? t('sheetmusic', 'The existing work on this song will be replaced with the converted work.')
+							: t('sheetmusic', 'Existing works on all {count} conflicting songs will be replaced with the converted work.', { count: conflictingSongs.length }, { escape: false }) }}
+					</template>
+					<template v-else>
+						{{ t('sheetmusic', '{selected} selected song(s) will be overwritten; {unselected} unselected song(s) will keep their current work and be removed from this work.', {
+							selected: selectedOverwriteIds.length,
+							unselected: conflictingSongs.length - selectedOverwriteIds.length,
+						}, { escape: false }) }}
+					</template>
+				</p>
+			</section>
+
+			<section :class="$style.targetSection" data-test="convert-target-form">
 				<h3 :class="$style.sectionHeading">
 					{{ sourceType === 'book'
 						? t('sheetmusic', 'Target Work Details')
@@ -419,7 +509,7 @@ function handleClose() {
 			<NcButton
 				type="button"
 				variant="primary"
-				:disabled="isConverting || hasConflicts || !targetName.trim()"
+				:disabled="isConverting || !conflictsResolved || !targetName.trim()"
 				data-test="convert-entity-confirm-btn"
 				@click="handleConfirm">
 				<template v-if="isConverting" #icon>
@@ -564,22 +654,90 @@ function handleClose() {
 }
 
 .conflictBox {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 	padding: 10px 12px;
 	border-radius: var(--border-radius, 6px);
 	background-color: var(--color-error);
 	color: var(--color-error-text);
 	border: 1px solid var(--color-element-error, var(--color-error-text));
 	font-size: 0.88rem;
+	min-width: 0;
+}
+
+.conflictBoxResolved {
+	background-color: var(--color-warning);
+	color: var(--color-warning-text);
+	border-color: var(--color-element-warning, var(--color-warning-text));
+}
+
+.conflictHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 }
 
 .conflictTitle {
-	margin: 0 0 6px;
+	margin: 0;
 	font-weight: 600;
 }
 
 .conflictList {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
 	margin: 0;
-	padding-left: 18px;
+	padding: 0;
+	list-style: none;
+	max-height: 200px;
+	overflow-y: auto;
+}
+
+.conflictRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 6px;
+	border-radius: var(--border-radius, 6px);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	min-width: 0;
+}
+
+.conflictCheckbox {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.conflictSongLabel {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	min-width: 0;
+}
+
+.conflictSongTitle {
+	font-weight: 500;
+	word-break: break-word;
+}
+
+.conflictWorkBadge {
+	padding: 1px 6px;
+	border-radius: var(--border-radius-pill, 999px);
+	border: 1px solid var(--color-border);
+	background-color: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+	font-size: 0.76rem;
+}
+
+.conflictNote {
+	margin: 0;
+	font-size: 0.82rem;
 }
 
 .error {

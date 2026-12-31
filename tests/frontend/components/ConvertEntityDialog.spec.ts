@@ -141,20 +141,16 @@ describe('ConvertEntityDialog.vue', () => {
 		expect(wrapper.find('[data-test="convert-entity-confirm-btn"]').attributes('disabled')).toBeDefined()
 	})
 
-	it('shows conflicting songs list, hides target form, and disables confirm when book songs already have works', () => {
+	it('lists conflicting songs with existing work names, supports selective and overwrite-all resolution, and emits open-song', async () => {
 		const conflicts = [
-			{ id: 1, title: 'Song 1' },
-			{ id: 2, title: 'Song 2' },
-			{ id: 3, title: 'Song 3' },
-			{ id: 4, title: 'Song 4' },
-			{ id: 5, title: 'Song 5' },
-			{ id: 6, title: 'Song 6' },
+			{ id: 1, title: 'Song 1', existingWorkName: 'Die Zauberflöte' },
+			{ id: 2, title: 'Song 2', existingWorkName: 'Carmen' },
 		]
 		const wrapper = mount(ConvertEntityDialog, {
 			props: {
 				open: true,
 				sourceType: 'book',
-				songCount: 6,
+				songCount: 4,
 				entity: { id: 10, title: 'Opera Anthology' },
 				conflictingSongs: conflicts,
 			},
@@ -163,14 +159,51 @@ describe('ConvertEntityDialog.vue', () => {
 
 		const box = wrapper.find('[data-test="convert-conflicts-box"]')
 		expect(box.exists()).toBe(true)
-		expect(box.text()).toContain('6 songs already have a work assigned')
+		expect(box.text()).toContain('2 songs already have a work assigned')
 		expect(box.text()).toContain('Song 1')
-		expect(box.text()).toContain('Song 5')
-		expect(box.text()).not.toContain('Song 6')
-		expect(box.text()).toContain('+ 1 more')
-		expect(wrapper.find('[data-test="convert-target-form"]').exists()).toBe(false)
+		expect(box.text()).toContain('Die Zauberflöte')
+		expect(box.text()).toContain('Song 2')
+		expect(box.text()).toContain('Carmen')
+		// Target form remains editable alongside conflict resolution
+		expect(wrapper.find('[data-test="convert-target-form"]').exists()).toBe(true)
 
+		// Initially disabled until user chooses songs to overwrite
 		expect(wrapper.find('[data-test="convert-entity-confirm-btn"]').attributes('disabled')).toBeDefined()
+
+		// Clicking open-song button emits open-song with song id
+		const openButtons = wrapper.findAll('[data-test="convert-conflict-open-song-btn"]')
+		expect(openButtons).toHaveLength(2)
+		await openButtons[0].trigger('click')
+		expect(wrapper.emitted('open-song')).toEqual([[1]])
+
+		// Select only Song 1 -> enables confirm and emits overwriteSongIds: [1]
+		const songCheckboxes = wrapper.findAll('[data-test="convert-conflict-song-checkbox"]')
+		expect(songCheckboxes).toHaveLength(2)
+		await songCheckboxes[0].setValue(true)
+		await wrapper.vm.$nextTick()
+
+		expect(wrapper.find('[data-test="convert-conflict-resolution-note"]').text()).toContain('1 selected song(s) will be overwritten; 1 unselected song(s) will keep their current work')
+		const confirmBtn = wrapper.find('[data-test="convert-entity-confirm-btn"]')
+		expect(confirmBtn.attributes('disabled')).toBeUndefined()
+		expect(confirmBtn.text()).toContain('Overwrite & convert to work')
+
+		await confirmBtn.trigger('click')
+		expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({
+			targetType: 'work',
+			name: 'Opera Anthology',
+			overwriteSongIds: [1],
+		})
+
+		// Toggle Overwrite all -> emits overwriteConflicts: true
+		await wrapper.find('[data-test="convert-overwrite-all-checkbox"]').setValue(true)
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="convert-conflict-resolution-note"]').text()).toContain('all 2 conflicting songs')
+		await confirmBtn.trigger('click')
+		expect(wrapper.emitted('confirm')?.[1]?.[0]).toMatchObject({
+			targetType: 'work',
+			name: 'Opera Anthology',
+			overwriteConflicts: true,
+		})
 	})
 
 	it('displays error message, disables buttons, and ignores close while converting', () => {
@@ -225,13 +258,13 @@ describe('ConvertEntityDialog.vue', () => {
 				sourceType: 'book',
 				songCount: 2,
 				entity: { id: 3, title: 'Mixed Book' },
-				conflictingSongs: [{ id: 10, title: 'Aria' }],
+				conflictingSongs: [{ id: 10, title: 'Aria', existingWorkName: 'Carmen' }],
 			},
 			global: { stubs: { teleport: true } },
 		})
 		const conflictBox = singleConflict.find('[data-test="convert-conflicts-box"]')
-		expect(conflictBox.text()).toContain('Cannot convert to work because 1 song already has a work assigned:')
+		expect(conflictBox.text()).toContain('1 song already has a work assigned:')
 		expect(conflictBox.text()).toContain('Aria')
-		expect(conflictBox.text()).not.toContain('more')
+		expect(conflictBox.text()).toContain('Carmen')
 	})
 })
