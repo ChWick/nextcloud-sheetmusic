@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-31
+
+### Added
+
+- **Book ↔ Work Conversion**: Added in-place conversion between Books and Works (from the Books/Works views and Book/Work Details sidebars) with source summary, editable target metadata and composer sync, preserved entry/movement numbers, atomic DB transactions, and conflict resolution supporting selective song overwrite, overwrite all, and skip conflicting songs (keep existing works).
+- **Structured Musical Keys & Engraved Picker**: Added structured `sheetmusic_song_keys` persistence and an engraved SVG `MusicalKeyPicker` with concert treble clef/accidentals, modes, German/English notation toggle, secondary keys, tonic pitch pipe, Circle-of-Fifths sorting, smart search, and live pitch-shift transposition.
+- **Structured Time Signatures & Engraved Picker**: Added structured `sheetmusic_song_signatures` persistence and an engraved `TimeSignaturePicker` supporting simple, compound, additive, and combined meters with example help popovers and app-wide formatting/search.
+- **Book & Work Details Sidebars, Batch Labels & Integrity Propagation**: Added clickable Book/Work details sidebars in the Song Editor, natural Work + part number sorting, clickable Song Hub metadata filter chips, Book publisher duplication/orphan integrity checks with auto-fixes, inherited Work opus/catalog and Book publisher propagation to exports and auto-paths, inline Work/Book labels in Batch Song Editor, and unsaved-changes guard/discard confirmation in Song Editor.
+
+### Changed
+
+- **Streamlined Entity Row Actions & Destructive Styling**: Grouped Book, Work, and Voice row actions into a Nextcloud `NcActions` ellipsis menu alongside the primary Edit button, applied consistent Nextcloud error-red styling to destructive menu actions across the app, unified default Nextcloud button sizing, and shared Book/Work metadata form components across dialogs, sidebars, and conversion.
+
+### Fixed
+
+- **Editor, Key Order & PWA Caching**: Preserved unsaved song edits during inline Work/Book updates, preserved Main/Secondary musical key ordering, and prevented the PWA service worker from serving OCS API responses cache-first.
+
 ## [0.3.1] - 2026-12-29
 
 ### Added
