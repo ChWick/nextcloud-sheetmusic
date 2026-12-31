@@ -435,7 +435,6 @@ async function saveInspector() {
 			:current-song-id="song?.id ?? null"
 			:is-saving="isSavingBook"
 			:can-convert="canWrite"
-			:current-song-has-work="selectedWorks.length > 0"
 			@close="editingBook = null"
 			@save="handleSaveBook"
 			@convert="openConvertCurrentBook" />

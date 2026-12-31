@@ -158,13 +158,12 @@
                 <NcActionButton
                   v-if="isBookEntity"
                   :close-after-click="true"
-                  :title="convertButtonTitle(entity)"
                   data-test="convert-book-to-work-btn"
                   @click="openConvertDialog(entity)">
                   <template #icon>
                     <SwapHorizontalIcon :size="20" />
                   </template>
-                  {{ convertButtonTitle(entity) }}
+                  {{ t('sheetmusic', 'Convert to work') }}
                 </NcActionButton>
                 <NcActionButton
                   v-if="isWorkEntity"
@@ -197,6 +196,7 @@
                 <NcActionSeparator />
                 <NcActionButton
                   :close-after-click="true"
+                  :class="$style.deleteMenuAction"
                   data-test="delete-entity-btn"
                   @click="openDeleteDialog(entity)">
                   <template #icon>
@@ -338,7 +338,7 @@
       :song-count="convertingEntity ? (entitySongCounts.get(convertingEntity.id) ?? 0) : 0"
       :composers="composers"
       :suggested-composers="suggestedConvertWorkComposers"
-      :conflicting-songs="convertingEntity && isBookEntity ? getBookWorkConflicts(convertingEntity) : []"
+      :conflicting-songs="convertingBookConflicts"
       :is-converting="isConvertingEntity"
       :error="convertError"
       @close="closeConvertDialog"
@@ -383,8 +383,8 @@ import { formatTimeSignature, formatTimeSignatureBadge, getTimeSignatureSearchTo
 import { formatWorkBadge, indexComposersById } from '../utils/work-meta'
 import {
   convertEntityDetails,
+  findBookWorkConflicts,
   findUniformComposersForBook,
-  formatBookConvertToWorkTitle,
   saveBookDetails,
   saveWorkDetails,
   type BookMetaSavePayload,
@@ -703,29 +703,6 @@ const entitySongCounts = computed(() => {
   return counts
 })
 
-/** Active songs linked to each book that already have a work assigned. */
-const bookWorkConflictsById = computed(() => {
-  const conflicts = new Map<number, BookWorkConflict[]>()
-  if (!isBookEntity.value) return conflicts
-  for (const song of songs.value) {
-    const songWorks = song.works ?? []
-    if (songWorks.length === 0) continue
-    const existingWorkName = songWorks
-      .map((w) => w.name?.trim() ?? '')
-      .filter(Boolean)
-      .join(', ')
-    const seenBooks = new Set<number>()
-    for (const book of song.books ?? []) {
-      if (seenBooks.has(book.id)) continue
-      seenBooks.add(book.id)
-      const list = conflicts.get(book.id) ?? []
-      list.push({ id: song.id, title: song.title, ...(existingWorkName ? { existingWorkName } : {}) })
-      conflicts.set(book.id, list)
-    }
-  }
-  return conflicts
-})
-
 const convertingEntity = computed<Book | Work | null>(() => {
   if (convertingEntityId.value === null) return null
   return (entities.value.find((e) => e.id === convertingEntityId.value) as Book | Work | undefined) ?? null
@@ -736,16 +713,10 @@ const suggestedConvertWorkComposers = computed<Composer[]>(() => {
   return findUniformComposersForBook(convertingEntity.value.id, songs.value, composers.value)
 })
 
-function getBookWorkConflicts(entity: FilterEntity): BookWorkConflict[] {
-  return bookWorkConflictsById.value.get(entity.id) ?? []
-}
-
-function convertButtonTitle(entity: FilterEntity): string {
-  if (isWorkEntity.value) {
-    return t('sheetmusic', 'Convert to book')
-  }
-  return formatBookConvertToWorkTitle(getBookWorkConflicts(entity))
-}
+const convertingBookConflicts = computed<BookWorkConflict[]>(() => {
+  if (!isBookEntity.value || !convertingEntity.value) return []
+  return findBookWorkConflicts(convertingEntity.value.id, songs.value)
+})
 
 function openConflictingSong(songId: number) {
   closeConvertDialog()
@@ -1114,6 +1085,14 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
 .deleteButton,
 .actionButton {
   flex-shrink: 0;
+}
+li.deleteMenuAction :global(.action-button) {
+  color: var(--color-error-text);
+  border-radius: 6px;
+}
+li.deleteMenuAction :global(.action-button:hover),
+li.deleteMenuAction :global(.action-button:focus-visible) {
+  background-color: var(--color-error);
 }
 .editFieldWrapper {
   flex: 1;

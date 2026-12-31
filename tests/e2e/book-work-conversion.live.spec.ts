@@ -154,7 +154,7 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 			await openRowActionsMenu(blockedRow)
 			const blockedConvertBtn = visibleMenuAction(page, 'convert-book-to-work-btn')
 			await expect(blockedConvertBtn).toBeVisible()
-			await expect(blockedConvertBtn).toContainText(/1 song already has a work assigned/)
+			await expect(blockedConvertBtn).toHaveText('Convert to work')
 
 			// Clicking Convert on blockedBook opens dialog listing the conflicting song & work, with confirm disabled until overwrite is selected
 			await blockedConvertBtn.click()

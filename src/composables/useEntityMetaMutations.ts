@@ -91,21 +91,6 @@ export function findBookWorkConflicts(
 }
 
 /**
- * Formats a descriptive tooltip / aria-label for the clickable Book -> Work conversion button.
- */
-export function formatBookConvertToWorkTitle(
-	conflicts: ReadonlyArray<BookWorkConflict>,
-): string {
-	if (conflicts.length === 0) {
-		return t('sheetmusic', 'Convert to work')
-	}
-	if (conflicts.length === 1) {
-		return t('sheetmusic', 'Convert to work (1 song already has a work assigned)')
-	}
-	return t('sheetmusic', 'Convert to work ({count} songs already have a work assigned)', { count: conflicts.length }, { escape: false })
-}
-
-/**
  * Suggests default composers when converting a Book -> Work if all linked songs
  * that have composers share the exact same composer set.
  */

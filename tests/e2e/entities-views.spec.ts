@@ -158,7 +158,7 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 		await blockedRow.locator('[data-test="entity-actions-menu"] button').first().click()
 		const blockedBtn = page.locator('[data-test="convert-book-to-work-btn"]').filter({ visible: true })
 		await expect(blockedBtn).toBeVisible()
-		await expect(blockedBtn).toContainText(/1 song already has a work assigned/)
+		await expect(blockedBtn).toHaveText('Convert to work')
 		await blockedBtn.click()
 
 		const dialog = page.locator('[data-test="convert-entity-dialog"]')

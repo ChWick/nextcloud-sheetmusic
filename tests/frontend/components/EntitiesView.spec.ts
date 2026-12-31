@@ -878,7 +878,9 @@ describe('EntitiesView.vue', () => {
 		expect(bookMenu.find('[data-test="convert-book-to-work-btn"]').exists()).toBe(true)
 		expect(bookMenu.find('[data-test="rename-entity-btn"]').exists()).toBe(true)
 		expect(bookMenu.find('[data-test="merge-entity-btn"]').exists()).toBe(true)
-		expect(bookMenu.find('[data-test="delete-entity-btn"]').exists()).toBe(true)
+		const bookDeleteAction = bookMenu.find('[data-test="delete-entity-btn"]')
+		expect(bookDeleteAction.exists()).toBe(true)
+		expect(bookDeleteAction.classes().some((c) => c.includes('deleteMenuAction'))).toBe(true)
 
 		vi.mocked(axios.get).mockResolvedValueOnce({
 			data: {
@@ -904,7 +906,9 @@ describe('EntitiesView.vue', () => {
 		expect(workMenu.find('[data-test="convert-work-to-book-btn"]').exists()).toBe(true)
 		expect(workMenu.find('[data-test="rename-entity-btn"]').exists()).toBe(true)
 		expect(workMenu.find('[data-test="merge-entity-btn"]').exists()).toBe(true)
-		expect(workMenu.find('[data-test="delete-entity-btn"]').exists()).toBe(true)
+		const workDeleteAction = workMenu.find('[data-test="delete-entity-btn"]')
+		expect(workDeleteAction.exists()).toBe(true)
+		expect(workDeleteAction.classes().some((c) => c.includes('deleteMenuAction'))).toBe(true)
 	})
 
 	it('converts a book to a work only when none of its songs already have a work assigned and sends edited target work details', async () => {
@@ -980,9 +984,9 @@ describe('EntitiesView.vue', () => {
 
 		// First book (Winterreise) has no song with a work -> enabled
 		expect(convertBtn0.attributes('disabled')).toBeUndefined()
-		// Second book (Opera Anthology) is ALSO clickable so the dialog can display & resolve conflicts
+		// Second book (Opera Anthology) is ALSO clickable with plain "Convert to work" label (conflicts shown once dialog opens)
 		expect(convertBtn1.attributes('disabled')).toBeUndefined()
-		expect(convertActions[1].attributes('title') ?? convertBtn1.attributes('title')).toContain('1 song already has a work assigned')
+		expect(convertActions[1].text().trim()).toBe('Convert to work')
 
 		// Convert Winterreise to a work, verifying source info & editing target work details
 		await convertBtn0.trigger('click')
@@ -1180,7 +1184,7 @@ describe('EntitiesView.vue', () => {
 		const action = booksWrapper.find('[data-test="entity-actions-menu"] [data-test="convert-book-to-work-btn"]')
 		const btn = action.element.tagName === 'BUTTON' ? action : action.find('button')
 		expect(btn.attributes('disabled')).toBeUndefined()
-		expect(action.attributes('title') ?? btn.attributes('title')).toBe('Convert to work (2 songs already have a work assigned)')
+		expect(action.text().trim()).toBe('Convert to work')
 
 		// Clicking opens ConvertEntityDialog showing both conflicts and allows jumping to a song or overwriting all
 		await btn.trigger('click')

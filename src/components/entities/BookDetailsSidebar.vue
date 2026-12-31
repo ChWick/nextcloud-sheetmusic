@@ -13,11 +13,7 @@ import BookOpenPageVariantOutlineIcon from 'vue-material-design-icons/BookOpenPa
 import ContentSaveOutlineIcon from 'vue-material-design-icons/ContentSaveOutline.vue'
 import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import type { Book, Song } from '../../types/song'
-import {
-	findBookWorkConflicts,
-	formatBookConvertToWorkTitle,
-	type BookMetaSavePayload,
-} from '../../composables/useEntityMetaMutations'
+import type { BookMetaSavePayload } from '../../composables/useEntityMetaMutations'
 import EntityDetailsSidebarShell from './EntityDetailsSidebarShell.vue'
 import { sortLinkedEntitySongs, useBookMetaForm } from './useEntityMetaForms'
 
@@ -32,8 +28,6 @@ const props = withDefaults(defineProps<{
 	docked?: boolean
 	/** Show the Convert to work action (for existing books when caller supports conversion). */
 	canConvert?: boolean
-	/** Whether the currently edited song already has a work assigned in the open editor form. */
-	currentSongHasWork?: boolean
 }>(), {
 	isSaving: false,
 	suggestedPublisher: '',
@@ -41,7 +35,6 @@ const props = withDefaults(defineProps<{
 	currentSongId: null,
 	docked: false,
 	canConvert: false,
-	currentSongHasWork: false,
 })
 
 const emit = defineEmits<{
@@ -91,22 +84,6 @@ const linkedSongs = computed(() => {
 		}
 	}
 	return sortLinkedEntitySongs(rows)
-})
-
-const bookWorkConflicts = computed(() => {
-	const bid = props.book?.id
-	if (!bid || bid <= 0) return []
-	return findBookWorkConflicts(bid, props.allSongs ?? [])
-})
-
-const convertButtonTitle = computed(() => {
-	if (bookWorkConflicts.value.length > 0) {
-		return formatBookConvertToWorkTitle(bookWorkConflicts.value)
-	}
-	if (props.currentSongHasWork) {
-		return t('sheetmusic', 'Convert to work (this song already has a work assigned)')
-	}
-	return t('sheetmusic', 'Convert to work')
 })
 
 function handleSave() {
@@ -201,8 +178,6 @@ function handleSave() {
 					type="button"
 					variant="secondary"
 					:disabled="isSaving"
-					:title="convertButtonTitle"
-					:aria-label="convertButtonTitle"
 					data-test="book-sidebar-convert-btn"
 					@click="emit('convert')">
 					<template #icon>

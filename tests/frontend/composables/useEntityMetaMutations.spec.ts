@@ -6,7 +6,6 @@ import {
 	convertEntityDetails,
 	findBookWorkConflicts,
 	findUniformComposersForBook,
-	formatBookConvertToWorkTitle,
 	resolveOrCreateComposerIds,
 	saveBookDetails,
 	saveWorkDetails,
@@ -363,7 +362,7 @@ describe('useEntityMetaMutations', () => {
 		expect(toBook.data).toBe(bookLibrary)
 	})
 
-	it('findBookWorkConflicts, formatBookConvertToWorkTitle, and findUniformComposersForBook evaluate linked songs accurately', () => {
+	it('findBookWorkConflicts and findUniformComposersForBook evaluate linked songs accurately', () => {
 		const songs = [
 			{ id: 1, title: 'Song A', composers: [schubert], books: [{ id: 10, title: 'Cycle' }], works: [] },
 			{ id: 2, title: 'Song B', composers: [schubert], books: [{ id: 10, title: 'Cycle' }], works: [] },
@@ -372,7 +371,6 @@ describe('useEntityMetaMutations', () => {
 		] as unknown as Song[]
 
 		expect(findBookWorkConflicts(10, songs)).toEqual([])
-		expect(formatBookConvertToWorkTitle([])).toBe('Convert to work')
 		expect(findUniformComposersForBook(10, songs, [mozart, schubert])).toEqual([schubert])
 
 		const conflicts = findBookWorkConflicts(11, songs)
@@ -380,8 +378,6 @@ describe('useEntityMetaMutations', () => {
 			{ id: 3, title: 'Song C', existingWorkName: 'Opera' },
 			{ id: 4, title: 'Song D', existingWorkName: 'Cycle 2' },
 		])
-		expect(formatBookConvertToWorkTitle([conflicts[0]])).toContain('1 song already has a work assigned')
-		expect(formatBookConvertToWorkTitle(conflicts)).toContain('{count} songs already have a work assigned')
 		expect(findUniformComposersForBook(11, songs, [mozart, schubert])).toEqual([])
 	})
 
