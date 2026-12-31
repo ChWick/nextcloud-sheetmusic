@@ -144,8 +144,19 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 			const blockedRow = page.locator('main li', { hasText: blockedBookTitle })
 			await expect(blockedRow).toBeVisible()
 			const blockedConvertBtn = blockedRow.locator('[data-test="convert-book-to-work-btn"]')
-			await expect(blockedConvertBtn).toBeDisabled()
-			await expect(blockedConvertBtn).toHaveAttribute('title', new RegExp(blockedSongTitle))
+			await expect(blockedConvertBtn).toBeEnabled()
+			await expect(blockedConvertBtn).toHaveAttribute('title', /1 song already has a work assigned/)
+
+			// Clicking Convert on blockedBook opens dialog listing the conflicting song & work, with confirm disabled until overwrite is selected
+			await blockedConvertBtn.click()
+			const dialog = page.locator('[data-test="convert-entity-dialog"]')
+			await expect(dialog).toBeVisible()
+			const conflictsBox = dialog.locator('[data-test="convert-conflicts-box"]')
+			await expect(conflictsBox).toContainText(blockedSongTitle)
+			await expect(conflictsBox).toContainText(existingWorkName)
+			await expect(dialog.locator('[data-test="convert-entity-confirm-btn"]')).toBeDisabled()
+			await dialog.locator('[data-test="convert-entity-cancel-btn"]').click()
+			await expect(dialog).toBeHidden()
 
 			const cleanRow = page.locator('main li', { hasText: cleanBookTitle })
 			await expect(cleanRow).toBeVisible()
@@ -154,7 +165,6 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 
 			// 4. Convert cleanBook -> work via UI dialog, verifying source book info & editing target work metadata
 			await cleanConvertBtn.click()
-			const dialog = page.locator('[data-test="convert-entity-dialog"]')
 			await expect(dialog).toBeVisible()
 			await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Peters')
 			await expect(dialog.locator('[data-test="convert-metadata-warning"]')).toContainText('Book-specific details above will be cleared')
@@ -374,6 +384,214 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 				if (id > 0) {
 					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books/${id}?libraryId=${libraryId}&format=json`, { headers })
 					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works/${id}?libraryId=${libraryId}&format=json`, { headers })
+				}
+			}
+		}
+	})
+
+	test('converts book <-> work directly from BookDetailsSidebar and WorkDetailsSidebar inside SongEditor', async ({ page }) => {
+		await loginToNextcloud(page)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/`)
+		await page.waitForLoadState('networkidle')
+
+		const libraryId = await discoverWritableLibraryId(page)
+		const headers = await getOcsHeaders(page)
+		const ts = Date.now()
+
+		const bookTitle = `E2E Sidebar Convert Book ${ts}`
+		const songTitle = `E2E Sidebar Convert Song ${ts}`
+		let entityId = 0
+		let songId = 0
+
+		try {
+			entityId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books?format=json`,
+				{ headers, data: { libraryId, title: bookTitle } },
+			)).json())?.ocs?.data?.id)
+			expect(entityId).toBeGreaterThan(0)
+
+			await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books/${entityId}/meta?format=json`,
+				{ headers, data: { libraryId, publisher: 'Henle' } },
+			)
+
+			songId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?format=json`,
+				{
+					headers,
+					data: {
+						libraryId,
+						title: songTitle,
+						bookIds: [entityId],
+						bookNumbers: { [entityId]: '12' },
+					},
+				},
+			)).json())?.ocs?.data?.createdSongId)
+			expect(songId).toBeGreaterThan(0)
+
+			// Open song directly in Songs view and enter SongEditor
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${libraryId}/songs?song=${songId}&edit=1`)
+			await expect(page.locator('[data-test="metadata-section-books"]')).toBeVisible({ timeout: 15000 })
+
+			// Open BookDetailsSidebar from the linked book row
+			await page.locator(`[data-test="edit-book-${entityId}"]`).click()
+			const bookSidebar = page.locator('[data-test="book-details-sidebar"]')
+			await expect(bookSidebar).toBeVisible()
+
+			// Convert Book -> Work from sidebar
+			const convertToWorkBtn = bookSidebar.locator('[data-test="book-sidebar-convert-btn"]')
+			await expect(convertToWorkBtn).toBeEnabled()
+			await convertToWorkBtn.click()
+
+			const dialog = page.locator('[data-test="convert-entity-dialog"]')
+			await expect(dialog).toBeVisible()
+			await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Henle')
+			await dialog.locator('[data-test="convert-target-opus-input"]').fill('Op. 42')
+			await dialog.locator('[data-test="convert-entity-confirm-btn"]').click()
+
+			await expect(dialog).toBeHidden({ timeout: 15000 })
+			await expect(bookSidebar).toBeHidden()
+
+			// SongEditor immediately reflects the converted work in the Work section (with carried partNumber '12')
+			const workSection = page.locator('[data-test="metadata-section-work"]')
+			await expect(workSection).toContainText(bookTitle)
+			await expect(workSection).toContainText('Op. 42')
+
+			// Open WorkDetailsSidebar and convert back to Book
+			await workSection.locator('[data-test="edit-selected-work-btn"]').click()
+			const workSidebar = page.locator('[data-test="work-details-sidebar"]')
+			await expect(workSidebar).toBeVisible()
+			await workSidebar.locator('[data-test="work-sidebar-convert-btn"]').click()
+
+			await expect(dialog).toBeVisible()
+			await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Op. 42')
+			await dialog.locator('[data-test="convert-target-publisher-input"]').fill('Schott')
+			await dialog.locator('[data-test="convert-entity-confirm-btn"]').click()
+
+			await expect(dialog).toBeHidden({ timeout: 15000 })
+			await expect(workSidebar).toBeHidden()
+
+			// SongEditor immediately reflects the converted book back in the Books section
+			const booksSection = page.locator('[data-test="metadata-section-books"]')
+			await expect(booksSection).toContainText(bookTitle)
+			await expect(booksSection).toContainText('Schott')
+		} finally {
+			if (songId > 0) {
+				await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs/${songId}?libraryId=${libraryId}&format=json`, { headers })
+			}
+			if (entityId > 0) {
+				await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books/${entityId}?libraryId=${libraryId}&format=json`, { headers })
+				await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works/${entityId}?libraryId=${libraryId}&format=json`, { headers })
+			}
+		}
+	})
+
+	test('selects specific conflicting songs to overwrite (and supports Overwrite all) during Book -> Work conversion', async ({ page }) => {
+		await loginToNextcloud(page)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/`)
+		await page.waitForLoadState('networkidle')
+
+		const libraryId = await discoverWritableLibraryId(page)
+		const headers = await getOcsHeaders(page)
+		const ts = Date.now()
+
+		const bookTitle = `E2E Conflict Resolve Book ${ts}`
+		const workAName = `E2E Conflict Work A ${ts}`
+		const workBName = `E2E Conflict Work B ${ts}`
+		const cleanSongTitle = `E2E Conflict Clean ${ts}`
+		const conflict1Title = `E2E Conflict One ${ts}`
+		const conflict2Title = `E2E Conflict Two ${ts}`
+
+		let bookId = 0
+		let workAId = 0
+		let workBId = 0
+		let cleanSongId = 0
+		let conflict1Id = 0
+		let conflict2Id = 0
+
+		try {
+			bookId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books?format=json`,
+				{ headers, data: { libraryId, title: bookTitle } },
+			)).json())?.ocs?.data?.id)
+
+			workAId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works?format=json`,
+				{ headers, data: { libraryId, name: workAName } },
+			)).json())?.ocs?.data?.id)
+
+			workBId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works?format=json`,
+				{ headers, data: { libraryId, name: workBName } },
+			)).json())?.ocs?.data?.id)
+
+			cleanSongId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?format=json`,
+				{ headers, data: { libraryId, title: cleanSongTitle, bookIds: [bookId] } },
+			)).json())?.ocs?.data?.createdSongId)
+
+			conflict1Id = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?format=json`,
+				{ headers, data: { libraryId, title: conflict1Title, bookIds: [bookId], workIds: [workAId] } },
+			)).json())?.ocs?.data?.createdSongId)
+
+			conflict2Id = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?format=json`,
+				{ headers, data: { libraryId, title: conflict2Title, bookIds: [bookId], workIds: [workBId] } },
+			)).json())?.ocs?.data?.createdSongId)
+
+			// Open Books view and click Convert on the conflicting book
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${libraryId}/books`)
+			await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible({ timeout: 15000 })
+
+			const bookRow = page.locator('main li', { hasText: bookTitle })
+			await expect(bookRow).toBeVisible()
+			await bookRow.locator('[data-test="convert-book-to-work-btn"]').click()
+
+			const dialog = page.locator('[data-test="convert-entity-dialog"]')
+			await expect(dialog).toBeVisible()
+			const conflictsBox = dialog.locator('[data-test="convert-conflicts-box"]')
+			await expect(conflictsBox).toContainText(conflict1Title)
+			await expect(conflictsBox).toContainText(workAName)
+			await expect(conflictsBox).toContainText(conflict2Title)
+			await expect(conflictsBox).toContainText(workBName)
+			await expect(dialog.locator('[data-test="convert-entity-confirm-btn"]')).toBeDisabled()
+
+			// Select ONLY conflict1 to overwrite; leave conflict2 unselected so it keeps workB
+			const conflict1Row = dialog.locator('[data-test="convert-conflict-row"]', { hasText: conflict1Title })
+			await conflict1Row.locator('[data-test="convert-conflict-song-checkbox"]').check({ force: true })
+			await expect(dialog.locator('[data-test="convert-conflict-resolution-note"]')).toContainText('1 selected song(s) will be overwritten; 1 unselected song(s)')
+
+			const confirmBtn = dialog.locator('[data-test="convert-entity-confirm-btn"]')
+			await expect(confirmBtn).toBeEnabled()
+			await expect(confirmBtn).toContainText('Overwrite & convert to work')
+			await confirmBtn.click()
+			await expect(dialog).toBeHidden({ timeout: 15000 })
+			await expect(bookRow).toHaveCount(0)
+
+			// Verify real backend state: cleanSong + conflict1 are in converted work; conflict2 kept workB
+			const songsRes = await page.request.get(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?id=${libraryId}&format=json`,
+				{ headers },
+			)
+			const songs = (await songsRes.json())?.ocs?.data?.songs ?? []
+			const sClean = songs.find((s: any) => s.id === cleanSongId)
+			const sConf1 = songs.find((s: any) => s.id === conflict1Id)
+			const sConf2 = songs.find((s: any) => s.id === conflict2Id)
+
+			expect(sClean?.works?.map((w: any) => w.id)).toEqual([bookId])
+			expect(sConf1?.works?.map((w: any) => w.id)).toEqual([bookId])
+			expect(sConf2?.works?.map((w: any) => w.id)).toEqual([workBId])
+		} finally {
+			for (const sid of [cleanSongId, conflict1Id, conflict2Id]) {
+				if (sid > 0) {
+					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs/${sid}?libraryId=${libraryId}&format=json`, { headers })
+				}
+			}
+			for (const eid of [bookId, workAId, workBId]) {
+				if (eid > 0) {
+					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books/${eid}?libraryId=${libraryId}&format=json`, { headers })
+					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works/${eid}?libraryId=${libraryId}&format=json`, { headers })
 				}
 			}
 		}

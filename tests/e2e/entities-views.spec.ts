@@ -52,11 +52,11 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 		await expect(page.getByRole('button', { name: '3/4' })).toBeVisible()
 	})
 
-	test('renders Source Types view and list items', async ({ page }) => {
-		await page.goto('/#/library/1/sourcetypes')
-		await expect(page.getByRole('heading', { name: 'Source Types' })).toBeVisible()
+	test('renders Version Labels view and list items', async ({ page }) => {
+		await page.goto('/#/library/1/versionlabels')
+		await expect(page.getByRole('heading', { name: 'Version Labels' })).toBeVisible()
 
-		// Verify list contains mock source types
+		// Verify list contains mock version labels
 		await expect(page.getByRole('button', { name: 'Lead Sheet' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Score' })).toBeVisible()
 	})
@@ -149,20 +149,30 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 			})
 		})
 
-		// Books view: Opera Anthology is blocked (song has work), Winterreise is convertible
+		// Books view: Opera Anthology has a conflicting song -> button is still clickable and shows conflicts in dialog
 		await page.goto('/#/library/1/books')
 		await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
 
 		const blockedRow = page.locator('main li', { hasText: 'Opera Anthology' })
 		const blockedBtn = blockedRow.locator('[data-test="convert-book-to-work-btn"]')
-		await expect(blockedBtn).toBeDisabled()
-		await expect(blockedBtn).toHaveAttribute('title', /Der Hölle Rache/)
+		await expect(blockedBtn).toBeEnabled()
+		await expect(blockedBtn).toHaveAttribute('title', /1 song already has a work assigned/)
+		await blockedBtn.click()
+
+		const dialog = page.locator('[data-test="convert-entity-dialog"]')
+		await expect(dialog).toBeVisible()
+		await expect(dialog.locator('[data-test="convert-conflicts-box"]')).toContainText('Der Hölle Rache')
+		await expect(dialog.locator('[data-test="convert-conflicts-box"]')).toContainText('Die Zauberflöte')
+		await expect(dialog.locator('[data-test="convert-entity-confirm-btn"]')).toBeDisabled()
+		await dialog.locator('[data-test="convert-overwrite-all-checkbox"]').check({ force: true })
+		await expect(dialog.locator('[data-test="convert-entity-confirm-btn"]')).toBeEnabled()
+		await dialog.locator('[data-test="convert-entity-cancel-btn"]').click()
+		await expect(dialog).toBeHidden()
 
 		const cleanRow = page.locator('main li', { hasText: 'Winterreise' })
 		await expect(cleanRow.locator('[data-test="convert-book-to-work-btn"]')).toBeEnabled()
 		await cleanRow.locator('[data-test="convert-book-to-work-btn"]').click()
 
-		const dialog = page.locator('[data-test="convert-entity-dialog"]')
 		await expect(dialog).toBeVisible()
 		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Peters')
 		await expect(dialog.locator('[data-test="convert-metadata-warning"]')).toContainText('Book-specific details above will be cleared')

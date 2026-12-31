@@ -187,6 +187,7 @@ export async function setupMockApi(page: Page) {
 						years: mockYears,
 						signatures: mockSignatures,
 						sourceTypes: mockSourceTypes,
+						versionLabels: mockSourceTypes,
 						voices: mockInstruments,
 						arrangers: mockArrangers,
 						createdSongId: 99,
