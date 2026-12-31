@@ -322,6 +322,7 @@ class EntityController extends OCSController {
 		};
 		$syncSongComposers = filter_var($this->request->getParam('syncSongComposers', false), FILTER_VALIDATE_BOOLEAN);
 		$overwriteConflicts = filter_var($this->request->getParam('overwriteConflicts', false), FILTER_VALIDATE_BOOLEAN);
+		$skipConflicts = filter_var($this->request->getParam('skipConflicts', false), FILTER_VALIDATE_BOOLEAN);
 		$rawOverwriteIds = $this->request->getParam('overwriteSongIds', []);
 		if (is_string($rawOverwriteIds)) {
 			$decoded = json_decode($rawOverwriteIds, true);
@@ -331,7 +332,7 @@ class EntityController extends OCSController {
 			? array_values(array_unique(array_filter(array_map('intval', $rawOverwriteIds), static fn (int $sid): bool => $sid > 0)))
 			: [];
 
-		return $this->runWithUser(function ($user) use ($libraryId, $id, $targetType, $newName, $meta, $syncSongComposers, $overwriteConflicts, $overwriteSongIds): DataResponse {
+		return $this->runWithUser(function ($user) use ($libraryId, $id, $targetType, $newName, $meta, $syncSongComposers, $overwriteConflicts, $overwriteSongIds, $skipConflicts): DataResponse {
 			$result = $this->entityService->convertEntity(
 				$user,
 				$libraryId,
@@ -342,6 +343,7 @@ class EntityController extends OCSController {
 				$syncSongComposers,
 				$overwriteConflicts,
 				$overwriteSongIds,
+				$skipConflicts,
 			);
 			if (is_array($result) && isset($result['error'])) {
 				$status = $result['status'];

@@ -208,6 +208,22 @@ describe('ConvertEntityDialog.vue', () => {
 			name: 'Opera Anthology',
 			overwriteConflicts: true,
 		})
+
+		// Toggle Skip conflicting songs -> unchecks overwrite selection, shows 2 remaining clean songs, emits skipConflicts: true
+		await wrapper.find('[data-test="convert-skip-conflicts-checkbox"]').setValue(true)
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="convert-conflict-resolution-note"]').text()).toContain('All 2 conflicting song(s) will keep their current work')
+		expect(wrapper.find('[data-test="convert-conflict-resolution-note"]').text()).toContain('2 other song(s) will stay in the converted work')
+		expect(wrapper.text()).toContain('Also update composer on all 2 song(s) in this work')
+		expect(confirmBtn.attributes('disabled')).toBeUndefined()
+		expect(confirmBtn.text()).toContain('Skip conflicts & convert to work')
+
+		await confirmBtn.trigger('click')
+		expect(wrapper.emitted('confirm')?.[2]?.[0]).toMatchObject({
+			targetType: 'work',
+			name: 'Opera Anthology',
+			skipConflicts: true,
+		})
 	})
 
 	it('displays error message, disables buttons, and ignores close while converting', () => {

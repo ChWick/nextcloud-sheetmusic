@@ -384,5 +384,21 @@ final class EntityControllerTest extends TestCase {
 		$overwriteCtrl = new EntityController('sheetmusic', $overwriteReq, $this->entityService, $this->userSession);
 		$this->assertSame(Http::STATUS_OK, $overwriteCtrl->convertEntity((int)$conflictingBook->id, $this->libraryId, 'work')->getStatus());
 		$this->assertSame([(int)$conflictingBook->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'work'));
+
+		// Controller supports skipConflicts (keeps conflicting song in its existing work)
+		$skipBook = $this->insertTestEntity($this->libraryId, 'book', 'Skip Via Controller');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$skipBook->id);
+		$skipParams = [
+			'libraryId' => $this->libraryId,
+			'targetType' => 'work',
+			'skipConflicts' => true,
+		];
+		$skipReq = $this->createMock(IRequest::class);
+		$skipReq->method('getParams')->willReturn($skipParams);
+		$skipReq->method('getParam')->willReturnCallback(static fn (string $k, mixed $d = null): mixed => $skipParams[$k] ?? $d);
+		$skipCtrl = new EntityController('sheetmusic', $skipReq, $this->entityService, $this->userSession);
+		$this->assertSame(Http::STATUS_OK, $skipCtrl->convertEntity((int)$skipBook->id, $this->libraryId, 'work')->getStatus());
+		$this->assertSame('work', $this->entityMapper->findById((int)$skipBook->id)?->type);
+		$this->assertSame([(int)$conflictingBook->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'work'));
 	}
 }

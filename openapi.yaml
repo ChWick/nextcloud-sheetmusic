@@ -1118,6 +1118,7 @@ paths:
                   items: { type: integer }
                 syncSongComposers: { type: boolean }
                 overwriteConflicts: { type: boolean }
+                skipConflicts: { type: boolean }
                 overwriteSongIds:
                   type: array
                   items: { type: integer }

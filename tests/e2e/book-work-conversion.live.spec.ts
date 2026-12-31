@@ -611,4 +611,95 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 			}
 		}
 	})
+
+	test('skips all conflicting songs while keeping non-conflicting songs during Book -> Work conversion', async ({ page }) => {
+		await loginToNextcloud(page)
+		await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/`)
+		await page.waitForLoadState('networkidle')
+
+		const libraryId = await discoverWritableLibraryId(page)
+		const headers = await getOcsHeaders(page)
+		const ts = Date.now()
+
+		const bookTitle = `E2E Skip Conflict Book ${ts}`
+		const existingWorkName = `E2E Skip Kept Work ${ts}`
+		const cleanSongTitle = `E2E Skip Clean Song ${ts}`
+		const conflictSongTitle = `E2E Skip Conflict Song ${ts}`
+
+		let bookId = 0
+		let existingWorkId = 0
+		let cleanSongId = 0
+		let conflictSongId = 0
+
+		try {
+			bookId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books?format=json`,
+				{ headers, data: { libraryId, title: bookTitle } },
+			)).json())?.ocs?.data?.id)
+
+			existingWorkId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works?format=json`,
+				{ headers, data: { libraryId, name: existingWorkName } },
+			)).json())?.ocs?.data?.id)
+
+			cleanSongId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?format=json`,
+				{ headers, data: { libraryId, title: cleanSongTitle, bookIds: [bookId], bookNumbers: { [bookId]: '4' } } },
+			)).json())?.ocs?.data?.createdSongId)
+
+			conflictSongId = Number((await (await page.request.post(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?format=json`,
+				{ headers, data: { libraryId, title: conflictSongTitle, bookIds: [bookId], workIds: [existingWorkId] } },
+			)).json())?.ocs?.data?.createdSongId)
+
+			await page.goto(`${NC_BASE_URL}/index.php/apps/sheetmusic/#/library/${libraryId}/books`)
+			await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible({ timeout: 15000 })
+
+			const bookRow = page.locator('main li', { hasText: bookTitle })
+			await expect(bookRow).toBeVisible()
+			await openRowActionsMenu(bookRow)
+			await visibleMenuAction(page, 'convert-book-to-work-btn').click()
+
+			const dialog = page.locator('[data-test="convert-entity-dialog"]')
+			await expect(dialog).toBeVisible()
+			await expect(dialog.locator('[data-test="convert-conflicts-box"]')).toContainText(conflictSongTitle)
+			await expect(dialog.locator('[data-test="convert-entity-confirm-btn"]')).toBeDisabled()
+
+			await dialog.locator('[data-test="convert-skip-conflicts-checkbox"]').check({ force: true })
+			await expect(dialog.locator('[data-test="convert-conflict-resolution-note"]')).toContainText('1 other song(s) will stay in the converted work')
+
+			const confirmBtn = dialog.locator('[data-test="convert-entity-confirm-btn"]')
+			await expect(confirmBtn).toBeEnabled()
+			await expect(confirmBtn).toContainText('Skip conflicts & convert to work')
+			await confirmBtn.click()
+			await expect(dialog).toBeHidden({ timeout: 15000 })
+			await expect(bookRow).toHaveCount(0)
+
+			// Verify real backend state: cleanSong is in converted work with partNumber '4', conflictSong kept existingWork
+			const songsRes = await page.request.get(
+				`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs?id=${libraryId}&format=json`,
+				{ headers },
+			)
+			const songs = (await songsRes.json())?.ocs?.data?.songs ?? []
+			const sClean = songs.find((s: any) => s.id === cleanSongId)
+			const sConflict = songs.find((s: any) => s.id === conflictSongId)
+
+			expect(sClean?.works?.map((w: any) => w.id)).toEqual([bookId])
+			expect(sClean?.works?.[0]?.partNumber).toBe('4')
+			expect(sConflict?.works?.map((w: any) => w.id)).toEqual([existingWorkId])
+			expect(sConflict?.books).toHaveLength(0)
+		} finally {
+			for (const sid of [cleanSongId, conflictSongId]) {
+				if (sid > 0) {
+					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/songs/${sid}?libraryId=${libraryId}&format=json`, { headers })
+				}
+			}
+			for (const eid of [bookId, existingWorkId]) {
+				if (eid > 0) {
+					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/books/${eid}?libraryId=${libraryId}&format=json`, { headers })
+					await page.request.delete(`${NC_BASE_URL}/ocs/v2.php/apps/sheetmusic/api/works/${eid}?libraryId=${libraryId}&format=json`, { headers })
+				}
+			}
+		}
+	})
 })

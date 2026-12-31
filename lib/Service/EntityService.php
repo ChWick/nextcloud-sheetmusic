@@ -321,9 +321,10 @@ class EntityService {
 	/**
 	 * Convert a book into a work or a work into a book, optionally renaming and applying target metadata.
 	 * Converting a book into a work rejects songs that already have a work assigned unless
-	 * `$overwriteConflicts` is true (overwrites all conflicting songs) or `$overwriteSongIds`
-	 * specifies conflicting songs to overwrite (unselected conflicting songs keep their existing
-	 * work and are unlinked from the converted work).
+	 * `$overwriteConflicts` is true (overwrites all conflicting songs), `$skipConflicts` is true
+	 * (keeps all conflicting songs in their existing work and unlinks them from the converted work),
+	 * or `$overwriteSongIds` specifies conflicting songs to overwrite (unselected conflicting songs
+	 * keep their existing work and are unlinked from the converted work).
 	 *
 	 * @param array<string, mixed> $meta
 	 * @param list<int> $overwriteSongIds
@@ -339,6 +340,7 @@ class EntityService {
 		bool $syncSongComposers = false,
 		bool $overwriteConflicts = false,
 		array $overwriteSongIds = [],
+		bool $skipConflicts = false,
 	): LibraryData|array|null {
 		$normTarget = InternalEntityMapper::normalizeType($targetType);
 		if ($entityId <= 0 || ($normTarget !== 'book' && $normTarget !== 'work')) {
@@ -407,6 +409,8 @@ class EntityService {
 
 					if ($overwriteConflicts) {
 						$overwriteWorkSongIds = $ids;
+					} elseif ($skipConflicts) {
+						$unlinkBookSongIds = $ids;
 					} else {
 						foreach ($ids as $cid) {
 							if (isset($requestedOverwriteSet[$cid])) {

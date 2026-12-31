@@ -663,6 +663,32 @@ final class EntityServiceTest extends TestCase {
 		self::assertInstanceOf(LibraryData::class, $overwriteAll);
 		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict1->id, 'work'));
 		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'work'));
+
+		// Skip all conflicts on a third book: clean song moves into converted work (with synced composer),
+		// conflicting song keeps its existing work & composer and is unlinked from the converted work
+		$book3 = $this->insertTestEntity($this->libraryId, 'book', 'Skip Conflicts Book');
+		$cleanSong3 = $this->insertTestSong($this->libraryId, 'Clean Prelude');
+		$this->entityMapper->linkSongEntity((int)$cleanSong3->id, (int)$book3->id, '1');
+		$this->entityMapper->linkSongEntity((int)$conflict2->id, (int)$book3->id, '2');
+
+		$skipped = $this->service->convertEntity(
+			$this->user,
+			$this->libraryId,
+			(int)$book3->id,
+			'work',
+			null,
+			['composerIds' => [(int)$schubert->id]],
+			syncSongComposers: true,
+			overwriteConflicts: false,
+			overwriteSongIds: [],
+			skipConflicts: true,
+		);
+		self::assertInstanceOf(LibraryData::class, $skipped);
+		self::assertSame('work', $this->entityMapper->findById((int)$book3->id)?->type);
+		self::assertSame([(int)$book3->id], $this->entityMapper->findEntityIdsForSong((int)$cleanSong3->id, 'work'));
+		self::assertSame([(int)$schubert->id], $this->entityMapper->findEntityIdsForSong((int)$cleanSong3->id, 'composer'));
+		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'work'));
+		self::assertSame([(int)$mozart->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'composer'));
 	}
 
 	public function testConvertEntityRollsBackAtomicallyIfTargetMetadataWriteFails(): void {

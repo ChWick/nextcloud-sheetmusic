@@ -65,8 +65,9 @@ const targetPublisher = ref('')
 const targetEdition = ref('')
 const targetEditor = ref('')
 const targetIsbn = ref('')
-// Conflict resolution selection (song IDs selected to overwrite their existing work)
+// Conflict resolution selection (song IDs selected to overwrite, or skip all conflicts)
 const selectedOverwriteIds = ref<number[]>([])
+const skipConflicts = ref(false)
 
 const composersById = computed(() => indexComposersById(props.composers))
 
@@ -90,11 +91,14 @@ const allConflictsSelected = computed(() =>
 )
 
 const conflictsResolved = computed(() =>
-	!hasConflicts.value || selectedOverwriteIds.value.length > 0,
+	!hasConflicts.value || skipConflicts.value || selectedOverwriteIds.value.length > 0,
 )
 
 const confirmLabel = computed(() => {
 	if (props.sourceType === 'book') {
+		if (hasConflicts.value && skipConflicts.value) {
+			return t('sheetmusic', 'Skip conflicts & convert to work')
+		}
 		return hasConflicts.value && selectedOverwriteIds.value.length > 0
 			? t('sheetmusic', 'Overwrite & convert to work')
 			: t('sheetmusic', 'Convert to work')
@@ -104,6 +108,9 @@ const confirmLabel = computed(() => {
 
 const effectiveWorkSongCount = computed(() => {
 	if (!hasConflicts.value) return props.songCount
+	if (skipConflicts.value) {
+		return Math.max(0, props.songCount - props.conflictingSongs.length)
+	}
 	const unselectedConflicts = Math.max(0, props.conflictingSongs.length - selectedOverwriteIds.value.length)
 	return Math.max(0, props.songCount - unselectedConflicts)
 })
@@ -166,16 +173,28 @@ watch(
 		targetEditor.value = ''
 		targetIsbn.value = ''
 		selectedOverwriteIds.value = []
+		skipConflicts.value = false
 	},
 	{ immediate: true },
 )
 
 function toggleOverwriteAll(checked: boolean) {
+	if (checked) {
+		skipConflicts.value = false
+	}
 	selectedOverwriteIds.value = checked ? props.conflictingSongs.map((s) => s.id) : []
+}
+
+function toggleSkipConflicts(checked: boolean) {
+	skipConflicts.value = checked
+	if (checked) {
+		selectedOverwriteIds.value = []
+	}
 }
 
 function toggleConflictSong(songId: number, checked: boolean) {
 	if (checked) {
+		skipConflicts.value = false
 		if (!selectedOverwriteIds.value.includes(songId)) {
 			selectedOverwriteIds.value = [...selectedOverwriteIds.value, songId]
 		}
@@ -195,9 +214,11 @@ function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 		)
 
 		const conflictPayload = hasConflicts.value
-			? (allConflictsSelected.value
-				? { overwriteConflicts: true }
-				: { overwriteSongIds: [...selectedOverwriteIds.value] })
+			? (skipConflicts.value
+				? { skipConflicts: true }
+				: allConflictsSelected.value
+					? { overwriteConflicts: true }
+					: { overwriteSongIds: [...selectedOverwriteIds.value] })
 			: {}
 
 		return {
@@ -315,6 +336,15 @@ function handleClose() {
 					</NcCheckboxRadioSwitch>
 				</div>
 
+				<NcCheckboxRadioSwitch
+					:model-value="skipConflicts"
+					type="checkbox"
+					:disabled="isConverting"
+					data-test="convert-skip-conflicts-checkbox"
+					@update:model-value="toggleSkipConflicts(Boolean($event))">
+					{{ t('sheetmusic', 'Skip conflicting songs (keep their current works)') }}
+				</NcCheckboxRadioSwitch>
+
 				<ul :class="$style.conflictList" data-test="convert-conflicts-list">
 					<li
 						v-for="song in conflictingSongs"
@@ -351,8 +381,21 @@ function handleClose() {
 				</ul>
 
 				<p :class="$style.conflictNote" data-test="convert-conflict-resolution-note">
-					<template v-if="selectedOverwriteIds.length === 0">
-						{{ t('sheetmusic', 'Select songs above to overwrite their existing work, or open them to update manually.') }}
+					<template v-if="skipConflicts">
+						<template v-if="effectiveWorkSongCount > 0">
+							{{ t('sheetmusic', 'All {conflicts} conflicting song(s) will keep their current work and be removed from this work. {remaining} other song(s) will stay in the converted work.', {
+								conflicts: conflictingSongs.length,
+								remaining: effectiveWorkSongCount,
+							}, { escape: false }) }}
+						</template>
+						<template v-else>
+							{{ t('sheetmusic', 'All {conflicts} conflicting song(s) will keep their current work and be removed from this work. The converted work will have no songs linked.', {
+								conflicts: conflictingSongs.length,
+							}, { escape: false }) }}
+						</template>
+					</template>
+					<template v-else-if="selectedOverwriteIds.length === 0">
+						{{ t('sheetmusic', 'Select songs above to overwrite their existing work, choose to skip conflicts, or open them to update manually.') }}
 					</template>
 					<template v-else-if="allConflictsSelected">
 						{{ conflictingSongs.length === 1

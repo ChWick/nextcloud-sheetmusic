@@ -52,6 +52,7 @@ export type ConvertEntityPayload =
 		newComposerNames?: string[]
 		syncSongComposers: boolean
 		overwriteConflicts?: boolean
+		skipConflicts?: boolean
 		overwriteSongIds?: number[]
 	}
 	| {
@@ -183,6 +184,7 @@ export async function convertEntityDetails(
 			),
 			syncSongComposers: payload.syncSongComposers,
 			...(payload.overwriteConflicts ? { overwriteConflicts: true } : {}),
+			...(payload.skipConflicts ? { skipConflicts: true } : {}),
 			...(payload.overwriteSongIds && payload.overwriteSongIds.length > 0 ? { overwriteSongIds: payload.overwriteSongIds } : {}),
 		}
 		: {
