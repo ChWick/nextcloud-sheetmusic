@@ -845,4 +845,295 @@ describe('EntitiesView.vue', () => {
 			query: { workId: '30' },
 		})
 	})
+
+	it('converts a book to a work only when none of its songs already have a work assigned and sends edited target work details', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{
+								id: 101,
+								title: 'Gute Nacht',
+								composers: [{ id: 1, name: 'Franz Schubert' }],
+								books: [{ id: 10, title: 'Winterreise', songNumber: '1' }],
+								works: [],
+							},
+							{
+								id: 102,
+								title: 'Der Hölle Rache',
+								books: [{ id: 11, title: 'Opera Anthology' }],
+								works: [{ id: 99, name: 'Die Zauberflöte' }],
+							},
+						],
+						composers: [{ id: 1, name: 'Franz Schubert' }],
+						books: [
+							{ id: 10, title: 'Winterreise', publisher: 'Peters', edition: 'Urtext' },
+							{ id: 11, title: 'Opera Anthology' },
+						],
+						works: [{ id: 99, name: 'Die Zauberflöte' }],
+					},
+				},
+			},
+		})
+		vi.mocked(axios.post).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{
+								id: 101,
+								title: 'Gute Nacht',
+								composers: [{ id: 1, name: 'Franz Schubert' }],
+								books: [],
+								works: [{ id: 10, name: 'Winterreise', opus: 'Op. 89', catalogNumber: 'D. 911', composerIds: [1], partNumber: '1' }],
+							},
+							{
+								id: 102,
+								title: 'Der Hölle Rache',
+								books: [{ id: 11, title: 'Opera Anthology' }],
+								works: [{ id: 99, name: 'Die Zauberflöte' }],
+							},
+						],
+						composers: [{ id: 1, name: 'Franz Schubert' }],
+						books: [{ id: 11, title: 'Opera Anthology' }],
+						works: [
+							{ id: 10, name: 'Winterreise', opus: 'Op. 89', catalogNumber: 'D. 911', composerIds: [1] },
+							{ id: 99, name: 'Die Zauberflöte' },
+						],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		const convertBtns = wrapper.findAll('[data-test="convert-book-to-work-btn"]')
+		expect(convertBtns).toHaveLength(2)
+
+		// First book (Winterreise) has no song with a work -> enabled
+		expect(convertBtns[0].attributes('disabled')).toBeUndefined()
+		// Second book (Opera Anthology) has a song with an existing work -> disabled with explanatory title
+		expect(convertBtns[1].attributes('disabled')).toBeDefined()
+		expect(convertBtns[1].attributes('title')).toContain('Der Hölle Rache')
+
+		// Convert Winterreise to a work, verifying source info & editing target work details
+		await convertBtns[0].trigger('click')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="convert-entity-dialog"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="convert-source-info"]').text()).toContain('Peters')
+		expect(wrapper.find('[data-test="convert-source-info"]').text()).toContain('Urtext')
+
+		await wrapper.find('[data-test="convert-target-opus-input"]').setValue('Op. 89')
+		await wrapper.find('[data-test="convert-target-catalog-input"]').setValue('D. 911')
+		await wrapper.find('[data-test="convert-entity-confirm-btn"]').trigger('click')
+		await new Promise((r) => setTimeout(r, 15))
+
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/entities/10/convert',
+			{
+				libraryId: 1,
+				targetType: 'work',
+				name: 'Winterreise',
+				workType: '',
+				opus: 'Op. 89',
+				catalogNumber: 'D. 911',
+				altTitles: '',
+				composerIds: [1],
+				syncSongComposers: false,
+			},
+		)
+		expect(showSuccess).toHaveBeenCalledWith('Converted "Winterreise" to a work.')
+		expect(wrapper.text()).not.toContain('Winterreise')
+		expect(wrapper.text()).toContain('Opera Anthology')
+	})
+
+	it('converts a work to a book with edited target book details even when its songs already belong to other books', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{
+								id: 201,
+								title: 'Aria',
+								books: [{ id: 50, title: 'Existing Anthology' }],
+								works: [{ id: 30, name: 'Mozart Arias', partNumber: '4' }],
+							},
+						],
+						composers: [{ id: 2, name: 'W. A. Mozart' }],
+						books: [{ id: 50, title: 'Existing Anthology' }],
+						works: [{ id: 30, name: 'Mozart Arias', workType: 'collection', opus: 'Op. 1', composerIds: [2] }],
+					},
+				},
+			},
+		})
+		vi.mocked(axios.post).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{
+								id: 201,
+								title: 'Aria',
+								books: [
+									{ id: 50, title: 'Existing Anthology' },
+									{ id: 30, title: 'Mozart Arias Album', publisher: 'Schott', edition: 'High Voice', songNumber: '4' },
+								],
+								works: [],
+							},
+						],
+						composers: [{ id: 2, name: 'W. A. Mozart' }],
+						books: [
+							{ id: 50, title: 'Existing Anthology' },
+							{ id: 30, title: 'Mozart Arias Album', publisher: 'Schott', edition: 'High Voice' },
+						],
+						works: [],
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		const convertBtn = wrapper.find('[data-test="convert-work-to-book-btn"]')
+		expect(convertBtn.exists()).toBe(true)
+		expect(convertBtn.attributes('disabled')).toBeUndefined()
+
+		await convertBtn.trigger('click')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.find('[data-test="convert-entity-dialog"]').exists()).toBe(true)
+		expect(wrapper.find('[data-test="convert-source-info"]').text()).toContain('Op. 1')
+		expect(wrapper.find('[data-test="convert-source-info"]').text()).toContain('W. A. Mozart')
+
+		await wrapper.find('[data-test="convert-target-name-input"]').setValue('Mozart Arias Album')
+		await wrapper.find('[data-test="convert-target-publisher-input"]').setValue('Schott')
+		await wrapper.find('[data-test="convert-target-edition-input"]').setValue('High Voice')
+		await wrapper.find('[data-test="convert-entity-confirm-btn"]').trigger('click')
+		await new Promise((r) => setTimeout(r, 15))
+
+		expect(axios.post).toHaveBeenCalledWith(
+			'/ocs/v2.php/apps/sheetmusic/api/entities/30/convert',
+			{
+				libraryId: 1,
+				targetType: 'book',
+				title: 'Mozart Arias Album',
+				publisher: 'Schott',
+				edition: 'High Voice',
+				editor: '',
+				isbn: '',
+			},
+		)
+		expect(showSuccess).toHaveBeenCalledWith('Converted "Mozart Arias Album" to a book.')
+		expect(wrapper.text()).not.toContain('Mozart Arias')
+	})
+
+	it('displays server conflict error when entity conversion fails with 409', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						books: [{ id: 40, title: 'Carmen' }],
+						works: [{ id: 41, name: 'Carmen' }],
+					},
+				},
+			},
+		})
+		vi.mocked(axios.post).mockRejectedValueOnce({
+			response: {
+				status: 409,
+				data: {
+					ocs: {
+						data: {
+							error: 'A work named "Carmen" already exists in this library. Rename one of them first.',
+						},
+					},
+				},
+			},
+		})
+
+		const wrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		await wrapper.find('[data-test="convert-book-to-work-btn"]').trigger('click')
+		await wrapper.vm.$nextTick()
+		await wrapper.find('[data-test="convert-entity-confirm-btn"]').trigger('click')
+		await new Promise((r) => setTimeout(r, 15))
+
+		expect(showError).toHaveBeenCalledWith('A work named "Carmen" already exists in this library. Rename one of them first.')
+		expect(wrapper.find('[data-test="convert-entity-error"]').text()).toContain('A work named "Carmen" already exists')
+	})
+
+	it('shows plural conflict tooltip for multiple blocking songs and hides convert controls in read-only or other views', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [
+							{ id: 1, title: 'Aria 1', books: [{ id: 10, title: 'Mixed Book' }], works: [{ id: 99, name: 'Work A' }] },
+							{ id: 2, title: 'Aria 2', books: [{ id: 10, title: 'Mixed Book' }], works: [{ id: 98, name: 'Work B' }] },
+						],
+						books: [{ id: 10, title: 'Mixed Book' }],
+						works: [{ id: 99, name: 'Work A' }, { id: 98, name: 'Work B' }],
+					},
+				},
+			},
+		})
+
+		const booksWrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		const btn = booksWrapper.find('[data-test="convert-book-to-work-btn"]')
+		expect(btn.attributes('disabled')).toBeDefined()
+		expect(btn.attributes('title')).toBe('Cannot convert to work: 2 songs already have a work assigned.')
+
+		// Read-only Books view hides convert button
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: { ocs: { data: { songs: [], books: [{ id: 10, title: 'Clean Book' }], works: [] } } },
+		})
+		const roBooks = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'books', canWrite: false },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+		expect(roBooks.find('[data-test="convert-book-to-work-btn"]').exists()).toBe(false)
+
+		// Read-only Works view hides convert button
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: { ocs: { data: { songs: [], books: [], works: [{ id: 20, name: 'Clean Work' }] } } },
+		})
+		const roWorks = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'works', canWrite: false },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+		expect(roWorks.find('[data-test="convert-work-to-book-btn"]').exists()).toBe(false)
+
+		// Non book/work entity view (composers) does not render convert controls
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: { ocs: { data: { songs: [], composers: [{ id: 1, name: 'Bach' }] } } },
+		})
+		const composersWrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'composers', canWrite: true },
+			global: { stubs: { teleport: true } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+		expect(composersWrapper.find('[data-test="convert-book-to-work-btn"]').exists()).toBe(false)
+		expect(composersWrapper.find('[data-test="convert-work-to-book-btn"]').exists()).toBe(false)
+	})
 })

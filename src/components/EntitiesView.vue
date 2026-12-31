@@ -133,6 +133,18 @@
                 </template>
               </NcButton>
               <NcButton
+                v-if="isBookEntity"
+                :class="$style.actionButton"
+                :disabled="!canConvertEntity(entity)"
+                :aria-label="convertButtonTitle(entity)"
+                :title="convertButtonTitle(entity)"
+                data-test="convert-book-to-work-btn"
+                @click="openConvertDialog(entity)">
+                <template #icon>
+                  <SwapHorizontalIcon :size="20" />
+                </template>
+              </NcButton>
+              <NcButton
                 v-if="isVoiceEntity"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Edit part variant')"
@@ -163,6 +175,17 @@
                 @click="openWorkMetaDialog(entity)">
                 <template #icon>
                   <PencilIcon :size="20" />
+                </template>
+              </NcButton>
+              <NcButton
+                v-if="isWorkEntity"
+                :class="$style.actionButton"
+                :aria-label="t('sheetmusic', 'Convert to book')"
+                :title="t('sheetmusic', 'Convert to book')"
+                data-test="convert-work-to-book-btn"
+                @click="openConvertDialog(entity)">
+                <template #icon>
+                  <SwapHorizontalIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
@@ -276,6 +299,20 @@
       :is-saving="isSavingBookMeta"
       @close="editingBookMeta = null"
       @save="handleSaveBookMeta" />
+
+    <ConvertEntityDialog
+      v-if="isBookEntity || isWorkEntity"
+      :open="Boolean(convertingEntity)"
+      :entity="convertingEntity"
+      :source-type="isBookEntity ? 'book' : 'work'"
+      :song-count="convertingEntity ? (entitySongCounts.get(convertingEntity.id) ?? 0) : 0"
+      :composers="composers"
+      :suggested-composers="suggestedConvertWorkComposers"
+      :conflicting-songs="convertingEntity && isBookEntity ? getBookWorkConflicts(convertingEntity) : []"
+      :is-converting="isConvertingEntity"
+      :error="convertError"
+      @close="closeConvertDialog"
+      @confirm="handleConvertEntity" />
   </div>
 </template>
 
@@ -296,11 +333,13 @@ import FormTextboxIcon from 'vue-material-design-icons/FormTextbox.vue'
 import MergeIcon from 'vue-material-design-icons/Merge.vue'
 import PencilIcon from 'vue-material-design-icons/Pencil.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import SwapHorizontalIcon from 'vue-material-design-icons/SwapHorizontal.vue'
 import ConfirmDeleteDialog from './ConfirmDeleteDialog.vue'
 import NameInputDialog from './NameInputDialog.vue'
 import ViewHeader from './ViewHeader.vue'
 import EntityMergeDialog from './EntityMergeDialog.vue'
 import BookMetaDialog from './entities/BookMetaDialog.vue'
+import ConvertEntityDialog, { type ConvertEntityConfirmPayload } from './entities/ConvertEntityDialog.vue'
 import VoiceVariantDialog from './entities/VoiceVariantDialog.vue'
 import WorkMetaDialog from './entities/WorkMetaDialog.vue'
 import { formatVoiceVariantBadge, type VoiceClef, type VoiceRole } from '../utils/voice-variant'
@@ -346,6 +385,9 @@ const editingWorkMeta = ref<Work | null>(null)
 const isSavingWorkMeta = ref(false)
 const editingBookMeta = ref<Book | null>(null)
 const isSavingBookMeta = ref(false)
+const convertingEntityId = ref<number | null>(null)
+const isConvertingEntity = ref(false)
+const convertError = ref('')
 
 function getVoiceVariantBadge(entity: FilterEntity): string {
   return formatVoiceVariantBadge(entity as Voice)
@@ -618,6 +660,195 @@ const entitySongCounts = computed(() => {
   return counts
 })
 
+/** Active songs linked to each book that already have a work assigned (blocks book -> work conversion). */
+const bookWorkConflictsById = computed(() => {
+  const conflicts = new Map<number, Array<{ id: number; title: string }>>()
+  if (!isBookEntity.value) return conflicts
+  for (const song of songs.value) {
+    if ((song.works ?? []).length === 0) continue
+    const seenBooks = new Set<number>()
+    for (const book of song.books ?? []) {
+      if (seenBooks.has(book.id)) continue
+      seenBooks.add(book.id)
+      const list = conflicts.get(book.id) ?? []
+      list.push({ id: song.id, title: song.title })
+      conflicts.set(book.id, list)
+    }
+  }
+  return conflicts
+})
+
+const convertingEntity = computed<Book | Work | null>(() => {
+  if (convertingEntityId.value === null) return null
+  return (entities.value.find((e) => e.id === convertingEntityId.value) as Book | Work | undefined) ?? null
+})
+
+/**
+ * When converting a Book -> Work, suggest composers if all linked songs that have composers
+ * share the exact same composer set (avoiding multi-composer anthologies).
+ */
+const suggestedConvertWorkComposers = computed<Composer[]>(() => {
+  if (!isBookEntity.value || !convertingEntity.value) return []
+  const bookId = convertingEntity.value.id
+  let sharedKey: string | null = null
+  let sharedIds: number[] = []
+
+  for (const song of songs.value) {
+    if (!(song.books ?? []).some((b) => b.id === bookId)) continue
+    const ids = Array.from(new Set((song.composers ?? []).map((c) => c.id))).sort((a, b) => a - b)
+    if (ids.length === 0) continue
+    const key = ids.join(',')
+    if (sharedKey === null) {
+      sharedKey = key
+      sharedIds = ids
+    } else if (sharedKey !== key) {
+      return []
+    }
+  }
+
+  return sharedIds
+    .map((id) => composersById.value.get(id))
+    .filter((c): c is Composer => Boolean(c))
+})
+
+function getBookWorkConflicts(entity: FilterEntity): Array<{ id: number; title: string }> {
+  return bookWorkConflictsById.value.get(entity.id) ?? []
+}
+
+function canConvertEntity(entity: FilterEntity): boolean {
+  if (isWorkEntity.value) return true
+  if (isBookEntity.value) return getBookWorkConflicts(entity).length === 0
+  return false
+}
+
+function convertButtonTitle(entity: FilterEntity): string {
+  if (isWorkEntity.value) {
+    return t('sheetmusic', 'Convert to book')
+  }
+  const conflicts = getBookWorkConflicts(entity)
+  if (conflicts.length === 0) {
+    return t('sheetmusic', 'Convert to work')
+  }
+  if (conflicts.length === 1) {
+    return t('sheetmusic', 'Cannot convert to work: "{song}" already has a work assigned.', { song: conflicts[0].title }, { escape: false })
+  }
+  return t('sheetmusic', 'Cannot convert to work: {count} songs already have a work assigned.', { count: conflicts.length }, { escape: false })
+}
+
+function openConvertDialog(entity: FilterEntity) {
+  convertError.value = ''
+  convertingEntityId.value = entity.id
+}
+
+function closeConvertDialog() {
+  convertingEntityId.value = null
+  convertError.value = ''
+}
+
+async function handleConvertEntity(payload: ConvertEntityConfirmPayload) {
+  const entity = convertingEntity.value
+  if (!entity || isConvertingEntity.value) return
+  const targetType = payload.targetType
+  const label = targetType === 'work' ? payload.name.trim() : payload.title.trim()
+
+  isConvertingEntity.value = true
+  convertError.value = ''
+  try {
+    let body: {
+      libraryId: number
+      targetType: 'book' | 'work'
+      name?: string
+      title?: string
+      workType?: string
+      opus?: string
+      catalogNumber?: string
+      altTitles?: string
+      composerIds?: number[]
+      syncSongComposers?: boolean
+      publisher?: string
+      edition?: string
+      editor?: string
+      isbn?: string
+    }
+
+    if (payload.targetType === 'work') {
+      const resolvedComposerIds = [...payload.composerIds]
+      for (const rawName of payload.newComposerNames ?? []) {
+        const name = rawName.trim()
+        if (!name) continue
+        const existing = composers.value.find(
+          (c) => c.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+        )
+        if (existing) {
+          if (!resolvedComposerIds.includes(existing.id)) {
+            resolvedComposerIds.push(existing.id)
+          }
+          continue
+        }
+        const createdRes = await apiPost('/api/composers', {
+          libraryId: props.selectedLibrary,
+          name,
+        })
+        const createdId = Number(createdRes.data?.ocs?.data?.id ?? 0)
+        if (createdId > 0 && !resolvedComposerIds.includes(createdId)) {
+          resolvedComposerIds.push(createdId)
+        }
+      }
+
+      body = {
+        libraryId: props.selectedLibrary,
+        targetType: 'work',
+        name: payload.name.trim(),
+        workType: payload.workType,
+        opus: payload.opus,
+        catalogNumber: payload.catalogNumber,
+        altTitles: payload.altTitles,
+        composerIds: resolvedComposerIds,
+        syncSongComposers: payload.syncSongComposers,
+      }
+    } else {
+      body = {
+        libraryId: props.selectedLibrary,
+        targetType: 'book',
+        title: payload.title.trim(),
+        publisher: payload.publisher,
+        edition: payload.edition,
+        editor: payload.editor,
+        isbn: payload.isbn,
+      }
+    }
+
+    const res = await apiPost(
+      '/api/entities/{id}/convert',
+      body,
+      { pathParams: { id: entity.id } },
+    )
+    const data = res.data?.ocs?.data as LibraryData | undefined
+    if (data) {
+      handleLibraryDataUpdate(data)
+    } else {
+      await loadLibraryData(props.selectedLibrary)
+    }
+    closeConvertDialog()
+    showSuccess(
+      targetType === 'work'
+        ? t('sheetmusic', 'Converted "{name}" to a work.', { name: label }, { escape: false })
+        : t('sheetmusic', 'Converted "{name}" to a book.', { name: label }, { escape: false }),
+    )
+  } catch (err) {
+    const message = describeRequestFailure(
+      err,
+      targetType === 'work'
+        ? t('sheetmusic', 'Could not convert book to work.')
+        : t('sheetmusic', 'Could not convert work to book.'),
+    )
+    convertError.value = message
+    showError(message)
+  } finally {
+    isConvertingEntity.value = false
+  }
+}
+
 function songCountLabel(entity: FilterEntity): string {
   const count = entitySongCounts.value.get(entity.id) ?? 0
   const unit = count === 1
@@ -690,6 +921,7 @@ watch(
     // An open delete or merge dialog belongs to the previous library or entity kind.
     closeDeleteDialog()
     closeMergeDialog()
+    closeConvertDialog()
     cancelEditEntity()
     if (library) loadLibraryData(library)
   },

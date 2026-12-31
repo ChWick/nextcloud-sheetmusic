@@ -1,0 +1,237 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import ConvertEntityDialog from '../../../src/components/entities/ConvertEntityDialog.vue'
+
+vi.mock('@nextcloud/l10n', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('@nextcloud/l10n')>()
+	return {
+		...actual,
+		translate: vi.fn((_app: string, text: string, vars?: Record<string, any>) => {
+			if (!vars) return text
+			let res = text
+			for (const [k, v] of Object.entries(vars)) {
+				res = res.replace(`{${k}}`, String(v))
+			}
+			return res
+		}),
+	}
+})
+
+describe('ConvertEntityDialog.vue', () => {
+	it('displays source book details and emits edited target work payload on confirm', async () => {
+		const schubert = { id: 1, name: 'Franz Schubert' }
+		const wrapper = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'book',
+				songCount: 3,
+				composers: [schubert],
+				suggestedComposers: [schubert],
+				entity: {
+					id: 10,
+					title: 'Winterreise',
+					publisher: 'Peters',
+					edition: 'Urtext',
+					editor: 'Max Friedlaender',
+					isbn: 'EP 20a',
+				},
+			},
+			global: { stubs: { teleport: true } },
+		})
+
+		expect(wrapper.find('[data-test="convert-entity-dialog"]').exists()).toBe(true)
+		const sourceInfo = wrapper.find('[data-test="convert-source-info"]')
+		expect(sourceInfo.text()).toContain('Current Book')
+		expect(sourceInfo.text()).toContain('Winterreise')
+		expect(sourceInfo.text()).toContain('3 songs')
+		expect(sourceInfo.text()).toContain('Peters')
+		expect(sourceInfo.text()).toContain('Urtext')
+		expect(sourceInfo.text()).toContain('Max Friedlaender')
+		expect(sourceInfo.text()).toContain('EP 20a')
+		expect(wrapper.find('[data-test="convert-metadata-warning"]').text()).toContain('Book-specific details above will be cleared')
+		expect(wrapper.find('[data-test="convert-conflicts-box"]').exists()).toBe(false)
+
+		// Edit target Work details
+		await wrapper.find('[data-test="convert-target-name-input"]').setValue('Winterreise (Complete)')
+		await wrapper.find('[data-test="convert-target-opus-input"]').setValue('Op. 89')
+		await wrapper.find('[data-test="convert-target-catalog-input"]').setValue('D. 911')
+		await wrapper.find('[data-test="convert-target-alt-titles-input"]').setValue('Winter Journey')
+
+		const confirmBtn = wrapper.find('[data-test="convert-entity-confirm-btn"]')
+		expect(confirmBtn.attributes('disabled')).toBeUndefined()
+		await confirmBtn.trigger('click')
+
+		expect(wrapper.emitted('confirm')).toEqual([
+			[
+				{
+					targetType: 'work',
+					name: 'Winterreise (Complete)',
+					workType: '',
+					opus: 'Op. 89',
+					catalogNumber: 'D. 911',
+					altTitles: 'Winter Journey',
+					composerIds: [1],
+					syncSongComposers: false,
+				},
+			],
+		])
+
+		await wrapper.find('[data-test="convert-entity-cancel-btn"]').trigger('click')
+		expect(wrapper.emitted('close')).toHaveLength(1)
+	})
+
+	it('displays source work details and emits edited target book payload on confirm', async () => {
+		const wrapper = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'work',
+				songCount: 1,
+				composers: [{ id: 1, name: 'W. A. Mozart' }],
+				entity: {
+					id: 22,
+					name: 'Die Zauberflöte',
+					workType: 'opera',
+					opus: 'Op. 1',
+					catalogNumber: 'K. 620',
+					altTitles: 'The Magic Flute',
+					composerIds: [1],
+				},
+			},
+			global: { stubs: { teleport: true } },
+		})
+
+		const sourceInfo = wrapper.find('[data-test="convert-source-info"]')
+		expect(sourceInfo.text()).toContain('Current Work')
+		expect(sourceInfo.text()).toContain('Die Zauberflöte')
+		expect(sourceInfo.text()).toContain('Opera')
+		expect(sourceInfo.text()).toContain('W. A. Mozart')
+		expect(sourceInfo.text()).toContain('Op. 1')
+		expect(sourceInfo.text()).toContain('K. 620')
+		expect(sourceInfo.text()).toContain('The Magic Flute')
+		expect(wrapper.find('[data-test="convert-metadata-warning"]').text()).toContain('Work-specific details above will be cleared')
+
+		// Edit target Book details
+		await wrapper.find('[data-test="convert-target-name-input"]').setValue('Die Zauberflöte Vocal Score')
+		await wrapper.find('[data-test="convert-target-publisher-input"]').setValue('Bärenreiter')
+		await wrapper.find('[data-test="convert-target-edition-input"]').setValue('Urtext')
+		await wrapper.find('[data-test="convert-target-editor-input"]').setValue('Gernot Gruber')
+		await wrapper.find('[data-test="convert-target-isbn-input"]').setValue('BA 4553')
+
+		await wrapper.find('[data-test="convert-entity-confirm-btn"]').trigger('click')
+		expect(wrapper.emitted('confirm')).toEqual([
+			[
+				{
+					targetType: 'book',
+					title: 'Die Zauberflöte Vocal Score',
+					publisher: 'Bärenreiter',
+					edition: 'Urtext',
+					editor: 'Gernot Gruber',
+					isbn: 'BA 4553',
+				},
+			],
+		])
+
+		// Clearing title disables confirm
+		await wrapper.find('[data-test="convert-target-name-input"]').setValue('   ')
+		expect(wrapper.find('[data-test="convert-entity-confirm-btn"]').attributes('disabled')).toBeDefined()
+	})
+
+	it('shows conflicting songs list, hides target form, and disables confirm when book songs already have works', () => {
+		const conflicts = [
+			{ id: 1, title: 'Song 1' },
+			{ id: 2, title: 'Song 2' },
+			{ id: 3, title: 'Song 3' },
+			{ id: 4, title: 'Song 4' },
+			{ id: 5, title: 'Song 5' },
+			{ id: 6, title: 'Song 6' },
+		]
+		const wrapper = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'book',
+				songCount: 6,
+				entity: { id: 10, title: 'Opera Anthology' },
+				conflictingSongs: conflicts,
+			},
+			global: { stubs: { teleport: true } },
+		})
+
+		const box = wrapper.find('[data-test="convert-conflicts-box"]')
+		expect(box.exists()).toBe(true)
+		expect(box.text()).toContain('6 songs already have a work assigned')
+		expect(box.text()).toContain('Song 1')
+		expect(box.text()).toContain('Song 5')
+		expect(box.text()).not.toContain('Song 6')
+		expect(box.text()).toContain('+ 1 more')
+		expect(wrapper.find('[data-test="convert-target-form"]').exists()).toBe(false)
+
+		expect(wrapper.find('[data-test="convert-entity-confirm-btn"]').attributes('disabled')).toBeDefined()
+	})
+
+	it('displays error message, disables buttons, and ignores close while converting', () => {
+		const wrapper = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'book',
+				songCount: 0,
+				entity: { id: 10, title: 'Empty Book' },
+				isConverting: true,
+				error: 'A work named "Empty Book" already exists.',
+			},
+			global: { stubs: { teleport: true } },
+		})
+
+		expect(wrapper.find('[data-test="convert-entity-error"]').text()).toContain('A work named "Empty Book" already exists.')
+		expect(wrapper.find('[data-test="convert-entity-confirm-btn"]').attributes('disabled')).toBeDefined()
+		expect(wrapper.find('[data-test="convert-entity-cancel-btn"]').attributes('disabled')).toBeDefined()
+
+		wrapper.findComponent({ name: 'NcDialog' }).vm.$emit('closing')
+		expect(wrapper.emitted('close')).toBeUndefined()
+	})
+
+	it('renders zero-song copy, omits metadata warning when clean, and formats singular conflict', () => {
+		const emptyBook = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'book',
+				songCount: 0,
+				entity: { id: 1, title: 'Blank Book' },
+			},
+			global: { stubs: { teleport: true } },
+		})
+		expect(emptyBook.text()).toContain('No songs are currently linked to this book.')
+		expect(emptyBook.find('[data-test="convert-metadata-warning"]').exists()).toBe(false)
+
+		const emptyWork = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'work',
+				songCount: 0,
+				entity: { id: 2, name: 'Blank Work' },
+			},
+			global: { stubs: { teleport: true } },
+		})
+		expect(emptyWork.text()).toContain('No songs are currently linked to this work.')
+		expect(emptyWork.find('[data-test="convert-metadata-warning"]').exists()).toBe(false)
+
+		const singleConflict = mount(ConvertEntityDialog, {
+			props: {
+				open: true,
+				sourceType: 'book',
+				songCount: 2,
+				entity: { id: 3, title: 'Mixed Book' },
+				conflictingSongs: [{ id: 10, title: 'Aria' }],
+			},
+			global: { stubs: { teleport: true } },
+		})
+		const conflictBox = singleConflict.find('[data-test="convert-conflicts-box"]')
+		expect(conflictBox.text()).toContain('Cannot convert to work because 1 song already has a work assigned:')
+		expect(conflictBox.text()).toContain('Aria')
+		expect(conflictBox.text()).not.toContain('more')
+	})
+})
