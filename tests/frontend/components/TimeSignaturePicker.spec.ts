@@ -5,7 +5,7 @@ import TimeSignaturePicker from '../../../src/components/song-editor/TimeSignatu
 enableAutoUnmount(afterEach)
 
 describe('TimeSignaturePicker.vue', () => {
-	it('selects presets, supports custom numerator/denominator builder, and quick-types additive meters', async () => {
+	it('selects presets, toggles (?) examples help, and applies custom meters via the input field', async () => {
 		const wrapper = mount(TimeSignaturePicker, {
 			attachTo: document.body,
 			props: {
@@ -31,24 +31,32 @@ describe('TimeSignaturePicker.vue', () => {
 		}]])
 		expect(document.body.querySelector('[data-test="time-sig-picker-popover"]')).toBeNull()
 
-		// Reflect selection and add a secondary time signature via custom builder (5/8)
+		// Reflect selection and add a secondary custom meter via (?) examples panel
 		await wrapper.setProps({ modelValue: wrapper.emitted('update:modelValue')!.at(-1)![0] as any[] })
 		expect(wrapper.find('[data-test="main-time-sig-display"]').text()).toBe('6/8')
 		expect(wrapper.find('[data-test="main-time-sig-badge"]').text()).toBe('Compound')
 
 		await wrapper.find('[data-test="add-secondary-time-sig-btn"]').trigger('click')
 		const addPopover = document.body.querySelector('[data-test="time-sig-picker-popover"]') as HTMLElement
-		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-num-inc"]')!.click() // 4 -> 5
-		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-den-8"]')!.click()
+		expect(addPopover.querySelector('[data-test="time-sig-examples"]')).toBeNull()
+
+		// Click (?) button to reveal clickable meter examples
+		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-help-btn"]')!.click()
 		await wrapper.vm.$nextTick()
-		expect(addPopover.querySelector('[data-test="time-sig-num-value"]')?.textContent?.trim()).toBe('5')
-		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-custom-apply"]')!.click()
+		expect(addPopover.querySelector('[data-test="time-sig-examples"]')).not.toBeNull()
+
+		// Click 7/4 example -> prefills input and previews on staff -> Apply
+		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-example-7/4"]')!.click()
+		await wrapper.vm.$nextTick()
+		const input = addPopover.querySelector<HTMLInputElement>('[data-test="time-sig-quick-input"] input, input[data-test="time-sig-quick-input"]')!
+		expect(input.value).toBe('7/4')
+		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-quick-apply"]')!.click()
 		await wrapper.vm.$nextTick()
 
 		const withSecondary = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any[]
 		expect(withSecondary).toHaveLength(2)
 		expect(withSecondary[0].name).toBe('6/8')
-		expect(withSecondary[1]).toMatchObject({ name: '5/8', numerator: 5, denominator: 8 })
+		expect(withSecondary[1]).toMatchObject({ name: '7/4', numerator: 7, denominator: 4 })
 	})
 
 	it('opens Edit secondary time signature on chip click without swapping, edits in place, and promotes explicitly', async () => {
@@ -85,13 +93,14 @@ describe('TimeSignaturePicker.vue', () => {
 		expect(promoted[1].name).toBe('6/8')
 	})
 
-	it('prefills custom additive and combined meters (3+2/8, 3/2 + 2/2) when reopening instead of showing a blank input', async () => {
+	it('prefills non-preset standard, additive, and combined meters (7/4, 3+2/8, 3/2 + 2/2) on reopen', async () => {
 		const wrapper = mount(TimeSignaturePicker, {
 			attachTo: document.body,
 			props: {
 				modelValue: [
 					{ id: 10, name: '3+2/8', numerator: 5, denominator: 8, customLabel: '3+2/8' },
 					{ id: 11, name: '3/2 + 2/2', numerator: 5, denominator: 2, customLabel: '3/2 + 2/2' },
+					{ id: 12, name: '7/4', numerator: 7, denominator: 4 },
 				],
 			},
 		})
@@ -104,7 +113,7 @@ describe('TimeSignaturePicker.vue', () => {
 		expect(mainPopover.querySelectorAll('[data-test="time-signature-glyph"]')).toHaveLength(4)
 		expect(mainPopover.querySelectorAll('[data-test="time-signature-staff"] text')).toHaveLength(0)
 
-		// Close and reopen secondary time signature (3/2 + 2/2)
+		// Close and reopen secondary combined meter (3/2 + 2/2)
 		await wrapper.find('[data-test="time-sig-picker-trigger"]').trigger('click')
 		await wrapper.find('[data-test="edit-secondary-time-sig-0"]').trigger('click')
 		const secPopover = document.body.querySelector('[data-test="time-sig-picker-popover"]') as HTMLElement
@@ -112,5 +121,11 @@ describe('TimeSignaturePicker.vue', () => {
 		expect(secInput.value).toBe('3/2 + 2/2')
 		expect(secPopover.querySelectorAll('[data-test="time-signature-glyph"]')).toHaveLength(5)
 		expect(secPopover.querySelectorAll('[data-test="time-signature-staff"] text')).toHaveLength(0)
+
+		// Reopen non-preset standard meter (7/4) -> also prefilled
+		await wrapper.find('[data-test="edit-secondary-time-sig-1"]').trigger('click')
+		const stdPopover = document.body.querySelector('[data-test="time-sig-picker-popover"]') as HTMLElement
+		const stdInput = stdPopover.querySelector<HTMLInputElement>('[data-test="time-sig-quick-input"] input, input[data-test="time-sig-quick-input"]')!
+		expect(stdInput.value).toBe('7/4')
 	})
 })

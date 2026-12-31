@@ -5,13 +5,13 @@
  */
 
 import { translate as t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { computed, ref, watch } from 'vue'
+import HelpCircleOutlineIcon from 'vue-material-design-icons/HelpCircleOutline.vue'
 import {
 	TIME_SIG_COMMON_PRESETS,
 	TIME_SIG_EXTENDED_PRESETS,
-	VALID_TIME_SIG_DENOMINATORS,
-	buildStructuredTimeSignature,
 	formatTimeSignature,
 	parseTimeSignatureStructured,
 	timeSignatureIdentityString,
@@ -32,9 +32,20 @@ const emit = defineEmits<{
 	'promote-main': []
 }>()
 
-const quickQuery = ref(props.selectedSignature?.customLabel || '')
-const customNumerator = ref(props.selectedSignature?.numerator ?? 4)
-const customDenominator = ref(props.selectedSignature?.denominator ?? 4)
+const ALL_PRESET_IDENTITIES = new Set(
+	[...TIME_SIG_COMMON_PRESETS, ...TIME_SIG_EXTENDED_PRESETS].map((p) =>
+		timeSignatureIdentityString(p.structured),
+	),
+)
+
+function initialCustomQuery(sig?: StructuredTimeSignature | null): string {
+	if (!sig) return ''
+	if (sig.customLabel) return sig.customLabel
+	return ALL_PRESET_IDENTITIES.has(timeSignatureIdentityString(sig)) ? '' : sig.canonicalName
+}
+
+const quickQuery = ref(initialCustomQuery(props.selectedSignature))
+const showExamples = ref(false)
 const previewSignature = ref<StructuredTimeSignature>(
 	props.selectedSignature ?? { numerator: 4, denominator: 4, symbol: '', customLabel: '', canonicalName: '4/4' },
 )
@@ -42,9 +53,7 @@ const previewSignature = ref<StructuredTimeSignature>(
 watch(() => props.selectedSignature, (next) => {
 	if (next) {
 		previewSignature.value = next
-		quickQuery.value = next.customLabel || ''
-		if (next.numerator !== null) customNumerator.value = next.numerator
-		if (next.denominator !== null) customDenominator.value = next.denominator
+		quickQuery.value = initialCustomQuery(next)
 	} else {
 		quickQuery.value = ''
 	}
@@ -56,6 +65,13 @@ const popoverTitle = computed(() => {
 	return t('sheetmusic', 'Select time signature')
 })
 
+const meterExamples = computed(() => [
+	{ category: t('sheetmusic', 'Standard'), samples: ['7/4', '11/8', '3/16'] },
+	{ category: t('sheetmusic', 'Additive'), samples: ['3+2/8', '3+2+2/8'] },
+	{ category: t('sheetmusic', 'Combined'), samples: ['3/2 + 2/2', '3/4 + 6/8'] },
+	{ category: t('sheetmusic', 'Symbols & free'), samples: ['alla breve', 'Senza misura'] },
+])
+
 const parsedQuickInput = computed<StructuredTimeSignature | null>(() => {
 	const trimmed = quickQuery.value.trim()
 	return trimmed ? parseTimeSignatureStructured(trimmed) : null
@@ -64,31 +80,15 @@ const parsedQuickInput = computed<StructuredTimeSignature | null>(() => {
 watch(parsedQuickInput, (parsed) => {
 	if (parsed) {
 		previewSignature.value = parsed
-		if (parsed.numerator !== null) customNumerator.value = parsed.numerator
-		if (parsed.denominator !== null) customDenominator.value = parsed.denominator
 	}
 })
 
-const customBuilt = computed(() =>
-	buildStructuredTimeSignature(customNumerator.value, customDenominator.value),
-)
-
-function stepNumerator(delta: number) {
-	customNumerator.value = Math.max(1, Math.min(32, customNumerator.value + delta))
-	if (customBuilt.value) previewSignature.value = customBuilt.value
-}
-
-function selectDenominator(den: number) {
-	customDenominator.value = den
-	if (customBuilt.value) previewSignature.value = customBuilt.value
-}
-
-function applyCustomMeter() {
-	if (customBuilt.value) emit('select', customBuilt.value)
-}
-
 function applyQuickInput() {
 	if (parsedQuickInput.value) emit('select', parsedQuickInput.value)
+}
+
+function useExample(sample: string) {
+	quickQuery.value = sample
 }
 
 function isPresetSelected(preset: StructuredTimeSignature): boolean {
@@ -107,25 +107,6 @@ function resetPreview() {
 	<div :class="$style.panel" role="dialog" :aria-label="popoverTitle">
 		<div :class="$style.header">
 			<span :class="$style.title">{{ popoverTitle }}</span>
-		</div>
-
-		<div :class="$style.quickInputRow">
-			<NcTextField
-				v-model="quickQuery"
-				:label="t('sheetmusic', 'Type meter or custom label')"
-				:placeholder="t('sheetmusic', 'e.g. 6/8, 3+2/8, 3/2 + 2/2, alla breve, Free')"
-				data-test="time-sig-quick-input"
-				@keyup.enter="applyQuickInput" />
-			<button
-				v-if="parsedQuickInput"
-				type="button"
-				:class="$style.quickApplyBtn"
-				data-test="time-sig-quick-apply"
-				@click="applyQuickInput">
-				<span>
-					{{ t('sheetmusic', 'Apply: {sig}', { sig: formatTimeSignature(parsedQuickInput) }, { escape: false }) }}
-				</span>
-			</button>
 		</div>
 
 		<div :class="$style.staffSection">
@@ -167,53 +148,62 @@ function resetPreview() {
 			</div>
 		</div>
 
-		<!-- Custom numerator / denominator builder -->
-		<div :class="$style.customSection">
-			<div :class="$style.sectionSubLabel">{{ t('sheetmusic', 'Custom meter') }}</div>
-			<div :class="$style.customBuilderRow">
-				<div :class="$style.stepperGroup">
-					<button
-						type="button"
-						:class="$style.stepBtn"
-						:disabled="customNumerator <= 1"
-						:aria-label="t('sheetmusic', 'Decrease beats')"
-						data-test="time-sig-num-dec"
-						@click="stepNumerator(-1)">
-						−
-					</button>
-					<span :class="$style.numDisplay" data-test="time-sig-num-value">{{ customNumerator }}</span>
-					<button
-						type="button"
-						:class="$style.stepBtn"
-						:disabled="customNumerator >= 32"
-						:aria-label="t('sheetmusic', 'Increase beats')"
-						data-test="time-sig-num-inc"
-						@click="stepNumerator(1)">
-						+
-					</button>
-				</div>
-
-				<span :class="$style.slashSep">/</span>
-
-				<div :class="$style.denomRow" role="group" :aria-label="t('sheetmusic', 'Beat unit')">
-					<button
-						v-for="den in VALID_TIME_SIG_DENOMINATORS"
-						:key="den"
-						type="button"
-						:class="[$style.denomBtn, customDenominator === den && $style.denomBtnActive]"
-						:data-test="`time-sig-den-${den}`"
-						@click="selectDenominator(den)">
-						{{ den }}
-					</button>
-				</div>
-
-				<button
+		<div :class="$style.customInputBlock">
+			<div :class="$style.inputWithHelp">
+				<NcTextField
+					v-model="quickQuery"
+					:class="$style.customTextField"
+					:label="t('sheetmusic', 'Custom meter')"
+					:placeholder="t('sheetmusic', 'e.g. 7/4, 3+2/8, 3/2 + 2/2')"
+					data-test="time-sig-quick-input"
+					@keyup.enter="applyQuickInput" />
+				<NcButton
 					type="button"
-					:class="$style.applyCustomBtn"
-					data-test="time-sig-custom-apply"
-					@click="applyCustomMeter">
-					{{ t('sheetmusic', 'Apply') }}
-				</button>
+					variant="tertiary"
+					:class="$style.helpBtn"
+					:aria-expanded="showExamples"
+					:aria-label="t('sheetmusic', 'Show meter examples')"
+					:title="t('sheetmusic', 'Show meter examples')"
+					data-test="time-sig-help-btn"
+					@click.stop="showExamples = !showExamples">
+					<template #icon>
+						<HelpCircleOutlineIcon :size="20" />
+					</template>
+				</NcButton>
+			</div>
+
+			<button
+				v-if="parsedQuickInput"
+				type="button"
+				:class="$style.quickApplyBtn"
+				data-test="time-sig-quick-apply"
+				@click="applyQuickInput">
+				<span>
+					{{ t('sheetmusic', 'Apply: {sig}', { sig: formatTimeSignature(parsedQuickInput) }, { escape: false }) }}
+				</span>
+			</button>
+
+			<div
+				v-if="showExamples"
+				:class="$style.examplesBox"
+				data-test="time-sig-examples">
+				<div
+					v-for="group in meterExamples"
+					:key="group.category"
+					:class="$style.exampleRow">
+					<span :class="$style.exampleCategory">{{ group.category }}</span>
+					<div :class="$style.examplePills">
+						<button
+							v-for="sample in group.samples"
+							:key="sample"
+							type="button"
+							:class="$style.examplePill"
+							:data-test="`time-sig-example-${sample}`"
+							@click="useExample(sample)">
+							{{ sample }}
+						</button>
+					</div>
+				</div>
 			</div>
 		</div>
 
@@ -247,36 +237,6 @@ function resetPreview() {
 	font-size: 0.85rem;
 	font-weight: 700;
 	color: var(--color-main-text);
-}
-
-.quickInputRow {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-.quickInputRow :deep(.input-field),
-.quickInputRow :deep(.input-field__main-wrapper) {
-	width: 100%;
-	margin: 0;
-}
-
-button[type='button'].quickApplyBtn {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	width: 100%;
-	min-height: 34px;
-	margin: 0;
-	padding: 6px 10px;
-	border: 1px solid var(--color-primary-element);
-	border-radius: var(--border-radius, 6px);
-	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-light-text, var(--color-main-text));
-	font-size: 0.85rem;
-	font-weight: 600;
-	cursor: pointer;
 }
 
 .staffSection {
@@ -338,110 +298,99 @@ button[type='button'].presetBtnActive:focus-visible {
 	opacity: 0.8;
 }
 
-.customSection {
+.customInputBlock {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 }
 
-.sectionSubLabel {
-	font-size: 0.74rem;
-	font-weight: 600;
-	color: var(--color-text-maxcontrast);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-}
-
-.customBuilderRow {
+.inputWithHelp {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	flex-wrap: wrap;
+	gap: 4px;
 }
 
-.stepperGroup {
-	display: inline-flex;
-	align-items: center;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius, 6px);
-	overflow: hidden;
-}
-
-button[type='button'].stepBtn {
-	min-width: 26px;
-	min-height: 28px;
-	margin: 0;
-	padding: 0 6px;
-	border: 0;
-	border-radius: 0;
-	background-color: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.85rem;
-	font-weight: 700;
-	cursor: pointer;
-}
-
-button[type='button'].stepBtn:hover:not(:disabled) {
-	background-color: var(--color-background-hover);
-}
-
-.numDisplay {
-	min-width: 24px;
-	text-align: center;
-	font-size: 0.85rem;
-	font-weight: 700;
-	color: var(--color-main-text);
-}
-
-.slashSep {
-	font-weight: 700;
-	color: var(--color-text-maxcontrast);
-}
-
-.denomRow {
-	display: inline-flex;
-	gap: 3px;
-}
-
-button[type='button'].denomBtn {
-	min-width: 26px;
-	min-height: 28px;
-	margin: 0;
-	padding: 2px 5px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius, 6px);
-	background-color: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.76rem;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-button[type='button'].denomBtn:hover {
-	border-color: var(--color-primary-element);
-	background-color: var(--color-background-hover);
-}
-
-button[type='button'].denomBtnActive,
-button[type='button'].denomBtnActive:hover,
-button[type='button'].denomBtnActive:focus-visible {
-	background-color: var(--color-primary-element);
-	border-color: var(--color-primary-element);
-	color: var(--color-primary-element-text);
-}
-
-button[type='button'].applyCustomBtn {
-	margin: 0 0 0 auto;
+.customTextField {
+	flex: 1 1 auto;
 	min-width: 0;
-	min-height: 28px;
-	padding: 4px 10px;
+}
+
+.inputWithHelp :deep(.input-field),
+.inputWithHelp :deep(.input-field__main-wrapper) {
+	width: 100%;
+	margin: 0;
+}
+
+.helpBtn {
+	flex-shrink: 0;
+}
+
+button[type='button'].quickApplyBtn {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	min-height: 34px;
+	margin: 0;
+	padding: 6px 10px;
 	border: 1px solid var(--color-primary-element);
 	border-radius: var(--border-radius, 6px);
 	background-color: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
-	font-size: 0.78rem;
+	font-size: 0.85rem;
 	font-weight: 600;
 	cursor: pointer;
+}
+
+.examplesBox {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius, 6px);
+	background-color: var(--color-background-dark);
+}
+
+.exampleRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.exampleCategory {
+	font-size: 0.74rem;
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
+	white-space: nowrap;
+}
+
+.examplePills {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 4px;
+}
+
+button[type='button'].examplePill {
+	min-width: 0;
+	min-height: 24px;
+	margin: 0;
+	padding: 2px 7px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-pill, 999px);
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	font-size: 0.74rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+button[type='button'].examplePill:hover {
+	border-color: var(--color-primary-element);
+	background-color: var(--color-background-hover);
 }
 
 .popoverFooter {

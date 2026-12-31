@@ -414,6 +414,18 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 				expect(g.bottom).toBeLessThanOrEqual(metrics.svg.bottom + 1)
 			}
 
+			// Verify layout order: rendered staff above preset buttons above custom input, plus (?) examples toggle
+			const staffBox = await staff.boundingBox()
+			const preset44Box = await popover.locator('[data-test="time-sig-preset-4/4"]').boundingBox()
+			const inputBox = await popover.locator('[data-test="time-sig-quick-input"]').boundingBox()
+			expect(staffBox!.y).toBeLessThan(preset44Box!.y)
+			expect(preset44Box!.y).toBeLessThan(inputBox!.y)
+
+			await popover.locator('[data-test="time-sig-help-btn"]').click()
+			await expect(popover.locator('[data-test="time-sig-examples"]')).toBeVisible()
+			await popover.locator('[data-test="time-sig-help-btn"]').click()
+			await expect(popover.locator('[data-test="time-sig-examples"]')).toBeHidden()
+
 			// Select Main Time Signature: 6/8 (Compound)
 			await popover.locator('[data-test="time-sig-preset-6/8"]').click()
 			await expect(popover).toBeHidden()
