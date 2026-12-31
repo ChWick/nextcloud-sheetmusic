@@ -60,4 +60,130 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 		await expect(page.getByRole('button', { name: 'Lead Sheet' })).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Score' })).toBeVisible()
 	})
+
+	test('converts books to works (only when no song has a work) and works to books', async ({ page }) => {
+		const state = {
+			songs: [
+				{
+					id: 1,
+					title: 'Gute Nacht',
+					books: [{ id: 10, title: 'Winterreise', songNumber: '1' }],
+					works: [],
+				},
+				{
+					id: 2,
+					title: 'Der Hölle Rache',
+					books: [{ id: 11, title: 'Opera Anthology' }],
+					works: [{ id: 20, name: 'Die Zauberflöte', partNumber: '14' }],
+				},
+			],
+			books: [
+				{ id: 10, title: 'Winterreise', publisher: 'Peters' },
+				{ id: 11, title: 'Opera Anthology' },
+			],
+			works: [
+				{ id: 20, name: 'Die Zauberflöte', workType: 'opera', catalogNumber: 'K. 620' },
+			],
+		}
+
+		await page.route('**/api/songs**', async (route) => {
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					ocs: {
+						meta: { status: 'ok', statuscode: 200 },
+						data: { ...state },
+					},
+				}),
+			})
+		})
+
+		await page.route('**/api/entities/*/convert', async (route) => {
+			const url = route.request().url()
+			const match = url.match(/\/api\/entities\/(\d+)\/convert/)
+			const id = Number(match?.[1] ?? 0)
+			const body = route.request().postDataJSON() as {
+				targetType: 'book' | 'work'
+				name?: string
+				title?: string
+				opus?: string
+				publisher?: string
+			}
+
+			if (body.targetType === 'work') {
+				const idx = state.books.findIndex((b) => b.id === id)
+				const [book] = state.books.splice(idx, 1)
+				const nextName = body.name?.trim() || book.title
+				state.works.push({ id: book.id, name: nextName, opus: body.opus } as any)
+				for (const s of state.songs) {
+					const bMatch = s.books.find((b) => b.id === id)
+					if (bMatch) {
+						s.books = s.books.filter((b) => b.id !== id)
+						s.works = [{ id: book.id, name: nextName, partNumber: bMatch.songNumber ?? '' }]
+					}
+				}
+			} else {
+				const idx = state.works.findIndex((w) => w.id === id)
+				const [work] = state.works.splice(idx, 1)
+				const nextTitle = body.title?.trim() || work.name
+				state.books.push({ id: work.id, title: nextTitle, publisher: body.publisher } as any)
+				for (const s of state.songs) {
+					const wMatch = s.works.find((w) => w.id === id)
+					if (wMatch) {
+						s.works = s.works.filter((w) => w.id !== id)
+						s.books.push({ id: work.id, title: nextTitle, songNumber: wMatch.partNumber ?? '' })
+					}
+				}
+			}
+
+			await route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					ocs: {
+						meta: { status: 'ok', statuscode: 200 },
+						data: { ...state },
+					},
+				}),
+			})
+		})
+
+		// Books view: Opera Anthology is blocked (song has work), Winterreise is convertible
+		await page.goto('/#/library/1/books')
+		await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
+
+		const blockedRow = page.locator('main li', { hasText: 'Opera Anthology' })
+		const blockedBtn = blockedRow.locator('[data-test="convert-book-to-work-btn"]')
+		await expect(blockedBtn).toBeDisabled()
+		await expect(blockedBtn).toHaveAttribute('title', /Der Hölle Rache/)
+
+		const cleanRow = page.locator('main li', { hasText: 'Winterreise' })
+		await expect(cleanRow.locator('[data-test="convert-book-to-work-btn"]')).toBeEnabled()
+		await cleanRow.locator('[data-test="convert-book-to-work-btn"]').click()
+
+		const dialog = page.locator('[data-test="convert-entity-dialog"]')
+		await expect(dialog).toBeVisible()
+		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Peters')
+		await expect(dialog.locator('[data-test="convert-metadata-warning"]')).toContainText('Book-specific details above will be cleared')
+		await dialog.locator('[data-test="convert-target-opus-input"]').fill('Op. 89')
+		await dialog.locator('[data-test="convert-entity-confirm-btn"]').click()
+		await expect(dialog).toBeHidden()
+		await expect(cleanRow).toHaveCount(0)
+
+		// Works view: Winterreise now appears with edited Opus; convert Die Zauberflöte to a book
+		await page.goto('/#/library/1/works')
+		await expect(page.getByRole('heading', { name: 'Works' })).toBeVisible()
+		await expect(page.locator('main li', { hasText: 'Winterreise' })).toContainText('Op. 89')
+
+		const workRow = page.locator('main li', { hasText: 'Die Zauberflöte' })
+		await workRow.locator('[data-test="convert-work-to-book-btn"]').click()
+		await expect(dialog).toBeVisible()
+		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Opera')
+		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('K. 620')
+		await dialog.locator('[data-test="convert-target-publisher-input"]').fill('Bärenreiter')
+		await dialog.locator('[data-test="convert-entity-confirm-btn"]').click()
+		await expect(dialog).toBeHidden()
+		await expect(workRow).toHaveCount(0)
+	})
 })
