@@ -880,7 +880,7 @@ describe('EntitiesView.vue', () => {
 		expect(bookMenu.find('[data-test="merge-entity-btn"]').exists()).toBe(true)
 		const bookDeleteAction = bookMenu.find('[data-test="delete-entity-btn"]')
 		expect(bookDeleteAction.exists()).toBe(true)
-		expect(bookDeleteAction.classes().some((c) => c.includes('deleteMenuAction'))).toBe(true)
+		expect(bookDeleteAction.classes()).toContain('sheetmusic-destructive-action')
 
 		vi.mocked(axios.get).mockResolvedValueOnce({
 			data: {
@@ -908,7 +908,7 @@ describe('EntitiesView.vue', () => {
 		expect(workMenu.find('[data-test="merge-entity-btn"]').exists()).toBe(true)
 		const workDeleteAction = workMenu.find('[data-test="delete-entity-btn"]')
 		expect(workDeleteAction.exists()).toBe(true)
-		expect(workDeleteAction.classes().some((c) => c.includes('deleteMenuAction'))).toBe(true)
+		expect(workDeleteAction.classes()).toContain('sheetmusic-destructive-action')
 	})
 
 	it('converts a book to a work only when none of its songs already have a work assigned and sends edited target work details', async () => {

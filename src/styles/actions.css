@@ -1,0 +1,17 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Shared styling for destructive @nextcloud/vue NcActionButton menu items
+ * using Nextcloud's theme error tokens (works across Light, Dark, and High Contrast).
+ */
+
+li.sheetmusic-destructive-action .action-button {
+	color: var(--color-error-text);
+	border-radius: 6px;
+}
+
+li.sheetmusic-destructive-action .action-button:hover,
+li.sheetmusic-destructive-action .action-button:focus-visible {
+	background-color: var(--color-error);
+}

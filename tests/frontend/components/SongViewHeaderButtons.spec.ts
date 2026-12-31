@@ -47,6 +47,7 @@ describe('SongViewHeaderButtons.vue', () => {
 		await actionButtons[0].find('button').trigger('click')
 		expect(wrapper.emitted('openHistory')).toBeTruthy()
 
+		expect(actionButtons[1].classes()).toContain('sheetmusic-destructive-action')
 		await actionButtons[1].find('button').trigger('click')
 		expect(wrapper.emitted('deleteEdit')).toBeTruthy()
 	})
@@ -105,6 +106,7 @@ describe('SongViewHeaderButtons.vue', () => {
 		await actionButtons[3].find('button').trigger('click')
 		expect(wrapper.emitted('duplicate')).toBeTruthy()
 
+		expect(actionButtons[4].classes()).toContain('sheetmusic-destructive-action')
 		await actionButtons[4].find('button').trigger('click')
 		expect(wrapper.emitted('deleteView')).toBeTruthy()
 	})

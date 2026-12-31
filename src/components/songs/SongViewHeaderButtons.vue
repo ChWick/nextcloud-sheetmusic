@@ -25,7 +25,11 @@
         </template>
         {{ t('sheetmusic', 'Song history & revisions') }}
       </NcActionButton>
-      <NcActionButton :close-after-click="true" @click="$emit('deleteEdit')">
+      <NcActionSeparator />
+      <NcActionButton
+        :close-after-click="true"
+        class="sheetmusic-destructive-action"
+        @click="$emit('deleteEdit')">
         <template #icon>
           <DeleteIcon :size="20" />
         </template>
@@ -85,7 +89,12 @@
         </template>
         {{ t('sheetmusic', 'Duplicate song') }}
       </NcActionButton>
-      <NcActionButton v-if="canWrite" :close-after-click="true" @click="$emit('deleteView')">
+      <NcActionSeparator v-if="canWrite && (hasExportablePdf || openSong)" />
+      <NcActionButton
+        v-if="canWrite"
+        :close-after-click="true"
+        class="sheetmusic-destructive-action"
+        @click="$emit('deleteView')">
         <template #icon>
           <DeleteIcon :size="20" />
         </template>
@@ -99,6 +108,7 @@
 import { computed } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import ResponsiveNcButton from '../ResponsiveNcButton.vue'
 import CheckIcon from 'vue-material-design-icons/Check.vue'

@@ -196,7 +196,7 @@
                 <NcActionSeparator />
                 <NcActionButton
                   :close-after-click="true"
-                  :class="$style.deleteMenuAction"
+                  class="sheetmusic-destructive-action"
                   data-test="delete-entity-btn"
                   @click="openDeleteDialog(entity)">
                   <template #icon>
@@ -1085,14 +1085,6 @@ function handleEntityMerged(newLibraryData?: LibraryData) {
 .deleteButton,
 .actionButton {
   flex-shrink: 0;
-}
-li.deleteMenuAction :global(.action-button) {
-  color: var(--color-error-text);
-  border-radius: 6px;
-}
-li.deleteMenuAction :global(.action-button:hover),
-li.deleteMenuAction :global(.action-button:focus-visible) {
-  background-color: var(--color-error);
 }
 .editFieldWrapper {
   flex: 1;

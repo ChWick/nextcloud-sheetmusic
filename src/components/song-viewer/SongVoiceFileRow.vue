@@ -242,6 +242,7 @@ const resolvedBookmarks = computed(() =>
 				<NcActionButton
 					v-if="canWrite"
 					:close-after-click="true"
+					class="sheetmusic-destructive-action"
 					:data-test="`delete-file-btn-${file.id}`"
 					@click="emit('delete-file')">
 					<template #icon><DeleteOutlineIcon :size="20" /></template>
