@@ -7,7 +7,7 @@
  *   NC_BASE_URL=http://localhost npx playwright test tests/e2e/book-work-conversion.live.spec.ts --project=chromium
  */
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const NC_BASE_URL = process.env.NC_BASE_URL || 'http://localhost'
 const NC_USER = process.env.NC_USER || 'admin'
@@ -47,6 +47,14 @@ async function discoverWritableLibraryId(page: Page): Promise<number> {
 	const writable = libraries.filter((l) => l.canWrite !== false)
 	expect(writable.length).toBeGreaterThan(0)
 	return (writable.find((l) => l.path === '/SheetMusicTest') ?? writable[0]).id
+}
+
+async function openRowActionsMenu(row: Locator): Promise<void> {
+	await row.locator('[data-test="entity-actions-menu"] button').first().click()
+}
+
+function visibleMenuAction(page: Page, testId: string): Locator {
+	return page.locator(`[data-test="${testId}"]`).filter({ visible: true })
 }
 
 test.describe('Book <-> Work conversion (live Nextcloud)', () => {
@@ -143,9 +151,10 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 
 			const blockedRow = page.locator('main li', { hasText: blockedBookTitle })
 			await expect(blockedRow).toBeVisible()
-			const blockedConvertBtn = blockedRow.locator('[data-test="convert-book-to-work-btn"]')
-			await expect(blockedConvertBtn).toBeEnabled()
-			await expect(blockedConvertBtn).toHaveAttribute('title', /1 song already has a work assigned/)
+			await openRowActionsMenu(blockedRow)
+			const blockedConvertBtn = visibleMenuAction(page, 'convert-book-to-work-btn')
+			await expect(blockedConvertBtn).toBeVisible()
+			await expect(blockedConvertBtn).toContainText(/1 song already has a work assigned/)
 
 			// Clicking Convert on blockedBook opens dialog listing the conflicting song & work, with confirm disabled until overwrite is selected
 			await blockedConvertBtn.click()
@@ -160,8 +169,9 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 
 			const cleanRow = page.locator('main li', { hasText: cleanBookTitle })
 			await expect(cleanRow).toBeVisible()
-			const cleanConvertBtn = cleanRow.locator('[data-test="convert-book-to-work-btn"]')
-			await expect(cleanConvertBtn).toBeEnabled()
+			await openRowActionsMenu(cleanRow)
+			const cleanConvertBtn = visibleMenuAction(page, 'convert-book-to-work-btn')
+			await expect(cleanConvertBtn).toBeVisible()
 
 			// 4. Convert cleanBook -> work via UI dialog, verifying source book info & editing target work metadata
 			await cleanConvertBtn.click()
@@ -199,7 +209,8 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 			expect(cleanSong1?.works[0]?.catalogNumber).toBe('D. 911')
 
 			// 6. Convert work -> book via UI dialog, verifying source work info & editing target book metadata
-			await convertedWorkRow.locator('[data-test="convert-work-to-book-btn"]').click()
+			await openRowActionsMenu(convertedWorkRow)
+			await visibleMenuAction(page, 'convert-work-to-book-btn').click()
 			await expect(dialog).toBeVisible()
 			await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Op. 89')
 			await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('D. 911')
@@ -326,7 +337,8 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 
 			const workRow = page.locator('main li', { hasText: workToConvertName })
 			await expect(workRow).toBeVisible()
-			await workRow.locator('[data-test="convert-work-to-book-btn"]').click()
+			await openRowActionsMenu(workRow)
+			await visibleMenuAction(page, 'convert-work-to-book-btn').click()
 
 			const dialog = page.locator('[data-test="convert-entity-dialog"]')
 			await expect(dialog).toBeVisible()
@@ -357,7 +369,8 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 
 			const dupRow = page.locator('main li', { hasText: duplicateName })
 			await expect(dupRow).toBeVisible()
-			await dupRow.locator('[data-test="convert-book-to-work-btn"]').click()
+			await openRowActionsMenu(dupRow)
+			await visibleMenuAction(page, 'convert-book-to-work-btn').click()
 			await expect(dialog).toBeVisible()
 			await dialog.locator('[data-test="convert-entity-confirm-btn"]').click()
 			await expect(dialog.locator('[data-test="convert-entity-error"]')).toContainText('already exists', { timeout: 15000 })
@@ -370,7 +383,8 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 			// 3. Empty book (0 songs) converts to Work cleanly
 			const emptyRow = page.locator('main li', { hasText: emptyBookTitle })
 			await expect(emptyRow).toBeVisible()
-			await emptyRow.locator('[data-test="convert-book-to-work-btn"]').click()
+			await openRowActionsMenu(emptyRow)
+			await visibleMenuAction(page, 'convert-book-to-work-btn').click()
 			await expect(dialog).toBeVisible()
 			await expect(dialog).toContainText('No songs are currently linked to this book.')
 			await dialog.locator('[data-test="convert-entity-confirm-btn"]').click()
@@ -546,7 +560,8 @@ test.describe('Book <-> Work conversion (live Nextcloud)', () => {
 
 			const bookRow = page.locator('main li', { hasText: bookTitle })
 			await expect(bookRow).toBeVisible()
-			await bookRow.locator('[data-test="convert-book-to-work-btn"]').click()
+			await openRowActionsMenu(bookRow)
+			await visibleMenuAction(page, 'convert-book-to-work-btn').click()
 
 			const dialog = page.locator('[data-test="convert-entity-dialog"]')
 			await expect(dialog).toBeVisible()

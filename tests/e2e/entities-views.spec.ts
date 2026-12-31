@@ -149,14 +149,16 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 			})
 		})
 
-		// Books view: Opera Anthology has a conflicting song -> button is still clickable and shows conflicts in dialog
+		// Books view: Opera Anthology has a conflicting song -> ellipsis menu convert item is clickable and shows conflicts in dialog
 		await page.goto('/#/library/1/books')
 		await expect(page.getByRole('heading', { name: 'Books' })).toBeVisible()
 
 		const blockedRow = page.locator('main li', { hasText: 'Opera Anthology' })
-		const blockedBtn = blockedRow.locator('[data-test="convert-book-to-work-btn"]')
-		await expect(blockedBtn).toBeEnabled()
-		await expect(blockedBtn).toHaveAttribute('title', /1 song already has a work assigned/)
+		await expect(blockedRow.locator('[data-test="edit-book-meta-btn"]')).toBeVisible()
+		await blockedRow.locator('[data-test="entity-actions-menu"] button').first().click()
+		const blockedBtn = page.locator('[data-test="convert-book-to-work-btn"]').filter({ visible: true })
+		await expect(blockedBtn).toBeVisible()
+		await expect(blockedBtn).toContainText(/1 song already has a work assigned/)
 		await blockedBtn.click()
 
 		const dialog = page.locator('[data-test="convert-entity-dialog"]')
@@ -170,8 +172,10 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 		await expect(dialog).toBeHidden()
 
 		const cleanRow = page.locator('main li', { hasText: 'Winterreise' })
-		await expect(cleanRow.locator('[data-test="convert-book-to-work-btn"]')).toBeEnabled()
-		await cleanRow.locator('[data-test="convert-book-to-work-btn"]').click()
+		await cleanRow.locator('[data-test="entity-actions-menu"] button').first().click()
+		const cleanConvertBtn = page.locator('[data-test="convert-book-to-work-btn"]').filter({ visible: true })
+		await expect(cleanConvertBtn).toBeVisible()
+		await cleanConvertBtn.click()
 
 		await expect(dialog).toBeVisible()
 		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Peters')
@@ -187,7 +191,9 @@ test.describe('Entities Views (Composers, Books, Collections, Artists)', () => {
 		await expect(page.locator('main li', { hasText: 'Winterreise' })).toContainText('Op. 89')
 
 		const workRow = page.locator('main li', { hasText: 'Die Zauberflöte' })
-		await workRow.locator('[data-test="convert-work-to-book-btn"]').click()
+		await expect(workRow.locator('[data-test="edit-work-meta-btn"]')).toBeVisible()
+		await workRow.locator('[data-test="entity-actions-menu"] button').first().click()
+		await page.locator('[data-test="convert-work-to-book-btn"]').filter({ visible: true }).click()
 		await expect(dialog).toBeVisible()
 		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('Opera')
 		await expect(dialog.locator('[data-test="convert-source-info"]')).toContainText('K. 620')

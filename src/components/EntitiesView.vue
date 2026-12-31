@@ -109,9 +109,9 @@
                 </template>
               </NcButton>
             </template>
-            <template v-else>
+            <template v-else-if="isBookEntity || isWorkEntity">
               <NcButton
-                v-if="entityType === 'books'"
+                v-if="isBookEntity"
                 :class="$style.actionButton"
                 :aria-label="t('sheetmusic', 'Edit book details')"
                 :title="t('sheetmusic', 'Edit book details')"
@@ -119,50 +119,6 @@
                 @click="openBookMetaDialog(entity)">
                 <template #icon>
                   <PencilIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                v-if="entityType === 'books'"
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Duplicate as new version')"
-                :title="t('sheetmusic', 'Duplicate as new version')"
-                data-test="duplicate-book-version-btn"
-                @click="openDuplicateBookDialog(entity)">
-                <template #icon>
-                  <ContentCopyIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                v-if="isBookEntity"
-                :class="$style.actionButton"
-                :aria-label="convertButtonTitle(entity)"
-                :title="convertButtonTitle(entity)"
-                data-test="convert-book-to-work-btn"
-                @click="openConvertDialog(entity)">
-                <template #icon>
-                  <SwapHorizontalIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                v-if="isVoiceEntity"
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Edit part variant')"
-                :title="t('sheetmusic', 'Edit part variant')"
-                data-test="edit-voice-variant-btn"
-                @click="openVoiceVariantDialog(entity)">
-                <template #icon>
-                  <PencilIcon :size="20" />
-                </template>
-              </NcButton>
-              <NcButton
-                v-if="isWorkEntity"
-                :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Add song to this work')"
-                :title="t('sheetmusic', 'Add song to this work')"
-                data-test="add-song-to-work-btn"
-                @click="addSongToWork(entity)">
-                <template #icon>
-                  <PlusIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
@@ -176,15 +132,90 @@
                   <PencilIcon :size="20" />
                 </template>
               </NcButton>
+              <NcActions
+                :aria-label="t('sheetmusic', 'More actions')"
+                data-test="entity-actions-menu">
+                <NcActionButton
+                  v-if="isBookEntity"
+                  :close-after-click="true"
+                  data-test="duplicate-book-version-btn"
+                  @click="openDuplicateBookDialog(entity)">
+                  <template #icon>
+                    <ContentCopyIcon :size="20" />
+                  </template>
+                  {{ t('sheetmusic', 'Duplicate as new version') }}
+                </NcActionButton>
+                <NcActionButton
+                  v-if="isWorkEntity"
+                  :close-after-click="true"
+                  data-test="add-song-to-work-btn"
+                  @click="addSongToWork(entity)">
+                  <template #icon>
+                    <PlusIcon :size="20" />
+                  </template>
+                  {{ t('sheetmusic', 'Add song to this work') }}
+                </NcActionButton>
+                <NcActionButton
+                  v-if="isBookEntity"
+                  :close-after-click="true"
+                  :title="convertButtonTitle(entity)"
+                  data-test="convert-book-to-work-btn"
+                  @click="openConvertDialog(entity)">
+                  <template #icon>
+                    <SwapHorizontalIcon :size="20" />
+                  </template>
+                  {{ convertButtonTitle(entity) }}
+                </NcActionButton>
+                <NcActionButton
+                  v-if="isWorkEntity"
+                  :close-after-click="true"
+                  data-test="convert-work-to-book-btn"
+                  @click="openConvertDialog(entity)">
+                  <template #icon>
+                    <SwapHorizontalIcon :size="20" />
+                  </template>
+                  {{ t('sheetmusic', 'Convert to book') }}
+                </NcActionButton>
+                <NcActionButton
+                  :close-after-click="true"
+                  data-test="rename-entity-btn"
+                  @click="startEditEntity(entity)">
+                  <template #icon>
+                    <FormTextboxIcon :size="20" />
+                  </template>
+                  {{ t('sheetmusic', 'Rename {entity}', { entity: config.singular }, { escape: false }) }}
+                </NcActionButton>
+                <NcActionButton
+                  :close-after-click="true"
+                  data-test="merge-entity-btn"
+                  @click="openMergeDialog(entity)">
+                  <template #icon>
+                    <MergeIcon :size="20" />
+                  </template>
+                  {{ t('sheetmusic', 'Merge {entity}', { entity: config.singular }, { escape: false }) }}
+                </NcActionButton>
+                <NcActionSeparator />
+                <NcActionButton
+                  :close-after-click="true"
+                  data-test="delete-entity-btn"
+                  @click="openDeleteDialog(entity)">
+                  <template #icon>
+                    <DeleteIcon :size="20" />
+                  </template>
+                  {{ t('sheetmusic', 'Delete {entity}', { entity: config.singular }, { escape: false }) }}
+                </NcActionButton>
+              </NcActions>
+            </template>
+            <template v-else>
               <NcButton
-                v-if="isWorkEntity"
+                v-if="isVoiceEntity"
                 :class="$style.actionButton"
-                :aria-label="t('sheetmusic', 'Convert to book')"
-                :title="t('sheetmusic', 'Convert to book')"
-                data-test="convert-work-to-book-btn"
-                @click="openConvertDialog(entity)">
+                :aria-label="t('sheetmusic', 'Edit part variant')"
+                :title="t('sheetmusic', 'Edit part variant')"
+                data-test="edit-voice-variant-btn"
+                @click="openVoiceVariantDialog(entity)">
                 <template #icon>
-                  <SwapHorizontalIcon :size="20" />
+                  <PencilIcon :size="20" />
                 </template>
               </NcButton>
               <NcButton
@@ -323,6 +354,9 @@ import { translate as t } from '@nextcloud/l10n'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { loadState } from '@nextcloud/initial-state'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CheckIcon from 'vue-material-design-icons/Check.vue'

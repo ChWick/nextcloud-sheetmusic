@@ -499,10 +499,13 @@ describe('EntitiesView.vue', () => {
 
 		const wrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 3, entityType: 'works', canWrite: true },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		await wrapper.find('button[aria-label="Rename work"]').trigger('click')
+		const renameAction = wrapper.find('[data-test="entity-actions-menu"] [data-test="rename-entity-btn"]')
+		expect(renameAction.exists()).toBe(true)
+		await (renameAction.element.tagName === 'BUTTON' ? renameAction : renameAction.find('button')).trigger('click')
 		await wrapper.vm.$nextTick()
 		await wrapper.find('input[aria-label="Rename work"]').setValue('Early Baroque')
 		await wrapper.find('button[aria-label="Save work"]').trigger('click')
@@ -549,10 +552,12 @@ describe('EntitiesView.vue', () => {
 
 		const wrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		await wrapper.findAll('button[aria-label="Rename book"]')[0].trigger('click')
+		const renameAction = wrapper.findAll('[data-test="entity-actions-menu"] [data-test="rename-entity-btn"]')[0]
+		await (renameAction.element.tagName === 'BUTTON' ? renameAction : renameAction.find('button')).trigger('click')
 		await wrapper.vm.$nextTick()
 		await wrapper.find('input[aria-label="Rename book"]').setValue('Real Book 2')
 		await wrapper.find('button[aria-label="Save book"]').trigger('click')
@@ -828,7 +833,7 @@ describe('EntitiesView.vue', () => {
 
 		const wrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
-			global: { stubs: { teleport: true } },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
@@ -837,13 +842,69 @@ describe('EntitiesView.vue', () => {
 		await wrapper.vm.$nextTick()
 		expect(wrapper.find('[data-test="work-meta-dialog"]').exists()).toBe(true)
 
-		// Clicking "Add song to this work" pushes new-song route with workId query
-		await wrapper.find('[data-test="add-song-to-work-btn"]').trigger('click')
+		// Clicking "Add song to this work" inside the ellipsis menu pushes new-song route with workId query
+		const addSongAction = wrapper.find('[data-test="entity-actions-menu"] [data-test="add-song-to-work-btn"]')
+		expect(addSongAction.exists()).toBe(true)
+		await (addSongAction.element.tagName === 'BUTTON' ? addSongAction : addSongAction.find('button')).trigger('click')
 		expect(mockRouter.push).toHaveBeenCalledWith({
 			name: 'LibraryView',
 			params: { library: 1, view: 'new-song' },
 			query: { workId: '30' },
 		})
+	})
+
+	it('groups secondary Book and Work row actions into an ellipsis NcActions menu alongside the primary Edit button', async () => {
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						books: [{ id: 10, title: 'Real Book' }],
+					},
+				},
+			},
+		})
+		const booksWrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		const bookRow = booksWrapper.find('li')
+		expect(bookRow.find('[data-test="edit-book-meta-btn"]').exists()).toBe(true)
+		const bookMenu = bookRow.find('[data-test="entity-actions-menu"]')
+		expect(bookMenu.exists()).toBe(true)
+		expect(bookMenu.find('[data-test="duplicate-book-version-btn"]').exists()).toBe(true)
+		expect(bookMenu.find('[data-test="convert-book-to-work-btn"]').exists()).toBe(true)
+		expect(bookMenu.find('[data-test="rename-entity-btn"]').exists()).toBe(true)
+		expect(bookMenu.find('[data-test="merge-entity-btn"]').exists()).toBe(true)
+		expect(bookMenu.find('[data-test="delete-entity-btn"]').exists()).toBe(true)
+
+		vi.mocked(axios.get).mockResolvedValueOnce({
+			data: {
+				ocs: {
+					data: {
+						songs: [],
+						works: [{ id: 20, name: 'Winterreise' }],
+					},
+				},
+			},
+		})
+		const worksWrapper = mount(EntitiesView, {
+			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
+		})
+		await new Promise((r) => setTimeout(r, 10))
+
+		const workRow = worksWrapper.find('li')
+		expect(workRow.find('[data-test="edit-work-meta-btn"]').exists()).toBe(true)
+		const workMenu = workRow.find('[data-test="entity-actions-menu"]')
+		expect(workMenu.exists()).toBe(true)
+		expect(workMenu.find('[data-test="add-song-to-work-btn"]').exists()).toBe(true)
+		expect(workMenu.find('[data-test="convert-work-to-book-btn"]').exists()).toBe(true)
+		expect(workMenu.find('[data-test="rename-entity-btn"]').exists()).toBe(true)
+		expect(workMenu.find('[data-test="merge-entity-btn"]').exists()).toBe(true)
+		expect(workMenu.find('[data-test="delete-entity-btn"]').exists()).toBe(true)
 	})
 
 	it('converts a book to a work only when none of its songs already have a work assigned and sends edited target work details', async () => {
@@ -908,21 +969,23 @@ describe('EntitiesView.vue', () => {
 
 		const wrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
-			global: { stubs: { teleport: true } },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		const convertBtns = wrapper.findAll('[data-test="convert-book-to-work-btn"]')
-		expect(convertBtns).toHaveLength(2)
+		const convertActions = wrapper.findAll('[data-test="entity-actions-menu"] [data-test="convert-book-to-work-btn"]')
+		expect(convertActions).toHaveLength(2)
+		const convertBtn0 = convertActions[0].element.tagName === 'BUTTON' ? convertActions[0] : convertActions[0].find('button')
+		const convertBtn1 = convertActions[1].element.tagName === 'BUTTON' ? convertActions[1] : convertActions[1].find('button')
 
 		// First book (Winterreise) has no song with a work -> enabled
-		expect(convertBtns[0].attributes('disabled')).toBeUndefined()
+		expect(convertBtn0.attributes('disabled')).toBeUndefined()
 		// Second book (Opera Anthology) is ALSO clickable so the dialog can display & resolve conflicts
-		expect(convertBtns[1].attributes('disabled')).toBeUndefined()
-		expect(convertBtns[1].attributes('title')).toContain('1 song already has a work assigned')
+		expect(convertBtn1.attributes('disabled')).toBeUndefined()
+		expect(convertActions[1].attributes('title') ?? convertBtn1.attributes('title')).toContain('1 song already has a work assigned')
 
 		// Convert Winterreise to a work, verifying source info & editing target work details
-		await convertBtns[0].trigger('click')
+		await convertBtn0.trigger('click')
 		await wrapper.vm.$nextTick()
 		expect(wrapper.find('[data-test="convert-entity-dialog"]').exists()).toBe(true)
 		expect(wrapper.find('[data-test="convert-source-info"]').text()).toContain('Peters')
@@ -1000,12 +1063,13 @@ describe('EntitiesView.vue', () => {
 
 		const wrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'works', canWrite: true },
-			global: { stubs: { teleport: true } },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		const convertBtn = wrapper.find('[data-test="convert-work-to-book-btn"]')
-		expect(convertBtn.exists()).toBe(true)
+		const convertAction = wrapper.find('[data-test="entity-actions-menu"] [data-test="convert-work-to-book-btn"]')
+		expect(convertAction.exists()).toBe(true)
+		const convertBtn = convertAction.element.tagName === 'BUTTON' ? convertAction : convertAction.find('button')
 		expect(convertBtn.attributes('disabled')).toBeUndefined()
 
 		await convertBtn.trigger('click')
@@ -1063,11 +1127,12 @@ describe('EntitiesView.vue', () => {
 
 		const wrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
-			global: { stubs: { teleport: true } },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		await wrapper.find('[data-test="convert-book-to-work-btn"]').trigger('click')
+		const convertAction = wrapper.find('[data-test="entity-actions-menu"] [data-test="convert-book-to-work-btn"]')
+		await (convertAction.element.tagName === 'BUTTON' ? convertAction : convertAction.find('button')).trigger('click')
 		await wrapper.vm.$nextTick()
 		await wrapper.find('[data-test="convert-entity-confirm-btn"]').trigger('click')
 		await new Promise((r) => setTimeout(r, 15))
@@ -1108,13 +1173,14 @@ describe('EntitiesView.vue', () => {
 
 		const booksWrapper = mount(EntitiesView, {
 			props: { selectedLibrary: 1, entityType: 'books', canWrite: true },
-			global: { stubs: { teleport: true } },
+			global: { stubs: { teleport: true, NcPopover: { template: '<div><slot /></div>' } } },
 		})
 		await new Promise((r) => setTimeout(r, 10))
 
-		const btn = booksWrapper.find('[data-test="convert-book-to-work-btn"]')
+		const action = booksWrapper.find('[data-test="entity-actions-menu"] [data-test="convert-book-to-work-btn"]')
+		const btn = action.element.tagName === 'BUTTON' ? action : action.find('button')
 		expect(btn.attributes('disabled')).toBeUndefined()
-		expect(btn.attributes('title')).toBe('Convert to work (2 songs already have a work assigned)')
+		expect(action.attributes('title') ?? btn.attributes('title')).toBe('Convert to work (2 songs already have a work assigned)')
 
 		// Clicking opens ConvertEntityDialog showing both conflicts and allows jumping to a song or overwriting all
 		await btn.trigger('click')
