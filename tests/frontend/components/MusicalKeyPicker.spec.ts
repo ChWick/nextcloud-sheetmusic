@@ -135,13 +135,19 @@ describe('MusicalKeyPicker.vue', () => {
 		await wrapper.vm.$nextTick()
 		expect(document.body.querySelector('[data-test="key-picker-popover"]')).toBeNull()
 
-		// Reopen and enter custom label
+		// Reopen, toggle (?) examples in Nextcloud NcPopover overlay, click Atonal example, and apply
 		await wrapper.find('[data-test="key-picker-trigger"]').trigger('click')
 		const popover = document.body.querySelector('[data-test="key-picker-popover"]') as HTMLElement
-		const quickInput = popover.querySelector<HTMLInputElement>('[data-test="key-picker-quick-input"] input, input[data-test="key-picker-quick-input"]')!
-		quickInput.value = 'Atonal'
-		quickInput.dispatchEvent(new Event('input', { bubbles: true }))
+		popover.querySelector<HTMLButtonElement>('[data-test="key-picker-help-btn"]')!.click()
+		await new Promise((resolve) => setTimeout(resolve, 50))
 		await wrapper.vm.$nextTick()
+		const examplesOverlay = document.body.querySelector('[data-test="key-picker-examples"]') as HTMLElement | null
+		expect(examplesOverlay).not.toBeNull()
+
+		examplesOverlay!.querySelector<HTMLButtonElement>('[data-test="key-picker-example-Atonal"]')!.click()
+		await wrapper.vm.$nextTick()
+		const quickInput = popover.querySelector<HTMLInputElement>('[data-test="key-picker-quick-input"] input, input[data-test="key-picker-quick-input"]')!
+		expect(quickInput.value).toBe('Atonal')
 
 		popover.querySelector<HTMLButtonElement>('[data-test="key-picker-quick-apply"]')!.click()
 		await wrapper.vm.$nextTick()

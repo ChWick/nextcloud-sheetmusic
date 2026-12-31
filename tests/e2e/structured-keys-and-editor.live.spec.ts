@@ -190,6 +190,25 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			await expect(popover).toBeVisible()
 			await expectValidStaffGeometry(popover, 0)
 
+			// Verify layout order: rendered staff above mode presets above custom input, plus (?) NcPopover overlay staying inside viewport
+			const keyStaffBox = await popover.locator('[data-test="key-signature-staff"]').boundingBox()
+			const keyModeBox = await popover.locator('[data-test="key-mode-major"]').boundingBox()
+			const keyInputBox = await popover.locator('[data-test="key-picker-quick-input"]').boundingBox()
+			expect(keyStaffBox!.y).toBeLessThan(keyModeBox!.y)
+			expect(keyModeBox!.y).toBeLessThan(keyInputBox!.y)
+			await popover.locator('[data-test="key-picker-help-btn"]').click()
+			const keyExamples = page.locator('[data-test="key-picker-examples"]')
+			await expect(keyExamples).toBeVisible()
+			const vp = page.viewportSize()!
+			const keyExBox = await keyExamples.boundingBox()
+			const keyPopAfterEx = await popover.boundingBox()
+			expect(keyExBox!.y).toBeGreaterThanOrEqual(0)
+			expect(keyExBox!.y + keyExBox!.height).toBeLessThanOrEqual(vp.height)
+			expect(keyPopAfterEx!.y).toBeGreaterThanOrEqual(0)
+			expect(keyPopAfterEx!.y + keyPopAfterEx!.height).toBeLessThanOrEqual(vp.height)
+			await popover.locator('[data-test="key-picker-help-btn"]').click()
+			await expect(keyExamples).toBeHidden()
+
 			// Verify notation buttons stay single-line and all 8 sharp buttons fit inside popover without clipping
 			const popBox = await popover.boundingBox()
 			expect(popBox).not.toBeNull()
@@ -414,7 +433,7 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 				expect(g.bottom).toBeLessThanOrEqual(metrics.svg.bottom + 1)
 			}
 
-			// Verify layout order: rendered staff above preset buttons above custom input, plus (?) examples toggle
+			// Verify layout order: rendered staff above preset buttons above custom input, plus (?) NcPopover overlay staying inside viewport
 			const staffBox = await staff.boundingBox()
 			const preset44Box = await popover.locator('[data-test="time-sig-preset-4/4"]').boundingBox()
 			const inputBox = await popover.locator('[data-test="time-sig-quick-input"]').boundingBox()
@@ -422,9 +441,17 @@ test.describe('Structured Musical Keys & Song Editor live E2E (no mocks)', () =>
 			expect(preset44Box!.y).toBeLessThan(inputBox!.y)
 
 			await popover.locator('[data-test="time-sig-help-btn"]').click()
-			await expect(popover.locator('[data-test="time-sig-examples"]')).toBeVisible()
+			const sigExamples = page.locator('[data-test="time-sig-examples"]')
+			await expect(sigExamples).toBeVisible()
+			const sigVp = page.viewportSize()!
+			const sigExBox = await sigExamples.boundingBox()
+			const sigPopAfterEx = await popover.boundingBox()
+			expect(sigExBox!.y).toBeGreaterThanOrEqual(0)
+			expect(sigExBox!.y + sigExBox!.height).toBeLessThanOrEqual(sigVp.height)
+			expect(sigPopAfterEx!.y).toBeGreaterThanOrEqual(0)
+			expect(sigPopAfterEx!.y + sigPopAfterEx!.height).toBeLessThanOrEqual(sigVp.height)
 			await popover.locator('[data-test="time-sig-help-btn"]').click()
-			await expect(popover.locator('[data-test="time-sig-examples"]')).toBeHidden()
+			await expect(sigExamples).toBeHidden()
 
 			// Select Main Time Signature: 6/8 (Compound)
 			await popover.locator('[data-test="time-sig-preset-6/8"]').click()

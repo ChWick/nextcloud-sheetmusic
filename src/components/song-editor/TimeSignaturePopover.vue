@@ -5,10 +5,7 @@
  */
 
 import { translate as t } from '@nextcloud/l10n'
-import NcButton from '@nextcloud/vue/components/NcButton'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { computed, ref, watch } from 'vue'
-import HelpCircleOutlineIcon from 'vue-material-design-icons/HelpCircleOutline.vue'
 import {
 	TIME_SIG_COMMON_PRESETS,
 	TIME_SIG_EXTENDED_PRESETS,
@@ -18,6 +15,7 @@ import {
 	type StructuredTimeSignature,
 } from '../../utils/time-signature'
 import type { StructuredPickerTarget } from './StructuredAttributePickerShell.vue'
+import StructuredQuickInput, { type QuickInputExampleGroup } from './StructuredQuickInput.vue'
 import TimeSignatureStaffSvg from './TimeSignatureStaffSvg.vue'
 
 const props = withDefaults(defineProps<{
@@ -45,7 +43,6 @@ function initialCustomQuery(sig?: StructuredTimeSignature | null): string {
 }
 
 const quickQuery = ref(initialCustomQuery(props.selectedSignature))
-const showExamples = ref(false)
 const previewSignature = ref<StructuredTimeSignature>(
 	props.selectedSignature ?? { numerator: 4, denominator: 4, symbol: '', customLabel: '', canonicalName: '4/4' },
 )
@@ -65,7 +62,7 @@ const popoverTitle = computed(() => {
 	return t('sheetmusic', 'Select time signature')
 })
 
-const meterExamples = computed(() => [
+const meterExamples = computed<QuickInputExampleGroup[]>(() => [
 	{ category: t('sheetmusic', 'Standard'), samples: ['7/4', '11/8', '3/16'] },
 	{ category: t('sheetmusic', 'Additive'), samples: ['3+2/8', '3+2+2/8'] },
 	{ category: t('sheetmusic', 'Combined'), samples: ['3/2 + 2/2', '3/4 + 6/8'] },
@@ -77,6 +74,12 @@ const parsedQuickInput = computed<StructuredTimeSignature | null>(() => {
 	return trimmed ? parseTimeSignatureStructured(trimmed) : null
 })
 
+const quickApplyLabel = computed(() =>
+	parsedQuickInput.value
+		? t('sheetmusic', 'Apply: {sig}', { sig: formatTimeSignature(parsedQuickInput.value) }, { escape: false })
+		: '',
+)
+
 watch(parsedQuickInput, (parsed) => {
 	if (parsed) {
 		previewSignature.value = parsed
@@ -85,10 +88,6 @@ watch(parsedQuickInput, (parsed) => {
 
 function applyQuickInput() {
 	if (parsedQuickInput.value) emit('select', parsedQuickInput.value)
-}
-
-function useExample(sample: string) {
-	quickQuery.value = sample
 }
 
 function isPresetSelected(preset: StructuredTimeSignature): boolean {
@@ -148,64 +147,19 @@ function resetPreview() {
 			</div>
 		</div>
 
-		<div :class="$style.customInputBlock">
-			<div :class="$style.inputWithHelp">
-				<NcTextField
-					v-model="quickQuery"
-					:class="$style.customTextField"
-					:label="t('sheetmusic', 'Custom meter')"
-					:placeholder="t('sheetmusic', 'e.g. 7/4, 3+2/8, 3/2 + 2/2')"
-					data-test="time-sig-quick-input"
-					@keyup.enter="applyQuickInput" />
-				<NcButton
-					type="button"
-					variant="tertiary"
-					:class="$style.helpBtn"
-					:aria-expanded="showExamples"
-					:aria-label="t('sheetmusic', 'Show meter examples')"
-					:title="t('sheetmusic', 'Show meter examples')"
-					data-test="time-sig-help-btn"
-					@click.stop="showExamples = !showExamples">
-					<template #icon>
-						<HelpCircleOutlineIcon :size="20" />
-					</template>
-				</NcButton>
-			</div>
-
-			<button
-				v-if="parsedQuickInput"
-				type="button"
-				:class="$style.quickApplyBtn"
-				data-test="time-sig-quick-apply"
-				@click="applyQuickInput">
-				<span>
-					{{ t('sheetmusic', 'Apply: {sig}', { sig: formatTimeSignature(parsedQuickInput) }, { escape: false }) }}
-				</span>
-			</button>
-
-			<div
-				v-if="showExamples"
-				:class="$style.examplesBox"
-				data-test="time-sig-examples">
-				<div
-					v-for="group in meterExamples"
-					:key="group.category"
-					:class="$style.exampleRow">
-					<span :class="$style.exampleCategory">{{ group.category }}</span>
-					<div :class="$style.examplePills">
-						<button
-							v-for="sample in group.samples"
-							:key="sample"
-							type="button"
-							:class="$style.examplePill"
-							:data-test="`time-sig-example-${sample}`"
-							@click="useExample(sample)">
-							{{ sample }}
-						</button>
-					</div>
-				</div>
-			</div>
-		</div>
+		<StructuredQuickInput
+			v-model="quickQuery"
+			:label="t('sheetmusic', 'Custom meter')"
+			:placeholder="t('sheetmusic', 'e.g. 7/4, 3+2/8, 3/2 + 2/2')"
+			:help-label="t('sheetmusic', 'Show meter examples')"
+			:apply-label="quickApplyLabel"
+			:examples="meterExamples"
+			input-test-id="time-sig-quick-input"
+			apply-test-id="time-sig-quick-apply"
+			help-test-id="time-sig-help-btn"
+			examples-test-id="time-sig-examples"
+			example-prefix="time-sig-example"
+			@apply="applyQuickInput" />
 
 		<div v-if="target === 'edit-secondary'" :class="$style.popoverFooter">
 			<button
@@ -296,101 +250,6 @@ button[type='button'].presetBtnActive:focus-visible {
 	font-size: 0.66rem;
 	font-weight: 500;
 	opacity: 0.8;
-}
-
-.customInputBlock {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-.inputWithHelp {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-}
-
-.customTextField {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.inputWithHelp :deep(.input-field),
-.inputWithHelp :deep(.input-field__main-wrapper) {
-	width: 100%;
-	margin: 0;
-}
-
-.helpBtn {
-	flex-shrink: 0;
-}
-
-button[type='button'].quickApplyBtn {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	width: 100%;
-	min-height: 34px;
-	margin: 0;
-	padding: 6px 10px;
-	border: 1px solid var(--color-primary-element);
-	border-radius: var(--border-radius, 6px);
-	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-light-text, var(--color-main-text));
-	font-size: 0.85rem;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.examplesBox {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 8px 10px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius, 6px);
-	background-color: var(--color-background-dark);
-}
-
-.exampleRow {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-}
-
-.exampleCategory {
-	font-size: 0.74rem;
-	font-weight: 600;
-	color: var(--color-text-maxcontrast);
-	white-space: nowrap;
-}
-
-.examplePills {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 4px;
-}
-
-button[type='button'].examplePill {
-	min-width: 0;
-	min-height: 24px;
-	margin: 0;
-	padding: 2px 7px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--border-radius-pill, 999px);
-	background-color: var(--color-main-background);
-	color: var(--color-main-text);
-	font-size: 0.74rem;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-button[type='button'].examplePill:hover {
-	border-color: var(--color-primary-element);
-	background-color: var(--color-background-hover);
 }
 
 .popoverFooter {

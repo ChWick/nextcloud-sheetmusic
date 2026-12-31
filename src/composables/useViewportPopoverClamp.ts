@@ -86,18 +86,39 @@ export function useViewportPopoverClamp(
 		clampState.value = computeClampedPopoverBounds(anchorRef.value, popoverRef.value, margin, gap)
 	}
 
+	let resizeObserver: ResizeObserver | null = null
+
+	function stopObservingPopover() {
+		resizeObserver?.disconnect()
+		resizeObserver = null
+	}
+
+	function observePopover() {
+		stopObservingPopover()
+		if (typeof ResizeObserver === 'undefined' || !popoverRef.value) return
+		resizeObserver = new ResizeObserver(() => {
+			updatePosition()
+		})
+		resizeObserver.observe(popoverRef.value)
+	}
+
 	watch(isOpen, (open) => {
 		if (open) {
 			clampState.value = { left: 0, placeAbove: false, maxHeight: null }
-			nextTick(updatePosition)
+			nextTick(() => {
+				updatePosition()
+				observePopover()
+			})
 			window.addEventListener('resize', updatePosition)
 		} else {
+			stopObservingPopover()
 			window.removeEventListener('resize', updatePosition)
 			clampState.value = { left: 0, placeAbove: false, maxHeight: null }
 		}
 	}, { immediate: true })
 
 	onBeforeUnmount(() => {
+		stopObservingPopover()
 		window.removeEventListener('resize', updatePosition)
 	})
 

@@ -5,7 +5,6 @@
  */
 
 import { translate as t } from '@nextcloud/l10n'
-import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { computed, ref, watch } from 'vue'
 import type { MusicalKeyMode } from '../../types/song'
 import {
@@ -20,6 +19,7 @@ import {
 	type StructuredMusicalKey,
 } from '../../utils/musical-key'
 import MusicalKeyStaffSvg from './MusicalKeyStaffSvg.vue'
+import StructuredQuickInput, { type QuickInputExampleGroup } from './StructuredQuickInput.vue'
 
 export type KeyPickerTarget = 'main' | 'add-secondary' | 'edit-secondary'
 
@@ -54,6 +54,13 @@ const NOTATION_OPTIONS: ReadonlyArray<{ id: MusicalKeyNotation, label: string }>
 	{ id: 'german', label: 'B-Dur / f-Moll' },
 ]
 
+const keyExamples = computed<QuickInputExampleGroup[]>(() => [
+	{ category: t('sheetmusic', 'English'), samples: ['F#m', 'Bb', 'D Dorian'] },
+	{ category: t('sheetmusic', 'German'), samples: ['B-Dur', 'cis-Moll', 'g-Dorisch'] },
+	{ category: t('sheetmusic', 'Accidentals'), samples: ['3#', '4b', '2# minor'] },
+	{ category: t('sheetmusic', 'Custom'), samples: ['Atonal', 'Modal'] },
+])
+
 const quickQuery = ref(props.selectedKey?.customLabel || '')
 
 watch(() => props.selectedKey, (next) => {
@@ -72,6 +79,18 @@ const parsedQuickInput = computed<StructuredMusicalKey | null>(() => {
 	const trimmed = quickQuery.value.trim()
 	return trimmed ? parseMusicalKey(trimmed) : null
 })
+
+const quickApplyLabel = computed(() =>
+	parsedQuickInput.value
+		? t('sheetmusic', 'Apply: {key}', { key: formatMusicalKey(parsedQuickInput.value, notation.value) }, { escape: false })
+		: '',
+)
+
+const quickApplyBadge = computed(() =>
+	parsedQuickInput.value && parsedQuickInput.value.accidentals !== null
+		? formatKeyAccidentals(parsedQuickInput.value.accidentals)
+		: '',
+)
 
 watch(parsedQuickInput, (parsed) => {
 	if (parsed && parsed.accidentals !== null) {
@@ -114,28 +133,6 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 					{{ opt.label }}
 				</button>
 			</div>
-		</div>
-
-		<div :class="$style.quickInputRow">
-			<NcTextField
-				v-model="quickQuery"
-				:label="t('sheetmusic', 'Type key or custom label')"
-				:placeholder="t('sheetmusic', 'e.g. F#m, 3b, D Dorian, B-Dur, Atonal')"
-				data-test="key-picker-quick-input"
-				@keyup.enter="applyQuickInput" />
-			<button
-				v-if="parsedQuickInput"
-				type="button"
-				:class="$style.quickApplyBtn"
-				data-test="key-picker-quick-apply"
-				@click="applyQuickInput">
-				<span>
-					{{ t('sheetmusic', 'Apply: {key}', { key: formatMusicalKey(parsedQuickInput, notation) }, { escape: false }) }}
-				</span>
-				<span v-if="parsedQuickInput.accidentals !== null" :class="$style.quickApplyAcc">
-					{{ formatKeyAccidentals(parsedQuickInput.accidentals) }}
-				</span>
-			</button>
 		</div>
 
 		<div :class="$style.signatureSection">
@@ -193,6 +190,21 @@ function isModeSelected(accidentals: number, mode: Exclude<MusicalKeyMode, ''>):
 				</button>
 			</div>
 		</div>
+
+		<StructuredQuickInput
+			v-model="quickQuery"
+			:label="t('sheetmusic', 'Custom key')"
+			:placeholder="t('sheetmusic', 'e.g. F#m, 3b, D Dorian, Atonal')"
+			:help-label="t('sheetmusic', 'Show key examples')"
+			:apply-label="quickApplyLabel"
+			:apply-badge="quickApplyBadge"
+			:examples="keyExamples"
+			input-test-id="key-picker-quick-input"
+			apply-test-id="key-picker-quick-apply"
+			help-test-id="key-picker-help-btn"
+			examples-test-id="key-picker-examples"
+			example-prefix="key-picker-example"
+			@apply="applyQuickInput" />
 
 		<div v-if="target === 'edit-secondary'" :class="$style.popoverFooter">
 			<button
@@ -265,40 +277,6 @@ button[type='button'].notationBtnActive:hover,
 button[type='button'].notationBtnActive:focus-visible {
 	background-color: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text, var(--color-main-text));
-}
-
-.quickInputRow {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-.quickInputRow :deep(.input-field),
-.quickInputRow :deep(.input-field__main-wrapper) {
-	width: 100%;
-	margin: 0;
-}
-
-button[type='button'].quickApplyBtn {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	width: 100%;
-	min-height: 34px;
-	margin: 0;
-	padding: 6px 10px;
-	border: 1px solid var(--color-primary-element);
-	border-radius: var(--border-radius, 6px);
-	background-color: var(--color-primary-element-light);
-	color: var(--color-primary-element-light-text, var(--color-main-text));
-	font-size: 0.85rem;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.quickApplyAcc {
-	font-size: 0.76rem;
 }
 
 .signatureSection {

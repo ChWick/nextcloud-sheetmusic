@@ -38,15 +38,16 @@ describe('TimeSignaturePicker.vue', () => {
 
 		await wrapper.find('[data-test="add-secondary-time-sig-btn"]').trigger('click')
 		const addPopover = document.body.querySelector('[data-test="time-sig-picker-popover"]') as HTMLElement
-		expect(addPopover.querySelector('[data-test="time-sig-examples"]')).toBeNull()
 
-		// Click (?) button to reveal clickable meter examples
+		// Click (?) button to reveal clickable meter examples in Nextcloud NcPopover overlay
 		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-help-btn"]')!.click()
+		await new Promise((resolve) => setTimeout(resolve, 50))
 		await wrapper.vm.$nextTick()
-		expect(addPopover.querySelector('[data-test="time-sig-examples"]')).not.toBeNull()
+		const examplesOverlay = document.body.querySelector('[data-test="time-sig-examples"]') as HTMLElement | null
+		expect(examplesOverlay).not.toBeNull()
 
 		// Click 7/4 example -> prefills input and previews on staff -> Apply
-		addPopover.querySelector<HTMLButtonElement>('[data-test="time-sig-example-7/4"]')!.click()
+		examplesOverlay!.querySelector<HTMLButtonElement>('[data-test="time-sig-example-7/4"]')!.click()
 		await wrapper.vm.$nextTick()
 		const input = addPopover.querySelector<HTMLInputElement>('[data-test="time-sig-quick-input"] input, input[data-test="time-sig-quick-input"]')!
 		expect(input.value).toBe('7/4')
