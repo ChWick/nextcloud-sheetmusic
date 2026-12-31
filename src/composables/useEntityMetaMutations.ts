@@ -33,6 +33,102 @@ export interface BookMetaSavePayload {
 	clearSongPublisher?: boolean
 }
 
+export type ConvertEntityPayload =
+	| {
+		targetType: 'work'
+		name: string
+		workType: WorkType
+		opus: string
+		catalogNumber: string
+		altTitles: string
+		composerIds: number[]
+		newComposerNames?: string[]
+		syncSongComposers: boolean
+	}
+	| {
+		targetType: 'book'
+		title: string
+		publisher: string
+		edition: string
+		editor: string
+		isbn: string
+	}
+
+/**
+ * Resolves existing composer IDs plus any newly tagged composer names (creating missing ones via API).
+ */
+export async function resolveOrCreateComposerIds(
+	libraryId: number,
+	existingComposers: readonly Composer[],
+	composerIds: readonly number[],
+	newComposerNames?: readonly string[],
+): Promise<number[]> {
+	const resolvedComposerIds = [...composerIds]
+	for (const rawName of newComposerNames ?? []) {
+		const name = rawName.trim()
+		if (!name) continue
+		const existing = existingComposers.find(
+			(c) => c.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+		)
+		if (existing) {
+			if (!resolvedComposerIds.includes(existing.id)) {
+				resolvedComposerIds.push(existing.id)
+			}
+			continue
+		}
+		const createdRes = await apiPost('/api/composers', {
+			libraryId,
+			name,
+		})
+		const createdId = Number(createdRes.data?.ocs?.data?.id ?? 0)
+		if (createdId > 0 && !resolvedComposerIds.includes(createdId)) {
+			resolvedComposerIds.push(createdId)
+		}
+	}
+	return resolvedComposerIds
+}
+
+/**
+ * Converts a Book to a Work or a Work to a Book (auto-creating any newly tagged composers),
+ * returning the refreshed `LibraryData`.
+ */
+export async function convertEntityDetails(
+	libraryId: number,
+	entityId: number,
+	existingComposers: readonly Composer[],
+	payload: ConvertEntityPayload,
+): Promise<{ data?: LibraryData }> {
+	const body = payload.targetType === 'work'
+		? {
+			libraryId,
+			targetType: 'work' as const,
+			name: payload.name.trim(),
+			workType: payload.workType,
+			opus: payload.opus,
+			catalogNumber: payload.catalogNumber,
+			altTitles: payload.altTitles,
+			composerIds: await resolveOrCreateComposerIds(
+				libraryId,
+				existingComposers,
+				payload.composerIds,
+				payload.newComposerNames,
+			),
+			syncSongComposers: payload.syncSongComposers,
+		}
+		: {
+			libraryId,
+			targetType: 'book' as const,
+			title: payload.title.trim(),
+			publisher: payload.publisher,
+			edition: payload.edition,
+			editor: payload.editor,
+			isbn: payload.isbn,
+		}
+
+	const res = await apiPost('/api/entities/{id}/convert', body, { pathParams: { id: entityId } })
+	return { data: res.data?.ocs?.data as LibraryData | undefined }
+}
+
 /**
  * Persists a Work's metadata (optional rename, auto-creation of newly tagged composers,
  * and `/api/works/{id}/meta` update), returning the refreshed `LibraryData` and work ID.
@@ -66,28 +162,12 @@ export async function saveWorkDetails(
 		latestData = ((renameRes.data as any)?.ocs?.data as LibraryData | undefined) ?? latestData
 	}
 
-	const resolvedComposerIds = [...payload.composerIds]
-	for (const rawName of payload.newComposerNames ?? []) {
-		const name = rawName.trim()
-		if (!name) continue
-		const existing = existingComposers.find(
-			(c) => c.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
-		)
-		if (existing) {
-			if (!resolvedComposerIds.includes(existing.id)) {
-				resolvedComposerIds.push(existing.id)
-			}
-			continue
-		}
-		const createdRes = await apiPost('/api/composers', {
-			libraryId,
-			name,
-		})
-		const createdId = Number(createdRes.data?.ocs?.data?.id ?? 0)
-		if (createdId > 0 && !resolvedComposerIds.includes(createdId)) {
-			resolvedComposerIds.push(createdId)
-		}
-	}
+	const resolvedComposerIds = await resolveOrCreateComposerIds(
+		libraryId,
+		existingComposers,
+		payload.composerIds,
+		payload.newComposerNames,
+	)
 
 	const metaRes = await apiPost(
 		'/api/works/{id}/meta',

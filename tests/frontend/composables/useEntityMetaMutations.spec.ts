@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import axios from '@nextcloud/axios'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import {
+	convertEntityDetails,
+	resolveOrCreateComposerIds,
 	saveBookDetails,
 	saveWorkDetails,
 	useSongEditorEntityDialogs,
 } from '../../../src/composables/useEntityMetaMutations'
+import { partitionComposerSelection } from '../../../src/components/entities/useEntityMetaForms'
 import type { Book, Composer, LibraryData, Work } from '../../../src/types/song'
 
 vi.mock('@nextcloud/axios', () => ({
@@ -266,5 +269,94 @@ describe('useEntityMetaMutations', () => {
 		})
 		expect(showError).toHaveBeenCalled()
 		expect(dialogs.editingBook.value).not.toBeNull()
+	})
+
+	it('partitionComposerSelection deduplicates IDs, matches existing names case-insensitively, and deduplicates new tags', () => {
+		const res = partitionComposerSelection(
+			[
+				mozart,
+				{ id: 1, name: 'W. A. Mozart' },
+				{ name: '  franz schubert ' },
+				{ name: 'Clara Schumann' },
+				{ name: 'clara schumann' },
+				{ name: '   ' },
+			],
+			[mozart, schubert],
+		)
+		expect(res).toEqual({
+			composerIds: [1, 2],
+			newComposerNames: ['Clara Schumann'],
+		})
+	})
+
+	it('resolveOrCreateComposerIds reuses existing composers and creates missing ones once', async () => {
+		vi.mocked(axios.post).mockResolvedValueOnce({ data: { ocs: { data: { id: 42 } } } })
+		const ids = await resolveOrCreateComposerIds(1, [mozart], [1], ['w. a. mozart', 'Clara Schumann', '  '])
+		expect(axios.post).toHaveBeenCalledTimes(1)
+		expect(axios.post).toHaveBeenCalledWith('/ocs/v2.php/apps/sheetmusic/api/composers', {
+			libraryId: 1,
+			name: 'Clara Schumann',
+		})
+		expect(ids).toEqual([1, 42])
+	})
+
+	it('convertEntityDetails creates newly tagged composers for work conversion and submits book conversion payload', async () => {
+		const workLibrary = { songs: [], works: [{ id: 10, name: 'Winterreise' }] } as unknown as LibraryData
+		vi.mocked(axios.post)
+			.mockResolvedValueOnce({ data: { ocs: { data: { id: 7 } } } })
+			.mockResolvedValueOnce({ data: { ocs: { data: workLibrary } } })
+
+		const toWork = await convertEntityDetails(1, 10, [mozart], {
+			targetType: 'work',
+			name: '  Winterreise ',
+			workType: 'song_cycle',
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+			altTitles: 'Winter Journey',
+			composerIds: [],
+			newComposerNames: ['Franz Schubert'],
+			syncSongComposers: true,
+		})
+
+		expect(axios.post).toHaveBeenNthCalledWith(1, '/ocs/v2.php/apps/sheetmusic/api/composers', {
+			libraryId: 1,
+			name: 'Franz Schubert',
+		})
+		expect(axios.post).toHaveBeenNthCalledWith(2, '/ocs/v2.php/apps/sheetmusic/api/entities/10/convert', {
+			libraryId: 1,
+			targetType: 'work',
+			name: 'Winterreise',
+			workType: 'song_cycle',
+			opus: 'Op. 89',
+			catalogNumber: 'D. 911',
+			altTitles: 'Winter Journey',
+			composerIds: [7],
+			syncSongComposers: true,
+		})
+		expect(toWork.data).toBe(workLibrary)
+
+		vi.resetAllMocks()
+		const bookLibrary = { songs: [], books: [{ id: 10, title: 'Schubert Lieder' }] } as unknown as LibraryData
+		vi.mocked(axios.post).mockResolvedValueOnce({ data: { ocs: { data: bookLibrary } } })
+
+		const toBook = await convertEntityDetails(1, 10, [mozart], {
+			targetType: 'book',
+			title: '  Schubert Lieder ',
+			publisher: 'Peters',
+			edition: 'Urtext',
+			editor: 'Max Friedlaender',
+			isbn: 'EP 20a',
+		})
+
+		expect(axios.post).toHaveBeenCalledWith('/ocs/v2.php/apps/sheetmusic/api/entities/10/convert', {
+			libraryId: 1,
+			targetType: 'book',
+			title: 'Schubert Lieder',
+			publisher: 'Peters',
+			edition: 'Urtext',
+			editor: 'Max Friedlaender',
+			isbn: 'EP 20a',
+		})
+		expect(toBook.data).toBe(bookLibrary)
 	})
 })

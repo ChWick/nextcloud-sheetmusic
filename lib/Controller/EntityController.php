@@ -69,14 +69,7 @@ class EntityController extends OCSController {
 			return new DataResponse(['error' => 'libraryId and book id are required'], Http::STATUS_BAD_REQUEST);
 		}
 
-		$params = $this->request->getParams();
-		$meta = [];
-		foreach (['publisher', 'edition', 'editor', 'isbn'] as $key) {
-			if (array_key_exists($key, $params)) {
-				$meta[$key] = (string)($params[$key] ?? '');
-			}
-		}
-
+		$meta = $this->extractBookMetaParams();
 		$result = $this->entityService->updateBookMeta($user, $libraryId, $id, $meta);
 		if ($result === null) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);
@@ -124,28 +117,7 @@ class EntityController extends OCSController {
 			return new DataResponse(['error' => 'libraryId and work id are required'], Http::STATUS_BAD_REQUEST);
 		}
 
-		$params = $this->request->getParams();
-		$meta = [];
-		if (array_key_exists('workType', $params)) {
-			$meta['workType'] = (string)($params['workType'] ?? '');
-		}
-		if (array_key_exists('opus', $params)) {
-			$meta['opus'] = (string)($params['opus'] ?? '');
-		}
-		if (array_key_exists('catalogNumber', $params)) {
-			$meta['catalogNumber'] = (string)($params['catalogNumber'] ?? '');
-		}
-		if (array_key_exists('altTitles', $params)) {
-			$meta['altTitles'] = (string)($params['altTitles'] ?? '');
-		}
-		if (array_key_exists('composerIds', $params)) {
-			$rawCompIds = $params['composerIds'];
-			if (is_string($rawCompIds)) {
-				$decoded = json_decode($rawCompIds, true);
-				$rawCompIds = is_array($decoded) ? $decoded : explode(',', $rawCompIds);
-			}
-			$meta['composerIds'] = is_array($rawCompIds) ? $rawCompIds : [];
-		}
+		$meta = $this->extractWorkMetaParams();
 		$syncSongComposers = filter_var($this->request->getParam('syncSongComposers', false), FILTER_VALIDATE_BOOLEAN);
 
 		$result = $this->entityService->updateWorkMeta($user, $libraryId, $id, $meta, $syncSongComposers);
@@ -342,30 +314,12 @@ class EntityController extends OCSController {
 		$resolvedName = trim($this->resolveParam($name ?? $title, 'name', 'title'));
 		$newName = $resolvedName !== '' ? $resolvedName : null;
 
-		$params = $this->request->getParams();
-		$meta = [];
 		$normTarget = InternalEntityMapper::normalizeType($targetType);
-		if ($normTarget === 'work') {
-			foreach (['workType', 'opus', 'catalogNumber', 'altTitles'] as $key) {
-				if (array_key_exists($key, $params)) {
-					$meta[$key] = (string)($params[$key] ?? '');
-				}
-			}
-			if (array_key_exists('composerIds', $params)) {
-				$rawCompIds = $params['composerIds'];
-				if (is_string($rawCompIds)) {
-					$decoded = json_decode($rawCompIds, true);
-					$rawCompIds = is_array($decoded) ? $decoded : explode(',', $rawCompIds);
-				}
-				$meta['composerIds'] = is_array($rawCompIds) ? $rawCompIds : [];
-			}
-		} elseif ($normTarget === 'book') {
-			foreach (['publisher', 'edition', 'editor', 'isbn'] as $key) {
-				if (array_key_exists($key, $params)) {
-					$meta[$key] = (string)($params[$key] ?? '');
-				}
-			}
-		}
+		$meta = match ($normTarget) {
+			'work' => $this->extractWorkMetaParams(),
+			'book' => $this->extractBookMetaParams(),
+			default => [],
+		};
 		$syncSongComposers = filter_var($this->request->getParam('syncSongComposers', false), FILTER_VALIDATE_BOOLEAN);
 
 		return $this->runWithUser(function ($user) use ($libraryId, $id, $targetType, $newName, $meta, $syncSongComposers): DataResponse {
@@ -438,6 +392,42 @@ class EntityController extends OCSController {
 		} catch (\Throwable $e) {
 			return new DataResponse(['error' => $e->getMessage()], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function extractBookMetaParams(): array {
+		$params = $this->request->getParams();
+		$meta = [];
+		foreach (['publisher', 'edition', 'editor', 'isbn'] as $key) {
+			if (array_key_exists($key, $params)) {
+				$meta[$key] = (string)($params[$key] ?? '');
+			}
+		}
+		return $meta;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function extractWorkMetaParams(): array {
+		$params = $this->request->getParams();
+		$meta = [];
+		foreach (['workType', 'opus', 'catalogNumber', 'altTitles'] as $key) {
+			if (array_key_exists($key, $params)) {
+				$meta[$key] = (string)($params[$key] ?? '');
+			}
+		}
+		if (array_key_exists('composerIds', $params)) {
+			$rawCompIds = $params['composerIds'];
+			if (is_string($rawCompIds)) {
+				$decoded = json_decode($rawCompIds, true);
+				$rawCompIds = is_array($decoded) ? $decoded : explode(',', $rawCompIds);
+			}
+			$meta['composerIds'] = is_array($rawCompIds) ? $rawCompIds : [];
+		}
+		return $meta;
 	}
 
 	private function resolveParam(?string $explicit, string ...$fallbackKeys): string {

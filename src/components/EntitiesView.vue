@@ -347,7 +347,13 @@ import { formatBookBadge, matchesBookOptionSearch } from '../utils/book-meta'
 import { formatKeyAccidentals, formatMusicalKey, getKeySearchTokens, parseMusicalKey, useKeyNotation } from '../utils/musical-key'
 import { formatTimeSignature, formatTimeSignatureBadge, getTimeSignatureSearchTokens } from '../utils/time-signature'
 import { formatWorkBadge, indexComposersById } from '../utils/work-meta'
-import { saveBookDetails, saveWorkDetails, type BookMetaSavePayload, type WorkMetaSavePayload } from '../composables/useEntityMetaMutations'
+import {
+  convertEntityDetails,
+  saveBookDetails,
+  saveWorkDetails,
+  type BookMetaSavePayload,
+  type WorkMetaSavePayload,
+} from '../composables/useEntityMetaMutations'
 import type { Book, Composer, Key, Signature, Voice, Work } from '../types/song'
 import { ENTITY_COLUMNS, type SongEntityProp } from './songs/song-view-columns'
 import { useLibraryData } from '../composables/useLibraryData'
@@ -754,76 +760,7 @@ async function handleConvertEntity(payload: ConvertEntityConfirmPayload) {
   isConvertingEntity.value = true
   convertError.value = ''
   try {
-    let body: {
-      libraryId: number
-      targetType: 'book' | 'work'
-      name?: string
-      title?: string
-      workType?: string
-      opus?: string
-      catalogNumber?: string
-      altTitles?: string
-      composerIds?: number[]
-      syncSongComposers?: boolean
-      publisher?: string
-      edition?: string
-      editor?: string
-      isbn?: string
-    }
-
-    if (payload.targetType === 'work') {
-      const resolvedComposerIds = [...payload.composerIds]
-      for (const rawName of payload.newComposerNames ?? []) {
-        const name = rawName.trim()
-        if (!name) continue
-        const existing = composers.value.find(
-          (c) => c.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
-        )
-        if (existing) {
-          if (!resolvedComposerIds.includes(existing.id)) {
-            resolvedComposerIds.push(existing.id)
-          }
-          continue
-        }
-        const createdRes = await apiPost('/api/composers', {
-          libraryId: props.selectedLibrary,
-          name,
-        })
-        const createdId = Number(createdRes.data?.ocs?.data?.id ?? 0)
-        if (createdId > 0 && !resolvedComposerIds.includes(createdId)) {
-          resolvedComposerIds.push(createdId)
-        }
-      }
-
-      body = {
-        libraryId: props.selectedLibrary,
-        targetType: 'work',
-        name: payload.name.trim(),
-        workType: payload.workType,
-        opus: payload.opus,
-        catalogNumber: payload.catalogNumber,
-        altTitles: payload.altTitles,
-        composerIds: resolvedComposerIds,
-        syncSongComposers: payload.syncSongComposers,
-      }
-    } else {
-      body = {
-        libraryId: props.selectedLibrary,
-        targetType: 'book',
-        title: payload.title.trim(),
-        publisher: payload.publisher,
-        edition: payload.edition,
-        editor: payload.editor,
-        isbn: payload.isbn,
-      }
-    }
-
-    const res = await apiPost(
-      '/api/entities/{id}/convert',
-      body,
-      { pathParams: { id: entity.id } },
-    )
-    const data = res.data?.ocs?.data as LibraryData | undefined
+    const { data } = await convertEntityDetails(props.selectedLibrary, entity.id, composers.value, payload)
     if (data) {
       handleLibraryDataUpdate(data)
     } else {

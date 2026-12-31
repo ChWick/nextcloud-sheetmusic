@@ -12,6 +12,46 @@ import type { BookMetaSavePayload, WorkMetaSavePayload } from '../../composables
 export type ComposerEntry = Composer | { id?: number, name: string }
 
 /**
+ * Splits a multi-select composer list (existing entities + newly typed tags) into
+ * deduplicated existing `composerIds` and `newComposerNames` to create on save.
+ */
+export function partitionComposerSelection(
+	selected: readonly ComposerEntry[],
+	existingComposers: readonly Composer[],
+): { composerIds: number[], newComposerNames: string[] } {
+	const composerIds: number[] = []
+	const newComposerNames: string[] = []
+	const seenNew = new Set<string>()
+
+	for (const entry of selected) {
+		if (typeof entry.id === 'number' && entry.id > 0) {
+			if (!composerIds.includes(entry.id)) {
+				composerIds.push(entry.id)
+			}
+			continue
+		}
+		const trimmed = entry.name?.trim() ?? ''
+		if (!trimmed) continue
+		const existing = existingComposers.find(
+			(c) => c.name.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase(),
+		)
+		if (existing) {
+			if (!composerIds.includes(existing.id)) {
+				composerIds.push(existing.id)
+			}
+		} else {
+			const norm = trimmed.toLocaleLowerCase()
+			if (!seenNew.has(norm)) {
+				seenNew.add(norm)
+				newComposerNames.push(trimmed)
+			}
+		}
+	}
+
+	return { composerIds, newComposerNames }
+}
+
+/**
  * Sorts songs linked to a Book or Work naturally by their entry/part number, then title.
  */
 export function sortLinkedEntitySongs<T extends { title: string, orderKey: string }>(rows: T[]): T[] {
@@ -172,35 +212,10 @@ export function useWorkMetaForm(options: {
 		const trimmedName = workName.value.trim()
 		if (!trimmedName) return null
 
-		const composers = options.getComposers()
-		const composerIds: number[] = []
-		const newComposerNames: string[] = []
-		const seenNew = new Set<string>()
-
-		for (const entry of selectedComposers.value) {
-			if (typeof entry.id === 'number' && entry.id > 0) {
-				if (!composerIds.includes(entry.id)) {
-					composerIds.push(entry.id)
-				}
-				continue
-			}
-			const trimmed = entry.name?.trim() ?? ''
-			if (!trimmed) continue
-			const existing = composers.find(
-				(c) => c.name.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase(),
-			)
-			if (existing) {
-				if (!composerIds.includes(existing.id)) {
-					composerIds.push(existing.id)
-				}
-			} else {
-				const norm = trimmed.toLocaleLowerCase()
-				if (!seenNew.has(norm)) {
-					seenNew.add(norm)
-					newComposerNames.push(trimmed)
-				}
-			}
-		}
+		const { composerIds, newComposerNames } = partitionComposerSelection(
+			selectedComposers.value,
+			options.getComposers(),
+		)
 
 		const originalName = (options.getWork()?.name ?? '').trim()
 		const renamed = isCreateMode.value || trimmedName !== originalName

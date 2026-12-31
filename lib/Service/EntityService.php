@@ -173,24 +173,8 @@ class EntityService {
 			return null;
 		}
 
-		// Filter composerIds to valid active composers in the same library
 		if (array_key_exists('composerIds', $meta) && is_array($meta['composerIds'])) {
-			$candidateIds = array_values(array_unique(array_filter(
-				array_map('intval', $meta['composerIds']),
-				static fn (int $id): bool => $id > 0,
-			)));
-			$validComposerIds = [];
-			if ($candidateIds !== []) {
-				foreach ($this->internalEntityMapper->findByIds($candidateIds) as $cid => $compEntity) {
-					if (
-						$compEntity->libraryId === $targetLibraryId
-						&& InternalEntityMapper::normalizeType($compEntity->type) === 'composer'
-					) {
-						$validComposerIds[] = $cid;
-					}
-				}
-			}
-			$meta['composerIds'] = $validComposerIds;
+			$meta['composerIds'] = $this->filterValidComposerIds($targetLibraryId, $meta['composerIds']);
 		}
 
 		$saved = $this->workMetadataStore->setWorkMeta($targetLibraryId, $workId, $meta);
@@ -444,22 +428,7 @@ class EntityService {
 			if ($normTarget === 'work' && $meta !== []) {
 				$workMetaStore = $this->workMetadataStore ?? new WorkMetadataStore($this->internalSongMapper->getDb());
 				if (array_key_exists('composerIds', $meta) && is_array($meta['composerIds'])) {
-					$candidateIds = array_values(array_unique(array_filter(
-						array_map('intval', $meta['composerIds']),
-						static fn (int $id): bool => $id > 0,
-					)));
-					$validComposerIds = [];
-					if ($candidateIds !== []) {
-						foreach ($this->internalEntityMapper->findByIds($candidateIds) as $cid => $compEntity) {
-							if (
-								$compEntity->libraryId === $targetLibraryId
-								&& InternalEntityMapper::normalizeType($compEntity->type) === 'composer'
-							) {
-								$validComposerIds[] = $cid;
-							}
-						}
-					}
-					$meta['composerIds'] = $validComposerIds;
+					$meta['composerIds'] = $this->filterValidComposerIds($targetLibraryId, $meta['composerIds']);
 				}
 				$saved = $workMetaStore->setWorkMeta($targetLibraryId, $entityId, $meta);
 				if ($syncSongComposers && $saved['composerIds'] !== []) {
@@ -529,6 +498,32 @@ class EntityService {
 			]);
 			throw $e;
 		}
+	}
+
+	/**
+	 * Filter raw composer IDs to active composer entities belonging to $libraryId.
+	 *
+	 * @param array<mixed> $rawIds
+	 * @return list<int>
+	 */
+	private function filterValidComposerIds(int $libraryId, array $rawIds): array {
+		$candidateIds = array_values(array_unique(array_filter(
+			array_map('intval', $rawIds),
+			static fn (int $id): bool => $id > 0,
+		)));
+		if ($candidateIds === []) {
+			return [];
+		}
+		$validComposerIds = [];
+		foreach ($this->internalEntityMapper->findByIds($candidateIds) as $cid => $compEntity) {
+			if (
+				$compEntity->libraryId === $libraryId
+				&& InternalEntityMapper::normalizeType($compEntity->type) === 'composer'
+			) {
+				$validComposerIds[] = $cid;
+			}
+		}
+		return $validComposerIds;
 	}
 
 	private function getLibraryDataForResponse(IUser $user, int $libraryId, int $targetLibraryId): ?LibraryData {

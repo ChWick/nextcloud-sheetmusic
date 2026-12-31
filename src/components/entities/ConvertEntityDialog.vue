@@ -23,28 +23,10 @@ import {
 	resolveWorkComposerNames,
 } from '../../utils/work-meta'
 import { createNamedTag } from '../song-editor/entity-utils'
-import type { ComposerEntry } from './useEntityMetaForms'
+import { partitionComposerSelection, type ComposerEntry } from './useEntityMetaForms'
+import type { ConvertEntityPayload } from '../../composables/useEntityMetaMutations'
 
-export type ConvertEntityConfirmPayload =
-	| {
-		targetType: 'work'
-		name: string
-		workType: WorkType
-		opus: string
-		catalogNumber: string
-		altTitles: string
-		composerIds: number[]
-		newComposerNames?: string[]
-		syncSongComposers: boolean
-	}
-	| {
-		targetType: 'book'
-		title: string
-		publisher: string
-		edition: string
-		editor: string
-		isbn: string
-	}
+export type ConvertEntityConfirmPayload = ConvertEntityPayload
 
 const props = withDefaults(defineProps<{
 	open: boolean
@@ -187,34 +169,10 @@ function buildConfirmPayload(): ConvertEntityConfirmPayload | null {
 	if (!trimmedName) return null
 
 	if (props.sourceType === 'book') {
-		const composerIds: number[] = []
-		const newComposerNames: string[] = []
-		const seenNew = new Set<string>()
-
-		for (const entry of targetComposers.value) {
-			if (typeof entry.id === 'number' && entry.id > 0) {
-				if (!composerIds.includes(entry.id)) {
-					composerIds.push(entry.id)
-				}
-				continue
-			}
-			const trimmed = entry.name?.trim() ?? ''
-			if (!trimmed) continue
-			const existing = props.composers.find(
-				(c) => c.name.trim().toLocaleLowerCase() === trimmed.toLocaleLowerCase(),
-			)
-			if (existing) {
-				if (!composerIds.includes(existing.id)) {
-					composerIds.push(existing.id)
-				}
-			} else {
-				const norm = trimmed.toLocaleLowerCase()
-				if (!seenNew.has(norm)) {
-					seenNew.add(norm)
-					newComposerNames.push(trimmed)
-				}
-			}
-		}
+		const { composerIds, newComposerNames } = partitionComposerSelection(
+			targetComposers.value,
+			props.composers,
+		)
 
 		return {
 			targetType: 'work',
