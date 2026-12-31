@@ -152,6 +152,8 @@ describe('ConvertEntityDialog.vue', () => {
 				sourceType: 'book',
 				songCount: 4,
 				entity: { id: 10, title: 'Opera Anthology' },
+				composers: [{ id: 1, name: 'W. A. Mozart' }],
+				suggestedComposers: [{ id: 1, name: 'W. A. Mozart' }],
 				conflictingSongs: conflicts,
 			},
 			global: { stubs: { teleport: true } },
@@ -183,6 +185,7 @@ describe('ConvertEntityDialog.vue', () => {
 		await wrapper.vm.$nextTick()
 
 		expect(wrapper.find('[data-test="convert-conflict-resolution-note"]').text()).toContain('1 selected song(s) will be overwritten; 1 unselected song(s) will keep their current work')
+		expect(wrapper.text()).toContain('Also update composer on all 3 song(s) in this work')
 		const confirmBtn = wrapper.find('[data-test="convert-entity-confirm-btn"]')
 		expect(confirmBtn.attributes('disabled')).toBeUndefined()
 		expect(confirmBtn.text()).toContain('Overwrite & convert to work')
@@ -194,10 +197,11 @@ describe('ConvertEntityDialog.vue', () => {
 			overwriteSongIds: [1],
 		})
 
-		// Toggle Overwrite all -> emits overwriteConflicts: true
+		// Toggle Overwrite all -> emits overwriteConflicts: true and updates composer-sync count to all 4 songs
 		await wrapper.find('[data-test="convert-overwrite-all-checkbox"]').setValue(true)
 		await wrapper.vm.$nextTick()
 		expect(wrapper.find('[data-test="convert-conflict-resolution-note"]').text()).toContain('all 2 conflicting songs')
+		expect(wrapper.text()).toContain('Also update composer on all 4 song(s) in this work')
 		await confirmBtn.trigger('click')
 		expect(wrapper.emitted('confirm')?.[1]?.[0]).toMatchObject({
 			targetType: 'work',

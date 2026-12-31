@@ -9,6 +9,7 @@ use OCA\SheetMusic\Db\InternalEntityMapper;
 use OCA\SheetMusic\Db\InternalSongMapper;
 use OCA\SheetMusic\Db\LibraryData;
 use OCA\SheetMusic\Db\LibraryMapper;
+use OCA\SheetMusic\Db\TransactionHelper;
 use OCP\IUser;
 use Psr\Log\LoggerInterface;
 
@@ -445,33 +446,51 @@ class EntityService {
 				}
 			}
 
-			$affectedSongIds = $this->internalEntityMapper->convertBookWorkType(
-				$targetLibraryId,
-				$entityId,
-				$normTarget,
-				$effectiveName !== $entity->name ? $effectiveName : null,
-				$overwriteWorkSongIds,
-				$unlinkBookSongIds,
-			);
+			$affectedSongIds = TransactionHelper::runInTransaction(
+				$this->internalSongMapper->getDb(),
+				function () use (
+					$targetLibraryId,
+					$entityId,
+					$normTarget,
+					$effectiveName,
+					$entity,
+					$overwriteWorkSongIds,
+					$unlinkBookSongIds,
+					$meta,
+					$syncSongComposers,
+				): array {
+					$affected = $this->internalEntityMapper->convertBookWorkType(
+						$targetLibraryId,
+						$entityId,
+						$normTarget,
+						$effectiveName !== $entity->name ? $effectiveName : null,
+						$overwriteWorkSongIds,
+						$unlinkBookSongIds,
+					);
 
-			if ($normTarget === 'work' && $meta !== []) {
-				$workMetaStore = $this->workMetadataStore ?? new WorkMetadataStore($this->internalSongMapper->getDb());
-				if (array_key_exists('composerIds', $meta) && is_array($meta['composerIds'])) {
-					$meta['composerIds'] = $this->filterValidComposerIds($targetLibraryId, $meta['composerIds']);
-				}
-				$saved = $workMetaStore->setWorkMeta($targetLibraryId, $entityId, $meta);
-				if ($syncSongComposers && $saved['composerIds'] !== []) {
-					$remainingWorkSongIds = $this->internalEntityMapper->findSongIdsForEntity($entityId);
-					foreach ($remainingWorkSongIds as $songId) {
-						$this->internalEntityMapper->setSongEntitiesForType($songId, 'composer', $saved['composerIds']);
+					if ($normTarget === 'work' && $meta !== []) {
+						$workMetaStore = $this->workMetadataStore ?? new WorkMetadataStore($this->internalSongMapper->getDb());
+						$workMeta = $meta;
+						if (array_key_exists('composerIds', $workMeta) && is_array($workMeta['composerIds'])) {
+							$workMeta['composerIds'] = $this->filterValidComposerIds($targetLibraryId, $workMeta['composerIds']);
+						}
+						$saved = $workMetaStore->setWorkMeta($targetLibraryId, $entityId, $workMeta);
+						if ($syncSongComposers && $saved['composerIds'] !== []) {
+							$remainingWorkSongIds = $this->internalEntityMapper->findSongIdsForEntity($entityId);
+							foreach ($remainingWorkSongIds as $songId) {
+								$this->internalEntityMapper->setSongEntitiesForType($songId, 'composer', $saved['composerIds']);
+							}
+						}
+					} elseif ($normTarget === 'book' && $meta !== []) {
+						$bookMetaStore = $this->bookMetadataStore ?? new BookMetadataStore($this->internalSongMapper->getDb());
+						$bookMetaStore->setBookMeta($targetLibraryId, $entityId, $meta);
 					}
-				}
-			} elseif ($normTarget === 'book' && $meta !== []) {
-				$bookMetaStore = $this->bookMetadataStore ?? new BookMetadataStore($this->internalSongMapper->getDb());
-				$bookMetaStore->setBookMeta($targetLibraryId, $entityId, $meta);
-			}
 
-			$this->libraryMapper->touch($targetLibraryId);
+					$this->libraryMapper->touch($targetLibraryId);
+
+					return $affected;
+				},
+			);
 
 			if ($this->songService !== null && $affectedSongIds !== []) {
 				$this->songService->syncMultipleSongFilesAfterUpdate($user, $affectedSongIds, $targetLibraryId);

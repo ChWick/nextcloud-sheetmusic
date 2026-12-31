@@ -117,8 +117,14 @@ const confirmLabel = computed(() => {
 	return t('sheetmusic', 'Convert to book')
 })
 
+const effectiveWorkSongCount = computed(() => {
+	if (!hasConflicts.value) return props.songCount
+	const unselectedConflicts = Math.max(0, props.conflictingSongs.length - selectedOverwriteIds.value.length)
+	return Math.max(0, props.songCount - unselectedConflicts)
+})
+
 const canSyncSongComposers = computed(() =>
-	props.sourceType === 'book' && props.songCount > 0 && targetComposers.value.length > 0,
+	props.sourceType === 'book' && effectiveWorkSongCount.value > 0 && targetComposers.value.length > 0,
 )
 
 const sourceMetadataItems = computed<Array<{ label: string; value: string }>>(() => {
@@ -426,7 +432,7 @@ function handleClose() {
 						type="checkbox"
 						data-test="convert-target-sync-composers-checkbox"
 						@update:model-value="syncSongComposers = Boolean($event)">
-						{{ t('sheetmusic', 'Also update composer on all {count} song(s) in this work', { count: songCount }, { escape: false }) }}
+						{{ t('sheetmusic', 'Also update composer on all {count} song(s) in this work', { count: effectiveWorkSongCount }, { escape: false }) }}
 					</NcCheckboxRadioSwitch>
 
 					<div :class="$style.twoColRow">

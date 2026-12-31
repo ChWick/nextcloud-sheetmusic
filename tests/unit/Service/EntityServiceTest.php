@@ -664,4 +664,46 @@ final class EntityServiceTest extends TestCase {
 		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict1->id, 'work'));
 		self::assertSame([(int)$book2->id], $this->entityMapper->findEntityIdsForSong((int)$conflict2->id, 'work'));
 	}
+
+	public function testConvertEntityRollsBackAtomicallyIfTargetMetadataWriteFails(): void {
+		$book = $this->insertTestEntity($this->libraryId, 'book', 'Atomic Book');
+		$song = $this->insertTestSong($this->libraryId, 'Atomic Song');
+		$this->entityMapper->linkSongEntity((int)$song->id, (int)$book->id, '5');
+
+		$bookMetaStore = new BookMetadataStore($this->dbConn);
+		$bookMetaStore->setBookMeta($this->libraryId, (int)$book->id, ['publisher' => 'Henle']);
+
+		// Real SQLite trigger that aborts when inserting into sheetmusic_work_meta (no mocks)
+		$this->dbConn->executeStatement(
+			"CREATE TRIGGER fail_work_meta_insert BEFORE INSERT ON `*PREFIX*sheetmusic_work_meta` BEGIN SELECT RAISE(ABORT, 'simulated work meta failure'); END"
+		);
+
+		try {
+			$threw = false;
+			try {
+				$this->service->convertEntity(
+					$this->user,
+					$this->libraryId,
+					(int)$book->id,
+					'work',
+					'Renamed Atomic Work',
+					['opus' => 'Op. 99'],
+				);
+			} catch (\Throwable) {
+				$threw = true;
+			}
+
+			self::assertTrue($threw, 'Expected conversion to propagate DB exception');
+
+			// Entity type, name, old book metadata, and song link must all be rolled back intact
+			$reloaded = $this->entityMapper->findById((int)$book->id);
+			self::assertSame('book', $reloaded?->type);
+			self::assertSame('Atomic Book', $reloaded?->name);
+			self::assertSame('Henle', $bookMetaStore->getBookMeta($this->libraryId, (int)$book->id)['publisher']);
+			self::assertSame([(int)$book->id], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'book'));
+			self::assertSame([], $this->entityMapper->findEntityIdsForSong((int)$song->id, 'work'));
+		} finally {
+			$this->dbConn->executeStatement('DROP TRIGGER IF EXISTS fail_work_meta_insert');
+		}
+	}
 }
