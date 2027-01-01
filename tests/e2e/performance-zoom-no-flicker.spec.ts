@@ -174,14 +174,22 @@ test.describe('ScorePlayer zoom stability (no flicker)', () => {
 			expect(wheelMutations[i].widths[0]).toBeGreaterThanOrEqual(wheelMutations[i - 1].widths[0] - 2)
 		}
 
-		// Final zoomed double-page spread must never overlap (left page right <= right page left)
-		// and scrollWidth must cover both full zoomed pages
+		// Final zoomed double-page spread must never overlap, must scale the inter-page
+		// spine gap proportionally with zoom, and scrollWidth must cover both full zoomed pages
+		const initialGap = wheelLog[0].lefts[1] - wheelLog[0].rights[0]
+		const initWidth = wheelLog[0].widths[0]
 		const finalWheel = wheelLog[wheelLog.length - 1]
+		const wheelGap = finalWheel.lefts[1] - finalWheel.rights[0]
+		const expectedWheelGap = Math.round(initialGap * (finalWheel.widths[0] / initWidth))
 		expect(finalWheel.rights[0]).toBeLessThanOrEqual(finalWheel.lefts[1] + 1)
+		expect(Math.abs(wheelGap - expectedWheelGap)).toBeLessThanOrEqual(2)
 		expect(finalWheel.sw).toBeGreaterThanOrEqual(finalWheel.widths[0] + finalWheel.widths[1])
 
 		const finalBtn = btnLog[btnLog.length - 1]
+		const btnGap = finalBtn.lefts[1] - finalBtn.rights[0]
+		const expectedBtnGap = Math.round(initialGap * (finalBtn.widths[0] / initWidth))
 		expect(finalBtn.rights[0]).toBeLessThanOrEqual(finalBtn.lefts[1] + 1)
+		expect(Math.abs(btnGap - expectedBtnGap)).toBeLessThanOrEqual(2)
 		expect(finalBtn.widths[0]).toBeGreaterThan(finalWheel.widths[0])
 		expect(finalBtn.sw).toBeGreaterThanOrEqual(finalBtn.widths[0] + finalBtn.widths[1])
 	})
@@ -313,12 +321,17 @@ test.describe('ScorePlayer zoom stability (no flicker)', () => {
 		expect(Math.abs(pinch2.afterCommit.canvases[1].t - pinch2.beforeRelease.canvases[1].t)).toBeLessThanOrEqual(4)
 		expect(pinch2.afterCommit.transform).toBe('')
 
-		// 3. Pinch zoom-out back toward smaller scale
+		// 3. Pinch zoom-out back toward smaller scale (keeping BOTH pages and the scaled spine gap stationary on release!)
 		const pinch3 = await runPinch([600, 400], [1050, 400], [740, 400], [910, 400])
-		expect(Math.abs(pinch3.afterCommit.canvases[1].w - pinch3.beforeRelease.canvases[1].w)).toBeLessThanOrEqual(4)
-		expect(Math.abs(pinch3.afterCommit.canvases[1].l - pinch3.beforeRelease.canvases[1].l)).toBeLessThanOrEqual(4)
-		expect(Math.abs(pinch3.afterCommit.canvases[1].t - pinch3.beforeRelease.canvases[1].t)).toBeLessThanOrEqual(4)
-		expect(pinch3.afterCommit.transform).toBe('')
+		for (const pinch of [pinch1, pinch2, pinch3]) {
+			const gapBefore = pinch.beforeRelease.canvases[1].l - (pinch.beforeRelease.canvases[0].l + pinch.beforeRelease.canvases[0].w)
+			const gapAfter = pinch.afterCommit.canvases[1].l - (pinch.afterCommit.canvases[0].l + pinch.afterCommit.canvases[0].w)
+			expect(Math.abs(gapAfter - gapBefore)).toBeLessThanOrEqual(2)
+			expect(Math.abs(pinch.afterCommit.canvases[0].l - pinch.beforeRelease.canvases[0].l)).toBeLessThanOrEqual(4)
+			expect(Math.abs(pinch.afterCommit.canvases[1].l - pinch.beforeRelease.canvases[1].l)).toBeLessThanOrEqual(4)
+			expect(Math.abs(pinch.afterCommit.canvases[1].t - pinch.beforeRelease.canvases[1].t)).toBeLessThanOrEqual(4)
+			expect(Math.abs(pinch.afterCommit.canvases[1].w - pinch.beforeRelease.canvases[1].w)).toBeLessThanOrEqual(4)
+		}
 	})
 
 	test('zooming in on the last page in Scroll (continuous) mode stays on the last page instead of jumping to page 1', async ({ page }) => {

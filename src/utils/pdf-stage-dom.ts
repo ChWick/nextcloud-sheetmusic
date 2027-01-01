@@ -78,12 +78,15 @@ export function createDoublePageSlot(
 		doubleSlotW: number
 		isTwoPageSpread: boolean
 		isCustomZoom: boolean
+		slotIndex?: number
 	},
 ): { slot: HTMLDivElement; placeholder: HTMLDivElement } {
 	const slot = document.createElement('div')
 	slot.className = 'sheetmusic-double-slot'
 	slot.style.display = 'flex'
-	slot.style.justifyContent = 'center'
+	slot.style.justifyContent = opts.isTwoPageSpread && opts.slotIndex === 0
+		? 'flex-end'
+		: (opts.isTwoPageSpread && opts.slotIndex === 1 ? 'flex-start' : 'center')
 	slot.style.alignItems = 'center'
 	slot.style.boxSizing = 'border-box'
 	slot.style.minWidth = '0'

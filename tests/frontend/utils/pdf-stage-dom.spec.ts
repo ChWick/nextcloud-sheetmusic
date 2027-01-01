@@ -41,21 +41,33 @@ describe('pdf-stage-dom', () => {
 	})
 
 	it('creates double-page slots for fit and custom zoom modes', () => {
-		const twoPageFit = createDoublePageSlot({ pageNum: 1, index: 1 }, {
+		const twoPageFitLeft = createDoublePageSlot({ pageNum: 1, index: 1 }, {
 			doubleSlotW: 500,
 			isTwoPageSpread: true,
 			isCustomZoom: false,
+			slotIndex: 0,
 		})
-		expect(twoPageFit.slot.className).toBe('sheetmusic-double-slot')
-		expect(twoPageFit.slot.style.maxWidth).toBe('500px')
-		expect(twoPageFit.slot.firstElementChild).toBe(twoPageFit.placeholder)
+		expect(twoPageFitLeft.slot.className).toBe('sheetmusic-double-slot')
+		expect(twoPageFitLeft.slot.style.maxWidth).toBe('500px')
+		expect(twoPageFitLeft.slot.style.justifyContent).toBe('flex-end')
+		expect(twoPageFitLeft.slot.firstElementChild).toBe(twoPageFitLeft.placeholder)
+
+		const twoPageFitRight = createDoublePageSlot({ pageNum: 2, index: 2 }, {
+			doubleSlotW: 500,
+			isTwoPageSpread: true,
+			isCustomZoom: false,
+			slotIndex: 1,
+		})
+		expect(twoPageFitRight.slot.style.justifyContent).toBe('flex-start')
 
 		const twoPageCustom = createDoublePageSlot({ pageNum: 1, index: 1 }, {
 			doubleSlotW: 500,
 			isTwoPageSpread: true,
 			isCustomZoom: true,
+			slotIndex: 0,
 		})
 		expect(twoPageCustom.slot.style.minWidth).toBe('max-content')
+		expect(twoPageCustom.slot.style.justifyContent).toBe('flex-end')
 		expect(twoPageCustom.slot.style.overflow).toBe('')
 
 		const singleCustom = createDoublePageSlot({ pageNum: 2, index: 2 }, {
@@ -64,6 +76,7 @@ describe('pdf-stage-dom', () => {
 			isCustomZoom: true,
 		})
 		expect(singleCustom.slot.style.minWidth).toBe('500px')
+		expect(singleCustom.slot.style.justifyContent).toBe('center')
 		expect(singleCustom.slot.style.overflow).toBe('')
 	})
 })

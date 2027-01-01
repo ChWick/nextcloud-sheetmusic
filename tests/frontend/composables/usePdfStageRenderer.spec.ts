@@ -302,4 +302,24 @@ describe('usePdfStageRenderer', () => {
 
 		renderer.clearRenderedStages()
 	})
+
+	it('scales the double-page spine gap proportionally with zoom ratio relative to fit-page', async () => {
+		const { stage, zoomMode, customScale, effectiveScale, renderer } = createRendererHarness({
+			numPages: 4,
+			layout: 'double',
+		})
+
+		// Initial fit-page render (noPadding=false => base doubleGap = 24px)
+		await renderer.renderCurrentView()
+		const fitScale = effectiveScale.value
+		expect(stage.style.gap).toBe('24px')
+
+		// Zooming in 2x scales the spine gap 2x to 48px so CSS pinch preview matches committed layout
+		zoomMode.value = 'custom'
+		customScale.value = fitScale * 2
+		await renderer.renderCurrentView()
+		expect(stage.style.gap).toBe('48px')
+
+		renderer.clearRenderedStages()
+	})
 })

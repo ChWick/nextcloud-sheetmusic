@@ -20,7 +20,7 @@ export interface ThumbPreviewSlotsOptions {
 	doubleSlotW: number
 	targetW: number
 	containerH: number
-	wrapSlot: (item: RenderPagePlan, canvas: HTMLCanvasElement) => HTMLElement
+	wrapSlot: (item: RenderPagePlan, canvas: HTMLCanvasElement, slotIndex: number) => HTMLElement
 }
 
 /**
@@ -56,7 +56,7 @@ export async function buildThumbPreviewSlots(opts: ThumbPreviewSlotsOptions): Pr
 			releaseCanvas(previewCanvas)
 			return null
 		}
-		slots.push(wrapSlot(item, previewCanvas))
+		slots.push(wrapSlot(item, previewCanvas, i))
 	}
 	return slots
 }

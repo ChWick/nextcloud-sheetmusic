@@ -288,6 +288,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 
 		let scale = 1.25
 		let docRefFitScale = 1.0
+		let fitPageRefScale = 1.0
 		const preloadedPages = new Map<number, any>()
 		let refPage: any = null
 		let refPageNum = 1
@@ -325,11 +326,12 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			const refW = refUnscaledW * (refCrop.right - refCrop.left)
 			const refH = refUnscaledH * (refCrop.bottom - refCrop.top)
 
+			fitPageRefScale = computeFitScale(refW, refH, targetW, containerH, 'fit-page')
 			if (options.zoomMode.value === 'fit-width' || options.zoomMode.value === 'fit-page') {
 				scale = computeFitScale(refW, refH, targetW, containerH, options.zoomMode.value)
 				docRefFitScale = scale
 			} else {
-				docRefFitScale = computeFitScale(refW, refH, targetW, containerH, 'fit-page')
+				docRefFitScale = fitPageRefScale
 				const effectiveMinCustomScale = Math.max(MIN_FIT_SCALE, Math.min(MIN_CUSTOM_SCALE, docRefFitScale))
 				scale = Math.max(effectiveMinCustomScale, Math.min(options.customScale.value, MAX_CUSTOM_SCALE))
 			}
@@ -342,6 +344,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		} catch {
 			scale = 1.25
 			docRefFitScale = 1.0
+			fitPageRefScale = 1.0
 		} finally {
 			if (refPage) {
 				cleanupPdfJsPage(refPage)
@@ -351,8 +354,9 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		const targetPageSignature = pagesToRender
 			.map((p) => `${p.isNextFile ? 'next' : 'cur'}:${p.pageNum}`)
 			.join(',')
+		const doubleGapZoomRatio = fitPageRefScale > 0 ? effectiveRenderScale / fitPageRefScale : 1
 		const nextStageGap = isDoubleLayout
-			? `${doubleGap}px`
+			? `${Math.max(1, Math.round(doubleGap * doubleGapZoomRatio))}px`
 			: `${Math.round((noPadding ? 4 : 16) * effectiveRenderScale)}px`
 
 		const renderedPlaceholders = new Set<HTMLElement>()
@@ -675,7 +679,7 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 		}
 
 		function maybeScheduleJumpPreview(
-			wrapSlot: (item: (typeof pagesToRender)[number], canvas: HTMLCanvasElement) => HTMLElement,
+			wrapSlot: (item: (typeof pagesToRender)[number], canvas: HTMLCanvasElement, slotIndex: number) => HTMLElement,
 		): () => void {
 			// Never replace already-visible canvases of the same page(s) with low-res
 			// fit-page thumbnails during zoom, resize, crop, or rotation re-renders.
@@ -830,16 +834,18 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			})
 		} else if (isDoubleLayout) {
 			const isTwoPageSpread = pagesToRender.length === 2
-			const slotPairs = pagesToRender.map((item) => createDoublePageSlot(item, {
+			const slotPairs = pagesToRender.map((item, idx) => createDoublePageSlot(item, {
 				doubleSlotW,
 				isTwoPageSpread,
 				isCustomZoom: options.zoomMode.value === 'custom',
+				slotIndex: idx,
 			}))
-			const cancelPreview = maybeScheduleJumpPreview((item, canvas) => {
+			const cancelPreview = maybeScheduleJumpPreview((item, canvas, idx) => {
 				const pair = createDoublePageSlot(item, {
 					doubleSlotW,
 					isTwoPageSpread,
 					isCustomZoom: options.zoomMode.value === 'custom',
+					slotIndex: idx,
 				})
 				pair.placeholder.replaceChildren(canvas)
 				return pair.slot
