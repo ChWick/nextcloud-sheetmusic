@@ -17,6 +17,17 @@ export interface PdfTouchZoomOptions {
 const PINCH_DIST_DEADZONE_PX = 14
 const PINCH_PAN_DEADZONE_PX = 16
 const PEN_PROXIMITY_COOLDOWN_MS = 500
+const MIN_EFFECTIVE_SCALE = 0.01
+
+interface CapturedZoomAnchor {
+	pageIndex: string | null
+	pageNum: string | null
+	canvasIndex: number | null
+	relX: number
+	relY: number
+	targetX: number | null
+	targetY: number | null
+}
 
 function getTouchDistance(t0: Touch, t1: Touch): number {
 	return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
@@ -31,6 +42,102 @@ function getTouchMidpoint(t0: Touch, t1: Touch): { x: number; y: number } {
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value))
+}
+
+function distanceToRect(x: number, y: number, rect: DOMRect): number {
+	const dx = x < rect.left ? rect.left - x : (x > rect.right ? x - rect.right : 0)
+	const dy = y < rect.top ? rect.top - y : (y > rect.bottom ? y - rect.bottom : 0)
+	return Math.hypot(dx, dy)
+}
+
+function getStageCanvases(stage: HTMLElement | undefined): HTMLCanvasElement[] {
+	if (!stage) return []
+	return Array.from(stage.querySelectorAll<HTMLCanvasElement>('canvas.sheetmusic-pdf-page'))
+}
+
+function getFallbackAnchor(stage: HTMLElement | undefined): HTMLElement | undefined {
+	if (!stage) return undefined
+	return (stage.firstElementChild as HTMLElement | null) ?? stage
+}
+
+function captureStageZoomAnchor(
+	stage: HTMLElement | undefined,
+	container: HTMLElement | undefined,
+	focalPoint?: { viewportX: number; viewportY: number },
+): CapturedZoomAnchor {
+	const containerRect = container?.getBoundingClientRect()
+	if (!containerRect) {
+		return { pageIndex: null, pageNum: null, canvasIndex: null, relX: 0, relY: 0, targetX: null, targetY: null }
+	}
+	const canvases = getStageCanvases(stage)
+	if (canvases.length > 0) {
+		const focalClientX = focalPoint
+			? containerRect.left + focalPoint.viewportX
+			: containerRect.left + containerRect.width / 2
+		const focalClientY = focalPoint
+			? containerRect.top + focalPoint.viewportY
+			: containerRect.top + containerRect.height / 2
+
+		let bestIdx = 0
+		let bestDist = Infinity
+		let bestRect = canvases[0].getBoundingClientRect()
+		for (let i = 0; i < canvases.length; i++) {
+			const r = canvases[i].getBoundingClientRect()
+			const d = distanceToRect(focalClientX, focalClientY, r)
+			if (d < bestDist) {
+				bestDist = d
+				bestIdx = i
+				bestRect = r
+			}
+		}
+		const bestCanvas = canvases[bestIdx]
+		const placeholderEl = bestCanvas.closest?.<HTMLElement>('[data-page-index], [data-page-num]') ?? null
+		const relX = bestRect.width > 0 ? clamp((focalClientX - bestRect.left) / bestRect.width, 0, 1) : 0
+		const relY = bestRect.height > 0 ? clamp((focalClientY - bestRect.top) / bestRect.height, 0, 1) : 0
+		return {
+			pageIndex: placeholderEl?.dataset.pageIndex ?? null,
+			pageNum: placeholderEl?.dataset.pageNum ?? null,
+			canvasIndex: bestIdx,
+			relX,
+			relY,
+			targetX: (bestRect.left - containerRect.left) + relX * bestRect.width,
+			targetY: (bestRect.top - containerRect.top) + relY * bestRect.height,
+		}
+	}
+	const fallback = getFallbackAnchor(stage)
+	const rect = fallback?.getBoundingClientRect()
+	return {
+		pageIndex: null,
+		pageNum: null,
+		canvasIndex: null,
+		relX: 0,
+		relY: 0,
+		targetX: rect ? rect.left - containerRect.left : null,
+		targetY: rect ? rect.top - containerRect.top : null,
+	}
+}
+
+function resolveStageZoomAnchorAfterSwap(
+	stage: HTMLElement | undefined,
+	anchor: CapturedZoomAnchor,
+): HTMLElement | undefined {
+	if (stage && anchor.pageIndex !== null) {
+		const byIndex = stage.querySelector<HTMLElement>(
+			`[data-page-index="${anchor.pageIndex}"] canvas.sheetmusic-pdf-page`,
+		) ?? stage.querySelector<HTMLElement>(`[data-page-index="${anchor.pageIndex}"]`)
+		if (byIndex) return byIndex
+	}
+	if (stage && anchor.pageNum !== null) {
+		const byNum = stage.querySelector<HTMLElement>(
+			`[data-page-num="${anchor.pageNum}"] canvas.sheetmusic-pdf-page`,
+		) ?? stage.querySelector<HTMLElement>(`[data-page-num="${anchor.pageNum}"]`)
+		if (byNum) return byNum
+	}
+	const afterCanvases = getStageCanvases(stage)
+	if (anchor.canvasIndex !== null && afterCanvases[anchor.canvasIndex]) {
+		return afterCanvases[anchor.canvasIndex]
+	}
+	return afterCanvases[0] ?? getFallbackAnchor(stage)
 }
 
 /**
@@ -89,8 +196,6 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 	let wheelFocalContentX = 0
 	let wheelFocalContentY = 0
 
-	const MIN_EFFECTIVE_SCALE = 0.01
-
 	function getRenderedBaseScale(): number {
 		const raw = options.getCurrentScale()
 		return Number.isFinite(raw) && raw > MIN_EFFECTIVE_SCALE ? raw : Math.max(MIN_EFFECTIVE_SCALE, minScale)
@@ -98,22 +203,6 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 
 	function getEffectiveMinScale(baseScale: number): number {
 		return Math.max(MIN_EFFECTIVE_SCALE, Math.min(minScale, baseScale))
-	}
-
-	function distanceToRect(x: number, y: number, rect: DOMRect): number {
-		const dx = x < rect.left ? rect.left - x : (x > rect.right ? x - rect.right : 0)
-		const dy = y < rect.top ? rect.top - y : (y > rect.bottom ? y - rect.bottom : 0)
-		return Math.hypot(dx, dy)
-	}
-
-	function getStageCanvases(stage: HTMLElement | undefined): HTMLCanvasElement[] {
-		if (!stage) return []
-		return Array.from(stage.querySelectorAll<HTMLCanvasElement>('canvas.sheetmusic-pdf-page'))
-	}
-
-	function getFallbackAnchor(stage: HTMLElement | undefined): HTMLElement | undefined {
-		if (!stage) return undefined
-		return (stage.firstElementChild as HTMLElement | null) ?? stage
 	}
 
 	function applyStageTransform(scaleFactor: number, panX: number, panY: number) {
@@ -352,70 +441,8 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 		const myCommitId = ++commitGeneration
 		pendingCommits++
 
-		interface CapturedAnchor {
-			pageIndex: string | null
-			pageNum: string | null
-			canvasIndex: number | null
-			relX: number
-			relY: number
-			targetX: number | null
-			targetY: number | null
-		}
-
-		const captureAnchorPosition = (): CapturedAnchor => {
-			const containerRect = container?.getBoundingClientRect()
-			if (!containerRect) {
-				return { pageIndex: null, pageNum: null, canvasIndex: null, relX: 0, relY: 0, targetX: null, targetY: null }
-			}
-			const canvases = getStageCanvases(stage)
-			if (canvases.length > 0) {
-				const focalClientX = focalPoint
-					? containerRect.left + focalPoint.viewportX
-					: containerRect.left + containerRect.width / 2
-				const focalClientY = focalPoint
-					? containerRect.top + focalPoint.viewportY
-					: containerRect.top + containerRect.height / 2
-
-				let bestIdx = 0
-				let bestDist = Infinity
-				let bestRect = canvases[0].getBoundingClientRect()
-				for (let i = 0; i < canvases.length; i++) {
-					const r = canvases[i].getBoundingClientRect()
-					const d = distanceToRect(focalClientX, focalClientY, r)
-					if (d < bestDist) {
-						bestDist = d
-						bestIdx = i
-						bestRect = r
-					}
-				}
-				const bestCanvas = canvases[bestIdx]
-				const placeholderEl = bestCanvas.closest?.<HTMLElement>('[data-page-index], [data-page-num]') ?? null
-				const relX = bestRect.width > 0 ? clamp((focalClientX - bestRect.left) / bestRect.width, 0, 1) : 0
-				const relY = bestRect.height > 0 ? clamp((focalClientY - bestRect.top) / bestRect.height, 0, 1) : 0
-				return {
-					pageIndex: placeholderEl?.dataset.pageIndex ?? null,
-					pageNum: placeholderEl?.dataset.pageNum ?? null,
-					canvasIndex: bestIdx,
-					relX,
-					relY,
-					targetX: (bestRect.left - containerRect.left) + relX * bestRect.width,
-					targetY: (bestRect.top - containerRect.top) + relY * bestRect.height,
-				}
-			}
-			const fallback = getFallbackAnchor(stage)
-			const rect = fallback?.getBoundingClientRect()
-			return {
-				pageIndex: null,
-				pageNum: null,
-				canvasIndex: null,
-				relX: 0,
-				relY: 0,
-				targetX: rect ? rect.left - containerRect.left : null,
-				targetY: rect ? rect.top - containerRect.top : null,
-			}
-		}
-
-		let targetAnchor = captureAnchorPosition()
+		let targetAnchor = captureStageZoomAnchor(stage, container, focalPoint)
+		let didRunBeforeSwap = false
 
 		const computeRemainingScale = () => {
 			const hasActiveGesture = isPinching || wheelCommitTimer !== null || myCommitId !== commitGeneration
@@ -454,7 +481,8 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 			// Refresh visual anchor right before the DOM swap in case the user kept
 			// zooming or scrolling while this render was in flight, and preserve any
 			// remaining relative scale atomically so the swap never snaps backwards.
-			targetAnchor = captureAnchorPosition()
+			didRunBeforeSwap = true
+			targetAnchor = captureStageZoomAnchor(stage, container, focalPoint)
 			const { keepScale, remainingFactor } = computeRemainingScale()
 			applyPostSwapTransform(keepScale, remainingFactor)
 		}
@@ -467,31 +495,14 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 			}
 
 			const { keepScale, remainingFactor } = computeRemainingScale()
-			applyPostSwapTransform(keepScale, remainingFactor)
+			if (!didRunBeforeSwap) {
+				applyPostSwapTransform(keepScale, remainingFactor)
+			}
 
 			if (!container || targetAnchor.targetX === null || targetAnchor.targetY === null) {
 				return
 			}
-			const findAnchorAfter = (): HTMLElement | undefined => {
-				if (stage && targetAnchor.pageIndex !== null) {
-					const byIndex = stage.querySelector<HTMLElement>(
-						`[data-page-index="${targetAnchor.pageIndex}"] canvas.sheetmusic-pdf-page`,
-					) ?? stage.querySelector<HTMLElement>(`[data-page-index="${targetAnchor.pageIndex}"]`)
-					if (byIndex) return byIndex
-				}
-				if (stage && targetAnchor.pageNum !== null) {
-					const byNum = stage.querySelector<HTMLElement>(
-						`[data-page-num="${targetAnchor.pageNum}"] canvas.sheetmusic-pdf-page`,
-					) ?? stage.querySelector<HTMLElement>(`[data-page-num="${targetAnchor.pageNum}"]`)
-					if (byNum) return byNum
-				}
-				const afterCanvases = getStageCanvases(stage)
-				if (targetAnchor.canvasIndex !== null && afterCanvases[targetAnchor.canvasIndex]) {
-					return afterCanvases[targetAnchor.canvasIndex]
-				}
-				return afterCanvases[0] ?? getFallbackAnchor(stage)
-			}
-			const anchorAfter = findAnchorAfter()
+			const anchorAfter = resolveStageZoomAnchorAfterSwap(stage, targetAnchor)
 			if (!anchorAfter) {
 				return
 			}
@@ -552,12 +563,9 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 				committedPanX = 0
 				committedPanY = 0
 				applyContainerPan(container, startScrollLeft, startScrollTop, totalPanX, totalPanY)
-				committedPanX = livePanX
-				committedPanY = livePanY
-			} else {
-				committedPanX = livePanX
-				committedPanY = livePanY
 			}
+			committedPanX = livePanX
+			committedPanY = livePanY
 			if (pendingCommits === 0) {
 				resetStageTransform()
 			}
@@ -618,9 +626,11 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 		const stage = options.stageRef.value
 		if (stage) {
 			const factor = wheelTargetScale / Math.max(MIN_EFFECTIVE_SCALE, wheelStartScale)
-			activeOriginX = wheelFocalContentX
-			activeOriginY = wheelFocalContentY
-			stage.style.transformOrigin = `${wheelFocalContentX}px ${wheelFocalContentY}px`
+			if (activeOriginX !== wheelFocalContentX || activeOriginY !== wheelFocalContentY) {
+				activeOriginX = wheelFocalContentX
+				activeOriginY = wheelFocalContentY
+				stage.style.transformOrigin = `${wheelFocalContentX}px ${wheelFocalContentY}px`
+			}
 			applyStageTransform(factor, committedPanX, committedPanY)
 		}
 
@@ -762,6 +772,7 @@ export function usePdfTouchZoom(options: PdfTouchZoomOptions) {
 	})
 
 	function resetPan() {
+		waitingForPinchAllReleased = false
 		committedPanX = 0
 		committedPanY = 0
 		livePanX = 0

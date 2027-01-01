@@ -50,6 +50,62 @@ interface CachedPageMetrics {
 	rotation: number
 }
 
+interface ContinuousViewSnapshot {
+	preRenderIndices: Set<number>
+	scaledPlaceholderHeights: Map<number, number>
+	anchor: { idx: number; relY: number; targetTop: number } | null
+}
+
+function captureContinuousViewState(opts: {
+	stage: HTMLElement
+	container: HTMLElement
+	pageCount: number
+	previousScale: number
+	nextScale: number
+	captureAnchor: boolean
+}): ContinuousViewSnapshot {
+	const preRenderIndices = new Set<number>()
+	const scaledPlaceholderHeights = new Map<number, number>()
+	let anchor: ContinuousViewSnapshot['anchor'] = null
+
+	const containerRect = opts.container.getBoundingClientRect()
+	if (containerRect.height <= 0) {
+		return { preRenderIndices, scaledPlaceholderHeights, anchor }
+	}
+
+	const scaleRatio = opts.previousScale > 0 ? opts.nextScale / opts.previousScale : 1
+	const existingPlaceholders = opts.stage.querySelectorAll<HTMLElement>('.sheetmusic-page-placeholder')
+	const viewportMidY = containerRect.top + containerRect.height / 2
+	let bestAnchorDist = Infinity
+
+	for (let idx = 0; idx < existingPlaceholders.length && idx < opts.pageCount; idx++) {
+		const el = existingPlaceholders[idx]
+		const rect = el.getBoundingClientRect()
+		if (el.offsetHeight > 0 && Number.isFinite(scaleRatio) && scaleRatio > 0) {
+			scaledPlaceholderHeights.set(idx, Math.max(100, Math.round(el.offsetHeight * scaleRatio)))
+		}
+		if (rect.bottom >= containerRect.top - 200 && rect.top <= containerRect.bottom + 200) {
+			preRenderIndices.add(idx)
+		}
+		if (opts.captureAnchor && opts.container.scrollTop > 0 && rect.height > 0) {
+			const dist = viewportMidY < rect.top
+				? rect.top - viewportMidY
+				: (viewportMidY > rect.bottom ? viewportMidY - rect.bottom : 0)
+			if (dist < bestAnchorDist) {
+				bestAnchorDist = dist
+				const relY = Math.min(1, Math.max(0, (viewportMidY - rect.top) / rect.height))
+				anchor = {
+					idx,
+					relY,
+					targetTop: (rect.top - containerRect.top) + relY * rect.height,
+				}
+			}
+		}
+	}
+
+	return { preRenderIndices, scaledPlaceholderHeights, anchor }
+}
+
 export interface PdfStageRendererOptions {
 	pdfContainer: Ref<HTMLElement | undefined>
 	pdfStage: Ref<HTMLElement | undefined>
@@ -721,46 +777,21 @@ export function usePdfStageRenderer(options: PdfStageRendererOptions) {
 			}
 
 			const isSameContinuousFile = renderedFilePath === filePath && options.pdfStage.value.childElementCount > 0
-			let preservedContinuousAnchor: { idx: number; relY: number; targetTop: number } | null = null
-			const scaledPlaceholderHeights = new Map<number, number>()
-			const preRenderIndices = new Set<number>()
-			if (isSameContinuousFile && options.pdfContainer.value) {
-				const containerEl = options.pdfContainer.value
-				const containerRect = containerEl.getBoundingClientRect()
-				const previousScale = options.effectiveScale.value
-				const scaleRatio = previousScale > 0 ? effectiveRenderScale / previousScale : 1
-				const existingPlaceholders = options.pdfStage.value.querySelectorAll<HTMLElement>('.sheetmusic-page-placeholder')
-				if (containerRect.height > 0) {
-					const viewportMidY = containerRect.top + containerRect.height / 2
-					let bestAnchorDist = Infinity
-					for (let idx = 0; idx < existingPlaceholders.length && idx < pagesToRender.length; idx++) {
-						const el = existingPlaceholders[idx]
-						const rect = el.getBoundingClientRect()
-						const unscaledH = el.offsetHeight
-						if (unscaledH > 0 && Number.isFinite(scaleRatio) && scaleRatio > 0) {
-							scaledPlaceholderHeights.set(idx, Math.max(100, Math.round(unscaledH * scaleRatio)))
-						}
-						const intersects = rect.bottom >= containerRect.top - 200 && rect.top <= containerRect.bottom + 200
-						if (intersects) {
-							preRenderIndices.add(idx)
-						}
-						if (!onBeforeSwap && !options.getStartAtEnd() && containerEl.scrollTop > 0 && rect.height > 0) {
-							const dist = viewportMidY < rect.top
-								? rect.top - viewportMidY
-								: (viewportMidY > rect.bottom ? viewportMidY - rect.bottom : 0)
-							if (dist < bestAnchorDist) {
-								bestAnchorDist = dist
-								const relY = Math.min(1, Math.max(0, (viewportMidY - rect.top) / rect.height))
-								preservedContinuousAnchor = {
-									idx,
-									relY,
-									targetTop: (rect.top - containerRect.top) + relY * rect.height,
-								}
-							}
-						}
-					}
+			const continuousSnapshot = isSameContinuousFile && options.pdfContainer.value
+				? captureContinuousViewState({
+					stage: options.pdfStage.value,
+					container: options.pdfContainer.value,
+					pageCount: pagesToRender.length,
+					previousScale: options.effectiveScale.value,
+					nextScale: effectiveRenderScale,
+					captureAnchor: !onBeforeSwap && !options.getStartAtEnd(),
+				})
+				: {
+					preRenderIndices: new Set<number>(),
+					scaledPlaceholderHeights: new Map<number, number>(),
+					anchor: null,
 				}
-			}
+			const { preRenderIndices, scaledPlaceholderHeights, anchor: preservedContinuousAnchor } = continuousSnapshot
 
 			const placeholders = pagesToRender.map((item, idx) => {
 				const placeholder = createContinuousPagePlaceholder(item, effectiveRenderScale)
