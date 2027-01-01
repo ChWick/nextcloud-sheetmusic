@@ -46,7 +46,7 @@ export interface UseFilePreviewLoaderOptions {
 	effectiveDoubleTotalPages: ComputedRef<number>
 	resolveAutoLayoutForPage: (page: number) => Promise<'single' | 'double'>
 	clearRenderedStages: () => void
-	renderCurrentView: (onBeforeSwap?: () => void) => Promise<void>
+	renderCurrentView: (onBeforeSwap?: () => void) => Promise<boolean | void>
 	resetPan: () => void
 	syncObservedSize: () => void
 }

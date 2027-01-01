@@ -2,6 +2,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { usePdfStageRenderer } from '../../../src/composables/usePdfStageRenderer'
 import * as pdfjs from '../../../src/utils/pdfjs'
+import * as pdfStagePreload from '../../../src/utils/pdf-stage-preload'
 
 vi.mock('../../../src/utils/pdfjs', () => ({
 	cleanupPdfJsPage: vi.fn(),
@@ -46,6 +47,9 @@ describe('usePdfStageRenderer', () => {
 		const currentPage = ref(1)
 		const pageLayout = ref<'continuous' | 'single' | 'double'>(opts.layout ?? 'single')
 		const doubleSpread = ref<[number, number | null]>([1, 2])
+		const zoomMode = ref<'fit-width' | 'fit-page' | 'custom'>('fit-page')
+		const customScale = ref(1)
+		const effectiveScale = ref(1)
 		const mountAnnotationOverlay = vi.fn()
 		const unmountAnnotationOverlays = vi.fn()
 
@@ -61,9 +65,9 @@ describe('usePdfStageRenderer', () => {
 			doubleSpread,
 			effectiveDoubleTotalPages: computed(() => pdf.numPages),
 			canInterleaveWithNext: computed(() => false),
-			zoomMode: ref('fit-page'),
-			customScale: ref(1),
-			effectiveScale: ref(1),
+			zoomMode,
+			customScale,
+			effectiveScale,
 			getFilePath: () => '/Music/score.pdf?v=1',
 			getNextFilePath: () => undefined,
 			getPageOrder: () => null,
@@ -91,6 +95,9 @@ describe('usePdfStageRenderer', () => {
 			currentPage,
 			pageLayout,
 			doubleSpread,
+			zoomMode,
+			customScale,
+			effectiveScale,
 			mountAnnotationOverlay,
 			unmountAnnotationOverlays,
 			renderer,
@@ -220,6 +227,78 @@ describe('usePdfStageRenderer', () => {
 		const finalCanvases = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
 		expect(finalCanvases).toHaveLength(2)
 		expect(finalCanvases[0]).toBe(initialCanvases[1])
+
+		renderer.clearRenderedStages()
+	})
+
+	it('does not replace already-displayed canvases with a low-res jump preview while zooming in', async () => {
+		vi.useFakeTimers()
+		const previewSpy = vi.spyOn(pdfStagePreload, 'scheduleLowResJumpPreview')
+		const { stage, zoomMode, customScale, effectiveScale, renderer } = createRendererHarness({
+			numPages: 4,
+			layout: 'double',
+		})
+
+		await renderer.renderCurrentView()
+		const initialScale = effectiveScale.value
+		const initialCanvases = Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))
+		expect(initialCanvases).toHaveLength(2)
+		previewSpy.mockClear()
+
+		// Gate slow high-res zoomed render (> 140ms) for both spread pages
+		const resolvers: Array<() => void> = []
+		const gateRender = () => new Promise<void>((resolve) => {
+			resolvers.push(resolve)
+		}) as any
+		vi.mocked(pdfjs.renderPdfPageToCanvas)
+			.mockImplementationOnce(gateRender)
+			.mockImplementationOnce(gateRender)
+
+		zoomMode.value = 'custom'
+		customScale.value = 2.0
+		const zoomPromise = renderer.renderCurrentView()
+
+		await vi.advanceTimersByTimeAsync(300)
+
+		// Jump preview must NOT be scheduled for the same already-visible pages,
+		// and effectiveScale must remain at the currently mounted canvas scale until swap
+		expect(previewSpy).not.toHaveBeenCalled()
+		expect(effectiveScale.value).toBe(initialScale)
+		expect(Array.from(stage.querySelectorAll('canvas.sheetmusic-pdf-page'))).toEqual(initialCanvases)
+
+		for (const resolve of resolvers) resolve()
+		const swapped = await zoomPromise
+		expect(swapped).toBe(true)
+		expect(effectiveScale.value).toBe(2.0)
+
+		previewSpy.mockRestore()
+		renderer.clearRenderedStages()
+	})
+
+	it('returns false when a render is superseded before swapping', async () => {
+		const { zoomMode, customScale, renderer } = createRendererHarness({ numPages: 2, layout: 'single' })
+		await renderer.renderCurrentView()
+
+		let resolveFirst!: () => void
+		vi.mocked(pdfjs.renderPdfPageToCanvas).mockImplementationOnce(
+			() => new Promise<void>((resolve) => {
+				resolveFirst = resolve
+			}) as any,
+		)
+
+		zoomMode.value = 'custom'
+		customScale.value = 1.5
+		const firstRender = renderer.renderCurrentView()
+		await Promise.resolve()
+		await Promise.resolve()
+
+		customScale.value = 2.0
+		const secondRender = renderer.renderCurrentView()
+		resolveFirst()
+
+		const [firstSwapped, secondSwapped] = await Promise.all([firstRender, secondRender])
+		expect(firstSwapped).toBe(false)
+		expect(secondSwapped).toBe(true)
 
 		renderer.clearRenderedStages()
 	})

@@ -90,4 +90,43 @@ describe('usePdfResizeObserver', () => {
 		expect(onRerender).toHaveBeenCalledTimes(1)
 		wrapper.unmount()
 	})
+
+	it('skips pending debounced rerender when shouldRerenderOnResize becomes false before debounce elapses', () => {
+		const onRerender = vi.fn()
+		let shouldRerender = true
+		let width = 800
+
+		const Comp = defineComponent({
+			setup() {
+				const containerRef = ref<HTMLElement>()
+				const api = usePdfResizeObserver({
+					containerRef,
+					shouldRerenderOnResize: () => shouldRerender,
+					canRerender: () => true,
+					onRerender,
+					debounceMs: 150,
+				})
+				return { containerRef, ...api }
+			},
+			template: '<div ref="containerRef" />',
+		})
+
+		const wrapper = mount(Comp)
+		const el = wrapper.element as HTMLElement
+		Object.defineProperty(el, 'clientWidth', { get: () => width })
+		Object.defineProperty(el, 'clientHeight', { get: () => 600 })
+		wrapper.vm.syncObservedSize()
+
+		// Scrollbars appear mid-zoom while fit-page is still active
+		width = 785
+		wrapper.vm.scheduleRerender(false)
+		vi.advanceTimersByTime(100)
+
+		// Zoom commits and disables resize rerenders before the 150ms debounce fires
+		shouldRerender = false
+		vi.advanceTimersByTime(100)
+		expect(onRerender).not.toHaveBeenCalled()
+
+		wrapper.unmount()
+	})
 })

@@ -56,6 +56,9 @@ export function usePdfResizeObserver(options: UsePdfResizeObserverOptions) {
 			const shouldForce = forceNextResizeRerender
 			forceNextResizeRerender = false
 			resizeDebounceTimer = null
+			if (!shouldForce && !shouldRerenderOnResize()) {
+				return
+			}
 			const el = containerRef.value
 			if (el) {
 				const w = el.clientWidth

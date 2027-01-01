@@ -17,9 +17,11 @@ describe('pdf-stage-dom', () => {
 		applyStageLayoutStyles(stage, { gap: '24px', isDoubleTwoPage: true, isCustomZoom: false })
 		expect(stage.style.gap).toBe('24px')
 		expect(stage.style.display).toBe('grid')
+		expect(stage.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
 		expect(stage.style.width).toBe('100%')
 
 		applyStageLayoutStyles(stage, { gap: '16px', isDoubleTwoPage: true, isCustomZoom: true })
+		expect(stage.style.gridTemplateColumns).toBe('repeat(2, minmax(max-content, 1fr))')
 		expect(stage.style.width).toBe('max-content')
 
 		applyStageLayoutStyles(stage, { gap: '12px', isDoubleTwoPage: false, isCustomZoom: false })
@@ -47,6 +49,14 @@ describe('pdf-stage-dom', () => {
 		expect(twoPageFit.slot.className).toBe('sheetmusic-double-slot')
 		expect(twoPageFit.slot.style.maxWidth).toBe('500px')
 		expect(twoPageFit.slot.firstElementChild).toBe(twoPageFit.placeholder)
+
+		const twoPageCustom = createDoublePageSlot({ pageNum: 1, index: 1 }, {
+			doubleSlotW: 500,
+			isTwoPageSpread: true,
+			isCustomZoom: true,
+		})
+		expect(twoPageCustom.slot.style.minWidth).toBe('max-content')
+		expect(twoPageCustom.slot.style.overflow).toBe('')
 
 		const singleCustom = createDoublePageSlot({ pageNum: 2, index: 2 }, {
 			doubleSlotW: 500,

@@ -97,7 +97,7 @@ export function useFilePreviewZoom(opts: UseFilePreviewZoomOptions) {
 			imageScale.value = Math.min(4.0, +(imageScale.value + 0.25).toFixed(2))
 			return
 		}
-		const current = effectiveScale.value
+		const current = zoomMode.value === 'custom' ? customScale.value : effectiveScale.value
 		const next = ZOOM_STEPS.find((s) => s > current + 0.05) ?? Math.min(4.0, +(current + 0.25).toFixed(2))
 		zoomMode.value = 'custom'
 		customScale.value = next
@@ -109,7 +109,7 @@ export function useFilePreviewZoom(opts: UseFilePreviewZoomOptions) {
 			imageScale.value = Math.max(0.25, +(imageScale.value - 0.25).toFixed(2))
 			return
 		}
-		const current = effectiveScale.value
+		const current = zoomMode.value === 'custom' ? customScale.value : effectiveScale.value
 		const prev = [...ZOOM_STEPS].reverse().find((s) => s < current - 0.05) ?? Math.max(0.25, +(current - 0.25).toFixed(2))
 		zoomMode.value = 'custom'
 		customScale.value = prev

@@ -29,7 +29,7 @@ export interface UsePdfPageNavigationOptions {
 	interleaveSongs: Ref<boolean>
 	interleavedStart?: Ref<boolean>
 	nextFilePath: Ref<string | undefined>
-	onRerender: () => void | Promise<void>
+	onRerender: () => void | Promise<unknown>
 }
 
 export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
@@ -67,6 +67,12 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 		return isContainerLandscape() ? 'double' : 'single'
 	}
 
+	let lastResolvedResponsiveLayout: PageLayoutMode = detectResponsiveLayout()
+
+	function hasResponsiveLayoutChanged(): boolean {
+		return detectResponsiveLayout() !== lastResolvedResponsiveLayout
+	}
+
 	const pageLandscapeCache = new WeakMap<object, Map<string, boolean>>()
 
 	async function isLogicalPageLandscape(logicalPage: number): Promise<boolean> {
@@ -100,6 +106,7 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 	}
 
 	async function resolveAutoLayoutForPage(logicalPage: number): Promise<PageLayoutMode> {
+		lastResolvedResponsiveLayout = detectResponsiveLayout()
 		if (isNarrowMobilePortrait()) return 'continuous'
 		if (!isContainerLandscape()) return 'single'
 		if (await isLogicalPageLandscape(logicalPage)) return 'single'
@@ -290,6 +297,7 @@ export function usePdfPageNavigation(options: UsePdfPageNavigationOptions) {
 		currentPageDisplay,
 		canGoPrev,
 		canGoNext,
+		hasResponsiveLayoutChanged,
 		resolveAutoLayoutForPage,
 		prevPage,
 		nextPage,

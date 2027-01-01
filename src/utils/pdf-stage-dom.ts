@@ -19,7 +19,9 @@ export function applyStageLayoutStyles(
 	stage.style.gap = opts.gap
 	if (opts.isDoubleTwoPage) {
 		stage.style.display = 'grid'
-		stage.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))'
+		stage.style.gridTemplateColumns = opts.isCustomZoom
+			? 'repeat(2, minmax(max-content, 1fr))'
+			: 'repeat(2, minmax(0, 1fr))'
 		stage.style.alignItems = 'center'
 		stage.style.justifyItems = 'center'
 		stage.style.width = opts.isCustomZoom ? 'max-content' : '100%'
@@ -88,7 +90,9 @@ export function createDoublePageSlot(
 
 	if (opts.isTwoPageSpread) {
 		slot.style.width = '100%'
-		if (!opts.isCustomZoom) {
+		if (opts.isCustomZoom) {
+			slot.style.minWidth = 'max-content'
+		} else {
 			slot.style.maxWidth = `${opts.doubleSlotW}px`
 			slot.style.overflow = 'hidden'
 		}

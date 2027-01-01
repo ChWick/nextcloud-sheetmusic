@@ -535,11 +535,11 @@ describe('FilePreviewer.vue', () => {
 		expect(Number.parseInt(leftCanvas.style.width, 10)).toBeLessThanOrEqual(398)
 		expect(Number.parseInt(rightCanvas.style.width, 10)).toBeLessThanOrEqual(398)
 
-		// Even in custom zoom mode, both columns remain an equal 50/50 grid
+		// Even in custom zoom mode, both columns remain an equal 50/50 grid that expands to fit zoomed pages
 		;(wrapper.vm as any).setZoomMode('custom')
 		await flushPromises()
 		expect(stageEl.style.display).toBe('grid')
-		expect(stageEl.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
+		expect(stageEl.style.gridTemplateColumns).toBe('repeat(2, minmax(max-content, 1fr))')
 	})
 
 	it('keeps previous PDF canvas visible while switching to a slow-loading PDF and shows a non-blocking transition spinner', async () => {

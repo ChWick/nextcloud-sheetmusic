@@ -226,6 +226,7 @@ const {
 	currentPageDisplay,
 	canGoPrev,
 	canGoNext,
+	hasResponsiveLayoutChanged,
 	resolveAutoLayoutForPage,
 	prevPage,
 	nextPage,
@@ -302,6 +303,11 @@ const {
 	mountAnnotationOverlay,
 	unmountAnnotationOverlay,
 	unmountAnnotationOverlays,
+	onAfterSwap: () => {
+		if (zoomMode.value === 'custom') {
+			syncObservedSize()
+		}
+	},
 	onIdleAfterPreload: ({ pdf, filePath, orderedPages, currentPage: pageNum, isStale }) => {
 		scheduleNextPdfPrewarm()
 		stopIdleThumbPrecompute()
@@ -371,7 +377,11 @@ function handleDocxRenderError() {
 
 const { syncObservedSize } = usePdfResizeObserver({
 	containerRef: pdfContainer,
-	shouldRerenderOnResize: () => autoLayout.value || zoomMode.value === 'fit-width' || zoomMode.value === 'fit-page',
+	shouldRerenderOnResize: () => {
+		if (isZoomActive()) return false
+		if (zoomMode.value === 'fit-width' || zoomMode.value === 'fit-page') return true
+		return autoLayout.value && hasResponsiveLayoutChanged()
+	},
 	canRerender: () => Boolean(loadedPdf.value),
 	onRerender: () => {
 		renderCurrentView()
@@ -493,7 +503,7 @@ watch(
 
 const { settings: stylusSettings } = useStylusSettings()
 
-const { wasRecentlyPinching, wasRecentlyDragging, resetPan } = usePdfTouchZoom({
+const { wasRecentlyPinching, wasRecentlyDragging, isZoomActive, resetPan } = usePdfTouchZoom({
 	containerRef: pdfContainer,
 	stageRef: pdfStage,
 	getCurrentScale: () => effectiveScale.value,
@@ -503,7 +513,7 @@ const { wasRecentlyPinching, wasRecentlyDragging, resetPan } = usePdfTouchZoom({
 	onCommitZoom: async (scale, onBeforeSwap) => {
 		zoomMode.value = 'custom'
 		customScale.value = scale
-		await renderCurrentView(onBeforeSwap)
+		return renderCurrentView(onBeforeSwap)
 	},
 })
 
@@ -771,6 +781,7 @@ button[type='button'].linkJumpBackChip:hover {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
+	flex-shrink: 0;
 	gap: 16px;
 	padding: 24px;
 	min-width: 100%;
